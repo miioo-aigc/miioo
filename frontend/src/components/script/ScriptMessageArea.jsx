@@ -227,7 +227,7 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
                 type="button"
                 variant="link"
                 onClick={onBackToOutline}
-                className="rounded-[6px] text-[14px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#2DC3E180]"
+                className="rounded-[6px] text-[14px] focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#2DC3E180]"
                 contentClassName="text-[14px] leading-[20px]"
                 style={{ fontFamily: FONT, lineHeight: '20px' }}
               >
@@ -238,7 +238,7 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
                 variant="link"
                 icon={<ScriptOutlineIcon />}
                 onClick={onOpenScript}
-                className="rounded-[6px] text-[14px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#2DC3E180]"
+                className="rounded-[6px] text-[14px] focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#2DC3E180]"
                 contentClassName="text-[14px] leading-[20px]"
                 style={{ fontFamily: FONT, lineHeight: '20px' }}
               >
@@ -252,7 +252,7 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
               variant="link"
               icon={<ScriptOutlineIcon />}
               onClick={onOpenScript}
-              className="rounded-[6px] text-[14px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#2DC3E180]"
+              className="rounded-[6px] text-[14px] focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#2DC3E180]"
               contentClassName="text-[14px] leading-[20px]"
               style={{ alignSelf: 'flex-start', marginLeft: '32px', fontFamily: FONT, lineHeight: '20px' }}
             >

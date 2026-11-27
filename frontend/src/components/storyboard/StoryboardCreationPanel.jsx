@@ -133,7 +133,7 @@ function CandidateItem({ item, onSelect, onPreview, onDownload }) {
       aria-label={item.is_finalized ? '取消定稿' : '设为定稿'}
       style={{ width: '100px', height: '100px', position: 'relative', overflow: 'hidden', flexShrink: 0, borderRadius: '6px', border: `1px solid ${item.is_finalized ? '#2DC3E1' : hovered ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)'}`, background: '#1D1E1E', padding: 0, cursor: 'pointer', display: 'block', transition: 'border-color 120ms, box-shadow 120ms', boxShadow: hovered ? '0 4px 16px rgba(0,0,0,0.35)' : 'none' }}
     >
-      <StoryboardMediaPreview media={item} />
+      <StoryboardMediaPreview media={item} showErrorLabel />
       <span style={{ position: 'absolute', left: '4px', top: '4px', padding: '1px 4px', borderRadius: '2px', background: '#00000099', color: '#FFFFFFCC', fontFamily: FONT, fontSize: '10px', lineHeight: '14px' }}>{isVideo ? '视频' : '图片'}</span>
       <Checkbox
         checked={item.is_finalized}

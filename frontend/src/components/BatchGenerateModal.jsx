@@ -80,7 +80,7 @@ function RadioGroup({ label, value, options, onChange }) {
             >
               <div className="shrink-0 relative w-[16px] h-[16px]">
                 <div
-                  className="rounded-full border border-solid outline outline-1 outline-[#00000080] w-[16px] h-[16px] transition-colors"
+                  className="rounded-full border border-solid outline outline-[1px] outline-[#00000080] w-[16px] h-[16px] transition-colors"
                   style={{ backgroundColor: checked ? '#2DC3E1' : '#090909', borderColor: '#FFFFFF33' }}
                 />
                 {checked && (
@@ -347,7 +347,7 @@ export default function BatchGenerateModal({ open, onClose, onConfirm, generatin
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center h-[36px] shrink-0 rounded-lg px-[16px] gap-[4px] bg-[#161616] border border-solid border-[#FFFFFF0D] outline outline-1 outline-[#00000080] transition-colors hover:bg-[#1D1E1E] active:bg-[#111111]"
+            className="flex items-center h-[36px] shrink-0 rounded-lg px-[16px] gap-[4px] bg-[#161616] border border-solid border-[#FFFFFF0D] outline outline-[1px] outline-[#00000080] transition-colors hover:bg-[#1D1E1E] active:bg-[#111111]"
             style={{ boxShadow: '#00000066 3px 3px 8px' }}
           >
             <span className="text-sm/[18px] text-[#FFFFFF99]" style={{ fontFamily: FONT }}>取消</span>
@@ -356,7 +356,7 @@ export default function BatchGenerateModal({ open, onClose, onConfirm, generatin
             type="button"
             onClick={handleConfirm}
             disabled={generating || modelsLoading || !modelList.some(item => item.value === model) || (parametersOnly && (!model || !resolutionOptions.some((o) => o.value === resolution) || !ratioOptions.some((o) => o.value === ratio)))}
-            className="flex items-center h-[36px] shrink-0 rounded-lg px-[16px] gap-[4px] bg-[#2DC3E1] bg-origin-border border border-solid border-[#FFFFFF33] outline outline-1 outline-[#00000080] transition-colors hover:bg-[#53D3ED] active:bg-[#139EBA] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center h-[36px] shrink-0 rounded-lg px-[16px] gap-[4px] bg-[#2DC3E1] bg-origin-border border border-solid border-[#FFFFFF33] outline outline-[1px] outline-[#00000080] transition-colors hover:bg-[#53D3ED] active:bg-[#139EBA] disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ backgroundImage: ACCENT_BUTTON_GRADIENT }}
           >
             <span className="text-sm/[18px] font-medium text-[#090909]" style={{ fontFamily: FONT_MEDIUM }}>

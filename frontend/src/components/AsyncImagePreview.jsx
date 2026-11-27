@@ -9,7 +9,7 @@ export default function AsyncImagePreview(props) {
   return <ImagePreviewSession key={[props.src, props.fallbackSrc].join('|')} {...props} />;
 }
 
-function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName, fallbackSrc, decorative = false, onMouseDown, resolveSrc, plain = false, visual = false, retryOnError = true, showRetry = retryOnError, automaticRecovery = false, timeoutMs }) {
+function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName, fallbackSrc, decorative = false, onMouseDown, resolveSrc, plain = false, visual = false, retryOnError = true, showRetry = retryOnError, showErrorLabel = true, automaticRecovery = false, timeoutMs, onLoadError }) {
   const [resolution, setResolution] = useState({ status: src ? 'loading' : 'error' });
   const loader = useRef(null);
   useEffect(() => {
@@ -28,7 +28,7 @@ function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName,
       backgroundColor: plain ? 'transparent' : 'var(--color-stroke-normal)',
       overflow: 'hidden', flexShrink: 0, ...style,
     }}>
-      {visual && !automaticRecovery && <VisualMediaStatus status={status} showRetry={showRetry} onRetry={src && !decorative ? () => loader.current?.retry() : undefined} />}
+      {visual && !automaticRecovery && <VisualMediaStatus status={status} showRetry={showRetry} showErrorLabel={showErrorLabel} onRetry={src && !decorative ? () => loader.current?.retry() : undefined} />}
       {(!visual || automaticRecovery) && status === 'loading' && (
         <div aria-label="图片加载中" role="status" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <DotsLoading size={4} color="var(--color-brand-main)" gap={3} />
@@ -51,7 +51,7 @@ function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName,
       )}
       {resolvedSrc && status !== 'error' && (
         <img className={imageClassName} draggable={false} key={resolution.attempt} src={resolvedSrc} alt={alt}
-          onLoad={resolution.onLoad} onError={resolution.onError}
+          onLoad={resolution.onLoad} onError={(event) => { resolution.onError(event); onLoadError?.(event); }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...imageStyle, opacity: status === 'loaded' ? 1 : 0 }} />
       )}
     </div>

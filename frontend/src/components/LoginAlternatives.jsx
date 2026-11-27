@@ -29,7 +29,7 @@ export default function LoginAlternatives({ onWechat, onPhone, showHeading = tru
       }
     }
   };
-  const entryClass = 'flex min-w-0 flex-1 items-center justify-center gap-[8px] h-[32px] rounded-full border border-stroke-normal bg-[#171717] text-text-secondary text-[12px] leading-[16px] cursor-pointer hover:border-stroke-accent hover:text-text-primary focus-visible:outline-1 focus-visible:outline-brand-main';
+  const entryClass = 'flex min-w-0 flex-1 items-center justify-center gap-[8px] h-[32px] rounded-full border border-stroke-normal bg-[#171717] text-text-secondary text-[12px] leading-[16px] cursor-pointer hover:border-stroke-accent hover:text-text-primary focus-visible:outline-[1px] focus-visible:outline-brand-main';
   return (
     <div className="flex w-full shrink-0 flex-col items-center gap-[16px] px-[32px] pb-[32px] bg-surface-modal" style={{ paddingTop: showHeading ? 24 : 8 }}>
       {showHeading && <div className="flex w-full items-center gap-[16px]">

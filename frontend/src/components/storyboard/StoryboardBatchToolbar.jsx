@@ -18,6 +18,7 @@ import StoryboardEditMenu from './StoryboardEditMenu';
  * ─── 更新记录 ───────────────────────────────────────────────────────
  *   2026-10-15  剪辑入口委托 StoryboardEditMenu，工具栏仍不调用 API
  *   2026-07-15  从 StoryboardPage 抽离批量生成和批量下载工具栏展示层
+ *   2026-11-27  批量生成和批量下载入口统一使用 Secondary 样式
  */
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -142,11 +143,11 @@ export default function StoryboardBatchToolbar({
               </Button>
             </>
           ) : (
-            <Button variant="primary" size="large" icon={<BatchImageIcon />} loading={generationDisabled} disabled={generationDisabled} onClick={() => setBatchExpanded(true)}>
+            <Button variant="secondary" size="large" icon={<BatchImageIcon />} loading={generationDisabled} disabled={generationDisabled} onClick={() => setBatchExpanded(true)}>
               批量生成
             </Button>
           )}
-          <Button variant="primary" size="large" icon={<DownloadIcon />} disabled={generationDisabled} onClick={onEnterDownloadMode}>批量下载</Button>
+          <Button variant="secondary" size="large" icon={<DownloadIcon />} disabled={generationDisabled} onClick={onEnterDownloadMode}>批量下载</Button>
           <StoryboardEditMenu {...editContext} icon={<EditIcon />} onStartEdit={onStartEdit} />
         </>
       )}

@@ -564,7 +564,7 @@ function DeleteVerifyDialog({ maskedPhone, onConfirm, onCancel }) {
             type="button"
             disabled={loading || sending || (maskedPhone && !code)}
             onClick={handleConfirm}
-            className="[font-synthesis:none] flex items-center justify-center h-9 px-[16px] rounded-medium shrink-0 bg-btn-danger-bg-normal hover:bg-btn-danger-bg-hover active:bg-btn-danger-bg-active border border-btn-danger-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 antialiased"
+            className="[font-synthesis:none] flex items-center justify-center h-[36px] px-[16px] rounded-medium shrink-0 bg-btn-danger-bg-normal hover:bg-btn-danger-bg-hover active:bg-btn-danger-bg-active border border-btn-danger-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 antialiased"
             style={{ cursor: loading || sending || (maskedPhone && !code) ? 'default' : 'pointer', opacity: loading || sending || (maskedPhone && !code) ? 0.5 : 1 }}
           >
             <span className="text-btn-danger-text text-font-size-14 font-font-weight-medium shrink-0" style={{ fontFamily: FONT_MEDIUM }}>

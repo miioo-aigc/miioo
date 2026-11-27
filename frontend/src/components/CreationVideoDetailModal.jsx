@@ -429,7 +429,7 @@ export default function CreationVideoDetailModal({
 
             {/* Scrollable content area */}
             <div className="flex-1 overflow-y-auto min-h-0">
-              <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+              <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
             {/* Prompt */}
             <div className="flex flex-col py-[16px] px-[20px] gap-[10px]">
               <div className="flex items-center justify-between w-full">
@@ -449,7 +449,7 @@ export default function CreationVideoDetailModal({
             {/* Reference */}
             {isFrameReference ? (
               <>
-                <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+                <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
                 <div className="flex py-[16px] px-[20px] gap-[12px]">
                   <div className="flex flex-col items-start gap-[12px] flex-1 h-fit">
                     <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
@@ -491,7 +491,7 @@ export default function CreationVideoDetailModal({
               <>
                 {refImages.length > 0 && (
                   <>
-                    <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+                    <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
                     <div className="flex flex-col py-[16px] px-[20px] gap-[12px]">
                       <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
                         参考图
@@ -515,7 +515,7 @@ export default function CreationVideoDetailModal({
                 )}
                 {refVideos.length > 0 && (
                   <>
-                    <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+                    <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
                     <div className="flex flex-col py-[16px] px-[20px] gap-[12px]">
                       <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
                         参考视频
@@ -531,7 +531,7 @@ export default function CreationVideoDetailModal({
                 )}
                 {refAudios.length > 0 && (
                   <>
-                    <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+                    <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
                     <div className="flex flex-col py-[16px] px-[20px] gap-[12px]">
                       <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
                         参考音频
@@ -555,7 +555,7 @@ export default function CreationVideoDetailModal({
             )}
 
             {/* Generation params */}
-            <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+            <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
             <div className="flex flex-col py-[16px] px-[20px] gap-[12px] bg-[#161616]">
               <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
                 生成参数
@@ -625,7 +625,7 @@ export default function CreationVideoDetailModal({
             {/* AI generation time */}
             {createdAt && (
               <>
-                <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+                <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
                 <div className="flex flex-row items-center justify-start w-[340px] py-[16px] px-[20px] gap-[4px] shrink-0 bg-[#161616]">
                   <div className="flex-1 tracking-[0.72px] uppercase font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[12px]/[14px]">
                     AI 生成时间
@@ -637,7 +637,7 @@ export default function CreationVideoDetailModal({
               </>
             )}
 
-              <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
+              <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
             </div>
 
             {historyMode && <div

@@ -51,7 +51,7 @@ export function CreationManualButton() {
   return (
     <button
       type="button"
-      className="flex items-center rounded-[7px] gap-1 h-9 py-0 bg-transparent border-0 cursor-pointer"
+      className="flex items-center rounded-[7px] gap-[4px] h-[36px] py-0 bg-transparent border-0 cursor-pointer"
       onClick={() => { if (CREATION_MANUAL_URL) window.open(CREATION_MANUAL_URL, '_blank'); }}
       {...pointerProps}
     >
@@ -75,7 +75,7 @@ export function LoginButton({ onClick }) {
   return (
     <button
       type="button"
-      className="flex flex-col h-[36px] shrink-0 rounded-full p-px relative overflow-hidden cursor-pointer border-0 bg-transparent"
+      className="flex flex-col h-[36px] shrink-0 rounded-full p-[1px] relative overflow-hidden cursor-pointer border-0 bg-transparent"
       style={{
         boxShadow: pressed ? 'none' : '#00000066 3px 3px 8px',
         transition: 'box-shadow 120ms ease',

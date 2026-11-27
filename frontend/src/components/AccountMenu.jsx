@@ -50,7 +50,7 @@ function MenuItem({ icon: Icon, label, onClick }) {
 }
 
 function Divider() {
-  return <div className="self-stretch h-px bg-stroke-normal mx-[4px] flex-shrink-0" />;
+  return <div className="self-stretch h-[1px] bg-stroke-normal mx-[4px] flex-shrink-0" />;
 }
 
 function formatStorage(bytes) {
@@ -244,7 +244,7 @@ className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4p
             />
             {isAdmin && onGoToAdmin && (
               <>
-                <div className="self-stretch h-px bg-stroke-normal mx-[4px] flex-shrink-0" />
+                <div className="self-stretch h-[1px] bg-stroke-normal mx-[4px] flex-shrink-0" />
                 <button
                   type="button"
                   className="flex items-center gap-[4px] px-[12px] py-[8px] self-stretch rounded-md cursor-pointer w-full text-left border-0"

@@ -73,7 +73,7 @@ export default function Tabs({
                     type="button"
                     aria-label={opt.decrementAriaLabel || '减少集数'}
                     onClick={(event) => handleStepperClick(event, -1)}
-                    className="absolute left-[8px] top-1/2 flex h-[24px] w-[24px] -translate-y-1/2 items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[18px] leading-[18px] text-[#FFFFFF99] transition-colors hover:bg-[#FFFFFF14] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#2DC3E1]"
+                    className="absolute left-[8px] top-1/2 flex h-[24px] w-[24px] -translate-y-1/2 items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[18px] leading-[18px] text-[#FFFFFF99] transition-colors hover:bg-[#FFFFFF14] hover:text-white focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#2DC3E1]"
                   >
                     −
                   </button>
@@ -97,7 +97,7 @@ export default function Tabs({
                     type="button"
                     aria-label={opt.incrementAriaLabel || '增加集数'}
                     onClick={(event) => handleStepperClick(event, 1)}
-                    className="absolute right-[8px] top-1/2 flex h-[24px] w-[24px] -translate-y-1/2 items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[18px] leading-[18px] text-[#FFFFFF99] transition-colors hover:bg-[#FFFFFF14] hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#2DC3E1]"
+                    className="absolute right-[8px] top-1/2 flex h-[24px] w-[24px] -translate-y-1/2 items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[18px] leading-[18px] text-[#FFFFFF99] transition-colors hover:bg-[#FFFFFF14] hover:text-white focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#2DC3E1]"
                   >
                     +
                   </button>
@@ -128,7 +128,7 @@ export default function Tabs({
 
   return (
     <div
-      className="[font-synthesis:none] antialiased flex items-baseline pt-3 pb-[10px] relative"
+      className="[font-synthesis:none] antialiased flex items-baseline pt-[12px] pb-[10px] relative"
       style={{ gap }}
     >
       {options.map((opt) => {
@@ -138,7 +138,7 @@ export default function Tabs({
         let btnClass = 'bg-transparent border-0 p-0 cursor-pointer';
         if (active && hasUnderline) {
           // border-0 先清空所有边框，border-b-2 longhand 单独恢复底边，实现"仅底部下划线"
-          btnClass = 'flex items-center gap-[4px] pb-[6px] border-0 border-b-2 border-b-solid border-b-[#2DC3E1] bg-transparent p-0 cursor-pointer';
+          btnClass = 'flex items-center gap-[4px] pb-[6px] border-0 border-b-[2px] border-b-solid border-b-[#2DC3E1] bg-transparent p-0 cursor-pointer';
         }
 
         // ── 文字颜色 ──────────────────────────────────────────────
@@ -175,7 +175,7 @@ export default function Tabs({
 
       {/* 底部全宽分隔线：仅 underline 变体渲染 */}
       {hasSeparator && (
-        <span className="h-px absolute left-0 right-0 top-[39px] bg-[#FFFFFF14] pointer-events-none" />
+        <span className="h-[1px] absolute left-0 right-0 top-[39px] bg-[#FFFFFF14] pointer-events-none" />
       )}
     </div>
   );

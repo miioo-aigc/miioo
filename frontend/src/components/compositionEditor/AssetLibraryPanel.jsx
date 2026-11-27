@@ -173,7 +173,7 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
             <button
               type="button"
               onClick={onFetch}
-              className="self-center flex items-center h-9 rounded-medium px-[16px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover border border-btn-primary-border cursor-pointer"
+              className="self-center flex items-center h-[36px] rounded-medium px-[16px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover border border-btn-primary-border cursor-pointer"
             >
               <span className="text-btn-primary-text text-font-size-14" style={{ fontFamily: FONT }}>重试</span>
             </button>
@@ -193,7 +193,7 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
             {visiblePendingAssets.map((pendingAsset, index) => (
               <div key={`pending-${index}`} role="status" aria-live="polite" aria-busy="true" className="flex min-w-0 flex-col gap-[6px]">
                 <div className="relative overflow-hidden flex aspect-video w-full items-center justify-center gap-[8px] rounded-[8px] border border-white-10 bg-neutral-500 text-[12px] text-text-secondary">
-                  <span aria-hidden="true" className="h-[16px] w-[16px] animate-spin rounded-full border-2 border-white/20 border-t-brand-main" />
+                  <span aria-hidden="true" className="h-[16px] w-[16px] animate-spin rounded-full border-[2px] border-white/20 border-t-brand-main" />
                   {pendingAsset.label}
                   <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[33.333%]" style={{ background: 'linear-gradient(to top, var(--color-black-50), transparent)' }} />
                   <span className="absolute bottom-[4px] left-[8px] right-[8px] truncate text-font-size-14 text-text-primary" title={pendingAsset.name}>{pendingAsset.name}</span>
@@ -247,7 +247,7 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
                     type="button"
                     aria-label={`从素材区移除${asset.name || '素材'}`}
                     onClick={(event) => { event.stopPropagation(); onRemoveAsset?.(asset); }}
-                    className="absolute bottom-[6px] right-[6px] hidden h-[20px] w-[20px] cursor-pointer items-center justify-center rounded-[4px] bg-black/40 text-[#FF4D5A] transition-colors hover:bg-black/65 hover:text-[#FF7A83] group-hover:flex focus-visible:flex focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#FF4D5A]"
+                    className="absolute bottom-[6px] right-[6px] hidden h-[20px] w-[20px] cursor-pointer items-center justify-center rounded-[4px] bg-black/40 text-[#FF4D5A] transition-colors hover:bg-black/65 hover:text-[#FF7A83] group-hover:flex focus-visible:flex focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#FF4D5A]"
                   >
                     <DeleteIcon size={16} color="currentColor" aria-hidden="true" />
                   </button>

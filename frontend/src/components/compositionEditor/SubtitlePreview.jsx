@@ -24,7 +24,7 @@ export default function SubtitlePreview({ cues }) {
     {[...cues].reverse().map(({ seg }) => {
       const style = { ...DEFAULT_SUBTITLE_STYLE, ...seg.style };
       const scale = height / 1080;
-      return <div key={seg.id} className={`pointer-events-auto absolute max-w-[90%] touch-none select-none whitespace-pre-wrap break-words ${selectedId === seg.id ? 'outline outline-1 outline-brand-main' : ''}`}
+      return <div key={seg.id} className={`pointer-events-auto absolute max-w-[90%] touch-none select-none whitespace-pre-wrap break-words ${selectedId === seg.id ? 'outline outline-[1px] outline-brand-main' : ''}`}
         style={{ left: `${style.x}%`, top: `${style.y}%`, width: 'max-content', transform: 'translate(-50%, -50%)',
           color: subtitleColorWithOpacity(style.color, style.textOpacity), fontFamily: style.fontFamily, fontSize: style.fontSize * scale, lineHeight: 1.3, textAlign: style.align,
           WebkitTextStroke: `${(style.outlineOn === false ? 0 : style.outline) * scale}px ${subtitleColorWithOpacity(style.outlineColor, style.outlineOpacity)}`, paintOrder: 'stroke fill', background: style.backgroundOn ? subtitleColorWithOpacity(style.background, style.backgroundOpacity) : 'transparent', cursor: 'move' }}

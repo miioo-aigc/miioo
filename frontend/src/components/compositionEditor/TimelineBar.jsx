@@ -525,7 +525,7 @@ export default function TimelineBar({ showToast }) {
         onDoubleClick={() => { if (seg.type === 'subtitle') document.getElementById('subtitle-text-editor')?.focus(); }}
         onPointerDown={(event) => { if (draggableSegment) startTrackPointerDrag(event, seg, win, isAudio); }}
         onClick={(event) => { event.stopPropagation(); if (selection.toggle(event, seg.id)) return; if (suppressClickRef.current) { suppressClickRef.current = false; return; } select(seg.id); seekAtPointer(event.clientX); }}
-        className={`group absolute top-0 overflow-hidden rounded-medium border-2 flex flex-col justify-between !cursor-default ${
+        className={`group absolute top-0 overflow-hidden rounded-medium border-[2px] flex flex-col justify-between !cursor-default ${
           selected
             ? 'bg-white-10 border-stroke-active'
             : 'bg-[#262626] border-transparent hover:bg-[#2d2d2d]'
@@ -608,10 +608,10 @@ export default function TimelineBar({ showToast }) {
         <div className="relative flex-shrink-0" onPointerDown={selection.startBox} onClickCapture={selection.captureClick} style={{ width: contentWidth, minWidth: '100%', minHeight: RULER_H + trackHeight + 16, height: RULER_H + trackHeight + 16 }}>
           {/* 刻度（步进自适应，每格一个刻度 + 标签） */}
           <div className="sticky top-0 z-[60] bg-neutral-200" style={{ height: RULER_H, cursor: 'pointer' }} onClick={clickTrack}>
-            {minorTicks.map((time) => <div key={time} className="absolute top-0 h-[5px] w-px bg-white/45" style={{ left: time * zoom }} />)}
+            {minorTicks.map((time) => <div key={time} className="absolute top-0 h-[5px] w-[1px] bg-white/45" style={{ left: time * zoom }} />)}
             {tickMarks.map((t) => (
               <div key={t} className="absolute top-0 flex flex-col justify-between items-start" style={{ left: t * zoom, width: tickStep * zoom, height: RULER_H }}>
-                <div className="h-[10px] w-px bg-white-70" />
+                <div className="h-[10px] w-[1px] bg-white-70" />
                 <span className="-translate-y-[4px] pl-[4px] text-[11px] text-white/75" style={{ fontFamily: FONT }}>
                   {formatTick(t)}
                 </span>
@@ -619,7 +619,7 @@ export default function TimelineBar({ showToast }) {
             ))}
             <div aria-hidden="true" className="pointer-events-none absolute top-[18px] bottom-0 w-[2px] bg-[#CCCCCC]" style={{ left: playheadLeft, transform: 'translateX(-1px)' }} />
             <div className="absolute inset-0 cursor-grab touch-none active:cursor-grabbing" onPointerDown={dragPlayhead} onPointerMove={movePlayhead} onPointerUp={endPlayheadDrag} onPointerCancel={endPlayheadDrag} aria-label="拖动播放游标" />
-            <button type="button" aria-label="播放游标手柄" className="absolute top-0 flex h-[24px] w-[24px] cursor-grab touch-none items-start justify-center border-0 bg-transparent p-0 active:cursor-grabbing focus-visible:outline focus-visible:outline-1 focus-visible:outline-white-60" style={{ left: playheadLeft, transform: 'translateX(-50%)' }} onPointerDown={dragPlayhead} onPointerMove={movePlayhead} onPointerUp={endPlayheadDrag} onPointerCancel={endPlayheadDrag}>
+            <button type="button" aria-label="播放游标手柄" className="absolute top-0 flex h-[24px] w-[24px] cursor-grab touch-none items-start justify-center border-0 bg-transparent p-0 active:cursor-grabbing focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-white-60" style={{ left: playheadLeft, transform: 'translateX(-50%)' }} onPointerDown={dragPlayhead} onPointerMove={movePlayhead} onPointerUp={endPlayheadDrag} onPointerCancel={endPlayheadDrag}>
               <span className="pointer-events-none h-[18px] w-[12px] rounded-b-[6px] bg-[#CCCCCC]" />
             </button>
           </div>
@@ -654,7 +654,7 @@ export default function TimelineBar({ showToast }) {
         <button type="button" onClick={zoomOut} disabled={zoom <= ZOOM_MIN} aria-label="缩小时间线" title="缩小" className="flex h-[24px] w-[24px] items-center justify-center text-white-80 hover:text-white cursor-pointer border-0 bg-transparent disabled:text-text-disabled disabled:cursor-not-allowed">
           <ZoomOutIcon />
         </button>
-        <input type="range" aria-label="时间线缩放" aria-valuetext={`${Math.round(zoom)} 像素每秒`} min={0} max={100} step={0.1} value={100 * Math.log(zoom / ZOOM_MIN) / Math.log(ZOOM_MAX / ZOOM_MIN)} onChange={(event) => setZoom(ZOOM_MIN * (ZOOM_MAX / ZOOM_MIN) ** (Number(event.target.value) / 100))} className="h-[4px] w-[112px] shrink-0 cursor-pointer appearance-none rounded-full bg-white-10 accent-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-white-60 [&::-webkit-slider-thumb]:h-[12px] [&::-webkit-slider-thumb]:w-[12px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-moz-range-thumb]:h-[12px] [&::-moz-range-thumb]:w-[12px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white" style={{ backgroundImage: `linear-gradient(to right, rgba(255,255,255,0.4) ${100 * Math.log(zoom / ZOOM_MIN) / Math.log(ZOOM_MAX / ZOOM_MIN)}%, transparent 0)` }} />
+        <input type="range" aria-label="时间线缩放" aria-valuetext={`${Math.round(zoom)} 像素每秒`} min={0} max={100} step={0.1} value={100 * Math.log(zoom / ZOOM_MIN) / Math.log(ZOOM_MAX / ZOOM_MIN)} onChange={(event) => setZoom(ZOOM_MIN * (ZOOM_MAX / ZOOM_MIN) ** (Number(event.target.value) / 100))} className="h-[4px] w-[112px] shrink-0 cursor-pointer appearance-none rounded-full bg-white-10 accent-white focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-white-60 [&::-webkit-slider-thumb]:h-[12px] [&::-webkit-slider-thumb]:w-[12px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-moz-range-thumb]:h-[12px] [&::-moz-range-thumb]:w-[12px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white" style={{ backgroundImage: `linear-gradient(to right, rgba(255,255,255,0.4) ${100 * Math.log(zoom / ZOOM_MIN) / Math.log(ZOOM_MAX / ZOOM_MIN)}%, transparent 0)` }} />
         <button type="button" onClick={zoomIn} disabled={zoom >= ZOOM_MAX} aria-label="放大时间线" title="放大" className="flex h-[24px] w-[24px] items-center justify-center text-white-80 hover:text-white cursor-pointer border-0 bg-transparent disabled:text-text-disabled disabled:cursor-not-allowed">
           <ZoomInIcon />
         </button>

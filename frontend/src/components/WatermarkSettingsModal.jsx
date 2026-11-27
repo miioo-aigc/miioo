@@ -184,7 +184,7 @@ export default function WatermarkSettingsModal({ onClose, showToast }) {
               }}
               onMouseDown={() => setSavePressed(true)}
               onMouseUp={() => setSavePressed(false)}
-              className="flex flex-col h-[36px] shrink-0 rounded-[8px] [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-px cursor-pointer disabled:cursor-not-allowed disabled:[background-image:none]"
+              className="flex flex-col h-[36px] shrink-0 rounded-[8px] [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] cursor-pointer disabled:cursor-not-allowed disabled:[background-image:none]"
               style={{
                 backgroundImage: loading ? 'none' : 'linear-gradient(in oklab 148.76deg, oklab(94.7% -0.078 -0.022 / 30%) 3.64%, oklab(75.5% -0.102 -0.072 / 0%) 42.81%), linear-gradient(in oklab 180deg, #FFFFFF14, #FFFFFF14)',
               }}

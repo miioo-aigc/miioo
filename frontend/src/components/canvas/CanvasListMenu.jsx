@@ -46,7 +46,7 @@ export default function CanvasListMenu({ canvases, activeCanvasId, busy, onSelec
         </Tooltip>
       </div>)}
     </div>
-    <div className="my-[4px] h-px bg-stroke-normal" />
+    <div className="my-[4px] h-[1px] bg-stroke-normal" />
     <button type="button" disabled={busy} onClick={onCreateCanvas} className="flex h-[32px] w-full items-center gap-[4px] rounded-[6px] border-0 bg-transparent px-[10px] text-[13px] text-text-secondary hover:bg-white-5 hover:text-text-primary disabled:cursor-wait"><SquarePlus size={16} strokeWidth={1.7} />新增画布</button>
     <button type="button" disabled={busy} onClick={onImport} className="flex h-[32px] w-full items-center gap-[4px] rounded-[6px] border-0 bg-transparent px-[10px] text-[13px] text-text-secondary hover:bg-white-5 hover:text-text-primary disabled:cursor-wait"><FileInput size={16} strokeWidth={1.7} />导入画布文件</button>
     {more && createPortal(<div onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>

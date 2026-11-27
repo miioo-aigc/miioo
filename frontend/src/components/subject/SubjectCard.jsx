@@ -188,7 +188,7 @@ export function SubjectCard({ name, desc, imageUrl, voice, voiceName, voicePrevi
           <SubjectMoreMenu onDownload={onDownloadImage} onDelete={onDeleteSubject} />
         </div>
       </div>
-      <div className="flex flex-col gap-1.5 self-stretch shrink-0 bg-[#1A1A1A] p-3">
+      <div className="flex flex-col gap-[6px] self-stretch shrink-0 bg-[#1A1A1A] p-[12px]">
         <div className="inline-block font-medium text-[#FFFFFFE6] text-sm/5 truncate max-w-full" style={{ fontFamily: FONT_MEDIUM, height: '20px' }}>{name}</div>
         <div className="text-[#FFFFFF66] line-clamp-2" style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '17px', flex: '0 1 auto', height: '34px' }}>{desc}</div>
         {onVoiceClick !== undefined && (

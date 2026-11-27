@@ -187,7 +187,7 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
           wrapperClassName="canvas-node-navigator__search-field"
           inputClassName="canvas-node-navigator__search-input"
           suffix={<Button type="submit" variant="secondary" size="small"
-            className="canvas-node-navigator__search-button !h-6 !rounded-[6px] !px-2">搜索</Button>} />
+            className="canvas-node-navigator__search-button !h-[24px] !rounded-[6px] !px-[8px]">搜索</Button>} />
         <Tooltip variant="canvas" label={viewMode === 'grid' ? '切换为列表展示' : '切换为宫格展示'}>
           <Button variant="secondary" size="large" iconOnly
             className="canvas-node-navigator__view-toggle"

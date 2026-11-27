@@ -42,7 +42,7 @@ export default function SeedanceResolutionDialog({ open, onClose }) {
           <div style={{ alignSelf: 'stretch', fontFamily: FONT, fontSize: '14px', lineHeight: '175%', color: '#EB8B14' }}>不支持1080P、2K、4K</div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '16px 24px' }}>
-          <Button variant="accent" onClick={onClose} className="h-9 rounded-[8px] px-[16px]" style={{ background: '#EB8B14', backgroundImage: 'none', borderColor: '#FFFFFF33', outline: '1px solid #00000080' }}>
+          <Button variant="accent" onClick={onClose} className="h-[36px] rounded-[8px] px-[16px]" style={{ background: '#EB8B14', backgroundImage: 'none', borderColor: '#FFFFFF33', outline: '1px solid #00000080' }}>
             <span style={{ fontFamily: FONT_MEDIUM, fontWeight: 500, color: '#FFFFFF' }}>我知道了</span>
           </Button>
         </div>

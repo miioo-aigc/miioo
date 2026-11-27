@@ -228,7 +228,7 @@ function PrimaryButton({ children, className = '', innerClassName = '', onClick,
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`group flex shrink-0 rounded-lg p-[1px] outline outline-1 outline-stroke-outline ${BUTTON_SHADOW_CLASS} ${className} disabled:opacity-40 disabled:pointer-events-none`}
+      className={`group flex shrink-0 rounded-lg p-[1px] outline outline-[1px] outline-stroke-outline ${BUTTON_SHADOW_CLASS} ${className} disabled:opacity-40 disabled:pointer-events-none`}
       style={{ backgroundImage: PRIMARY_BUTTON_GRADIENT }}
     >
       <div className={`flex grow items-center justify-center gap-[4px] rounded-[7px] bg-btn-primary-bg-normal transition-colors group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active ${innerClassName}`}>
@@ -285,7 +285,7 @@ function CardIconButton({ icon, onClick, disabled = false }) {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="group flex flex-col rounded-lg shrink-0 [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-px size-[32px] disabled:opacity-40 disabled:pointer-events-none"
+      className="group flex flex-col rounded-lg shrink-0 [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] size-[32px] disabled:opacity-40 disabled:pointer-events-none"
       style={{ backgroundImage: PRIMARY_BUTTON_GRADIENT }}
     >
       <div className="flex items-center grow shrink basis-[0%] rounded-[7px] gap-[4px] justify-center bg-[#161616] transition-colors group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active">
@@ -301,7 +301,7 @@ function CardTextButton({ icon, label, onClick, disabled = false }) {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="group flex flex-col h-[32px] rounded-lg [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-px disabled:opacity-40 disabled:pointer-events-none"
+      className="group flex flex-col h-[32px] rounded-lg [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] disabled:opacity-40 disabled:pointer-events-none"
       style={{ backgroundImage: PRIMARY_BUTTON_GRADIENT }}
     >
       <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[16px] gap-[4px] justify-center bg-[#161616] transition-colors group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active">
@@ -354,10 +354,10 @@ function InfoRow({ label, value }) {
 
 function TextInput({ value, onChange, placeholder, readOnly = false, disabled = false }) {
   const baseClassName = disabled
-    ? 'h-9 w-full rounded-lg bg-input-bg-disabled px-[12px] pr-[6px] text-sm/4.5 text-input-text-hint outline outline-1 outline-stroke-outline placeholder:text-input-text-hint'
+    ? 'h-[36px] w-full rounded-lg bg-input-bg-disabled px-[12px] pr-[6px] text-sm/4.5 text-input-text-hint outline outline-[1px] outline-stroke-outline placeholder:text-input-text-hint'
     : readOnly
-      ? 'h-9 w-full rounded-lg bg-neutral-300 px-[12px] pr-[6px] text-sm/4.5 text-text-hint outline outline-1 outline-stroke-outline transition-colors hover:outline-stroke-accent focus:outline-stroke-active'
-      : 'h-9 w-full rounded-lg border border-solid border-input-border-normal bg-input-bg-normal px-[12px] pr-[6px] text-sm/4.5 text-input-text-content outline outline-1 outline-stroke-outline transition-colors placeholder:text-text-hint hover:border-input-border-hover hover:bg-input-bg-hover focus:border-input-border-focus focus:bg-input-bg-focus focus:[box-shadow:0px_0px_10px_var(--color-glow)] focus:[mix-blend-mode:lighten]';
+      ? 'h-[36px] w-full rounded-lg bg-neutral-300 px-[12px] pr-[6px] text-sm/4.5 text-text-hint outline outline-[1px] outline-stroke-outline transition-colors hover:outline-stroke-accent focus:outline-stroke-active'
+      : 'h-[36px] w-full rounded-lg border border-solid border-input-border-normal bg-input-bg-normal px-[12px] pr-[6px] text-sm/4.5 text-input-text-content outline outline-[1px] outline-stroke-outline transition-colors placeholder:text-text-hint hover:border-input-border-hover hover:bg-input-bg-hover focus:border-input-border-focus focus:bg-input-bg-focus focus:[box-shadow:0px_0px_10px_var(--color-glow)] focus:[mix-blend-mode:lighten]';
   return (
     <input
       type="text"
@@ -402,7 +402,7 @@ function Field({ label, children }) {
 //   );
 // }
 
-const CARD_BASE = 'relative flex flex-col justify-center gap-3 px-[16px] py-3 rounded-lg h-[280px] overflow-clip text-xs/4 cursor-pointer transition-colors';
+const CARD_BASE = 'relative flex flex-col justify-center gap-[12px] px-[16px] py-[12px] rounded-lg h-[280px] overflow-clip text-xs/4 cursor-pointer transition-colors';
 // OneLinkAI 高亮变体（蓝紫底 + 描边）
 const CARD_VARIANT_ONELINK = 'bg-[#647DF533] border border-solid border-[#647DF580] hover:bg-[#647DF566] active:bg-[#647DF54D]';
 // 其他服务商普通变体（深色底）
@@ -414,7 +414,7 @@ function CardAccentButton({ children, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-9 shrink-0 items-center justify-center gap-[4px] rounded-lg border border-solid border-[#FFFFFFCC] bg-white bg-origin-border px-[16px] transition-[filter] hover:brightness-105 active:brightness-95"
+      className="flex h-[36px] shrink-0 items-center justify-center gap-[4px] rounded-lg border border-solid border-[#FFFFFFCC] bg-white bg-origin-border px-[16px] transition-[filter] hover:brightness-105 active:brightness-95"
       style={{ backgroundImage: CARD_ACCENT_BUTTON_GRADIENT }}
     >
       <div className="shrink-0 text-center text-base/5 font-medium text-[#090909]" style={{ fontFamily: FONT_MEDIUM }}>
@@ -428,7 +428,7 @@ function InitialProviderCard({ onConfigure, onToggle }) {
   return (
     <div className={`${CARD_BASE} ${CARD_VARIANT_ONELINK}`} onClick={onConfigure}>
       <CardWatermark />
-      <div className="relative flex items-center justify-between gap-3 self-stretch">
+      <div className="relative flex items-center justify-between gap-[12px] self-stretch">
         <div className="flex-1 text-base/5 font-medium text-white" style={{ fontFamily: FONT_MEDIUM }}>
           OneLinkAI
         </div>
@@ -448,7 +448,7 @@ function InitialProviderCard({ onConfigure, onToggle }) {
 function UnconfiguredProviderCard({ name, onConfigure }) {
   return (
     <div className={`${CARD_BASE} ${CARD_VARIANT_DEFAULT}`} onClick={onConfigure}>
-      <div className="flex items-center justify-between gap-3 self-stretch">
+      <div className="flex items-center justify-between gap-[12px] self-stretch">
         <div className="flex-1 text-base/5 font-medium text-white" style={{ fontFamily: FONT_MEDIUM }}>
           {name}
         </div>
@@ -457,7 +457,7 @@ function UnconfiguredProviderCard({ name, onConfigure }) {
         </div>
       </div>
       <div className="flex flex-1 items-center justify-center self-stretch">
-        <PrimaryButton className="h-9" innerClassName="px-[15px]" textClassName="text-[#FFFFFFCC]" onClick={(e) => { e.stopPropagation(); onConfigure(); }}>
+        <PrimaryButton className="h-[36px]" innerClassName="px-[15px]" textClassName="text-[#FFFFFFCC]" onClick={(e) => { e.stopPropagation(); onConfigure(); }}>
           开始配置
         </PrimaryButton>
       </div>
@@ -469,7 +469,7 @@ function ConfiguredProviderCard({ title, modelCount, date, enabled, onEdit, onTe
   return (
     <div className={`${CARD_BASE} ${isOneLink ? CARD_VARIANT_ONELINK : CARD_VARIANT_DEFAULT}`} onClick={onEdit}>
       {isOneLink && <CardWatermark />}
-      <div className="relative flex items-center gap-3 self-stretch justify-between">
+      <div className="relative flex items-center gap-[12px] self-stretch justify-between">
         <div className="flex-1 font-medium text-white text-base/5" style={{ fontFamily: FONT_MEDIUM }}>
           {title}
         </div>
@@ -477,7 +477,7 @@ function ConfiguredProviderCard({ title, modelCount, date, enabled, onEdit, onTe
           <StatusSwitch on={enabled} onClick={onToggle} />
         </div>
       </div>
-      <div className="relative flex flex-col items-start gap-3 self-stretch flex-1">
+      <div className="relative flex flex-col items-start gap-[12px] self-stretch flex-1">
         <InfoRow label="已配置模型" value={`${modelCount}个`} />
         <InfoRow label="添加时间" value={date} />
       </div>
@@ -606,7 +606,7 @@ function MainModal({
           <br />
           如果您有其他厂商的API接入需求，请联系我们。
         </div>
-        <PrimaryButton className="h-9" innerClassName="px-[15px]" onClick={onComplete}>
+        <PrimaryButton className="h-[36px]" innerClassName="px-[15px]" onClick={onComplete}>
           完成
         </PrimaryButton>
       </div>
@@ -665,7 +665,7 @@ const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onS
       className="flex flex-col justify-center gap-[6px] self-stretch rounded-lg p-[12px] transition-colors hover:bg-[#FFFFFF0D]"
       style={animating ? { animation: 'model-card-disable 280ms ease' } : undefined}
     >
-      <div className="flex items-center gap-1.5 justify-between self-stretch">
+      <div className="flex items-center gap-[6px] justify-between self-stretch">
         <div className="flex items-center gap-[12px]">
           <div className="w-fit shrink-0 font-medium text-white text-sm/4.5" style={{ fontFamily: FONT_MEDIUM }}>
             {model.name}
@@ -683,7 +683,7 @@ const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onS
             {model.isDefault ? '默认中' : '设为默认'}
           </button>
         </div>
-        <div className="flex items-center gap-3 justify-end">
+        <div className="flex items-center gap-[12px] justify-end">
           <StatusSwitch on={model.enabled} onClick={onToggle} onLabel="启用" />
           {!model.enabled && (
             <button
@@ -794,12 +794,12 @@ function ConfigModelModal({
       footer={
         saveDisabled && saveDisabledTooltip ? (
           <Tooltip label={saveDisabledTooltip}>
-            <PrimaryButton className="h-9" innerClassName="px-[15px]" onClick={onSave} disabled>
+            <PrimaryButton className="h-[36px]" innerClassName="px-[15px]" onClick={onSave} disabled>
               保存
             </PrimaryButton>
           </Tooltip>
         ) : (
-          <PrimaryButton className="h-9" innerClassName="px-[15px]" onClick={onSave} disabled={saveDisabled}>
+          <PrimaryButton className="h-[36px]" innerClassName="px-[15px]" onClick={onSave} disabled={saveDisabled}>
             保存
           </PrimaryButton>
         )
@@ -826,7 +826,7 @@ function ConfigModelModal({
           <button
             type="button"
             onClick={onTest}
-            className="flex h-[30px] shrink-0 items-center justify-center gap-[4px] rounded-full border border-solid border-[#71E0FA66] bg-white bg-origin-border px-[12px] outline outline-1 outline-[#71E0FA66] transition-opacity hover:opacity-90 active:opacity-80"
+            className="flex h-[30px] shrink-0 items-center justify-center gap-[4px] rounded-full border border-solid border-[#71E0FA66] bg-white bg-origin-border px-[12px] outline outline-[1px] outline-[#71E0FA66] transition-opacity hover:opacity-90 active:opacity-80"
             style={{ backgroundImage: ACCENT_BUTTON_GRADIENT }}
           >
             <div className="text-center text-sm/4.5 font-medium text-[#000000CC]" style={{ fontFamily: FONT_MEDIUM }}>
@@ -885,7 +885,7 @@ function ConfigModelModal({
                           <button
                             type="button"
                             onClick={onAddModel}
-                            className="flex h-9 w-full shrink-0 items-center justify-center gap-[4px] rounded-lg bg-[#FFFFFF0D] px-[16px] outline-none transition-colors hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active"
+                            className="flex h-[36px] w-full shrink-0 items-center justify-center gap-[4px] rounded-lg bg-[#FFFFFF0D] px-[16px] outline-none transition-colors hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active"
                             style={{ border: '1px dashed #FFFFFF1F' }}
                           >
                             <PlusIcon className="h-[16px] w-[16px] text-[#FFFFFF99]" />
@@ -916,7 +916,7 @@ function EditModelModal({ draft, onChange, onCancel, onSave, title = '添加模�
       title={title}
       onClose={onCancel}
       footer={
-        <PrimaryButton className="h-9" innerClassName="px-[15px]" onClick={onSave} disabled={!canSave}>
+        <PrimaryButton className="h-[36px]" innerClassName="px-[15px]" onClick={onSave} disabled={!canSave}>
           添加并启用
         </PrimaryButton>
       }

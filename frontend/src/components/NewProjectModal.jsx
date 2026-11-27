@@ -100,14 +100,14 @@ function CustomStyleModal({ open, onClose, onConfirm, initialDesc = '' }) {
           <button
             type="button"
             onClick={handleClose}
-            className="flex items-center h-9 shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
+            className="flex items-center h-[36px] shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
           >
             <span className="text-btn-primary-text text-font-size-14" style={{ fontFamily: FONT }}>取消</span>
           </button>
           <button
             type="button"
             onClick={handleConfirm}
-            className="flex flex-col h-9 shrink-0 rounded-medium p-px [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer"
+            className="flex flex-col h-[36px] shrink-0 rounded-medium p-[1px] [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer"
             style={{ backgroundImage: PRIMARY_BTN_GRADIENT }}
           >
             <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[20px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active">
@@ -504,7 +504,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
                       onClick={() => setLibraryOpen(true)}
                       onMouseEnter={() => setStyleLibraryHovered(true)}
                       onMouseLeave={() => setStyleLibraryHovered(false)}
-                      className="[font-synthesis:none] flex flex-col items-center gap-1.5 flex-1 self-stretch relative antialiased text-xs/4 bg-transparent border-0 p-0 cursor-pointer"
+                      className="[font-synthesis:none] flex flex-col items-center gap-[6px] flex-1 self-stretch relative antialiased text-xs/4 bg-transparent border-0 p-0 cursor-pointer"
                     >
                       {/* 卡片容器：统一管理圆角、边框、overflow裁切 */}
                       <div
@@ -606,7 +606,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
             <button
               type="button"
               onClick={handleClose}
-              className="flex items-center h-9 shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
+              className="flex items-center h-[36px] shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
             >
               <span className="text-btn-primary-text text-font-size-14" style={{ fontFamily: FONT }}>取消</span>
             </button>
@@ -614,7 +614,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
               type="button"
               onClick={handleConfirm}
               disabled={submitting}
-              className="flex flex-col h-9 shrink-0 rounded-medium p-px [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex flex-col h-[36px] shrink-0 rounded-medium p-[1px] [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ backgroundImage: PRIMARY_BTN_GRADIENT }}
             >
               <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[20px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active">

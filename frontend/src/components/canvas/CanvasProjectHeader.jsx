@@ -33,7 +33,7 @@ export default function CanvasProjectHeader({ saveStatus, projectName, canvasNam
   };
   return <div ref={headerRef} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false); }} className="canvas-project-header absolute left-0 right-0 top-0 z-20 flex h-[60px] items-end gap-[16px] px-[24px] py-[18px] antialiased">
     <HomeLogo clickable onClick={onBackHome} />
-    <div className="h-[16px] w-px shrink-0 bg-stroke-accent" />
+    <div className="h-[16px] w-[1px] shrink-0 bg-stroke-accent" />
     <div className="flex items-center gap-[8px]">
       <Tooltip variant="canvas" label="返回画布项目列表" placement="bottom" offset={8}>
         <IconButton aria-label="返回画布项目列表" variant="link" className="!size-[18px]" onClick={onBackProjects}>

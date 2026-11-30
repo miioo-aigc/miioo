@@ -20,9 +20,9 @@ export function resolveInlineMenuAnchorRect(rect, fallbackRect) {
 }
 
 /** 视口坐标转编辑器相对坐标：默认贴光标行下方，空间不足翻到上方，并夹在视口内。 */
-export function resolveInlineMenuOffset(anchorRect, editorRect, menuWidth, menuHeight, viewportWidth, viewportHeight) {
-  const belowTop = anchorRect.bottom + MENU_GAP;
-  const aboveTop = anchorRect.top - menuHeight - MENU_GAP;
+export function resolveInlineMenuOffset(anchorRect, editorRect, menuWidth, menuHeight, viewportWidth, viewportHeight, scale = 1) {
+  const belowTop = anchorRect.bottom + MENU_GAP * scale;
+  const aboveTop = anchorRect.top - menuHeight - MENU_GAP * scale;
   const top = belowTop + menuHeight <= viewportHeight - VIEWPORT_MARGIN
     ? belowTop
     : aboveTop >= VIEWPORT_MARGIN

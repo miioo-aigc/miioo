@@ -3,23 +3,21 @@
  *
  * IndexedDB 支持结构化克隆，可临时保存本地上传的 File/Blob、资产引用和参数，
  * 避免把大文件或 Blob URL 写入 sessionStorage/localStorage。
- * 2026-11-03 配音模式与效果随草稿恢复，兼容未记录模式的旧富文本草稿。
+ * 2026-11-27 配音草稿统一恢复高级编辑能力，旧模式字段不再控制效果恢复。
  */
 
 import { DEFAULT_DUBBING_EFFECTS } from './CreationDubbingEffectsDefaults.js';
 
 export function resolveDubbingDraftState(draft) {
-  const advancedEnabled = typeof draft?.dubbingAdvancedEnabled === 'boolean'
-    ? draft.dubbingAdvancedEnabled
-    : /<[^>]+\sdata-(?:emotion|dubbing-inline-tag)(?:\s|=|>)/i.test(draft?.promptHTML ?? '');
+  const advancedEnabled = true;
   return {
     advancedEnabled,
     effects: {
       toneValues: {
         ...DEFAULT_DUBBING_EFFECTS.toneValues,
-        ...(advancedEnabled ? draft?.dubbingEffects?.toneValues : {}),
+        ...draft?.dubbingEffects?.toneValues,
       },
-      selectedEffects: advancedEnabled && Array.isArray(draft?.dubbingEffects?.selectedEffects)
+      selectedEffects: Array.isArray(draft?.dubbingEffects?.selectedEffects)
         ? [...draft.dubbingEffects.selectedEffects]
         : [],
     },

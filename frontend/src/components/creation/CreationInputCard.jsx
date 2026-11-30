@@ -7,10 +7,10 @@
  *
  * ─── 结构索引 ───────────────────────────────────────────
  *   草稿文件恢复工具                                   L113–L135
- *   InputCard 状态、Hook 与草稿接线                    L138–L499
- *   模式回退、素材选择与参数预填充                     L500–L804
- *   发送、失败/取消恢复与参数组装                      L805–L987
- *   CreationInputSurface 与弹窗组合                     L988–L1168
+ *   InputCard 状态、Hook 与草稿接线                    L139–L471
+ *   模式回退、素材选择与参数预填充                     L472–L776
+ *   发送、失败/取消恢复与参数组装                      L777–L964
+ *   CreationInputSurface 与弹窗组合                     L965–文件末尾
  *
  *   2026-08-18  配音面板改为语速/声调/音量，草稿与失败恢复同步新字段
  *   2026-08-11  图片/视频生成轮询期间保持输入区可用；IndexedDB 临时缓存各类型完整创作草稿
@@ -41,10 +41,12 @@
  *   2026-09-02  创作页首尾帧已有图片切换至不支持图片参考的全能参考时拦截切换
  * 2026-10-30 移除真人素材按钮及专属弹窗接线，保留资产库素材引用。
  * 2026-11-03 草稿同步保存高级配音模式与效果，恢复阶段防止旧状态覆盖草稿。
+ * 2026-11-27 配音统一高级编辑与提交，更多参数仅控制展示，移除退出模式清空流程。
  * 保留原因：输入区草稿恢复、素材状态与发送适配集中编排；验证资产选择与生成接线。
  */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { buildDubbingVoiceModify } from '../../utils/DubbingVoiceSettings';
 import CreationFileCard from './CreationFileCard';
 import CreationAudioFileCard from './CreationAudioFileCard';
 import ConfirmDialog from '../ConfirmDialog';
@@ -88,28 +90,7 @@ function createDefaultDubbingEffects() {
   };
 }
 
-const DUBBING_SOUND_EFFECT_API_VALUES = {
-  echo: 'spacious_echo',
-  hall: 'auditorium_echo',
-  telephone: 'lofi_telephone',
-  electronic: 'robotic',
-};
-
-function buildDubbingVoiceModify(effects) {
-  const pitch = Number(effects?.toneValues?.brightness) || 0;
-  const intensity = Number(effects?.toneValues?.softness) || 0;
-  const timbre = Number(effects?.toneValues?.clarity) || 0;
-  const selectedEffect = effects?.selectedEffects?.at(-1);
-  const soundEffects = DUBBING_SOUND_EFFECT_API_VALUES[selectedEffect];
-  const voiceModify = {
-    ...(pitch !== 0 ? { pitch } : {}),
-    ...(intensity !== 0 ? { intensity } : {}),
-    ...(timbre !== 0 ? { timbre } : {}),
-    ...(soundEffects ? { sound_effects: soundEffects } : {}),
-  };
-
-  return Object.keys(voiceModify).length > 0 ? voiceModify : undefined;
-}
+// 与画布在 API 边界共用同一效果器映射。
 
 function restoreDraftFile(file, restoredFiles) {
   if (!file) return null;
@@ -138,7 +119,9 @@ function restoreDraftFile(file, restoredFiles) {
 // ─── InputCard ────────────────────────────────────────────────────────────────
 function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
-  dubbingAdvancedEnabled = false, onDubbingAdvancedChange }) {
+  dubbingParamsExpanded = false, onDubbingParamsExpandedChange }) {
+  // 编辑和提交始终支持富文本；展开状态仅控制展示。
+  const dubbingAdvancedEnabled = true;
   const [pendingFrameModeImages, setPendingFrameModeImages] = useState(null);
   const [pendingModelChange, setPendingModelChange] = useState(null);
   const [pendingReferenceModeChange, setPendingReferenceModeChange] = useState(null);
@@ -146,7 +129,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
   const [selectedVoiceSource, setSelectedVoiceSource] = useState('');
   const [selectedVoiceId, setSelectedVoiceId] = useState('');
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
-  const [advancedExitConfirmOpen, setAdvancedExitConfirmOpen] = useState(false);
   const [dubbingEffects, setDubbingEffects] = useState(createDefaultDubbingEffects);
   const [promptCharacterCount, setPromptCharacterCount] = useState(0);
   const handlePromptTextChange = useCallback((text) => {
@@ -274,7 +256,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     applyEmotion,
     getPromptSnapshot,
     clearContent,
-    clearAdvancedContent,
     restoreContent,
     setMentionIndex,
   } = useCreationPromptInteraction({
@@ -290,33 +271,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     dubbingAdvancedEnabled,
     onTextChange: handlePromptTextChange,
   });
-
-  const handleAdvancedChange = useCallback((nextEnabled) => {
-    if (nextEnabled) {
-      onDubbingAdvancedChange?.(true);
-      return;
-    }
-    if (!dubbingAdvancedEnabled) return;
-
-    const hasAdvancedPromptContent = Boolean(
-      editorRef.current?.querySelector('[data-emotion], [data-dubbing-inline-tag]'),
-    );
-    const hasAdvancedEffects = Object.values(dubbingEffects.toneValues).some((value) => Number(value) !== 0)
-      || dubbingEffects.selectedEffects.length > 0;
-    if (!hasAdvancedPromptContent && !hasAdvancedEffects) {
-      setDubbingEffects(createDefaultDubbingEffects());
-      onDubbingAdvancedChange?.(false);
-      return;
-    }
-    setAdvancedExitConfirmOpen(true);
-  }, [dubbingAdvancedEnabled, dubbingEffects, editorRef, onDubbingAdvancedChange]);
-
-  const confirmAdvancedExit = useCallback(() => {
-    clearAdvancedContent();
-    setDubbingEffects(createDefaultDubbingEffects());
-    setAdvancedExitConfirmOpen(false);
-    onDubbingAdvancedChange?.(false);
-  }, [clearAdvancedContent, onDubbingAdvancedChange]);
 
   // 卸载阶段 contentEditable ref 可能已被 React 清空；提示词在输入时同步镜像，
   // 切换 Tab 保存草稿时不能再依赖即将销毁的 DOM。
@@ -348,8 +302,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
   }, [count, dubbingAdvancedEnabled, dubbingEffects, genType, getCurrentFiles, getPromptSnapshot, ratio, refMode, resolution, selectedVoiceId, selectedVoiceName, selectedVoiceSource, soundEnabled, videoDuration, videoRatio, videoResolution]);
 
   const persistDraft = useCallback((force = false) => {
-    // 同步内存恢复与异步磁盘恢复都必须等待模式、效果完成回写；
-    // 否则首次 effect 可能把已恢复的富文本和旧的普通模式一起存回草稿。
+    // 同步内存恢复与异步磁盘恢复都必须等待效果完成回写，避免旧状态覆盖草稿。
     const pending = pendingDubbingRestoreRef.current;
     if (genType === 'dubbing' && pending) {
       if (pending.advancedEnabled !== dubbingAdvancedEnabled || pending.effects !== dubbingEffects) return;
@@ -364,7 +317,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       // 先关闭当前类型的自动保存，避免清空素材触发的状态更新重新写入草稿。
       hydratedGenTypeRef.current = null;
       pendingDubbingRestoreRef.current = null;
-      onDubbingAdvancedChange?.(false);
       setDubbingEffects(createDefaultDubbingEffects());
       promptTextRef.current = '';
       setPromptCharacterCount(0);
@@ -378,7 +330,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
 
     window.addEventListener(CREATION_DRAFTS_CLEARED_EVENT, handleDraftsCleared);
     return () => window.removeEventListener(CREATION_DRAFTS_CLEARED_EVENT, handleDraftsCleared);
-  }, [clearContent, clearFiles, clearFrameFiles, onDubbingAdvancedChange]);
+  }, [clearContent, clearFiles, clearFrameFiles]);
 
   useEffect(() => {
     onRegisterSaveDraft?.(() => persistDraft(true));
@@ -402,7 +354,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       if (genType === 'dubbing') {
         const restored = resolveDubbingDraftState(draft);
         pendingDubbingRestoreRef.current = restored;
-        onDubbingAdvancedChange?.(restored.advancedEnabled);
         setDubbingEffects(restored.effects);
       }
       const prompt = draft?.prompt ?? '';
@@ -1002,7 +953,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       disabled={disabled}
       promptDisabled={promptDisabled}
       focused={focused}
-      expanded={genType === 'dubbing' && dubbingAdvancedEnabled}
       upload={{
         genType,
         refMode,
@@ -1072,7 +1022,8 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         onDubbingPitchChange: setDubbingPitch,
         onDubbingVolumeChange: setDubbingVolume,
         dubbingAdvancedEnabled,
-        onDubbingAdvancedChange: handleAdvancedChange,
+        dubbingParamsExpanded,
+        onDubbingParamsExpandedChange,
         dubbingEffects,
         onDubbingEffectToneChange: (key, value) => setDubbingEffects((current) => ({ ...current, toneValues: { ...current.toneValues, [key]: value } })),
         onDubbingEffectToggle: (selectedEffects) => setDubbingEffects((current) => ({ ...current, selectedEffects })),
@@ -1126,17 +1077,6 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         showToast,
       }}
       />
-      {advancedExitConfirmOpen && (
-        <ConfirmDialog
-          title="退出高级模式"
-          description={<>是否要继续退出高级模式？<br />现在编辑的高级内容会丢失，请谨慎操作！</>}
-          cancelText="我再想想"
-          confirmText="直接退出"
-          confirmVariant="danger"
-          onCancel={() => setAdvancedExitConfirmOpen(false)}
-          onConfirm={confirmAdvancedExit}
-        />
-      )}
       {pendingFrameModeImages && (
         <ConfirmDialog
           title="切换至首尾帧模式"

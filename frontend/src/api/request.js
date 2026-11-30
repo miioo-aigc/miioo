@@ -27,6 +27,7 @@ export function setTokens(accessToken, refreshToken) {
   authGeneration++;
   clearAllCache();
   writeTokens(accessToken, refreshToken);
+  window.dispatchEvent(new CustomEvent('auth:session-changed'));
 }
 
 function writeTokens(accessToken, refreshToken) {
@@ -39,6 +40,7 @@ export function clearTokens() {
   localStorage.removeItem('token');
   localStorage.removeItem('refresh_token');
   clearAllCache(); // 任何登出路径都清空业务缓存，防止跨用户数据残留
+  window.dispatchEvent(new CustomEvent('auth:session-changed'));
 }
 
 function withAuth(options = {}) {

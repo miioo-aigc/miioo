@@ -13,19 +13,19 @@ test('保存并恢复高级模式、情绪正文和效果', async () => {
   assert.equal(await readCreationDraft('dubbing'), null);
 });
 
-test('旧情绪和停顿草稿恢复为高级模式，普通文本不误判', () => {
+test('旧情绪、停顿、普通文本和空草稿均使用高级编辑能力', () => {
   for (const attr of ['data-emotion', 'data-dubbing-inline-tag']) {
     assert.equal(resolveDubbingDraftState({ promptHTML: '<span ' + attr + '="true">你好</span>' }).advancedEnabled, true);
   }
   for (const draft of [null, {}, { promptHTML: '普通文本 data-emotion' }, { promptHTML: '<span data-emotion-label="true">标签</span>' }]) {
-    assert.equal(resolveDubbingDraftState(draft).advancedEnabled, false);
+    assert.equal(resolveDubbingDraftState(draft).advancedEnabled, true);
   }
 });
 
-test('明确关闭优先于旧标签推断，关闭后不恢复效果', () => {
+test('旧关闭模式字段不再禁用高级能力或丢弃已保存效果', () => {
   const state = resolveDubbingDraftState({ dubbingAdvancedEnabled: false, promptHTML: '<span data-emotion="true">你好</span>', dubbingEffects: { toneValues: { brightness: 3 }, selectedEffects: ['test-effect'] } });
-  assert.equal(state.advancedEnabled, false);
-  assert.deepEqual(state.effects, { toneValues: { brightness: 0, softness: 0, clarity: 0 }, selectedEffects: [] });
+  assert.equal(state.advancedEnabled, true);
+  assert.deepEqual(state.effects, { toneValues: { brightness: 3, softness: 0, clarity: 0 }, selectedEffects: ['test-effect'] });
 });
 
 test('空高级草稿仍保持开关打开，效果恢复不共享可变数组', () => {

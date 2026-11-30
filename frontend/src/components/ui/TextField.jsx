@@ -33,6 +33,7 @@ export default function TextField({
   value = '',
   multiline = false,
   maxLength,
+  hideCounter = false,
   height,
   resizable = false,
   error = false,
@@ -44,6 +45,7 @@ export default function TextField({
   inputClassName = '',
   inputRef,
   showFocusState = true,
+  deferCompositionCounter = false,
   onChange,
   onFocus,
   onBlur,
@@ -51,6 +53,8 @@ export default function TextField({
 }) {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [compositionCount, setCompositionCount] = useState(null);
+  const counterLength = deferCompositionCounter && compositionCount !== null ? compositionCount : value.length;
 
   const borderClass = resolveBorderClass({
     focused,
@@ -86,7 +90,7 @@ export default function TextField({
   const inputClass =
     'flex-1 min-h-0 w-full bg-transparent border-0 outline-none text-font-size-14 text-input-text-content placeholder:text-input-text-hint';
   // showCounter 必须在使用前声明，避免 const 暂时性死区（TDZ）报错
-  const showCounter = typeof maxLength === 'number';
+  const showCounter = !hideCounter && typeof maxLength === 'number';
   // 多行带字数统计时，右下角计数会覆盖文字，预留底部内边距避免遮挡
   const inputPaddingClass = multiline && showCounter ? 'pb-[26px]' : '';
   const inputStyle = {
@@ -107,6 +111,14 @@ export default function TextField({
       className: `${inputClass} ${inputClassName}`,
       style: inputStyle,
       ...inputProps,
+      onCompositionStart: (event) => {
+        setCompositionCount(value.length);
+        inputProps.onCompositionStart?.(event);
+      },
+      onCompositionEnd: (event) => {
+        setCompositionCount(null);
+        inputProps.onCompositionEnd?.(event);
+      },
     };
     if (!multiline) {
       commonProps.onKeyDown = (event) => {
@@ -128,7 +140,7 @@ export default function TextField({
     if (showCounter) {
       return (
         <span className="text-font-size-12 text-input-text-hint shrink-0 select-none" style={{ fontFamily: FONT }}>
-          {value.length}/{maxLength}
+          {counterLength}/{maxLength}
         </span>
       );
     }
@@ -141,7 +153,7 @@ export default function TextField({
         className="absolute right-[12px] bottom-[8px] text-font-size-12 text-input-text-hint pointer-events-none select-none"
         style={{ fontFamily: FONT }}
       >
-        {value.length}/{maxLength}
+        {counterLength}/{maxLength}
       </span>
     ) : null;
 

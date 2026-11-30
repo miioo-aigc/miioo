@@ -10,6 +10,7 @@
 .canvas-prompt-dialog .canvas-reference-bar__menu > div { top: calc(100% + 8px); bottom: auto !important; }
 .canvas-prompt-dialog .composer-surface::before, .canvas-prompt-dialog .composer-surface::after, .canvas-prompt-dialog .composer-surface > [data-beam-bloom] { display: none; }
 .canvas-prompt-dialog .canvas-media-prompt-editor { flex: 1; min-height: 0; height: auto; }
+.canvas-prompt-dialog .canvas-audio-creation-panel .composer-surface__body { flex-direction: column; gap: 12px; }
 .canvas-prompt-dialog .canvas-creation-panel[data-video-text-mode='true'] .canvas-media-prompt-editor { transform: none; }
 .canvas-prompt-dialog .composer-surface__toolbar { flex-shrink: 0; gap: 12px; }
 .canvas-prompt-dialog [role='alert'] { margin: 0 16px 8px; }

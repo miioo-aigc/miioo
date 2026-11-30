@@ -29,7 +29,8 @@ export default function DubbingVoiceFilters({ filters, options, onChange }) {
       {FILTER_FIELDS.map((field) => (
         <Select
           key={field.key}
-          label={field.label}
+          startIcon={<span style={{ color: 'var(--color-text-secondary)', fontSize: '14px', lineHeight: '18px', whiteSpace: 'nowrap' }}>{field.label}：</span>}
+          menuAriaLabel={`${field.label}筛选`}
           value={filters[field.key]}
           displayValue={field.key === "language" ? getLanguageDisplayName(filters[field.key]) : filters[field.key]}
           options={field.key === "language" ? [{ value: "不限", label: "不限" }, ...(options[field.optionKey] || [])] : ["不限", ...(options[field.optionKey] || [])]}

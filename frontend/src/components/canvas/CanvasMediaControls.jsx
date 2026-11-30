@@ -13,7 +13,7 @@ import { DubbingAdjust } from '../creation/CreationDubbingAdjust';
 import { CANVAS_VIDEO_MODE_ICONS } from './CanvasVideoModeIconConfig';
 import { formatCanvasVideoDuration } from './CanvasVideoModels';
 
-export default function CanvasMediaControls({ nodeType, controls: c }) {
+export default function CanvasMediaControls({ nodeType, controls: c, showDubbingAdjust = true }) {
   const disabled = c.loading || !c.model;
   const options = {
     ratioOptions: c.creationParams?.ratios ?? [],
@@ -39,7 +39,7 @@ export default function CanvasMediaControls({ nodeType, controls: c }) {
         onRatioChange={c.setVideoRatio} onResolutionChange={c.setVideoResolution} onDurationChange={c.setVideoDuration}
         soundEnabled={c.soundEnabled} onSoundChange={c.setSoundEnabled} />
     </>}
-    {nodeType === 'audio' && <DubbingAdjust
+    {nodeType === 'audio' && showDubbingAdjust && <DubbingAdjust
       speed={c.dubbingSpeed} pitch={c.dubbingPitch} volume={c.dubbingVolume}
       onSpeedChange={c.setDubbingSpeed} onPitchChange={c.setDubbingPitch} onVolumeChange={c.setDubbingVolume}
       showAdvanced={false} disabled={disabled} />}

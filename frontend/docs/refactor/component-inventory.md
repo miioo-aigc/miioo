@@ -1,5 +1,30 @@
 # 组件重构盘点基线
 
+## 2026-11-27 配音与克隆前端收尾（待真实录音联调）
+
+新增无业务副作用纯工具 VoiceClonePolicy（统一试听、录音限制、状态）与 DubbingVoiceSettings（创作/画布共用效果映射）；RecordingWave 固定32kHz，校验实际解码时长/体积。录音300秒自动停止，提交防连点。API增加脚本/试听版本、标签备注及request_id字段，后端接收落库和幂等仍待实现。会话任务在auth:session-changed清理，响应按代际隔离；列表增加重试、轮询防重入和删除旧响应过滤。自定义音色禁止源录音兜底试听。详见integration/audio-generation-voice-cloning-handoff-2026-11-27.md最新修订。
+
+## 2026-11-27 我的音色列表假数据验收
+
+- API 层 CustomVoicePreview 提供 6 条会话内数据：正常/星标、长名称与标签备注、生成中、失败、无标签备注；删除与星标仅修改内存，刷新恢复，不请求后端。无真实试听地址，不伪造克隆音频。
+- 使用 `npm run dev -- --mode voice-preview` 启动专用模式；要求 DEV、VITE_USE_MOCK=true、VITE_CUSTOM_VOICE_PREVIEW=true 同时满足。普通 dev 与生产环境不开启。测试音色确认时提示仅限验收，不允许进入真实生成。
+
+## 2026-11-27 录音生成返回我的音色（待联调与界面验收）
+
+- 复用 DubbingVoiceCard 的官方列表布局和居中试听，仅我的音色增加悬停删除按钮；删除调用用户音色接口并确认，不影响官方音色。
+- CreationNewVoiceModal 的 onNext 接入会话 customVoiceStore：开始生成立即返回我的音色、清空搜索与星标过滤，任务置顶显示生成中/失败，不允许未就绪音色用于配音。关闭弹窗不终止提交。
+- RecordingWave 解码为单声道 PCM WAV；API 复用统一鉴权向 clone-gateway 提交 name/file/model_id/audition_text，按 clone_status 查询真实完成态，无定时模拟成功。
+- 创建契约缺少标签和备注：仅会话覆盖展示，不声明服务端持久化；刷新后依赖服务端字段。真实录音上传、模型兼容与生成状态仍需联调。
+
+## 2026-11-27 创作配音统一编辑能力（待界面验收）
+
+- CreationWorkspace / CreationEmptyState / CreationResultState 使用独立的 dubbingParamsExpanded 控制现有输入框展开布局。
+- CreationInputCard 始终使用高级富文本序列化与效果参数，移除退出高级模式及清空确认；旧草稿不再根据模式字段丢弃效果。
+- CreationInputSurface 复用 Button 和 CreationDubbingAdvancedToolbar，折叠态仅保留更多参数开关；展开态上排为上传文本、分隔线、情绪、停顿、语气词，下排为生成类型、模型、语速/声调/音量、叠加效果器、折叠、字数。
+- 上传文本沿用既有文档导入回调；语速/声调/音量复用 DubbingAdjust 并关闭旧模式开关，效果器复用原菜单；折叠只卸载参数展示，不重置参数。共享工具栏默认仍显示原有完整分组。
+- CreationPromptEditor 通过显式 selectionButton 配置展示青色选择音色按钮，创作配音占位文字为“请输入要生成的文本内容”；其他调用方保持现状。
+- 未修改输入框整体样式、模型选择、发送按钮或其他模块。折叠不重置文本、音色或效果；待在登录环境验证界面和真实生成。
+
 ## 2026-11-11 移除节点拖动形变
 
 已删除拖动方向采样、缩放状态、松手回弹定时器、DOM 属性及 CSS 动画；保留拖动、吸附、分组尺寸更新与撤销事务。下文历史记录中的拖动拉伸方案已废止。
@@ -4585,6 +4610,15 @@ TextCanvasNode 复用 React Flow NodeResizeControl，仅选中时显示右下角
 - CanvasSaveSession：先恢复未确认 PATCH，再执行文本历史写入；网络重试保留幂等身份。
 - CanvasAutosave：相同失败草稿不因重渲染自动提交；409 暂停自动重试，保留本地草稿和离开保护。
 - 验证：定向测试覆盖追加历史后保存、响应丢失、远端结果冲突、会话失效及原保存行为；线上浏览器验证待执行。
+
+## 2026-11-27 配音与声音克隆前端收尾
+
+- VoiceClonePolicy：固定试听文案及版本、录音限制和克隆状态展示；RecordingWave：统一32kHz单声道16-bit PCM WAV，实际解码校验。
+- DubbingVoiceSettings：创作与画布共用效果器映射，不改变既有单一环境效果限制。
+- customVoiceStore：会话内提交、请求UUID、登出取消及旧响应隔离，不持久化原始录音。
+- CreationDubbingVoiceModal：轮询防重入、重新查询、删除旧结果过滤及状态终态展示；自定义音色仅播放克隆试听结果。
+- voices API：补齐标签、备注、脚本ID/版本/原文、固定试听版本和request_id；后端接收、幂等及真实媒体联调仍待验收。
+- 交接文档：docs/integration/audio-generation-voice-cloning-handoff-2026-11-27.md。未做真实浏览器录音或供应商收费调用，不标记端到端验收完成。
 
 ## 2026-11-23 列表加载反馈统一
 

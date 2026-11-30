@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Button, Select, Tooltip } from '../ui';
 import CreationDubbingEffectsMenu from './CreationDubbingEffectsMenu';
 
@@ -27,7 +28,9 @@ function EffectsIcon() {
 
 const TOOL_BUTTON_STYLE = { height: '32px' };
 
-export default function CreationDubbingAdvancedToolbar({ hasTextSelection = false, disabled = false, onEmotionClick, onPauseClick, onInterjectionClick, effects = {}, onEffectToneChange, onEffectToggle }) {
+// actions/effects 分行仅供创作展开态使用，其他调用方保持原布局。
+export default function CreationDubbingAdvancedToolbar({ section = 'all', onDocumentSelect, hasTextSelection = false, disabled = false, onEmotionClick, onPauseClick, onInterjectionClick, effects = {}, onEffectToneChange, onEffectToggle }) {
+  const documentInputRef = useRef(null);
   const emotionUnavailable = !disabled && !hasTextSelection;
   const emotionTooltip = hasTextSelection
     ? '给选中文本并添加情绪，让语音表达更生动'
@@ -35,11 +38,17 @@ export default function CreationDubbingAdvancedToolbar({ hasTextSelection = fals
 
   return (
     <div
-      style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, marginLeft: '4px' }}
+      style={{ display: 'flex', alignItems: 'center', gap: section === 'all' ? '12px' : '8px', flexWrap: 'wrap', flexShrink: 0, marginLeft: section === 'all' ? '4px' : 0 }}
       onMouseDown={(event) => {
         if (!disabled) event.preventDefault();
       }}
     >
+      {section !== 'effects' && <>
+      {section === 'actions' && onDocumentSelect && <>
+        <Button variant="secondary" icon={<EmotionIcon />} disabled={disabled} style={{ ...TOOL_BUTTON_STYLE, cursor: disabled ? 'not-allowed' : 'pointer' }} contentClassName="!text-[12px] !leading-[16px]" onClick={() => documentInputRef.current?.click()}>上传文本</Button>
+        <input ref={documentInputRef} type="file" accept=".pdf,.docx,.txt,.html" disabled={disabled} tabIndex={-1} aria-hidden="true" style={{ display: 'none' }} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) onDocumentSelect?.(file); }} />
+        <span aria-hidden="true" style={{ width: '1px', height: '20px', background: 'var(--color-stroke-normal)', margin: '0 4px' }} />
+      </>}
       <Tooltip label={emotionTooltip} offset={8}>
         <Button
           variant={hasTextSelection ? 'accent' : 'secondary'}
@@ -71,11 +80,9 @@ export default function CreationDubbingAdvancedToolbar({ hasTextSelection = fals
           icon={<PauseIcon />}
           disabled={disabled}
           aria-label="停顿"
-          style={TOOL_BUTTON_STYLE}
-          onMouseDown={(event) => {
-            event.preventDefault();
-            onPauseClick?.();
-          }}
+          style={{ ...TOOL_BUTTON_STYLE, cursor: disabled ? 'not-allowed' : 'pointer' }}
+          contentClassName="!text-[12px] !leading-[16px]"
+          onClick={() => onPauseClick?.()}
         >
           停顿
         </Button>
@@ -90,16 +97,15 @@ export default function CreationDubbingAdvancedToolbar({ hasTextSelection = fals
           icon={<InterjectionIcon />}
           disabled={disabled}
           aria-label="语气词"
-          style={TOOL_BUTTON_STYLE}
-          onMouseDown={(event) => {
-            event.preventDefault();
-            onInterjectionClick?.();
-          }}
+          style={{ ...TOOL_BUTTON_STYLE, cursor: disabled ? 'not-allowed' : 'pointer' }}
+          contentClassName="!text-[12px] !leading-[16px]"
+          onClick={() => onInterjectionClick?.()}
         >
           语气词
         </Button>
       </Tooltip>
-      <Select
+      </>}
+      {section !== 'actions' && <Select
         displayValue="叠加效果器"
         menuContent={() => <CreationDubbingEffectsMenu toneValues={effects.toneValues} selectedEffects={effects.selectedEffects} onToneChange={onEffectToneChange} onEffectToggle={onEffectToggle} />}
         menuPlacement="up"
@@ -124,7 +130,7 @@ export default function CreationDubbingAdvancedToolbar({ hasTextSelection = fals
           lineHeight: '16px',
           color: 'rgba(255, 255, 255, 0.8)',
         }}
-      />
+      />}
     </div>
   );
 }

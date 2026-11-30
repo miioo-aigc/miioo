@@ -6,7 +6,10 @@
  * 页面继续持有参数状态、模型能力筛选和联动回调。
  * 2026-10-30 移除真人素材入口，认证统一由资产库承接。
  *   2026-10-30  模型菜单按实际行高限制为最多 7.5 项，超出后内部滚动
+ * 2026-11-27 配音展开态将文本操作与生成参数分为两行。
  */
+import CreationDubbingAdvancedToolbar from './CreationDubbingAdvancedToolbar';
+
 export default function CreationParamsControls({
   genType,
   model,
@@ -22,13 +25,14 @@ export default function CreationParamsControls({
   onDubbingSpeedChange,
   onDubbingPitchChange,
   onDubbingVolumeChange,
-  dubbingAdvancedEnabled = false,
-  onDubbingAdvancedChange,
+  dubbingParamsExpanded = false,
+  onDubbingParamsExpandedChange,
   dubbingPromptCharacterCount = 0,
   dubbingHasTextSelection = false,
   onDubbingEmotionClick,
   onDubbingPauseClick,
   onDubbingInterjectionClick,
+  onDubbingDocumentSelect,
   dubbingEffects,
   onDubbingEffectToneChange,
   onDubbingEffectToggle,
@@ -58,6 +62,11 @@ export default function CreationParamsControls({
 }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: 0, flexWrap: 'wrap', flex: 1, marginRight: '8px' }}>
+      {genType === 'dubbing' && dubbingParamsExpanded && (
+        <div style={{ flexBasis: '100%', minWidth: 0, paddingBottom: '4px' }}>
+          <CreationDubbingAdvancedToolbar section="actions" onDocumentSelect={onDubbingDocumentSelect} hasTextSelection={dubbingHasTextSelection} onEmotionClick={onDubbingEmotionClick} onPauseClick={onDubbingPauseClick} onInterjectionClick={onDubbingInterjectionClick} disabled={disabled} />
+        </div>
+      )}
       <GenTypeSelector value={genType} onChange={onGenTypeChange} disabled={disabled} />
       <ModelSelector
         value={model}
@@ -76,8 +85,8 @@ export default function CreationParamsControls({
           onSpeedChange={onDubbingSpeedChange}
           onPitchChange={onDubbingPitchChange}
           onVolumeChange={onDubbingVolumeChange}
-          advancedEnabled={dubbingAdvancedEnabled}
-          onAdvancedChange={onDubbingAdvancedChange}
+          paramsExpanded={dubbingParamsExpanded}
+          onParamsExpandedChange={onDubbingParamsExpandedChange}
           promptCharacterCount={dubbingPromptCharacterCount}
           hasTextSelection={dubbingHasTextSelection}
           onEmotionClick={onDubbingEmotionClick}

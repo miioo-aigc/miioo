@@ -4,6 +4,8 @@ import { cached, invalidate } from '../utils/cache.js';
 import { K, TTL, MEDIUM } from '../utils/cacheKeys.js';
 import { normalizeImageUrl } from '../utils/imageUrl.js';
 import { authFetch, authFetchForm } from './request.js';
+import { customVoicePreviewEnabled, getCustomVoicePreview, updateCustomVoicePreview } from './CustomVoicePreview.js';
+import { VOICE_PREVIEW_TEXT, VOICE_PREVIEW_VERSION, VOICE_SCRIPT_VERSION } from '../utils/VoiceClonePolicy.js';
 
 const GENDER_ALIAS_MAP = new Map([
   ['male', '男'],
@@ -574,8 +576,7 @@ function normalizeVoiceItem(voice) {
   const previewUrl = normalizeImageUrl(
     voice.preview_url
     || voice.previewUrl
-    || voice.source_audio_url
-    || voice.sourceAudioUrl,
+    || (!voice.is_custom && !voice.isCustom ? voice.source_audio_url || voice.sourceAudioUrl : undefined),
   );
   const sourceAudioUrl = normalizeImageUrl(voice.source_audio_url || voice.sourceAudioUrl);
   return {
@@ -778,6 +779,7 @@ export async function apiGetOfficialVoices({
 }
 
 export async function apiAddVoiceFavorite(voiceId) {
+  if (String(voiceId).startsWith('preview-custom-voice-')) return updateCustomVoicePreview(voiceId, true);
   const encodedVoiceId = encodeURIComponent(String(voiceId || ''));
   const res = await authFetch(`${BASE}/api/voices/${encodedVoiceId}/favorite`, {
     method: 'POST',
@@ -788,6 +790,7 @@ export async function apiAddVoiceFavorite(voiceId) {
 }
 
 export async function apiRemoveVoiceFavorite(voiceId) {
+  if (String(voiceId).startsWith('preview-custom-voice-')) return updateCustomVoicePreview(voiceId, false);
   const encodedVoiceId = encodeURIComponent(String(voiceId || ''));
   const res = await authFetch(`${BASE}/api/voices/${encodedVoiceId}/favorite`, {
     method: 'DELETE',
@@ -797,8 +800,41 @@ export async function apiRemoveVoiceFavorite(voiceId) {
   return payload;
 }
 
-export async function apiGetCustomVoices() {
+export async function apiGetCustomVoices({ skipCache = false } = {}) {
+  if (customVoicePreviewEnabled) return getCustomVoicePreview().map(normalizeVoiceItem);
+  if (skipCache) {
+    const res = await authFetch(`${BASE}/api/voices?tab=custom`);
+    return normalizeVoiceListResponse(await parseVoiceJsonResponse(res, '我的音色加载失败'));
+  }
   return apiGetVoices({ tab: 'custom' });
+}
+
+export async function apiCloneRecordedVoice({ name, file, model, text, tags = [], notes = '', scriptId, requestId, signal }) {
+  if (customVoicePreviewEnabled) throw new Error('列表假数据模式不支持真实克隆，请使用正常模式联调');
+  const formData = new FormData();
+  formData.append('name', name);
+  formData.append('file', file);
+  formData.append('model_id', model);
+  formData.append('audition_text', VOICE_PREVIEW_TEXT);
+  formData.append('preview_text_version', VOICE_PREVIEW_VERSION);
+  formData.append('recording_text', text);
+  formData.append('script_id', scriptId || '');
+  formData.append('script_version', VOICE_SCRIPT_VERSION);
+  formData.append('tags', JSON.stringify(tags));
+  formData.append('notes', notes);
+  formData.append('request_id', requestId);
+  const res = await authFetchForm(`${BASE}/api/voices/clone-gateway`, { method: 'POST', body: formData, signal });
+  const payload = await parseVoiceJsonResponse(res, '音色生成失败');
+  const voice = normalizeVoiceItem(payload?.data ?? payload?.result ?? payload);
+  invalidate('voices:');
+  return voice;
+}
+
+export async function apiDeleteCustomVoice(voiceId) {
+  if (String(voiceId).startsWith('preview-custom-voice-')) return updateCustomVoicePreview(voiceId);
+  const res = await authFetch(`${BASE}/api/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
+  if (!res.ok) await parseVoiceJsonResponse(res, '删除音色失败');
+  invalidate('voices:');
 }
 
 export async function apiCreateCustomVoice({ file, name }) {

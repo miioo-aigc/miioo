@@ -8,27 +8,29 @@
  * 当前定义定位：CanvasAudioCreationPanel L24。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useViewport } from '@xyflow/react';
-import { ComposerSurface } from '../ui';
+import { Button, ComposerSurface } from '../ui';
 import CreationPromptEditor from '../creation/CreationPromptEditor';
 import CreationDubbingAdvancedToolbar from '../creation/CreationDubbingAdvancedToolbar';
+import { CreationDubbingParams } from '../creation/CreationInputSurface';
 import DubbingVoiceModal from '../creation/CreationDubbingVoiceModal';
 import CreationSendButton from '../creation/CreationSendButton';
 import { useCreationPromptInteraction } from '../creation/useCreationPromptInteraction';
 import { DEFAULT_DUBBING_EFFECTS } from '../creation/CreationDubbingEffectsDefaults';
 import CanvasMediaControls from './CanvasMediaControls';
+import { readCreationDocumentText } from '../creation/CreationDocumentTextReader';
 import { showGlobalToast } from '../../stores/toastStore';
 
 const NO_FILES = [];
 
-export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSnapshot, controls, draft, onDraftChange, onPromptChange, onGenerate }) {
+export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSnapshot, controls, draft, onDraftChange, onPromptChange, onGenerate, expanded = false, onExpandedChange }) {
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const paramsExpanded = expanded;
   const [feedback, setFeedback] = useState('');
   const [hasText, setHasText] = useState(Boolean(prompt.trim()));
+  const [characterCount, setCharacterCount] = useState(prompt.length);
   const [prefillData] = useState(() => ({ prompt, promptHTML: promptSnapshot?.html ?? draft?.snapshot?.html }));
   const lastRequestTextRef = useRef(prompt);
   const lastHtmlRef = useRef(promptSnapshot?.html ?? draft?.snapshot?.html);
-  const { zoom } = useViewport();
   const showToast = useCallback((_type, message) => setFeedback(message), []);
   const editor = useCreationPromptInteraction({
     files: NO_FILES, genType: 'dubbing', dubbingAdvancedEnabled: true,
@@ -46,6 +48,7 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
   const syncDraft = useCallback(() => {
     const snapshot = getPromptSnapshot();
     setHasText(Boolean(snapshot.requestText?.trim()));
+    setCharacterCount((snapshot.text ?? '').length);
     latest.current.onDraftChange((current) => current?.snapshot?.html === snapshot.html
       ? current : { ...current, snapshot });
     if (lastRequestTextRef.current !== snapshot.requestText || lastHtmlRef.current !== snapshot.html) {
@@ -80,17 +83,26 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
       advancedEnabled: true, effects,
     } });
   };
-  // 旧编辑器的内联菜单坐标是屏幕像素，换算为画布缩放前的局部坐标。
+  // 节点输入框有 inverse-zoom，不能直接除以画布 zoom；使用实际 DOM 缩放。
   const localPosition = (position) => {
     if (!position) return position;
-    return { top: position.top / zoom, left: position.left / zoom };
+    const scale = position.scale || 1;
+    return { top: position.top / scale, left: position.left / scale };
   };
 
   return <section className="canvas-creation-panel canvas-audio-creation-panel nodrag nowheel" aria-label="音频节点创作输入" onKeyDown={(event) => event.stopPropagation()}>
-    <ComposerSurface width="100%" focused={editor.focused} toolbar={<>
-      <CanvasMediaControls nodeType="audio" controls={controls} />
-      <div className="canvas-audio-creation-panel__advanced-row">
+    <ComposerSurface width="100%" focused={editor.focused} beamActive={!expanded} toolbar={<>
+      {paramsExpanded && <div className="canvas-audio-creation-panel__advanced-row">
         <CreationDubbingAdvancedToolbar
+          section="actions"
+          onDocumentSelect={async (file) => {
+            try {
+              const text = await readCreationDocumentText(file);
+              editor.restoreContent({ text: text.slice(0, 3000) });
+              syncDraft();
+              if (text.length > 3000) setFeedback('文件正文超过 3000 字，已保留前 3000 字');
+            } catch (error) { setFeedback(error.message || '文件正文读取失败'); }
+          }}
           hasTextSelection={editor.hasTextSelection}
           onEmotionClick={editor.openEmotionMenu}
           onPauseClick={() => editor.openInlineMenu('pause')}
@@ -99,11 +111,29 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
           onEffectToneChange={(key, value) => updateEffects({ toneValues: { ...effects.toneValues, [key]: value } })}
           onEffectToggle={(selectedEffects) => updateEffects({ selectedEffects })}
         />
+      </div>}
+      <div className="canvas-audio-creation-panel__advanced-row">
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
+          <CanvasMediaControls nodeType="audio" controls={controls} showDubbingAdjust={false} />
+          <CreationDubbingParams paramsExpanded={paramsExpanded} hideToggle={expanded} onParamsExpandedChange={(value) => { syncDraft(); onExpandedChange?.(value); }}
+            speed={controls.dubbingSpeed} pitch={controls.dubbingPitch} volume={controls.dubbingVolume}
+            onSpeedChange={controls.setDubbingSpeed} onPitchChange={controls.setDubbingPitch} onVolumeChange={controls.setDubbingVolume}
+            promptCharacterCount={characterCount} effects={effects}
+            onEffectToneChange={(key, value) => updateEffects({ toneValues: { ...effects.toneValues, [key]: value } })}
+            onEffectToggle={(selectedEffects) => updateEffects({ selectedEffects })} />
+        </div>
         <CreationSendButton onClick={send} disabled={!modelAvailable} />
       </div>
     </>}>
+      {expanded && <div style={{ height: '32px', paddingRight: '44px', flexShrink: 0 }}>
+        <Button variant="secondary" className="!shadow-none"
+          style={{ height: '32px', paddingLeft: '16px', paddingRight: '16px', cursor: 'pointer' }}
+          contentClassName={voice?.id ? '!text-[14px] !text-[#FFFFFFCC]' : '!text-[12px] !text-brand-main'}
+          onClick={() => setVoiceOpen(true)}>{voice?.name || '选择音色'}</Button>
+      </div>}
       <CreationPromptEditor
         voiceWrapGap={12}
+        lineHeight="22px" placeholderText="请输入要生成的文本内容"
         editorRef={editorRef} files={NO_FILES} genType="dubbing" dubbingAdvancedEnabled
         hasContent={hasText} allowDocumentUpload={false}
         onInput={() => { editor.handleInput(); syncDraft(); }}
@@ -116,12 +146,12 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
         onPauseSelect={(value) => editor.insertInlineTag(`#${value.replace('s', '')}#`, 'pause')}
         onPauseCustomInput={(value) => editor.insertInlineTag(`#${value}#`, 'pause')}
         onInterjectionSelect={(value) => editor.insertInlineTag(value, 'interjection')}
-        voiceControl={{ voiceId: voice?.id, voiceName: voice?.name, onOpen: () => setVoiceOpen(true),
+        voiceControl={expanded ? null : { selectionButton: true, voiceId: voice?.id, voiceName: voice?.name, onOpen: () => setVoiceOpen(true),
           onRemove: () => onDraftChange((current) => ({ ...current, voice: null })) }}
       />
     </ComposerSurface>
     {feedback && <div role="status" className="canvas-audio-creation-panel__feedback">{feedback}</div>}
-    <DubbingVoiceModal open={voiceOpen} onClose={() => setVoiceOpen(false)} currentVoice={voice?.id} showToast={showToast}
+    <DubbingVoiceModal open={voiceOpen} zIndex={expanded ? 1100 : 110} onClose={() => setVoiceOpen(false)} currentVoice={voice?.id} showToast={showToast}
       onConfirm={(id, name, _tab, source) => {
         onDraftChange((current) => ({ ...current, voice: { id, name, source } }));
         setVoiceOpen(false);

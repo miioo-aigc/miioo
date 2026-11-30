@@ -178,11 +178,11 @@
 .canvas-creation-panel__expand-button:hover { background: var(--color-white-8); }
 .canvas-creation-panel__expand-button:hover span { color: var(--color-white-100) !important; }
 .canvas-creation-panel[data-expanded='false']:has(.canvas-creation-panel__expand) .canvas-reference-bar { padding-right: 44px; box-sizing: border-box; }
-.canvas-audio-creation-panel { width: max-content; }
+.canvas-audio-creation-panel { width: 700px; }
 .canvas-audio-creation-panel .composer-surface__toolbar { flex-direction: column; align-items: stretch; gap: 8px; }
 .canvas-audio-creation-panel__advanced-row { display: flex; align-items: center; justify-content: space-between; gap: 32px; }
 .canvas-audio-creation-panel .canvas-creation-panel__media-controls { flex-wrap: nowrap; flex: none; }
-.canvas-audio-creation-panel .composer-surface__body { height: 120px; margin-bottom: 16px; contain: inline-size; }
+.canvas-audio-creation-panel .composer-surface__body { height: 110px; margin-bottom: 8px; contain: inline-size; }
 .canvas-audio-creation-panel__feedback { margin-top: 8px; color: var(--color-text-secondary); font-size: 12px; }
 /* 空编辑器没有文字行盒，使用内边距定位光标；有内容后恢复浮动绕排。 */
 .canvas-audio-creation-panel .creation-prompt-editor--voice-wrap[data-empty='true'] { box-sizing: border-box; padding-left: var(--creation-voice-wrap-width); }
@@ -193,6 +193,7 @@
 .canvas-creation-scale { width: 240px; padding-top: 8px; transform: scale(var(--canvas-inverse-zoom, 1)); transform-origin: top center; }
 .canvas-creation-presence[inert] { pointer-events: none; }
 .canvas-creation-panel__editor { width: 100%; align-self: stretch; box-sizing: border-box; }
+.canvas-creation-panel .composer-surface__editor { text-align: justify; text-align-last: start; }
 .canvas-creation-panel[data-references='true'] .composer-surface__body { flex-direction: column; height: auto; gap: 8px; }
 .canvas-creation-panel[data-references='true'] .canvas-creation-panel__editor { height: 98px; flex-shrink: 0; }
 .canvas-creation-panel[data-references='true'] .canvas-media-prompt-editor { transition: transform 300ms ease; }

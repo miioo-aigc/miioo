@@ -17,6 +17,7 @@ import CreationDubbingPauseMenu from './CreationDubbingPauseMenu';
 import CreationDubbingInterjectionMenu from './CreationDubbingInterjectionMenu';
 import { DubbingVoiceFileCard } from './CreationDubbingVoiceModal';
 import { UploadPlaceholder } from './CreationUploadArea';
+import { Button } from '../ui';
 
 function PromptPlaceholder({ genType, refMode, customText, dubbingAdvancedEnabled, disabled, onDocumentSelect, voiceWrapWidth = 0, allowDocumentUpload = true }) {
   const documentInputRef = useRef(null);
@@ -32,7 +33,7 @@ function PromptPlaceholder({ genType, refMode, customText, dubbingAdvancedEnable
     userSelect: 'none',
   };
 
-  if (customText) return <span style={{ ...baseStyle, whiteSpace: 'pre-wrap' }}>{customText}</span>;
+  if (customText) return <span style={{ ...baseStyle, ...(genType === 'dubbing' && dubbingAdvancedEnabled ? { fontSize: '14px' } : {}), left: `${voiceWrapWidth}px`, maxWidth: `calc(100% - ${voiceWrapWidth}px)`, whiteSpace: 'pre-wrap' }}>{customText}</span>;
 
   if (genType === 'image') {
     return (
@@ -131,8 +132,11 @@ function CreationPromptEditor({
   voiceWrapGap: requestedVoiceWrapGap = 16,
   showFileCards = true,
   placeholderText,
+  lineHeight,
 }) {
   const usesAdvancedDubbingTypography = genType === 'dubbing' && dubbingAdvancedEnabled;
+  const [voiceButtonHovered, setVoiceButtonHovered] = useState(false);
+  const [voiceButtonFocused, setVoiceButtonFocused] = useState(false);
   const voiceControlRef = useRef(null);
   const compositionBoundaryRef = useRef(null);
   const handleCompositionStart = () => {
@@ -255,15 +259,37 @@ function CreationPromptEditor({
           {files.map((file, index) => renderFileCard(file, index))}
         </div>
       )}
-      <div style={{ flex: 1, alignSelf: 'stretch', position: 'relative' }}>
+      <div style={{ flex: 1, alignSelf: 'stretch', position: 'relative', ...(lineHeight ? { '--composer-line-height': lineHeight } : {}) }}>
       {voiceControl && (
         <div ref={voiceControlRef} style={{ position: 'absolute', top: 0, left: 0, zIndex: 2, width: 'max-content', maxWidth: 'calc(100% - 16px)' }}>
-          {voiceControl.voiceId ? (
+          {voiceControl.voiceId && !voiceControl.selectionButton ? (
             <DubbingVoiceFileCard
               voiceName={voiceControl.voiceName}
               onRemove={voiceControl.onRemove}
               onOpenModal={voiceControl.onOpen}
             />
+          ) : voiceControl.selectionButton ? (
+            <Button
+              variant="secondary"
+              className="!shadow-none"
+              disabled={disabled}
+              onClick={voiceControl.onOpen}
+              onMouseEnter={() => setVoiceButtonHovered(true)}
+              onMouseLeave={() => setVoiceButtonHovered(false)}
+              onFocus={() => setVoiceButtonFocused(true)}
+              onBlur={() => setVoiceButtonFocused(false)}
+              style={{
+                height: '32px', paddingLeft: '16px', paddingRight: '16px', borderRadius: '8px',
+                background: voiceButtonHovered && !disabled ? '#222222' : '#1D1E1E',
+                border: '1px solid #FFFFFF14',
+                outline: voiceButtonFocused ? '1px solid #2DC3E180' : '1px solid #00000080',
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                transition: 'background 0.2s, border-color 0.2s, outline 0.2s',
+              }}
+              contentClassName={`!leading-[16px] ${voiceControl.voiceId ? '!text-[14px] !text-[#FFFFFFCC]' : '!text-[12px] !text-text-accent'}`}
+            >
+              {voiceControl.voiceId ? voiceControl.voiceName : '选择音色'}
+            </Button>
           ) : (
             <UploadPlaceholder
               onDirectClick={voiceControl.onOpen}
@@ -287,7 +313,7 @@ function CreationPromptEditor({
           '--creation-voice-wrap-height': `${voiceWrapHeight}px`,
           width: '100%',
           height: '100%',
-          ...(usesAdvancedDubbingTypography ? { fontSize: '16px', lineHeight: '200%', color: '#FFFFFFE6' } : {}),
+          ...(usesAdvancedDubbingTypography ? { fontSize: voiceControl?.selectionButton ? '14px' : '16px', lineHeight: lineHeight || (voiceControl?.selectionButton ? '18px' : '32px'), color: '#FFFFFFE6' } : {}),
           overflowY: 'auto',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-word',

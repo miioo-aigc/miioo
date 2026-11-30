@@ -1,4 +1,5 @@
 import { assertImageReferenceUrls, buildImageReferences } from './ImageReferences.js';
+import { buildDubbingVoiceModify } from '../utils/DubbingVoiceSettings.js';
 const BASE = import.meta.env.VITE_API_BASE_URL;
 const CREATION_VIDEO_POLL_TIMEOUT_MS = 3600000;
 const CREATION_BASIC_EDIT_POLL_TIMEOUT_MS = 600000;
@@ -1374,7 +1375,7 @@ export async function apiGenerateCreation(params, { onTaskCreated, onProgress, s
       reference_audio_url: referenceAudioUrl || undefined,
       ...(params.canvasAudioReferences ? { attachments: audioAttachments } : {}),
       voice_setting: normalizeDubbingVoiceSetting(params),
-      voice_modify: params.voice_modify || undefined,
+      voice_modify: params.voice_modify || buildDubbingVoiceModify(params.effects),
       audio_setting: params.audio_setting || undefined,
       pronunciation_dict: params.pronunciation_dict || undefined,
       timbre_weights: params.timbre_weights || undefined,

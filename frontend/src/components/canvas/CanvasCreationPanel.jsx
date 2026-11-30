@@ -42,7 +42,10 @@ export default function CanvasCreationPanel({ nodeId, nodeType, prompt = '', pro
     setLastPrompt(prompt);
     setDraft(prompt);
   }
-  if (nodeType === 'audio') return <CanvasAudioCreationPanel nodeId={nodeId} prompt={prompt} promptSnapshot={promptSnapshot} controls={mediaControls} draft={audioDraft} onDraftChange={onAudioDraftChange} onPromptChange={onPromptChange} onGenerate={onGenerate} />;
+  if (nodeType === 'audio') {
+    const audioPanel = <CanvasAudioCreationPanel nodeId={nodeId} prompt={prompt} promptSnapshot={promptSnapshot} controls={mediaControls} draft={audioDraft} onDraftChange={onAudioDraftChange} onPromptChange={onPromptChange} onGenerate={onGenerate} expanded={expanded} onExpandedChange={onExpandedChange} />;
+    return expanded ? <CanvasPromptDialog onClose={() => onExpandedChange?.(false)}>{audioPanel}</CanvasPromptDialog> : audioPanel;
+  }
   const textNode = nodeType === 'text';
   const selectedModel = getCanvasTextModelValue(modelState.options, model);
   const c = mediaControls;

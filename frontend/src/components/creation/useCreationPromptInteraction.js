@@ -167,6 +167,24 @@ function getEmotionToneStyles(tone) {
 function getRangeRect(range) {
   const rects = Array.from(range.getClientRects());
   if (rects.length > 0) return rects[rects.length - 1];
+  // 标签之间的光标落在元素节点上时，浏览器可能不提供折叠选区矩形。
+  // 使用相邻节点的行尾/行首测量，避免错误回退到编辑器左上角。
+  if (range.collapsed && range.startContainer.nodeType === Node.ELEMENT_NODE) {
+    const container = range.startContainer;
+    const previous = container.childNodes[range.startOffset - 1];
+    const next = container.childNodes[range.startOffset];
+    const neighbor = previous || next;
+    if (neighbor) {
+      const probe = range.cloneRange();
+      probe.selectNode(neighbor);
+      const neighborRects = Array.from(probe.getClientRects());
+      const rect = previous ? neighborRects.at(-1) : neighborRects[0];
+      if (rect) {
+        const left = previous ? rect.right : rect.left;
+        return { top: rect.top, bottom: rect.bottom, left, right: left, width: 0, height: rect.height };
+      }
+    }
+  }
   return range.getBoundingClientRect();
 }
 
@@ -466,9 +484,11 @@ export function useCreationPromptInteraction({
     // 空输入时折叠光标没有可用矩形，回退到文本区左上角的光标行，避免菜单按视口原点计算而飘走。
     const style = getComputedStyle(editor);
     const toNumber = (value) => Number.parseFloat(value) || 0;
-    const caretTop = editorRect.top + toNumber(style.paddingTop);
-    const caretLeft = editorRect.left + toNumber(style.paddingLeft);
-    const caretLineHeight = toNumber(style.lineHeight);
+    // 画布缩放后 DOMRect 为屏幕像素，菜单尺寸和 CSS 间距也必须换算后再做边界判断。
+    const scale = editor.offsetWidth > 0 ? editorRect.width / editor.offsetWidth : 1;
+    const caretTop = editorRect.top + toNumber(style.paddingTop) * scale;
+    const caretLeft = editorRect.left + toNumber(style.paddingLeft) * scale;
+    const caretLineHeight = toNumber(style.lineHeight) * scale;
     const anchorRect = resolveInlineMenuAnchorRect(getRangeRect(range), {
       top: caretTop,
       bottom: caretTop + caretLineHeight,
@@ -477,7 +497,7 @@ export function useCreationPromptInteraction({
       width: 0,
       height: caretLineHeight,
     });
-    return resolveInlineMenuOffset(anchorRect, editorRect, menuWidth, menuHeight, window.innerWidth, window.innerHeight);
+    return { ...resolveInlineMenuOffset(anchorRect, editorRect, menuWidth * scale, menuHeight * scale, window.innerWidth, window.innerHeight, scale), scale };
   }, []);
 
   const getCursorRange = useCallback(() => {
@@ -725,6 +745,13 @@ export function useCreationPromptInteraction({
     const handleSelectionChange = () => {
       const editor = editorRef.current;
       const selection = window.getSelection();
+      // 必须在 collapsed 分支返回前保存输入光标；工具栏点击不能依赖 blur 才保存。
+      if (editor && selection?.rangeCount) {
+        const cursorRange = selection.getRangeAt(0);
+        if (editor.contains(cursorRange.startContainer) && editor.contains(cursorRange.endContainer)) {
+          savedCursorRangeRef.current = cursorRange.cloneRange();
+        }
+      }
       if (!editor || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
         setHasTextSelection(false);
         setEmotionMenuPosition(null);
@@ -773,6 +800,8 @@ export function useCreationPromptInteraction({
     const handleEmotionDismissMouseDown = (event) => {
       if (event.target.closest?.('[role="menu"][aria-label="情绪选择"]')) return;
       if (event.target.closest?.('button[aria-label="情绪"]')) return;
+      // 内联工具需要读取当前文本光标，不能被情绪菜单的关闭逻辑提前清空。
+      if (event.target.closest?.('button[aria-label="停顿"], button[aria-label="语气词"]')) return;
       if (event.target.closest?.('[data-emotion-label]')) return;
 
       window.getSelection()?.removeAllRanges();
@@ -1115,7 +1144,10 @@ export function useCreationPromptInteraction({
     setFocused(false);
     const selection = window.getSelection();
     if (selection && selection.rangeCount > 0) {
-      savedCursorRangeRef.current = selection.getRangeAt(0).cloneRange();
+      const range = selection.getRangeAt(0);
+      if (editorRef.current?.contains(range.startContainer) && editorRef.current.contains(range.endContainer)) {
+        savedCursorRangeRef.current = range.cloneRange();
+      }
     }
     if (mentionFromTagRef.current) {
       mentionFromTagRef.current = false;

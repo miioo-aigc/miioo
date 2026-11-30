@@ -32,7 +32,7 @@
  *   2026-08-07  结果区输入卡接入配音取消回调，保留再次发送后的提示词并支持失败/取消恢复
  *   2026-08-17  图片、视频和配音下载统一回调页面正式下载接口
  *   2026-08-07  配音结果纳入图片/视频结果网格：列宽最小 240px、宽度随容器适配、卡片比例 16:9
- *   2026-08-18  配音高级模式下输入框保持下边缘并向内容区上方和两侧展开
+ *   2026-11-27  配音参数展开时输入框保持下边缘，折叠不改变生成能力
  *   2026-08-26  视频结果卡和详情弹窗透传视频封面地址
  *   2026-09-08  用作参考图提交原图；缺少可用原图时提示并阻止追加
  *   2026-09-08  多机位复用 onGenerate 创建独立任务，收到任务编号后关闭编辑弹窗
@@ -89,8 +89,8 @@ export default function CreationResultState({
   capabilitiesMap = {},
   onCancelGeneration,
   renderInputCard,
-  dubbingAdvancedEnabled = false,
-  onDubbingAdvancedChange,
+  dubbingParamsExpanded = false,
+  onDubbingParamsExpandedChange,
 }) {
   const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
@@ -198,8 +198,8 @@ export default function CreationResultState({
     showToast,
     activeCount,
     capabilitiesMap,
-    dubbingAdvancedEnabled,
-    onDubbingAdvancedChange,
+    dubbingParamsExpanded,
+    onDubbingParamsExpandedChange,
   };
 
   return (
@@ -405,7 +405,7 @@ export default function CreationResultState({
       />
 
       <CreationInputDock
-        expanded={genType === 'dubbing' && dubbingAdvancedEnabled}
+        expanded={genType === 'dubbing' && dubbingParamsExpanded}
         collapsedWidth="min(800px, calc(100% - 64px))"
         zIndex={2}
       >

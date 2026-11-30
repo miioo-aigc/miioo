@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { transformWithOxc } from 'vite';
+import { getClonePresentation } from '../src/utils/VoiceClonePolicy.js';
 const source = (await readFile(new URL('../src/components/creation/DubbingVoiceCard.jsx', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '').replace('export default function', 'function');
 const { code } = await transformWithOxc(source, 'Card.jsx', { jsx: { runtime: 'classic', pragma: 'element' } });
 const element = (type, props, ...children) => ({ type, props, children });
@@ -9,6 +10,7 @@ function setup(status) {
   const playback = { key: 'v:/v.mp3', status };
   let toggles = 0, retries = 0, selections = 0;
   const env = { element, useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, getVoicePreviewState: () => playback, stopVoicePreview: () => {}, subscribeVoicePreviewState: () => {}, toggleVoicePreview: () => { toggles++; }, retryVoicePreview: () => { retries++; }, FavoriteIcon: 'favorite', LoaderCircle: 'loader', RefreshCw: 'refresh' };
+  env.getClonePresentation = getClonePresentation;
   const Card = new Function(...Object.keys(env), code + '\nreturn DubbingVoiceCard;')(...Object.values(env));
   const tree = Card({ voice: { id: 'v', audioUrl: '/v.mp3', tags: [] }, onSelect: () => { selections++; } });
   return { tree, playback, counts: () => ({ toggles, retries, selections }) };

@@ -113,7 +113,7 @@ function SubjectMoreMenu({ onDownload, onDelete }) {
               <button
                 key={item.label}
                 type="button"
-                className="flex items-center gap-[4px] px-[12px] rounded-md shrink-0 cursor-pointer border-0 text-left"
+                className="flex items-center gap-[4px] px-[12px] rounded-[6px] shrink-0 cursor-pointer border-0 text-left"
                 style={{ height: '36px', color: hoveredIndex === index ? (item.danger ? '#F75F5F' : 'var(--color-select-item-text-hover)') : 'var(--color-select-item-text-normal)', backgroundColor: hoveredIndex === index ? 'var(--color-select-item-bg-hover)' : 'transparent', transition: 'background-color 0.1s, color 0.1s' }}
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
@@ -168,7 +168,7 @@ export function SubjectCard({ name, desc, imageUrl, voice, voiceName, voicePrevi
   };
 
   return (
-    <div className="[font-synthesis:none] flex flex-col rounded-xl overflow-clip relative bg-[#1A1A1A] antialiased cursor-pointer" style={{ aspectRatio: '200/246', outline: selected ? '1px solid rgba(45,195,225,0.6)' : hovered ? '1px solid rgba(255,255,255,0.15)' : '1px solid rgba(255,255,255,0.08)', transition: 'outline-color 0.15s' }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={onClick}>
+    <div className="[font-synthesis:none] flex flex-col rounded-[12px] overflow-clip relative bg-[#1A1A1A] antialiased cursor-pointer" style={{ aspectRatio: '200/246', outline: selected ? '1px solid rgba(45,195,225,0.6)' : hovered ? '1px solid rgba(255,255,255,0.15)' : '1px solid rgba(255,255,255,0.08)', transition: 'outline-color 0.15s' }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={onClick}>
       <div className="self-stretch relative shrink-0" style={{ flex: '1', background: imageUrl ? `url(${imageUrl}) 50% / cover no-repeat` : '#0D0D0D' }}>
         {!imageUrl && emptyIcon && <div className="absolute inset-0 flex items-center justify-center">{emptyIcon}</div>}
         {certificationStatus === 'pending' && <div className="absolute inset-0 z-[5]" style={{ backgroundColor: 'rgba(0,0,0,0.50)' }} />}
@@ -240,7 +240,7 @@ export function SubjectCard({ name, desc, imageUrl, voice, voiceName, voicePrevi
 export function AddSubjectCard({ onClick }) {
   const [hovered, setHovered] = useState(false);
   return (
-    <div className="[font-synthesis:none] flex flex-col items-center justify-center rounded-xl cursor-pointer border border-dashed" style={{ aspectRatio: '200/246', borderColor: hovered ? '#FFFFFF40' : '#FFFFFF26', backgroundColor: hovered ? '#FFFFFF05' : 'transparent', gap: '6px', transition: 'border-color 0.15s, background-color 0.15s' }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={onClick}>
+    <div className="[font-synthesis:none] flex flex-col items-center justify-center rounded-[12px] cursor-pointer border border-dashed" style={{ aspectRatio: '200/246', borderColor: hovered ? '#FFFFFF40' : '#FFFFFF26', backgroundColor: hovered ? '#FFFFFF05' : 'transparent', gap: '6px', transition: 'border-color 0.15s, background-color 0.15s' }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={onClick}>
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }} aria-hidden="true"><path d="M10 4V16M4 10H16" stroke={hovered ? '#FFFFFF66' : '#FFFFFF33'} strokeWidth="1.5" strokeLinecap="round" style={{ transition: 'stroke 0.15s' }} /></svg>
       <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: hovered ? '#FFFFFF66' : '#FFFFFF33', transition: 'color 0.15s' }}>新增</span>
     </div>

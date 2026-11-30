@@ -52,7 +52,7 @@ export default function Checkbox({
 
   return (
     <div
-      className={`flex items-center border border-solid ${bgClass} ${borderClass} rounded relative shrink-0 ${className}`}
+      className={`flex items-center border border-solid ${bgClass} ${borderClass} rounded-small relative shrink-0 ${className}`}
       style={{
         width: '16px',
         height: '16px',

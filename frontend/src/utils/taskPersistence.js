@@ -60,15 +60,13 @@ export function createTaskPersistence(getStorage) {
     return merged().filter((task) => sameId(task.projectId, projectId) && sameId(task.episodeId, episodeId));
   }
 
-  // 付费提交前探测读写；旧无账号记录保留且阻止该项目继续生成。
+  // 付费提交前仅探测当前存储是否可读写。历史任务、旧无账号记录及此前
+  // 清理失败不能证明后台仍在运行，因此不得继续阻止用户发起新任务。
   function assertPendingTaskStorageReady(projectId, ownerId) {
     if (!hasId(projectId) || !hasId(ownerId)) throw failure('登录或项目信息尚未就绪');
     const tasks = merged();
-    if (tasks.some((task) => sameId(task.projectId, projectId) && !task.ownerId)) {
-      throw failure('当前项目存在无法确认账号归属的旧任务');
-    }
-    if (unsaved.size || uncleared.size) throw failure('仍有任务编号未保存或清理未确认，请重新进入页面恢复查询');
     writeAll(tasks);
+    uncleared.clear();
   }
 
   function addPendingTask(projectId, record) {

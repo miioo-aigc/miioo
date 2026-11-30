@@ -180,7 +180,7 @@ export default function ConfirmDialog({
               disabled={busy}
               type="button"
               onClick={(event) => { if (!busy) onConfirm?.(event); }}
-              className="flex h-[36px] shrink-0 items-center justify-center rounded-lg border px-[16px] text-sm/[18px] font-medium text-white transition-colors cursor-pointer"
+              className="flex h-[36px] shrink-0 items-center justify-center rounded-medium border px-[16px] text-sm/[18px] font-medium text-white transition-colors cursor-pointer"
               style={{
                 fontFamily: FONT_MEDIUM,
                 backgroundColor: '#E87B35',

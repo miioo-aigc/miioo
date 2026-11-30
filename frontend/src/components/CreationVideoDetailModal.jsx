@@ -123,7 +123,7 @@ function ReferenceVideoCard({ vidUrl }) {
     <>
       <div
         ref={cardRef}
-        className="rounded-md overflow-clip w-full aspect-square bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] cursor-pointer"
+        className="rounded-[6px] overflow-clip w-full aspect-square bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] cursor-pointer"
         style={previewUrl ? { backgroundImage: `url(${previewUrl})`, backgroundSize: 'cover', backgroundPosition: '50%' } : {}}
         onMouseEnter={() => {
           hoverTimerRef.current = setTimeout(() => {
@@ -349,7 +349,7 @@ export default function CreationVideoDetailModal({
       onClick={onClose}
     >
       <div
-        className="flex flex-col overflow-hidden rounded-2xl h-fit [box-shadow:#00000099_-10px_24px_64px] bg-[#161616] border border-solid border-[#FFFFFF14]" style={{ width: `${modalW}px`, height: `${modalH}px`, transform: `scale(${modalScale})`, transformOrigin: 'center center' }}
+        className="flex flex-col overflow-hidden rounded-large h-fit [box-shadow:#00000099_-10px_24px_64px] bg-[#161616] border border-solid border-[#FFFFFF14]" style={{ width: `${modalW}px`, height: `${modalH}px`, transform: `scale(${modalScale})`, transformOrigin: 'center center' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -455,7 +455,7 @@ export default function CreationVideoDetailModal({
                     <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
                       首帧
                     </div>
-                    <div className="rounded-md overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
+                    <div className="rounded-[6px] overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
                       {getFrameImageUrl(firstFrameImage) ? (
                         <AsyncImagePreview retryOnError={false} visual
                           src={getFrameImageUrl(firstFrameImage)}
@@ -472,7 +472,7 @@ export default function CreationVideoDetailModal({
                     <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
                       尾帧
                     </div>
-                    <div className="rounded-md overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
+                    <div className="rounded-[6px] overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
                       {getFrameImageUrl(lastFrameImage) ? (
                         <AsyncImagePreview retryOnError={false} visual
                           src={getFrameImageUrl(lastFrameImage)}
@@ -538,7 +538,7 @@ export default function CreationVideoDetailModal({
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
                         {refAudios.map((audio, i) => (
-                          <div key={i} className="flex flex-col items-start gap-[2px] px-[8px] py-[6px] overflow-clip rounded-lg w-full aspect-square justify-between bg-[#1D1E1E] border border-solid border-[#FFFFFF14]">
+                          <div key={i} className="flex flex-col items-start gap-[2px] px-[8px] py-[6px] overflow-clip rounded-medium w-full aspect-square justify-between bg-[#1D1E1E] border border-solid border-[#FFFFFF14]">
                             <div className="text-[12px] leading-[150%] self-stretch flex-1 overflow-hidden font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white">
                               {(typeof audio === 'string' ? 'audio.mp3' : (audio.name || 'audio.mp3'))}
                             </div>

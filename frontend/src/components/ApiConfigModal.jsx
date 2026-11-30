@@ -228,7 +228,7 @@ function PrimaryButton({ children, className = '', innerClassName = '', onClick,
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`group flex shrink-0 rounded-lg p-[1px] outline outline-[1px] outline-stroke-outline ${BUTTON_SHADOW_CLASS} ${className} disabled:opacity-40 disabled:pointer-events-none`}
+      className={`group flex shrink-0 rounded-medium p-[1px] outline outline-[1px] outline-stroke-outline ${BUTTON_SHADOW_CLASS} ${className} disabled:opacity-40 disabled:pointer-events-none`}
       style={{ backgroundImage: PRIMARY_BUTTON_GRADIENT }}
     >
       <div className={`flex grow items-center justify-center gap-[4px] rounded-[7px] bg-btn-primary-bg-normal transition-colors group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active ${innerClassName}`}>
@@ -285,7 +285,7 @@ function CardIconButton({ icon, onClick, disabled = false }) {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="group flex flex-col rounded-lg shrink-0 [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] size-[32px] disabled:opacity-40 disabled:pointer-events-none"
+      className="group flex flex-col rounded-medium shrink-0 [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] size-[32px] disabled:opacity-40 disabled:pointer-events-none"
       style={{ backgroundImage: PRIMARY_BUTTON_GRADIENT }}
     >
       <div className="flex items-center grow shrink basis-[0%] rounded-[7px] gap-[4px] justify-center bg-[#161616] transition-colors group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active">
@@ -301,7 +301,7 @@ function CardTextButton({ icon, label, onClick, disabled = false }) {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="group flex flex-col h-[32px] rounded-lg [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] disabled:opacity-40 disabled:pointer-events-none"
+      className="group flex flex-col h-[32px] rounded-medium [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] disabled:opacity-40 disabled:pointer-events-none"
       style={{ backgroundImage: PRIMARY_BUTTON_GRADIENT }}
     >
       <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[16px] gap-[4px] justify-center bg-[#161616] transition-colors group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active">
@@ -354,10 +354,10 @@ function InfoRow({ label, value }) {
 
 function TextInput({ value, onChange, placeholder, readOnly = false, disabled = false }) {
   const baseClassName = disabled
-    ? 'h-[36px] w-full rounded-lg bg-input-bg-disabled px-[12px] pr-[6px] text-sm/4.5 text-input-text-hint outline outline-[1px] outline-stroke-outline placeholder:text-input-text-hint'
+    ? 'h-[36px] w-full rounded-medium bg-input-bg-disabled px-[12px] pr-[6px] text-sm/4.5 text-input-text-hint outline outline-[1px] outline-stroke-outline placeholder:text-input-text-hint'
     : readOnly
-      ? 'h-[36px] w-full rounded-lg bg-neutral-300 px-[12px] pr-[6px] text-sm/4.5 text-text-hint outline outline-[1px] outline-stroke-outline transition-colors hover:outline-stroke-accent focus:outline-stroke-active'
-      : 'h-[36px] w-full rounded-lg border border-solid border-input-border-normal bg-input-bg-normal px-[12px] pr-[6px] text-sm/4.5 text-input-text-content outline outline-[1px] outline-stroke-outline transition-colors placeholder:text-text-hint hover:border-input-border-hover hover:bg-input-bg-hover focus:border-input-border-focus focus:bg-input-bg-focus focus:[box-shadow:0px_0px_10px_var(--color-glow)] focus:[mix-blend-mode:lighten]';
+      ? 'h-[36px] w-full rounded-medium bg-neutral-300 px-[12px] pr-[6px] text-sm/4.5 text-text-hint outline outline-[1px] outline-stroke-outline transition-colors hover:outline-stroke-accent focus:outline-stroke-active'
+      : 'h-[36px] w-full rounded-medium border border-solid border-input-border-normal bg-input-bg-normal px-[12px] pr-[6px] text-sm/4.5 text-input-text-content outline outline-[1px] outline-stroke-outline transition-colors placeholder:text-text-hint hover:border-input-border-hover hover:bg-input-bg-hover focus:border-input-border-focus focus:bg-input-bg-focus focus:[box-shadow:0px_0px_10px_var(--color-glow)] focus:[mix-blend-mode:lighten]';
   return (
     <input
       type="text"
@@ -402,7 +402,7 @@ function Field({ label, children }) {
 //   );
 // }
 
-const CARD_BASE = 'relative flex flex-col justify-center gap-[12px] px-[16px] py-[12px] rounded-lg h-[280px] overflow-clip text-xs/4 cursor-pointer transition-colors';
+const CARD_BASE = 'relative flex flex-col justify-center gap-[12px] px-[16px] py-[12px] rounded-medium h-[280px] overflow-clip text-xs/4 cursor-pointer transition-colors';
 // OneLinkAI 高亮变体（蓝紫底 + 描边）
 const CARD_VARIANT_ONELINK = 'bg-[#647DF533] border border-solid border-[#647DF580] hover:bg-[#647DF566] active:bg-[#647DF54D]';
 // 其他服务商普通变体（深色底）
@@ -414,7 +414,7 @@ function CardAccentButton({ children, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-[36px] shrink-0 items-center justify-center gap-[4px] rounded-lg border border-solid border-[#FFFFFFCC] bg-white bg-origin-border px-[16px] transition-[filter] hover:brightness-105 active:brightness-95"
+      className="flex h-[36px] shrink-0 items-center justify-center gap-[4px] rounded-medium border border-solid border-[#FFFFFFCC] bg-white bg-origin-border px-[16px] transition-[filter] hover:brightness-105 active:brightness-95"
       style={{ backgroundImage: CARD_ACCENT_BUTTON_GRADIENT }}
     >
       <div className="shrink-0 text-center text-base/5 font-medium text-[#090909]" style={{ fontFamily: FONT_MEDIUM }}>
@@ -541,7 +541,7 @@ function MainModal({
 }) {
   return (
     <div className="[font-synthesis:none] flex h-[600px] w-[800px] max-w-[calc(100vw-48px)] flex-col overflow-hidden text-xs/4 antialiased">
-      <div className="flex items-center justify-between gap-[16px] rounded-t-2xl bg-surface-modal px-[24px] py-[16px]">
+      <div className="flex items-center justify-between gap-[16px] rounded-t-large bg-surface-modal px-[24px] py-[16px]">
         <div className="flex-1 text-base/5 font-medium text-text-primary" style={{ fontFamily: FONT_MEDIUM }}>
           配置API Key
         </div>
@@ -600,7 +600,7 @@ function MainModal({
         </>}
       </div>
 
-      <div className="flex items-center justify-between gap-[16px] rounded-b-2xl bg-surface-modal px-[24px] py-[16px]">
+      <div className="flex items-center justify-between gap-[16px] rounded-b-large bg-surface-modal px-[24px] py-[16px]">
         <div className="flex-1 text-xs leading-[150%] text-[#FFFFFFCC]" style={{ fontFamily: FONT }}>
           平台已内置OneLinkAI服务商的多个主流模型，前往官网获取API后即可一键完成配置。
           <br />
@@ -617,7 +617,7 @@ function MainModal({
 function NestedModal({ title, children, footer, onClose, wide = false }) {
   return (
     <div className={`[font-synthesis:none] flex h-[600px] ${wide ? 'w-[800px]' : 'w-[400px]'} max-w-[calc(100vw-80px)] flex-col overflow-hidden text-xs/4 antialiased`} onClick={(event) => event.stopPropagation()}>
-      <div className="flex items-center justify-between gap-[16px] rounded-t-2xl bg-surface-modal px-[24px] py-[16px]">
+      <div className="flex items-center justify-between gap-[16px] rounded-t-large bg-surface-modal px-[24px] py-[16px]">
         <div className="flex-1 text-base/5 font-medium text-text-primary" style={{ fontFamily: FONT_MEDIUM }}>
           {title}
         </div>
@@ -626,7 +626,7 @@ function NestedModal({ title, children, footer, onClose, wide = false }) {
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-[16px] overflow-y-auto bg-surface-modal px-[24px] py-[8px]">{children}</div>
-      <div className="flex items-center justify-end gap-[16px] rounded-b-2xl bg-surface-modal px-[24px] py-[16px]">
+      <div className="flex items-center justify-end gap-[16px] rounded-b-large bg-surface-modal px-[24px] py-[16px]">
         {footer}
       </div>
     </div>
@@ -642,7 +642,7 @@ function ModelTabs({ activeTab, onChange }) {
           <button
             key={tab}
             type="button"
-            className={`flex items-center justify-center gap-[8px] rounded-t-lg px-[24px] pt-[10px] pb-[8px] transition-colors ${active ? 'bg-[#FFFFFF0D]' : 'hover:opacity-80 active:opacity-60'}`}
+            className={`flex items-center justify-center gap-[8px] rounded-t-medium px-[24px] pt-[10px] pb-[8px] transition-colors ${active ? 'bg-[#FFFFFF0D]' : 'hover:opacity-80 active:opacity-60'}`}
             onClick={() => onChange(tab)}
           >
             <div
@@ -662,7 +662,7 @@ const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onS
   return (
     <div
       ref={ref}
-      className="flex flex-col justify-center gap-[6px] self-stretch rounded-lg p-[12px] transition-colors hover:bg-[#FFFFFF0D]"
+      className="flex flex-col justify-center gap-[6px] self-stretch rounded-medium p-[12px] transition-colors hover:bg-[#FFFFFF0D]"
       style={animating ? { animation: 'model-card-disable 280ms ease' } : undefined}
     >
       <div className="flex items-center gap-[6px] justify-between self-stretch">
@@ -673,7 +673,7 @@ const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onS
           <button
             type="button"
             onClick={onSetDefault}
-            className={`flex h-[24px] shrink-0 items-center justify-center rounded-md border px-[8px] text-xs/4 transition-colors disabled:pointer-events-none disabled:opacity-50 ${
+            className={`flex h-[24px] shrink-0 items-center justify-center rounded-[6px] border px-[8px] text-xs/4 transition-colors disabled:pointer-events-none disabled:opacity-50 ${
               model.isDefault
                 ? 'border-[#2DC3E133] bg-[#2DC3E11A] text-[#2DC3E1]'
                 : 'border-[#FFFFFF14] bg-[#FFFFFF08] text-[#FFFFFFCC] hover:bg-[#FFFFFF10] active:bg-[#FFFFFF08]'
@@ -807,7 +807,7 @@ function ConfigModelModal({
     >
       <div className="flex min-h-0 flex-1 flex-col items-start gap-[12px] self-stretch">
       <div
-        className="flex shrink-0 flex-col items-start gap-[12px] self-stretch rounded-lg px-[16px] py-[12px]"
+        className="flex shrink-0 flex-col items-start gap-[12px] self-stretch rounded-medium px-[16px] py-[12px]"
         style={{ backgroundImage: `url(${globalApiBg})`, backgroundSize: 'cover', backgroundPosition: '50%' }}
       >
         <div className="self-stretch text-base/5 font-medium text-white" style={{ fontFamily: FONT_MEDIUM }}>
@@ -838,7 +838,7 @@ function ConfigModelModal({
 
       <div className="flex flex-1 flex-col items-start self-stretch overflow-hidden min-h-0">
         <ModelTabs activeTab={activeTab} onChange={onChangeTab} />
-        <div className="w-full flex-1 overflow-hidden min-h-0 rounded-b-lg rounded-tr-lg bg-[#FFFFFF0D] px-[12px] py-[6px]">
+        <div className="w-full flex-1 overflow-hidden min-h-0 rounded-b-medium rounded-tr-medium bg-[#FFFFFF0D] px-[12px] py-[6px]">
           <div className="h-full overflow-x-hidden">
             <div
               className="flex h-full will-change-transform"
@@ -885,7 +885,7 @@ function ConfigModelModal({
                           <button
                             type="button"
                             onClick={onAddModel}
-                            className="flex h-[36px] w-full shrink-0 items-center justify-center gap-[4px] rounded-lg bg-[#FFFFFF0D] px-[16px] outline-none transition-colors hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active"
+                            className="flex h-[36px] w-full shrink-0 items-center justify-center gap-[4px] rounded-medium bg-[#FFFFFF0D] px-[16px] outline-none transition-colors hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active"
                             style={{ border: '1px dashed #FFFFFF1F' }}
                           >
                             <PlusIcon className="h-[16px] w-[16px] text-[#FFFFFF99]" />
@@ -1986,7 +1986,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         />
       )}
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-surface-overlay p-[24px] backdrop-blur-[20px]">
-        <div className="relative overflow-hidden rounded-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="relative overflow-hidden rounded-large" onClick={(event) => event.stopPropagation()}>
           <MainModal
             readStatus={readStatus}
             onRetry={initializeFromBackend}
@@ -2008,7 +2008,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
           />
 
           {state.childView ? (
-            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-surface-overlay/60 backdrop-blur-[4px]" onClick={closeChild}>
+            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-large bg-surface-overlay/60 backdrop-blur-[4px]" onClick={closeChild}>
               {renderChildModal()}
             </div>
           ) : null}

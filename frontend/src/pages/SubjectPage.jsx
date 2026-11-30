@@ -1644,16 +1644,14 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
       return;
     }
 
-    // 防止重复触发（已有加载中的主体）
-    let pendingTasks;
+    // 只拦截当前页面仍在提交中的同一批请求。历史 pending 记录、恢复查询和
+    // 单主体 loading 不能证明后台仍在运行，不再据此阻止用户重新生成。
     try {
       assertPendingTaskStorageReady(projectId, ownerId);
-      pendingTasks = getPendingTasks(projectId, '');
     }
     catch (error) { showBatchToast(error.message, 'error'); return; }
-    if (batchAbortRef.current || batchRecoveryRef.current.size > 0 || Object.keys(batchLoadingSubjects).length > 0
-      || pendingTasks.some(t => t.type === 'batch-subject' && belongsToSubjectOwner(t, projectId, ownerId))) {
-      showBatchToast('已有生成任务尚未确认，请稍后重新进入主体页恢复，请勿重复提交', 'error');
+    if (batchAbortRef.current) {
+      showBatchToast('当前批量生成正在提交，请稍后再试', 'error');
       return;
     }
 

@@ -128,6 +128,41 @@ async function generate({ switchScope = false, manual = false, missing = false, 
   await new Function(...Object.keys(bindings), `return (async () => {${submit}})();`)(...Object.values(bindings));
   return state;
 }
+test('历史批量记录、恢复任务和单主体 loading 不再阻止重新生成', async () => {
+  const gateStart = submitSection.indexOf('// 只拦截当前页面仍在提交中的同一批请求');
+  const gateEnd = submitSection.indexOf('// 关闭弹窗', gateStart);
+  const gate = submitSection.slice(gateStart, gateEnd);
+  const toasts = [];
+  const bindings = {
+    projectId: 'p', ownerId: 'a',
+    assertPendingTaskStorageReady() {},
+    batchAbortRef: { current: null },
+    batchRecoveryRef: { current: new Set(['old-task']) },
+    batchLoadingSubjects: { subject: true },
+    getPendingTasks: () => [task('old-task')],
+    belongsToSubjectOwner: () => true,
+    showBatchToast: (...args) => toasts.push(args),
+  };
+  const allowed = new Function(...Object.keys(bindings), `${gate} return true;`)(...Object.values(bindings));
+  assert.equal(allowed, true);
+  assert.deepEqual(toasts, []);
+  assert.doesNotMatch(gate, /getPendingTasks|batchRecoveryRef|batchLoadingSubjects/);
+});
+test('当前页面仍在提交的批量请求继续防止重复点击', () => {
+  const gateStart = submitSection.indexOf('// 只拦截当前页面仍在提交中的同一批请求');
+  const gateEnd = submitSection.indexOf('// 关闭弹窗', gateStart);
+  const gate = submitSection.slice(gateStart, gateEnd);
+  const toasts = [];
+  const bindings = {
+    projectId: 'p', ownerId: 'a',
+    assertPendingTaskStorageReady() {},
+    batchAbortRef: { current: {} },
+    showBatchToast: (...args) => toasts.push(args),
+  };
+  new Function(...Object.keys(bindings), gate)(...Object.values(bindings));
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0][0], /正在提交/);
+});
 test('即时终态缺结果时只补查原任务，回填成功才清记录', async () => {
   const result = await generate({ missing: true, query: () => done('a') });
   assert.equal(result.queries, 1);

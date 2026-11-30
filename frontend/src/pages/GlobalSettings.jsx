@@ -44,6 +44,7 @@
  *   2026-08-31  自定义视觉风格卡片恢复普通深色卡片结构
  *   2026-10-22  剧本进度按显示状态跳转，剪辑中进入草稿列表并携带分集；保持页面业务编排边界。
  *   2026-11-27  项目信息 Tab 的项目名称字数上限由 30 调整为 50，历史名称不做截断。
+ *   2026-11-27  画面比例与创作类型在项目信息中改为只读，仅展示当前值的默认选项卡。
  */
 
 import { lazy, Suspense, useState, useRef, useEffect } from 'react';
@@ -675,10 +676,10 @@ export default function GlobalSettings({
               <div style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFFB3', flexShrink: 0 }}>画面比例</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <OptionTabs
-                  layout="flex"
+                  layout="fixed"
                   showRatioIcon
+                  readOnly
                   value={projectRatio}
-                  onChange={() => {/* 只读，比例在创建时确定 */}}
                   options={[
                     { value: '16:9', label: '16:9' },
                     { value: '9:16', label: '9:16' },
@@ -692,9 +693,9 @@ export default function GlobalSettings({
               <div style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFFB3', flexShrink: 0 }}>创作类型</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <OptionTabs
-                  layout="flex"
+                  layout="fixed"
+                  readOnly
                   value={projectCreationType}
-                  onChange={() => {/* 只读，类型在创建时确定 */}}
                   options={[
                     { value: 'dialogue', label: '剧情对白' },
                     { value: 'narration', label: '旁白解说' },

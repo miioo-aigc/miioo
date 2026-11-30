@@ -40,7 +40,6 @@ export default function useImageEditSubmission({ card, onSave, onComplete, keepO
         pending.current = { request, source, destination, owner, outputSize: options?.outputSize };
       }
       const work = pending.current;
-      if (work.uncertain) throw new Error('上次提交结果尚不明确，请先核查任务或资产库，避免重复生成');
       if (!work.accepted && !work.image) {
         sessionCheck.current();
         work.journal = await reserveImageEditSubmission({ owner: work.owner, scope: onSave.scope,

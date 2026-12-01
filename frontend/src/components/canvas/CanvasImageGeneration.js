@@ -5,6 +5,7 @@
 import { setCanvasSelection } from './CanvasGroups.js';
 import { migrateLegacyCanvasResults } from './CanvasResultCompatibility.js';
 import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
+import { assertCanvasLiveMaterialsGeneratable } from './CanvasLiveMaterialAvailability.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -124,11 +125,13 @@ export function planCanvasImageGeneration(nodes, nodeId, prompt, model, params =
     if (!source || !['text', 'image'].includes(source.type)) throw new Error('直接参考节点已失效，请检查参考素材');
     if (source.data.generating || source.data.submissionLocked || source.data.editing) throw new Error('直接上游正在创作，请稍后再试');
     if (source.type === 'text' ? !source.data.content?.trim()
-      : !source.data.asset?.url || ['missing', 'forbidden'].includes(source.data.asset.availability)) throw new Error('直接参考没有有效结果，请检查参考素材');
+      : (!source.data.asset?.liveMaterialAssetId && (!source.data.asset?.url
+        || ['missing', 'forbidden'].includes(source.data.asset.availability)))) throw new Error('直接参考没有有效结果，请检查参考素材');
     return { id: source.id, type: source.type, label: source.data.label,
       ...(source.type === 'text' ? { content: source.data.content } : { asset: { ...source.data.asset } }),
       resultId: source.data.nodeResults?.currentResultId || null };
   });
+  assertCanvasLiveMaterialsGeneratable(sources);
   const effectivePrompt = prompt?.trim() ? prompt : sources.filter((source) => source.type === 'text').map((source) => source.content).join('\n\n');
   if (!effectivePrompt?.trim()) throw new Error('请输入创作提示词或连接有效文本');
   const mediaParams = structuredClone(params);

@@ -9,6 +9,7 @@
  * 2026-09-28 开放音色间距及空态标识，供画布修正空编辑器光标；默认间距不变。
  * 2026-09-29 showFileCards 允许画布复用编辑与引用菜单，参考素材栏由画布单独编排。
  * 2026-11-03 中文组字开始时隔离情绪句末光标，提交时修正浏览器保留的旧落点。
+ * 2026-12-01 创作配音空输入时将光标定位到音色控件之后，画布复用方保持原有布局。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -304,7 +305,7 @@ function CreationPromptEditor({
       {!hasContent && <PromptPlaceholder genType={genType} refMode={refMode} customText={placeholderText} dubbingAdvancedEnabled={dubbingAdvancedEnabled} disabled={disabled} onDocumentSelect={onDocumentSelect} voiceWrapWidth={voiceWrapWidth} allowDocumentUpload={allowDocumentUpload} />}
       <div
         ref={editorRef}
-        className={`composer-surface__editor${voiceControl ? ' creation-prompt-editor--voice-wrap' : ''}`}
+        className={`composer-surface__editor${voiceControl ? ' creation-prompt-editor--voice-wrap' : ''}${voiceControl?.emptyCaretAfterControl ? ' creation-prompt-editor--empty-caret-after-voice' : ''}`}
         data-empty={!hasContent}
         contentEditable={!disabled}
         suppressContentEditableWarning

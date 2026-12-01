@@ -84,7 +84,9 @@ export async function apiGetSubjectsPage(projectId, { type, episode_id, limit = 
     list,
     nextOffset,
     hasMore,
-    total: payload?.total ?? list.length,
+    // 旧对象响应若没有 total，不能把当前页长度误当成全量总数。
+    // 交给页面以已加载列表长度降级展示；标准分页响应直接使用后端 total。
+    total: payload?.total ?? null,
   };
 }
 

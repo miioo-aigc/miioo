@@ -52,7 +52,7 @@ export default function StoryboardMediaPreview(props) {
   />;
 }
 
-function StoryboardMediaPreviewSession({ alt = '', style, className, hovered = false, retryOnError = false, timeoutMs = null, showErrorLabel = false, video, previewUrl, sourceUrl, previewVideoUrl }) {
+function StoryboardMediaPreviewSession({ alt = '', style, className, hovered = false, retryOnError = false, automaticRecovery = false, continuousRecovery = false, timeoutMs = null, showErrorLabel = false, video, previewUrl, sourceUrl, previewVideoUrl }) {
   const [coverFailed, setCoverFailed] = useState(false);
   const objectFit = style?.objectFit || 'cover';
   const missingCover = video && !previewUrl;
@@ -60,7 +60,7 @@ function StoryboardMediaPreviewSession({ alt = '', style, className, hovered = f
   const useVideoFirstFrame = video && Boolean(fallbackVideoUrl);
   return <div className={className} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', ...style }}>
     {useVideoFirstFrame
-      ? <RecoverableVideoPreview key={fallbackVideoUrl} src={fallbackVideoUrl} hovered={hovered} objectFit={objectFit} timeoutMs={timeoutMs} showRetry={retryOnError} showErrorLabel={showErrorLabel} preload="auto" />
-      : <AsyncImagePreview retryOnError={retryOnError} showRetry={retryOnError} showErrorLabel={showErrorLabel} timeoutMs={timeoutMs} visual plain src={previewUrl || sourceUrl} fallbackSrc={!video ? sourceUrl : undefined} alt={alt} imageStyle={{ objectFit }} onLoadError={video && previewVideoUrl ? () => setCoverFailed(true) : undefined} />}
+      ? <RecoverableVideoPreview key={fallbackVideoUrl} src={fallbackVideoUrl} hovered={hovered} objectFit={objectFit} timeoutMs={timeoutMs} continuousRecovery={continuousRecovery} showRetry={retryOnError} showErrorLabel={showErrorLabel} preload="auto" />
+      : <AsyncImagePreview retryOnError={retryOnError} showRetry={retryOnError} showErrorLabel={showErrorLabel} automaticRecovery={automaticRecovery} continuousRecovery={continuousRecovery} timeoutMs={timeoutMs} visual plain src={previewUrl || sourceUrl} fallbackSrc={!video ? sourceUrl : undefined} alt={alt} imageStyle={{ objectFit }} onLoadError={video && previewVideoUrl ? () => setCoverFailed(true) : undefined} />}
   </div>;
 }

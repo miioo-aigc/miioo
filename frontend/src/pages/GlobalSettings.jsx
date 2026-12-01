@@ -53,7 +53,7 @@ const ScriptPage = lazy(() => import('./ScriptPage'));
 import { apiUploadProjectCover } from '../api/project';
 import { normalizeImageUrl } from '../utils/imageUrl';
 import { Tabs, TextField, OptionTabs } from '../components/ui';
-import { ScriptProgress } from '../components/project';
+import { ProjectAssetOverview, ScriptProgress } from '../components/project';
 import { CharIcon, SceneIcon, PropIcon } from '../components/subject/SubjectTypeIcons';
 import { NEW_VISUAL_STYLE_GROUPS, VISUAL_STYLE_LIST } from '../config/visualStyles';
 
@@ -610,6 +610,7 @@ export default function GlobalSettings({
             <SubjectOverviewCard label="角色" type="char" subjects={chars} onNavigate={isSubjectUnlocked || chars.length > 0 ? () => onGoToSubject?.('char', { fromOverview: true }) : undefined} />
             <SubjectOverviewCard label="场景" type="scene" subjects={scenes} onNavigate={isSubjectUnlocked || scenes.length > 0 ? () => onGoToSubject?.('scene', { fromOverview: true }) : undefined} />
             <SubjectOverviewCard label="道具" type="prop" subjects={props} emptyLabel="暂无道具" onNavigate={isSubjectUnlocked || props.length > 0 ? () => onGoToSubject?.('prop', { fromOverview: true }) : undefined} />
+            <ProjectAssetOverview projectId={projectId} showToast={showToast} onNavigate={(target) => target?.episode_id ? onGoToStoryboard?.(target.episode_id) : onGoToEdit?.(target)} />
           </div>
         )}
 

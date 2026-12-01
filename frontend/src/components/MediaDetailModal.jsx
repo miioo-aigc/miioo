@@ -40,6 +40,7 @@
  *   2026-09-09  图片模式按标题栏剩余高度分配左右栏，完整保留底部内边距；视频布局不变
  *   2026-09-09  图片编辑关闭或取消返回详情，编辑完成保持原关闭行为
  *   2026-10-23  隐藏多机位入口；图片编辑使用连续四列网格，扩图自动补位，保留编辑功能
+ *   2026-12-01  支持主体详情按导入来源隐藏提示词，兼容后端旧数据
  */
 
 import { useContext, useRef, useState } from 'react';
@@ -55,6 +56,7 @@ import { normalizeImageUrl } from '../utils/imageUrl';
 import { showGlobalToast } from '../stores/toastStore';
 import CopyPromptButton from './ui/CopyPromptButton';
 import { FavoriteIcon, DeleteIcon, Tooltip } from './ui';
+import { formatEastEightDateTime } from '../utils/formatTime';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -118,6 +120,7 @@ export default function MediaDetailModal({
   onToggleFavorite,
   onCreateImage,
   showPrimaryBadge = true,
+  hidePromptForImportedSource = false,
 }) {
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize();
   const videoRef = useRef(null);
@@ -156,6 +159,9 @@ export default function MediaDetailModal({
   const canShowGenerationInfo = isAiGenerated || currentSource === 'asset-library';
   // 来源标签
   const sourceLabel = currentSource === 'local-upload' ? '本地上传' : currentSource === 'asset-library' ? '资产库' : '';
+  const visiblePrompt = hidePromptForImportedSource && currentSource === 'asset-library'
+    ? ''
+    : (currentImg?.input_prompt ?? currentImg?.prompt ?? '');
   const isImageMode = mode === 'image';
 
   function handleFavorite() {
@@ -377,13 +383,13 @@ export default function MediaDetailModal({
                 )}
 
                 {/* Prompt */}
-                {canShowGenerationInfo && (currentImg?.input_prompt || currentImg?.prompt) && (
+                {canShowGenerationInfo && visiblePrompt && (
                   <>
                     <div style={{ height: '1px', backgroundColor: '#FFFFFF0A', marginLeft: '20px', marginRight: '20px' }} />
                     <div style={{ display: 'flex', flexDirection: 'column', paddingTop: '16px', paddingBottom: '16px', paddingLeft: '20px', paddingRight: '20px', gap: '10px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                         <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: '#FFFFFF99' }}>提示词</span>
-                        <CopyPromptButton text={currentImg.input_prompt ?? currentImg.prompt} onCopy={showCopyToast} />
+                        <CopyPromptButton text={visiblePrompt} onCopy={showCopyToast} />
                         {/* Shared copy button above is the active control. */}{globalThis.__MIIOO_LEGACY_COPY_BUTTON__ === true ? <button
                           type="button"
                           style={{
@@ -395,7 +401,7 @@ export default function MediaDetailModal({
                           onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
                           onMouseLeave={(e) => e.currentTarget.style.opacity = '0.6'}
                           onClick={() => {
-                            navigator.clipboard.writeText(currentImg.input_prompt ?? currentImg.prompt);
+                            navigator.clipboard.writeText(visiblePrompt);
                             showCopyToast();
                           }}
                           title="复制提示词"
@@ -406,7 +412,7 @@ export default function MediaDetailModal({
                           </svg>
                         </button> : null}
                       </div>
-                      <p style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '20px', letterSpacing: '0.01em', color: '#FFFFFFCC', margin: 0 }}>{currentImg.input_prompt ?? currentImg.prompt}</p>
+                      <p style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '20px', letterSpacing: '0.01em', color: '#FFFFFFCC', margin: 0 }}>{visiblePrompt}</p>
                     </div>
                   </>
                 )}
@@ -463,7 +469,7 @@ export default function MediaDetailModal({
                     <div style={{ height: '1px', backgroundColor: '#FFFFFF0A', marginLeft: '20px', marginRight: '20px' }} />
                     <div style={{ display: 'flex', flexDirection: 'row', padding: '16px 20px', gap: '4px', justifyContent: 'flex-start', alignItems: 'center' }}>
                       <span style={{ flex: '1 1 0px', fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: '#FFFFFF99' }}>AI 生成时间</span>
-                      <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{generatedAt || currentImg.created_at}</span>
+                      <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{formatEastEightDateTime(generatedAt || currentImg.created_at)}</span>
                     </div>
                   </>
                 )}

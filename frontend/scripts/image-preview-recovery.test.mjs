@@ -99,3 +99,25 @@ test('缩略图和原图均失败后不会循环，重试仍用原图', async ()
   const h = createImagePreviewLoad({ src: '/thumb', fallbackSrc: '/full', network, onChange: s => { state = s; } });
   try { h.start(); await tick(); state.onError(); await tick(); state.onError(); await tick(); assert.equal(state.status, 'error'); assert.equal(state.attempt, 2); h.retry(); await tick(); assert.equal(state.resolvedSrc, '/full'); } finally { h.dispose(); }
 });
+
+test('固定参考图在线失败后持续退避恢复，成功或关闭后停止', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const network = new EventTarget(); network.navigator = { onLine: true };
+  let state;
+  const h = createImagePreviewLoad({
+    src: '/reference.jpg',
+    network,
+    automaticRecovery: true,
+    continuousRecovery: true,
+    retryDelays: [10, 20],
+    onChange: next => { state = next; },
+  });
+  try {
+    h.start(); await tick();
+    state.onError(); t.mock.timers.tick(500); await tick(); assert.equal(state.attempt, 2);
+    state.onError(); t.mock.timers.tick(500); await tick(); assert.equal(state.attempt, 3);
+    state.onError(); t.mock.timers.tick(500); await tick(); assert.equal(state.attempt, 4);
+    state.onLoad(); t.mock.timers.tick(100); await tick(); assert.equal(state.attempt, 4);
+    state.onError(); h.dispose(); t.mock.timers.tick(100); await tick(); assert.equal(state.attempt, 4);
+  } finally { h.dispose(); }
+});

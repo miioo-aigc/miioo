@@ -4,6 +4,7 @@
  * 该组件只负责业务子组件接线；公共布局和悬浮反馈由 ComposerSurface 提供；素材状态、参数状态、
  * 生成参数组装、生成请求和失败恢复仍由 InputCard 持有并通过显式配置传入。
  * 2026-11-27 展开配音采用两行工具栏，折叠不更改生成参数。
+ * 2026-12-01 配音空输入光标保持在音色控件之后，更多参数使用单箭头。
  */
 
 import { ComposerSurface } from '../ui';
@@ -100,6 +101,7 @@ function CreationInputSurface({ width = '800px', disabled = false, promptDisable
                 allowedExts: upload.allowedExts,
                 acceptAttr: upload.acceptAttr,
                 selectionButton: true,
+                emptyCaretAfterControl: true,
               } : null}
             />
       </ComposerSurface>

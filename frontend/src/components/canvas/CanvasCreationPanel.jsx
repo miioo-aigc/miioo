@@ -27,7 +27,7 @@ import CanvasMediaPromptEditor from './CanvasMediaPromptEditor';
 import { getCanvasVideoPromptPlaceholder } from './CanvasVideoModels';
 import { getCanvasPromptFiles } from './CanvasPromptReferences';
 
-export default function CanvasCreationPanel({ nodeId, nodeType, prompt = '', promptSnapshot, references = [], model = '', modelState = { options: [], loading: false }, generating = false, generationError = '', mediaControls, audioDraft, onAudioDraftChange, onModelChange, onPromptChange, onGenerate, onAddReference, onRemoveReference, expanded = false, onExpandedChange }) {
+export default function CanvasCreationPanel({ nodeId, nodeType, prompt = '', promptSnapshot, references = [], model = '', modelState = { options: [], loading: false }, generating = false, generationError = '', generationBlockedReason = '', mediaControls, audioDraft, onAudioDraftChange, onModelChange, onPromptChange, onGenerate, onAddReference, onRemoveReference, expanded = false, onExpandedChange }) {
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -146,7 +146,7 @@ export default function CanvasCreationPanel({ nodeId, nodeType, prompt = '', pro
         rows={2}
       />}
     </ComposerSurface>
-    {(submitError || generationError) && <p role="alert" className="text-[12px] text-text-danger">{submitError || generationError}</p>}
+    {(submitError || generationError || generationBlockedReason) && <p role="alert" className="text-[12px] text-text-danger">{submitError || generationError || generationBlockedReason}</p>}
   </section>;
   return expanded ? <CanvasPromptDialog onClose={() => onExpandedChange?.(false)}>{panel}</CanvasPromptDialog> : panel;
 }

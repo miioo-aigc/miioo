@@ -6,6 +6,7 @@ import { createCanvasTextRequests } from './CanvasTextRequests';
 import { createCanvasProgressHandler } from './CanvasGenerationProgress';
 import { planCanvasAudioGeneration, beginCanvasAudioGeneration, acceptCanvasAudioSubmission, finishCanvasAudioGeneration } from './CanvasAudioGeneration';
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
+import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
 
 export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, creationSessionId, canvasId, projectId) {
   const [requests] = useState(createCanvasTextRequests);
@@ -65,7 +66,7 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, c
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        showGlobalToast(`音频创作失败：${error.message || '请重试'}`, 'error');
+        showGlobalToast(`音频创作失败：${getCanvasGenerationErrorMessage(error)}`, 'error');
         setNodes((current) => finishCanvasAudioGeneration(current, plan), { origin: 'system', record: false });
       }
     } finally { requests.finish(plan.requestId); }

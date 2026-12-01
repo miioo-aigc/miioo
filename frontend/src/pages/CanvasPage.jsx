@@ -138,6 +138,7 @@ import CanvasVideoEditor from '../components/canvas/CanvasVideoEditor';
 import { getCanvasUnavailableAssetIds, readCanvasDocument, removeUnavailableCanvasReferences, serializeCanvasDocument } from '../components/canvas/CanvasDocument';
 import { resolveCanvasDocumentAssets } from '../components/canvas/CanvasAssetResolver';
 import { normalizeImageUrl } from '../utils/imageUrl';
+import { PROVIDER_CREDENTIAL_CHANGED_EVENT } from '../utils/providerCredentialEvents.js';
 import { createCanvasSaveSession } from '../components/canvas/CanvasSaveSession';
 import { useCanvasList } from '../components/canvas/UseCanvasList';
 import { selectCanvasNodeOutput, commitCanvasNodeOutput } from '../components/canvas/CanvasResultMutations.js';
@@ -287,6 +288,23 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
       }, { record: false, origin: 'system' });
     } catch (error) { if (saveSessionRef.current === owner) showGlobalToast(error.message || '历史素材预览恢复失败', 'warning'); }
   }, [canvasId, setNodes]);
+  useEffect(() => {
+    if (loadedCanvasId !== canvasId || isDevelopmentCanvas(canvasId)) return undefined;
+    const refreshLiveMaterials = () => {
+      const current = history.getCurrentNodes();
+      const live = current.filter((node) => node.data.asset?.liveMaterialAssetId);
+      if (!live.length) return;
+      void resolveCanvasDocumentAssets(canvasId, live, apiResolveCanvasAssetViews, { normalizeMediaUrl: normalizeImageUrl })
+        .then((resolved) => {
+          const byId = new Map(resolved.map((node) => [node.id, node]));
+          setNodes((nodesNow) => nodesNow.map((node) => byId.has(node.id)
+            ? mergeCanvasResolvedAssetViews(node, byId.get(node.id)) : node), { record: false, origin: 'system' });
+        })
+        .catch((refreshError) => showGlobalToast(refreshError.message || '真人素材状态刷新失败，请稍后重试', 'warning'));
+    };
+    window.addEventListener(PROVIDER_CREDENTIAL_CHANGED_EVENT, refreshLiveMaterials);
+    return () => window.removeEventListener(PROVIDER_CREDENTIAL_CHANGED_EVENT, refreshLiveMaterials);
+  }, [canvasId, history, loadedCanvasId, setNodes]);
   useEffect(() => {
     if (loadedCanvasId !== canvasId) return;
     const present = new Set(nodes.map((node) => node.id));

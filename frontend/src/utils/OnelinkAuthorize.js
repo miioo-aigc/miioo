@@ -19,7 +19,13 @@ export async function encryptOnelinkPayload(data, keyString, webCrypto = globalT
   return [iv, encrypted.slice(-16), encrypted.slice(0, -16)].map(toBase64).join(':');
 }
 
-export async function buildOnelinkAuthorizeUrl({ authorizeUrl, payload, allowedOrigin, keyString }) {
+export async function buildOnelinkAuthorizeUrl({
+  authorizeUrl,
+  payload,
+  allowedOrigin,
+  keyString,
+  directLogin = false,
+}) {
   const target = new URL(authorizeUrl);
   if (target.protocol !== 'https:' || target.origin !== new URL(allowedOrigin).origin
     || target.username || target.password || target.hash) throw new Error('授权地址配置有误，请稍后重试');
@@ -32,7 +38,19 @@ export async function buildOnelinkAuthorizeUrl({ authorizeUrl, payload, allowedO
     || callback.pathname !== '/api/auth/callback/onelink'
     || callback.searchParams.getAll('state').length !== 1
     || callback.searchParams.get('state') !== payload.state) throw new Error('授权回调配置有误，请联系管理员');
-  const enc = await encryptOnelinkPayload({ ...payload, clientType: 'web', clientName: 'miioo', name: 'miioo' }, keyString);
+  const authorizationPayload = {
+    ...payload,
+    clientType: 'web',
+    clientName: 'miioo',
+    name: 'miioo',
+    authScopes: {
+      profile: true,
+      phone: true,
+      realName: false,
+    },
+    ...(directLogin ? { loginMode: 'direct' } : {}),
+  };
+  const enc = await encryptOnelinkPayload(authorizationPayload, keyString);
   target.searchParams.set('enc', enc);
   return target.href;
 }

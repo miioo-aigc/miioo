@@ -22,14 +22,14 @@ export function MediaRemoveButton({ visible = false, onClick, ariaLabel = 'ç§»é™
   return <ReferenceRemoveButton visible={visible} onClick={onClick} ariaLabel={ariaLabel} />;
 }
 
-export function MediaContent({ media, className, style }) {
+export function MediaContent({ media, className, style, automaticRecovery = false, continuousRecovery = false }) {
   const contentStyle = { width: '100%', height: '100%', objectFit: 'cover', ...style };
   if (media?.type?.startsWith('audio')) {
     return <div className={className} style={{ width: '100%', height: '100%', backgroundColor: '#1D1E1E', display: 'flex', alignItems: 'center', justifyContent: 'center', ...style }}>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V5l12-2v13" stroke="rgba(255,255,255,0.50)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="6" cy="18" r="3" stroke="rgba(255,255,255,0.50)" strokeWidth="1.5" /><circle cx="18" cy="16" r="3" stroke="rgba(255,255,255,0.50)" strokeWidth="1.5" /></svg>
     </div>;
   }
-  return <StoryboardMediaPreview media={media} className={className} style={contentStyle} />;
+  return <StoryboardMediaPreview media={media} className={className} style={contentStyle} automaticRecovery={automaticRecovery} continuousRecovery={continuousRecovery} showErrorLabel />;
 }
 
 export function ShortcutMediaCard({ image, label, tooltip, onSelect, enabled = Boolean(image), stretch = false }) {

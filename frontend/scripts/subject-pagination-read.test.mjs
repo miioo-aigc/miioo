@@ -13,7 +13,7 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 function harness() {
-  const state = { items: [{ id: 1, name: 'edited' }], meta: { chars: { loading: false, hasMore: true, nextOffset: 20, rawList: [{ id: 1 }] } } };
+  const state = { items: [{ id: 1, name: 'edited' }], meta: { chars: { loading: false, hasMore: true, nextOffset: 20, rawList: [{ id: 1 }], total: 100 } } };
   const requests = [];
   let session = 1;
   const deps = {
@@ -37,7 +37,7 @@ function harness() {
   };
   return { state, deps, requests, more: compile('loadMoreSubjects'), retry: compile('retrySubjects'), changeSession: () => session++ };
 }
-const page = { list: [{ id: 1, name: 'stale' }, { id: 2 }], hasMore: true, nextOffset: 40 };
+const page = { list: [{ id: 1, name: 'stale' }, { id: 2 }], hasMore: true, nextOffset: 40, total: 100 };
 
 test('同帧重复触底只请求一次，重叠项去重并保留已有编辑', async () => {
   const h = harness(); const pending = h.more(); await h.more();
@@ -46,6 +46,7 @@ test('同帧重复触底只请求一次，重叠项去重并保留已有编辑',
   assert.deepEqual(h.state.items, [{ id: 1, name: 'edited' }, { id: 2 }]);
   assert.equal(h.state.meta.chars.rawList.length, 2);
   assert.equal(h.state.meta.chars.nextOffset, 40);
+  assert.equal(h.state.meta.chars.total, 100);
 });
 test('分页失败保留卡片与游标，暂停自动补页并重试原页', async () => {
   const h = harness(); const pending = h.more(); h.requests[0].reject(Error('offline')); await pending;
@@ -76,8 +77,9 @@ test('旧分页结束不能释放新刷新持有的同步锁', async () => {
 test('首屏重试替换而不是追加旧卡片', async () => {
   const h = harness(); h.state.meta.chars.error = true;
   const pending = h.retry(); assert.equal(h.requests[0].options.offset, undefined);
-  h.requests[0].resolve({ list: [{ id: 3 }], hasMore: false }); await pending;
+  h.requests[0].resolve({ list: [{ id: 3 }], hasMore: false, total: 1 }); await pending;
   assert.deepEqual(h.state.items, [{ id: 3 }]);
+  assert.equal(h.state.meta.chars.total, 1);
 });
 
 test('子页面刷新取代在途分页并从首页重建游标', async () => {
@@ -86,9 +88,10 @@ test('子页面刷新取代在途分页并从首页重建游标', async () => {
   h.requests[0].resolve(page); await old;
   assert.equal(h.deps.subjectInFlight.current.chars, true);
   assert.equal(h.state.items.length, 1);
-  h.requests[1].resolve({ list: [{ id: 3 }], nextOffset: 20, hasMore: true }); await fresh;
+  h.requests[1].resolve({ list: [{ id: 3 }], nextOffset: 20, hasMore: true, total: 75 }); await fresh;
   assert.deepEqual(h.state.items, [{ id: 3 }]);
   assert.equal(h.state.meta.chars.nextOffset, 20);
+  assert.equal(h.state.meta.chars.total, 75);
 });
 test('子页面刷新失败不能沿用旧的失败页位置', async () => {
   const h = harness(); h.state.meta.chars.retryOffset = 40;

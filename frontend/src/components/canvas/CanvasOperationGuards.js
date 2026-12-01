@@ -102,7 +102,16 @@ export function mergeCanvasResolvedAssetViews(currentNode, resolvedNode) {
   const resultAssetViews = { ...currentNode.data.resultAssetViews };
   for (const [assetId, view] of Object.entries(resolved)) if (currentIds.has(assetId)) resultAssetViews[assetId] = view;
   const currentAsset = currentNode.data.asset;
+  const resolvedAsset = resolvedNode.data.asset;
+  const sameLiveMaterial = currentAsset?.liveMaterialAssetId
+    && currentAsset.liveMaterialAssetId === resolvedAsset?.liveMaterialAssetId;
   return { ...currentNode, data: { ...currentNode.data, resultAssetViews,
+    ...(sameLiveMaterial ? {
+      asset: { ...currentAsset, ...resolvedAsset },
+      assetUnavailable: resolvedNode.data.assetUnavailable,
+      assetResolveError: resolvedNode.data.assetResolveError,
+      liveMaterialGenerationReason: resolvedNode.data.liveMaterialGenerationReason,
+    } : {}),
     ...(currentAsset?.asset_id && resultAssetViews[currentAsset.asset_id]
       ? { asset: { ...currentAsset, ...resultAssetViews[currentAsset.asset_id] } } : {}) } };
 }

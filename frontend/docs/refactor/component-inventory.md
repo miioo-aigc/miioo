@@ -4632,3 +4632,10 @@ StoryboardFinalizedCard 使用独立 StoryboardTimelinePreview，复用 DotsLoad
 ### 2026-11-24 分镜候选定稿互斥修复
 
 同一分镜图片和视频合计最多一个定稿，允许取消。已统一候选读取、合并展示及保存状态，防止旧素材恢复勾选与请求重叠。2026-11-24 用户确认手动验收通过；详见 [验收清单](../storyboard-finalization-fix-2026-11-24.md)。
+# 2026-11-30 资产模块新契约入口（待后端联调与手动验收）
+
+AssetsPage 按交接文档切换为“生成历史 / 我的资产 / Seedance 认证素材库 / 回收站”四个并列模块，旧 creative/project/canvas 深链分别映射到生成历史或我的资产，并移除旧项目筛选语义。新增 assetManagement API 边界，统一经 authFetch 接入生成历史、个人文件库、上传、回收站、画布项目导入、媒体解析、下载任务和异步操作建议契约；写请求携带 Idempotency-Key，真实接口失败不回落假数据。
+
+GenerationHistoryPanel 提供媒体类型筛选、游标加载、稳定 history_id 选择、保存、添加到新画布、单文件/ZIP 下载与安全删除确认；PersonalLibraryPanel 提供固定面包屑、全库文件名搜索、文件/文件夹列表、批量普通上传、新建目录、选择下载、画布导入和逻辑删除；RecycleBinPanel 提供三类根对象筛选、恢复、彻底删除和清空任务。三个面板均隔离迟到请求和账号范围，保留增量失败已有内容。Seedance 继续复用既有实现。
+
+定向 ESLint 通过；Vite 使用同系列项目依赖执行到 3503 个模块转换和产物生成，最终被仓库既有 CanvasNodeNavigator 的 morphicons/react 缺失阻断。未自动打开浏览器，视觉、真实上传进度、后端异步终态及完整业务验收等待真实服务和用户手动验证。

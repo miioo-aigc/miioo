@@ -16,7 +16,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
 function getReviewState(asset) {
   const status = String(asset?.status || '').trim().toLowerCase();
   if (['active', 'approved', 'success', 'succeeded', 'completed', 'complete', 'ready', 'done'].includes(status)) return 'approved';
-  if (['failed', 'rejected', 'reject', 'invalid', 'error'].includes(status)) return 'rejected';
+  if (['failed', 'rejected', 'reject', 'invalid', 'expired', 'revoked', 'error'].includes(status)) return 'rejected';
   return 'pending';
 }
 
@@ -90,6 +90,7 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
   asset,
   onPreview,
   onDelete,
+  onReauthenticate,
   onClick,
   selected = false,
   disabled = false,
@@ -151,7 +152,7 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
 
       {isUploading || reviewState !== 'approved' ? (
         <div style={{ position: 'absolute', inset: 0, zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#00000099', pointerEvents: 'none' }}>
-          {isUploading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>上传中，请勿离开</span></div> : reviewState === 'rejected' ? <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>审核未通过</span> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>审核中</span></div>}
+          {isUploading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>上传中，请勿离开</span></div> : reviewState === 'rejected' ? <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}><span style={{ fontFamily: FONT, fontSize: '14px', color: '#FFFFFF' }}>{['expired', 'revoked', 'invalid'].includes(String(asset?.status || '').toLowerCase()) ? '认证已失效' : '审核未通过'}</span>{onReauthenticate && <button type="button" onClick={(event) => { event.stopPropagation(); onReauthenticate(asset); }} style={{ border: '1px solid #2DC3E1', borderRadius: '6px', background: '#2DC3E122', color: '#FFFFFF', padding: '5px 10px', cursor: 'pointer' }}>重新认证</button>}</div> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>认证中</span></div>}
         </div>
       ) : null}
 

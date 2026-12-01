@@ -66,6 +66,25 @@ export function getReferenceLimitMessage(files = [], capabilities = {}, previous
   return `${labels.join('、')}已达该模型的上限`;
 }
 
+export function getReferenceOverLimitMessages(files = [], capabilities = {}) {
+  const effectiveCapabilities = getEffectiveReferenceCapabilities(files, capabilities);
+  const checks = [
+    ['参考图数量已达到模型要求上限', isImageFile, effectiveCapabilities.max_reference_images],
+    ['参考视频数量已达到模型要求上限', isVideoFile, effectiveCapabilities.max_reference_videos],
+    ['参考音频数量已达到模型要求上限', isAudioFile, effectiveCapabilities.max_reference_audios],
+  ];
+
+  return checks
+    .filter(([, predicate, limit]) => (
+      limit != null && files.filter(predicate).length > limit
+    ))
+    .map(([message]) => message);
+}
+
+export function isReferenceRemoval(previous = [], next = []) {
+  return next.length < previous.length;
+}
+
 export function getReferenceLimitLabels(files = [], capabilities = {}, previousFiles = []) {
   const addedFiles = files.filter((file) => !previousFiles.includes(file));
   const effectiveCapabilities = getEffectiveReferenceCapabilities(files, capabilities);

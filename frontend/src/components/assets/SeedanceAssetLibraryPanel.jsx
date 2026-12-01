@@ -34,6 +34,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { assetManagementApi } from '../../api/assetManagement';
+import { waitForAssetOperation } from '../../utils/assetOperations';
+import { publishAssetChange } from '../../utils/assetManagementEvents';
 import Tabs from '../ui/Tabs';
 import { CreateCard } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
@@ -134,7 +137,7 @@ function isLiveAssetApproved(asset) {
 }
 
 function isLiveAssetRejected(asset) {
-  return ['failed', 'rejected', 'reject', 'invalid', 'error'].includes(getLiveAssetStatus(asset));
+  return ['failed', 'rejected', 'reject', 'invalid', 'expired', 'revoked', 'error'].includes(getLiveAssetStatus(asset));
 }
 
 function isLiveAssetPending(asset) {
@@ -622,6 +625,23 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     refreshFolders();
   };
 
+  const handleReauthenticate = async (asset) => {
+    if (!asset?.id) return;
+    try {
+      setFolderAssets((current) => current.map((item) => item.id === asset.id ? { ...item, status: 'pending' } : item));
+      const started = await assetManagementApi.certification.reauthenticate(asset.id);
+      const attemptId = started?.attempt_id || started?.id;
+      if (started?.next_action?.url) window.open(started.next_action.url, '_blank', 'noopener,noreferrer');
+      if (attemptId) await waitForAssetOperation(attemptId, assetManagementApi.certification.getAttempt, { interval: 2000, attempts: 150 });
+      await handleOpenFolder(activeFolder);
+      publishAssetChange('certification');
+      showToast('重新认证已完成', 'success');
+    } catch (error) {
+      await handleOpenFolder(activeFolder);
+      showToast(error?.message || '重新认证失败，请重试');
+    }
+  };
+
   useEffect(() => () => {
     folderReadVersion.current++;
     stopAssetStatusPolling();
@@ -648,6 +668,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
             onSelectFromLibrary={() => setAssetPickerOpen(true)}
             onPreview={setPreviewAsset}
             onDelete={setAssetDeleteTarget}
+            onReauthenticate={handleReauthenticate}
           />
         </>
       ) : activeTab === 'real' ? (

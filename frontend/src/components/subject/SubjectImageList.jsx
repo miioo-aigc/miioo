@@ -237,9 +237,9 @@ export default function SubjectImageList({
     fileUrl: image.previewUrl || image.rawUrl || image.url,
     downloadUrl: image.downloadUrl || null,
     is_primary: image.settled ?? false,
-    // AI 生成图使用当前弹窗参数；资产库图使用资产自身字段；本地上传图不补齐创作信息。
-    prompt: image.prompt ?? (image.detailSource === 'ai-generated' || !image.detailSource ? promptText : null),
-    input_prompt: image.input_prompt,
+    // 提示词只表示主体模块内的生成输入；导入图片不继承画布、创作或资产库提示词。
+    prompt: image.detailSource === 'asset-library' ? null : (image.prompt ?? (image.detailSource === 'ai-generated' || !image.detailSource ? promptText : null)),
+    input_prompt: image.detailSource === 'asset-library' ? null : image.input_prompt,
     model: image.model ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedModel : null),
     ratio: image.ratio ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedRatio : null),
     resolution: image.resolution ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedResolution : null),
@@ -262,6 +262,7 @@ export default function SubjectImageList({
           onClose={onCloseDetail}
           onDownload={onDownload}
           showPrimaryBadge={false}
+          hidePromptForImportedSource
           onPrimaryChange={(image, nextValue) => {
             const target = generatedImages.find((item) => String(item.id) === String(image?.id));
             if (target) onSettledChange?.(target, generatedImages.indexOf(target), nextValue);

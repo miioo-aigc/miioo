@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
 
-function VideoPreviewSession({ src, poster, hovered, objectFit = 'cover', timeoutMs, showRetry = true, showErrorLabel = true, preload = 'metadata' }) {
+function VideoPreviewSession({ src, poster, hovered, objectFit = 'cover', timeoutMs, showRetry = true, showErrorLabel = true, preload = 'metadata', continuousRecovery = false }) {
   const ref = useRef(null);
   const [posterReady, setPosterReady] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
-  const media = useMediaPlayback(ref, src, { timeoutMs });
+  const media = useMediaPlayback(ref, src, { timeoutMs, continuousRecovery });
   const { play, pause } = media;
   const hoverRecoveryAttempted = useRef(false);
   useEffect(() => {

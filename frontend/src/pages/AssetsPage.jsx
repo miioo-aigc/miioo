@@ -6,15 +6,15 @@
  * 分别由 src/components/assets/ 目录承载，页面不持有资产 API 或卡片细节。
  *
  * ─── 主页面入口 ────────────────────────────────────
- *   AssetsPage：模块切换（项目资产 / 画布资产 / 创作资产 / seedance认证素材库）与页面外框 L41
- *   AssetsProjectPanel：项目资产筛选、分页、批量操作和详情回调编排
- *   AssetsCreativePanel：创作资产历史分页、收藏和批量操作编排
+ *   AssetsPage：模块切换（生成历史 / 我的资产 / Seedance 认证素材库 / 回收站）与页面外框
+ *   GenerationHistoryPanel：全局生成历史、选择与安全删除
+ *   PersonalLibraryPanel：个人目录、搜索、上传与文件动作
  *   SeedanceAssetLibraryPanel：Seedance2.0素材库子 Tab 和文件夹组合
- *   CanvasAssetLibraryPanel：左侧集合与右侧目录管理，接入位置 L70
+ *   RecycleBinPanel：历史、文件和文件夹回收批次
  *
  * ─── 页面级边界 ───────────────────────────────────
  *   页面入口不直接调用资产 API；业务面板继续持有各自 API、Store、副作用和回调。
- *   组件迁移保持原参数、交互、删除/下载副作用和详情打开行为不变。
+ *   新资产入口按稳定身份和新契约工作，不复用旧资产删除副作用。
  *
  * ─── 更新记录 ─────────────────────────────────────
  *   2026-10-20  接入画布资产 Tab（位于项目与创作之间）和 module=canvas 深链；集合左右布局由独立面板承载
@@ -22,28 +22,37 @@
  *   2026-07-16  抽离 AssetsProjectPanel、AssetsCreativePanel 和资产卡片组合，
  *               页面入口收敛为模块切换与面板组合；同步真实行号和引用边界
  *   2026-07-24  接入 Seedance2.0素材库模块，由业务组件承载子 Tab 与文件夹展示
- *   2026-10-23  暂时隐藏画布资产页签，保留完整模块定义、网址参数识别和业务面板
+ *   2026-11-30  按资产模块交接切换四个正式模块，旧深链映射到新结构
  */
 
-import { useState } from 'react';
-import { AssetsModuleTabBar, AssetsProjectPanel, AssetsCreativePanel, CanvasAssetLibraryPanel, SeedanceAssetLibraryPanel } from '../components/assets';
-import { SHOW_CANVAS_ENTRIES } from '../config/CanvasEntryVisibility';
+import { useMemo, useState } from 'react';
+import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, RecycleBinPanel, SeedanceAssetLibraryPanel } from '../components/assets';
 
 const MODULE_TABS = [
-  { key: 'project', label: '项目资产' },
-  { key: 'canvas', label: '画布资产' },
-  { key: 'creative', label: '创作资产' },
-  { key: 'seedance', label: 'seedance认证素材库' },
+  { key: 'history', label: '生成历史' },
+  { key: 'library', label: '我的资产' },
+  { key: 'seedance', label: 'Seedance 认证素材库' },
+  { key: 'recycle', label: '回收站' },
 ];
-// 展示列表与可访问模块分离，隐藏页签不影响 module=canvas 直达。
-const VISIBLE_MODULE_TABS = MODULE_TABS.filter((tab) => tab.key !== 'canvas' || SHOW_CANVAS_ENTRIES);
+const LEGACY_MODULE_MAP = { creative: 'history', project: 'library', canvas: 'library' };
 
-export default function AssetsPage({ isLoggedIn, initialModule = 'project', initialSeedanceTab = 'real' }) {
-  const [entry] = useState(() => {
+export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'history', initialSeedanceTab = 'real' }) {
+  const entry = useMemo(() => {
     const query = new URLSearchParams(window.location.search);
-    return { projectId: query.get('project_id'), category: query.get('category'), module: query.get('module') };
-  });
-  const [activeModule, setActiveModule] = useState(MODULE_TABS.some((tab) => tab.key === entry.module) ? entry.module : initialModule);
+    const requested = query.get('module') || initialModule;
+    return LEGACY_MODULE_MAP[requested] || requested;
+  }, [initialModule]);
+  const [activeModule, setActiveModule] = useState(MODULE_TABS.some((tab) => tab.key === entry) ? entry : 'history');
+  const accountKey = isLoggedIn ? 'authenticated-' + String(ownerId || '') : 'anonymous';
+
+  function switchModule(module) {
+    setActiveModule(module);
+    const url = new URL(window.location.href);
+    url.searchParams.set('module', module);
+    url.searchParams.delete('project_id');
+    url.searchParams.delete('category');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }
 
   return (
     <div style={{
@@ -64,11 +73,11 @@ export default function AssetsPage({ isLoggedIn, initialModule = 'project', init
         backgroundColor: '#161616',
         overflow: 'hidden',
       }}>
-        <AssetsModuleTabBar tabs={VISIBLE_MODULE_TABS} active={activeModule} onChange={setActiveModule} />
-        {activeModule === 'project' && <AssetsProjectPanel initialProjectId={entry.projectId} initialCategory={entry.category} />}
-        {activeModule === 'creative' && <AssetsCreativePanel isLoggedIn={isLoggedIn} />}
-        {activeModule === 'canvas' && <CanvasAssetLibraryPanel />}
+        <AssetsModuleTabBar tabs={MODULE_TABS} active={activeModule} onChange={switchModule} />
+        {activeModule === 'history' && <GenerationHistoryPanel accountKey={accountKey} />}
+        {activeModule === 'library' && <PersonalLibraryPanel accountKey={accountKey} />}
         {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={initialSeedanceTab} />}
+        {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} />}
       </div>
     </div>
   );

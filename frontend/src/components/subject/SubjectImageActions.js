@@ -129,8 +129,9 @@ export function createSubjectImageActionHandlers({
         detailSource: 'asset-library',
         uploading: true,
         panelUpload: true,
-        prompt: fileOrAsset.prompt,
-        input_prompt: fileOrAsset.input_prompt,
+        // 导入主体只复用图片，不继承源资产的创作提示词。
+        prompt: null,
+        input_prompt: null,
         model: fileOrAsset.model,
         ratio: fileOrAsset.ratio,
         resolution: fileOrAsset.resolution,
@@ -151,6 +152,8 @@ export function createSubjectImageActionHandlers({
                 source: 'subject-image',
                 detailSource: 'asset-library',
                 sourceAssetId: normalizedAssetId,
+                prompt: null,
+                input_prompt: null,
                 uploading: false,
                 panelUpload: true,
               }

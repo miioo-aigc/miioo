@@ -1,5 +1,5 @@
 /** 单个媒体元素的加载/播放会话；恢复只重载；默认显式播放，静音预览允许由悬停继续。 */
-export function createMediaPlaybackSession(media, { onChange, network = window, timeoutMs = 30000, timeoutRetries = 0 } = {}) {
+export function createMediaPlaybackSession(media, { onChange, network = window, timeoutMs = 30000, timeoutRetries = 0, continuousRecovery = false, retryDelays = [1000, 3000, 8000, 15000, 30000] } = {}) {
   let disposed = false;
   let version = 0;
   let timer;
@@ -10,6 +10,7 @@ export function createMediaPlaybackSession(media, { onChange, network = window, 
   let requiresClick = false;
   let position = 0;
   let retriesUsed = 0;
+  let recoveryAttempts = 0;
   let state = { status: 'idle', message: '', requiresClick: false };
   const handlers = {};
   const publish = (status, message = '') => {
@@ -33,12 +34,20 @@ export function createMediaPlaybackSession(media, { onChange, network = window, 
     }
   }
   function recover() {
+    if (continuousRecovery) {
+      if (state.status !== 'error' || network.navigator?.onLine === false || retryDelays.length === 0) return;
+      const delay = retryDelays[Math.min(recoveryAttempts, retryDelays.length - 1)];
+      recoveryAttempts++;
+      clearTimeout(recoveryTimer);
+      recoveryTimer = setTimeout(() => reload({ automatic: true }), delay);
+      return;
+    }
     if (timeoutRetries > 0 && retriesUsed >= timeoutRetries) return;
     if (!recovered || autoUsed || state.status !== 'error' || network.navigator?.onLine === false) return;
     autoUsed = true;
     recoveryTimer = setTimeout(() => reload({ automatic: true }), 150 + Math.random() * 850);
   }
-  function fail(message = '媒体加载失败') {
+  function fail(message = '媒体加载失败', { recoverable = true } = {}) {
     if (disposed) return;
     version++;
     clearWait();
@@ -46,7 +55,7 @@ export function createMediaPlaybackSession(media, { onChange, network = window, 
     requiresClick = true;
     publish('error', message);
     media.pause();
-    recover();
+    if (recoverable) recover();
   }
   function reload({ automatic = false } = {}) {
     if (disposed) return;
@@ -62,6 +71,7 @@ export function createMediaPlaybackSession(media, { onChange, network = window, 
   function ready() {
     if (disposed || media.error || state.status === 'error') return;
     retriesUsed = 0;
+    recoveryAttempts = 0;
     if (requiresClick) {
       clearWait();
       if (position > 0 && Number.isFinite(media.duration)) {
@@ -94,7 +104,7 @@ export function createMediaPlaybackSession(media, { onChange, network = window, 
         clearWait(); requiresClick = true; publish('ready', '请点击播放');
       } else if (error.name === 'AbortError') {
         clearWait(); publish('paused');
-      } else fail(error.name === 'NotSupportedError' ? '媒体格式不支持或地址不可用' : '媒体加载失败');
+      } else fail(error.name === 'NotSupportedError' ? '媒体格式不支持或地址不可用' : '媒体加载失败', { recoverable: error.name !== 'NotSupportedError' });
       return false;
     }
   }
@@ -124,7 +134,7 @@ export function createMediaPlaybackSession(media, { onChange, network = window, 
     version++; clearWait(); publish('paused');
   });
   listen('ended', () => { version++; clearWait(); publish('paused'); });
-  listen('error', () => fail(media.error?.code === 4 ? '媒体格式不支持或地址不可用' : '媒体加载失败'));
+  listen('error', () => fail(media.error?.code === 4 ? '媒体格式不支持或地址不可用' : '媒体加载失败', { recoverable: media.error?.code !== 4 }));
   const onOffline = () => { offline = true; };
   const onOnline = () => {
     if (!offline || autoUsed) return;

@@ -40,6 +40,7 @@ import { applyModelResult, validateModelResult } from '../utils/ModelConfigState
 import globalApiBg from '../assets/api-global-bg.png';
 import { showGlobalToast } from '../stores/toastStore';
 import { DeleteIcon } from './ui';
+import { dispatchProviderCredentialChanged } from '../utils/providerCredentialEvents.js';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
@@ -1216,6 +1217,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         }));
         stage = 'models';
         await loadModelsFromBackend(result.provider.id, isCurrent, true);
+        if (isCurrent()) dispatchProviderCredentialChanged(result.provider.provider_type || 'onelink');
       }
 
       if (isCurrent()) showToast(passed ? 'success' : 'error', passed ? '连接成功！' : '当前key不可用');
@@ -1488,6 +1490,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
           targetId = created.id;
         }
         if (!isCurrent()) return;
+        dispatchProviderCredentialChanged(provider.cardKey || provider.id);
         setState(current => !isCurrent() ? current : ({
           ...current, activeOtherProviderId: targetId, editProviderKeyIsFromServer: true,
           otherProviders: current.otherProviders.map(p => p.id === providerId

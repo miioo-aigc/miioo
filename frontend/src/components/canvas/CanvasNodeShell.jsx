@@ -110,6 +110,7 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
       modelState={modelState}
       generating={generating}
       generationError={data?.generationError}
+      generationBlockedReason={data?.liveMaterialGenerationReason}
       mediaControls={{ ...mediaControls, imageReferenceLimit: data?.imageReferenceLimit }}
       audioDraft={audioDraft.importVersion === (data?.promptImportVersion || 0) ? audioDraft : { ...audioDraft, snapshot: undefined }}
       onAudioDraftChange={(update) => setAudioDraft((current) => ({ ...(typeof update === 'function' ? update(current) : update), importVersion: data?.promptImportVersion || 0 }))}

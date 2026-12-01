@@ -167,3 +167,20 @@ test('取消等待或销毁会话后停止自动重试', t => {
     h.session.dispose();
   }
 });
+
+test('固定参考视频临时错误持续退避重载，格式不支持停止恢复', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = setup(null, { continuousRecovery: true, retryDelays: [10, 20] });
+  try {
+    h.media.emit('error');
+    t.mock.timers.tick(10); assert.equal(h.media.loads, 1);
+    h.media.emit('error');
+    t.mock.timers.tick(20); assert.equal(h.media.loads, 2);
+    h.media.emit('error');
+    t.mock.timers.tick(20); assert.equal(h.media.loads, 3);
+    h.media.error = { code: 4 };
+    h.media.emit('error');
+    assert.equal(h.session.getState().message, '媒体格式不支持或地址不可用');
+    t.mock.timers.tick(100); assert.equal(h.media.loads, 3);
+  } finally { h.session.dispose(); }
+});

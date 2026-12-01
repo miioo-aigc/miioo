@@ -962,6 +962,14 @@ body {
   height: var(--creation-voice-wrap-height, 0px);
   pointer-events: none;
 }
+/* 创作配音空态没有文字行盒，以内边距把真实光标放到音色控件之后；输入后恢复浮动绕排。 */
+.creation-prompt-editor--empty-caret-after-voice[data-empty='true'] {
+  box-sizing: border-box;
+  padding-left: var(--creation-voice-wrap-width, 0px);
+}
+.creation-prompt-editor--empty-caret-after-voice[data-empty='true']::before {
+  display: none;
+}
 
 .timeline-scrollbar {
   scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.04);

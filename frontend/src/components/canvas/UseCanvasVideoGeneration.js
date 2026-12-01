@@ -7,6 +7,7 @@ import { createCanvasProgressHandler } from './CanvasGenerationProgress';
 import { acceptCanvasVideoSubmission, getCanvasGeneratedVideoAsset, applyCanvasVideoResult, beginCanvasVideoGeneration, planCanvasVideoGeneration, recoverCanvasVideoGenerationFailure } from './CanvasVideoGeneration';
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 import { validateSeedance20AudioReferences } from '../../utils/SeedanceAudioValidation';
+import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
 
 export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, creationSessionId, canvasId, projectId) {
   const [requests] = useState(createCanvasTextRequests);
@@ -67,8 +68,9 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        onRejected?.(error.message || '请重试');
-        showGlobalToast(`视频创作失败：${error.message || '请重试'}`, 'error');
+        const message = getCanvasGenerationErrorMessage(error);
+        onRejected?.(message);
+        showGlobalToast(`视频创作失败：${message}`, 'error');
         systemSetNodes((current) => recoverCanvasVideoGenerationFailure(current, plan), { record: false });
       }
       controller.abort();

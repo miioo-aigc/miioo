@@ -27,6 +27,7 @@
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import CanvasAssetPickerPanel from './assets/CanvasAssetPickerPanel';
+import AssetManagementPickerPanel from './assets/AssetManagementPickerPanel';
 import { createPortal } from 'react-dom';
 import { useCreationStore } from '../stores/creationStore';
 import { getAuthSessionGeneration } from '../api/request';
@@ -538,9 +539,11 @@ function AccountAssetPickerModal({
   const generationsByTab = useCreationStore((s) => s.generationsByTab);
   const favorites = useCreationStore((s) => s.favorites);
   const canvasAssetsRef = useRef(new Map());
+  const managedAssetsRef = useRef(new Map());
   const rememberCanvasAssets = useCallback((assets) => {
     assets.forEach(asset => canvasAssetsRef.current.set(asset.id, asset));
   }, []);
+  const rememberManagedAssets = useCallback((assets) => { assets.forEach((asset) => managedAssetsRef.current.set(asset.id, asset)); }, []);
   useEffect(() => { if (!open) canvasAssetsRef.current.clear(); }, [open]);
 
   // 创作资产本地缓存（弹窗内懒加载，避免依赖 CreationPage 初始化）
@@ -692,7 +695,7 @@ function AccountAssetPickerModal({
     [accept],
   );
 
-  const [activeTab, setActiveTab] = useState('project');
+  const [activeTab, setActiveTab] = useState('history');
   const [projectSubTab, setProjectSubTab] = useState(projectSubTabsAvail[0]);
   const [creativeSubTab, setCreativeSubTab] = useState(creativeSubTabsAvail[0]);
   const [favOnly, setFavOnly] = useState(false);
@@ -704,7 +707,7 @@ function AccountAssetPickerModal({
     if (!showSeedanceTab && activeTab === 'seedance') {
       // 模型切换到非 Seedance 时清理当前不可用的业务 Tab。
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveTab('project');
+      setActiveTab('history');
       setActiveSeedanceGroup(null);
       setSeedanceSubTab('real');
     }
@@ -778,7 +781,7 @@ function AccountAssetPickerModal({
       setSeedanceGroups([]);
       setSeedanceAssets([]);
       setActiveSeedanceGroup(null);
-      setActiveTab('project');
+      setActiveTab('history');
       setProjectSubTab(projectSubTabsAvail[0]);
       setCreativeSubTab(creativeSubTabsAvail[0]);
       setFavOnly(false);
@@ -1253,7 +1256,7 @@ function AccountAssetPickerModal({
   const toggle = (asset) => {
     if (isPreSelected(asset)) return; // 预选项不可取消
     if (!selected.has(asset.id) && validateSelection) {
-      const all = [...Object.values(projectAssetsMap).flatMap((p) => Object.values(p).flat()), ...Object.values(creativeAssets).flat(), ...seedanceAssets, ...canvasAssetsRef.current.values()];
+      const all = [...Object.values(projectAssetsMap).flatMap((p) => Object.values(p).flat()), ...Object.values(creativeAssets).flat(), ...seedanceAssets, ...canvasAssetsRef.current.values(), ...managedAssetsRef.current.values()];
       const byId = new Map(all.map((item) => [item.id, item]));
       if (!validateSelection([...selected].map((id) => byId.get(id)).filter(Boolean).concat(asset))) return;
     }
@@ -1286,6 +1289,7 @@ function AccountAssetPickerModal({
       ...Object.values(creativeAssets).flat(),
       ...seedanceAssets,
       ...canvasAssetsRef.current.values(),
+      ...managedAssetsRef.current.values(),
     ];
     const assetMap = Object.fromEntries(allAssets.map(a => [a.id, a]));
     // 只返回本次新增选择的资产，排除上轮已存在的预选项（preSelectedIds），避免上游重复输入
@@ -1492,8 +1496,8 @@ function AccountAssetPickerModal({
 
         {/* ── 顶部大 Tab + 搜索框 ── */}
         <div style={{ display: 'flex', alignItems: 'center', paddingLeft: '24px', paddingRight: '24px', gap: '24px', flexShrink: 0 }}>
-          {['project', 'canvas', 'creative', ...(showSeedanceTab ? ['seedance'] : [])].map((tab) => {
-            const label = tab === 'project' ? '项目资产' : tab === 'canvas' ? '画布资产' : tab === 'creative' ? '创作资产' : 'seedance认证素材库';
+          {['history', 'library', ...(showSeedanceTab ? ['seedance'] : [])].map((tab) => {
+            const label = tab === 'history' ? '生成历史' : tab === 'library' ? '我的资产' : 'Seedance 认证素材库';
             const isActive = activeTab === tab;
             return (
               <div
@@ -1672,7 +1676,9 @@ function AccountAssetPickerModal({
         {/* ── 内容区（可滚动） ── */}
         <div onScroll={handleContentScroll} style={{ flex: 1, minHeight: 0, overflowY: activeTab === 'canvas' ? 'hidden' : 'auto', padding: '8px 24px', display: 'flex', flexDirection: 'column' }}>
           {confirmError && <RemoteReadStatus error={confirmError} />}
-          {activeTab === 'canvas' ? (
+          {['history', 'library'].includes(activeTab) ? (
+            <AssetManagementPickerPanel source={activeTab} accept={accept} search={search} selected={selected} onToggle={toggle} onAssetsLoaded={rememberManagedAssets} assetFilter={assetFilter} />
+          ) : activeTab === 'canvas' ? (
             <CanvasAssetPickerPanel
               selected={selected} onToggle={toggle} onAssetsLoaded={rememberCanvasAssets}
               isPreSelected={isPreSelected}

@@ -80,7 +80,7 @@ export default function ReferenceImageField({
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {images.map((image, index) => (
             <div key={getRenderKey(image, index)} onMouseEnter={(event) => { setHoveredIndex(index); handleMouseEnter(event, image); }} onMouseMove={handleMouseMove} onMouseLeave={() => { setHoveredIndex(null); handleMouseLeave(); }} style={{ position: 'relative', width: '120px', height: '120px', borderRadius: '6px', overflow: 'hidden', flexShrink: 0, border: '1px solid rgba(255,255,255,0.12)' }}>
-              <StoryboardMediaPreview media={image} />
+              <StoryboardMediaPreview media={image} automaticRecovery continuousRecovery showErrorLabel />
               <ReferenceRemoveButton visible={hoveredIndex === index} ariaLabel="移除参考图" onClick={() => { clearTimeout(hoverTimerRef.current); hoverBoundary.dismiss(); onRemove?.(image.id); }} />
             </div>
           ))}

@@ -11,7 +11,7 @@ import { Button, CreateCard } from '../ui';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
-export default function SeedanceFolderDetail({ folder, assets = [], loading = false, error = '', onRetry, uploading = false, onBack, onUpload, onSelectFromLibrary, onPreview, onDelete }) {
+export default function SeedanceFolderDetail({ folder, assets = [], loading = false, error = '', onRetry, uploading = false, onBack, onUpload, onSelectFromLibrary, onPreview, onDelete, onReauthenticate }) {
   const inputRef = useRef(null);
   const uploadMenuRef = useRef(null);
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
@@ -122,7 +122,7 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
             </div>
           ) : null}
         </div>
-        {assets.map((asset) => <SeedanceAssetCard key={asset.id} asset={asset} onPreview={onPreview} onDelete={onDelete} />)}
+        {assets.map((asset) => <SeedanceAssetCard key={asset.id} asset={asset} onPreview={onPreview} onDelete={onDelete} onReauthenticate={onReauthenticate} />)}
         </div>
       </div>
     </div>

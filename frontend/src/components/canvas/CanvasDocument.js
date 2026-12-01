@@ -20,6 +20,7 @@ const TRANSIENT_DATA_FIELDS = new Set([
   'connectionTarget', 'connectionTargetStatus', 'connectingType',
   'ports', 'asset', 'persistenceState', 'stackMembers', 'expandedWidth', 'expandedHeight',
   'nodeResults', 'resultAssetViews', 'onSelectResult', 'assetUnavailable', 'assetResolveError',
+  'liveMaterialGenerationReason',
 ]);
 
 const MEDIA_FIELDS = new Set([

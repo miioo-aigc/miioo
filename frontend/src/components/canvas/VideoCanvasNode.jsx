@@ -23,6 +23,8 @@ export default function VideoCanvasNode({ id, data, selected }) {
       : asset.asset_type === 'audio'
         ? <CanvasAudioPlayer key={asset.url} url={asset.url} name={asset.name} transcript={getCanvasAudioTranscript(asset)} />
         : <CanvasVideoPlayer key={asset.url} src={asset.url} poster={getCanvasVideoPoster(asset)} active={selected} />
-      : <div className="canvas-node__empty-state"><FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'video')}>从资产库选择</FileUploadButton></div>}
+      : <div className="canvas-node__empty-state">{asset?.liveMaterialAssetId
+        ? <span className="text-[13px] text-text-hint">真人素材暂不可预览，节点和引用已保留</span>
+        : <FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'video')}>从资产库选择</FileUploadButton>}</div>}
   </CanvasNodeShell>;
 }

@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "check:seo": "node scripts/check-seo.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:dev-cold-start": "node --test scripts/dev-cold-start.test.mjs && node scripts/check-dev-cold-start.mjs"
   },

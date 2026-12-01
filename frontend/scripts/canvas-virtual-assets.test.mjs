@@ -65,6 +65,20 @@ for (const availability of ['missing', 'forbidden', 'unavailable', 'request-erro
     assert.equal(serializeCanvasDocument(nodes).records[0].props.liveMaterialAssetId, id);
   });
 }
+test('新协议媒体不可用但引用保留，生成权限独立注入且不持久化', async () => {
+  const nodes = await resolveCanvasDocumentAssets('canvas', [imported('video')], async () => ({
+    live_material_items: [{ live_material_asset_id: id, media_type: 'video',
+      reference_availability: 'ready', media_availability: 'unavailable',
+      generation_availability: 'provider_forbidden', generation_unavailable_reason: '请切换 Key' }],
+  }));
+  assert.equal(nodes[0].data.asset.canReference, true);
+  assert.equal(nodes[0].data.asset.canPreview, false);
+  assert.equal(nodes[0].data.asset.canGenerate, false);
+  assert.equal(nodes[0].data.asset.generationReason, '请切换 Key');
+  const saved = JSON.stringify(serializeCanvasDocument(nodes));
+  assert.ok(saved.includes(id));
+  assert.ok(!saved.includes('provider_forbidden'));
+});
 test('非法虚拟编号不回退普通编号，临时素材不能保存', () => {
   const node = imported('image');
   node.data.asset.liveMaterialAssetId = 'invalid';

@@ -263,6 +263,7 @@ export default function CreationPage({ ownerId, isLoggedIn, onLoginClick, apiCon
         // 创作历史只读取创作产物并过滤已隐藏记录；资产库独立读取全部资产。
         requestParams.creation_only = true;
         requestParams.exclude_hidden = true;
+        if (tab === 'image') requestParams.include_total = false;
         const networkResp = await apiMap[tab](requestParams);
         if (!isCurrent()) return;
         pageResp = networkResp;
@@ -284,6 +285,7 @@ export default function CreationPage({ ownerId, isLoggedIn, onLoginClick, apiCon
         const requestParams = { page: nextPage, page_size: PAGE_SIZE };
         requestParams.creation_only = true;
         requestParams.exclude_hidden = true;
+        if (tab === 'image') requestParams.include_total = false;
         pageResp = await apiMap[tab](requestParams);
         if (!isCurrent()) return;
         list = getCreationHistoryList(pageResp);

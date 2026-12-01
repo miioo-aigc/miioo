@@ -1667,6 +1667,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     if (!state.onelinkApiKeyActual.trim() || !state.apiTested) return;
     modelScope.current += 1;
     setState((current) => ({ ...current, mainConfigured: true, childView: null }));
+    window.dispatchEvent(new CustomEvent('api-config:changed'));
     onConfigured?.();
   };
 

@@ -36,7 +36,14 @@ export function useCanvasFileActions({ nodes, setNodes, name, flowInstance, canv
   const reportSaveError = useCallback((error) => {
     const token = scope.current;
     if (!token) return;
-    showGlobalToast('error', '画布保存失败：' + getCanvasFailureReason(error) + '。建议下载画布文件，备份最新进度，请勿刷新或离开。', {
+    const detail = error?.detail || {};
+    const liveOnly = (error?.code ?? detail.code) === 'ASSET_UNAVAILABLE'
+      && Array.isArray(detail.live_material_asset_ids) && detail.live_material_asset_ids.length > 0
+      && (!Array.isArray(detail.asset_ids) || detail.asset_ids.length === 0);
+    const message = liveOnly
+      ? '服务端暂未允许保存这些历史真人素材，请先下载画布备份；不要刷新或离开。'
+      : '画布保存失败：' + getCanvasFailureReason(error) + '。建议下载画布文件，备份最新进度，请勿刷新或离开。';
+    showGlobalToast('error', message, {
       action: { label: '下载画布', onClick: () => {
         if (scope.current === token) return latestExport.current?.();
       } },

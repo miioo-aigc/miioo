@@ -5,6 +5,7 @@
 import { setCanvasSelection } from './CanvasGroups.js';
 import { migrateLegacyCanvasResults } from './CanvasResultCompatibility.js';
 import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
+import { getCanvasLiveMaterialGenerationBlock } from './CanvasLiveMaterialAvailability.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -123,6 +124,8 @@ export function planCanvasImageGeneration(nodes, nodeId, prompt, model, params =
     const source = findNode(nodes, id);
     if (!source || !['text', 'image'].includes(source.type)) throw new Error('直接参考节点已失效，请检查参考素材');
     if (source.data.generating || source.data.submissionLocked || source.data.editing) throw new Error('直接上游正在创作，请稍后再试');
+    const liveMaterialBlock = getCanvasLiveMaterialGenerationBlock(source.data.asset);
+    if (liveMaterialBlock) throw new Error(liveMaterialBlock);
     if (source.type === 'text' ? !source.data.content?.trim()
       : !source.data.asset?.url || ['missing', 'forbidden'].includes(source.data.asset.availability)) throw new Error('直接参考没有有效结果，请检查参考素材');
     return { id: source.id, type: source.type, label: source.data.label,

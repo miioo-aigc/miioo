@@ -291,8 +291,10 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
       // 资产库只按创作产物过滤，不传 exclude_hidden；只重试读取，不创建或删除资产。
       const listApi = tab === 'image' ? apiListCreationImages
         : tab === 'video' ? apiListCreationVideos : apiListCreationAudios;
+      const requestParams = { page: nextPage, page_size: pageSize, creation_only: true };
+      if (tab === 'image') requestParams.include_total = false;
       const resp = await readCreationHistoryPage(
-        (signal) => listApi({ page: nextPage, page_size: pageSize, creation_only: true }, { signal }),
+        (signal) => listApi(requestParams, { signal }),
         { signal: request.signal },
       );
 

@@ -15,6 +15,8 @@ export default function ImageCanvasNode({ id, data, selected }) {
     data?.onImageEdit?.(id, action);
   };
   return <CanvasNodeShell nodeType="image" title={data?.label || '图片'} selected={selected} data={{ ...data, nodeId: id, onToolbarAction: handleToolbarAction, onPreview: data?.onPreview }} onPromptChange={data?.onPromptChange} onAddReference={data?.onAddReference} onGenerate={data?.onGenerate}>
-    {asset?.url ? <AsyncImagePreview plain imageClassName="canvas-node__media" src={getCanvasImagePreview(asset)} fallbackSrc={getCanvasOriginalImage(asset)} imageStyle={{ objectFit: 'contain' }} alt={asset.name || '画布图片'} /> : <div className="canvas-node__empty-state"><FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'image')}>从资产库选择</FileUploadButton></div>}
+    {asset?.url ? <AsyncImagePreview plain imageClassName="canvas-node__media" src={getCanvasImagePreview(asset)} fallbackSrc={getCanvasOriginalImage(asset)} imageStyle={{ objectFit: 'contain' }} alt={asset.name || '画布图片'} /> : <div className="canvas-node__empty-state">{asset?.liveMaterialAssetId
+      ? <span className="text-[13px] text-text-hint">真人素材暂不可预览，节点和引用已保留</span>
+      : <FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'image')}>从资产库选择</FileUploadButton>}</div>}
   </CanvasNodeShell>;
 }

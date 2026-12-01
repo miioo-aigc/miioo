@@ -1,5 +1,6 @@
 import { collectCanvasResultAssetIds } from './CanvasNodeResults.js';
 import { readCanvasResultDocument } from './CanvasResultDocument.js';
+import { normalizeCanvasLiveMaterialAvailability } from './CanvasLiveMaterialAvailability.js';
 
 function mediaUrl(value, normalizeMediaUrl) {
   if (typeof value !== 'string' || !value.trim()) return undefined;
@@ -31,16 +32,18 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
       if (!Array.isArray(response?.live_material_items)) throw new Error('虚拟认证素材解析响应缺少素材列表');
       for (const id of batch) {
         const view = response.live_material_items.find(item => item.live_material_asset_id === id);
-        const url = view?.availability === 'ready' ? mediaUrl(view.preview_url, normalizeMediaUrl) : undefined;
-        const ready = Boolean(url && ['image', 'video'].includes(view.media_type));
-        liveViews.set(id, { liveMaterialAssetId: id, availability: ready ? 'ready' : ['missing', 'forbidden', 'unavailable'].includes(view?.availability) ? view.availability : 'unavailable',
+        const availability = normalizeCanvasLiveMaterialAvailability(view);
+        const url = availability.canPreview ? mediaUrl(view?.preview_url, normalizeMediaUrl) : undefined;
+        const ready = Boolean(url && ['image', 'video'].includes(view?.media_type));
+        liveViews.set(id, { liveMaterialAssetId: id, availability: ready ? 'ready' : availability.mediaAvailability, ...availability,
           ...(ready ? { asset_type: view.media_type, name: view.title, url, previewUrl: url,
             originalUrl: mediaUrl(view.original_url, normalizeMediaUrl),
             thumbnailUrl: mediaUrl(view.thumbnail_url, normalizeMediaUrl), posterUrl: mediaUrl(view.poster_url, normalizeMediaUrl) } : {}) });
       }
     } catch (error) {
       if (signal?.aborted || error?.name === 'AbortError') throw error;
-      for (const id of batch) liveViews.set(id, { liveMaterialAssetId: id, availability: 'unavailable', resolveError: true });
+      for (const id of batch) liveViews.set(id, { liveMaterialAssetId: id, availability: 'unavailable',
+        ...normalizeCanvasLiveMaterialAvailability(null, { resolveError: true }) });
     }
   }
   const views = new Map();
@@ -68,7 +71,8 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
       const view = liveViews.get(liveId);
       const ready = view?.availability === 'ready' && view.asset_type === node.type;
       return { ...node, data: { ...node.data, assetUnavailable: !ready, assetResolveError: Boolean(view?.resolveError),
-        asset: ready ? { ...view, source: node.data.asset.source } : { liveMaterialAssetId: liveId, asset_type: node.type, availability: view?.availability === 'ready' ? 'unavailable' : view?.availability } } };
+        asset: { ...view, liveMaterialAssetId: liveId, asset_type: node.type, source: node.data.asset.source,
+          ...(ready ? {} : { url: undefined, previewUrl: undefined, originalUrl: undefined, thumbnailUrl: undefined, posterUrl: undefined }) } } };
     }
     const view = views.get(node.data?.asset?.asset_id);
     if (histories[index] && histories[index].some((id) => views.get(id).asset_type !== undefined

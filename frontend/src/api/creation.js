@@ -166,9 +166,16 @@ function getFriendlyCreationTaskError(rawMessage) {
 
 function createCreationTaskError(pollData, fallback = 'Generation failed') {
   const rawMessage = getCreationTaskErrorMessage(pollData);
-  const error = new Error(getFriendlyCreationTaskError(rawMessage) || fallback);
+  const code = pollData?.error?.code || pollData?.code || undefined;
+  const businessMessage = ({
+    LIVE_MATERIAL_PROVIDER_ACCESS_DENIED: '当前 API Key 无法使用该真人素材，请切换 Key 或更换素材',
+    LIVE_MATERIAL_REAUTH_REQUIRED: '真人素材需要重新认证，请完成认证后重试',
+    LIVE_MATERIAL_DELETED: '供应商侧真人素材已删除，请更换素材',
+    PROVIDER_CREDENTIAL_INVALID: '当前 API Key 无效，请打开 API 配置更新后重试',
+  })[code];
+  const error = new Error(businessMessage || getFriendlyCreationTaskError(rawMessage) || fallback);
   error.rawMessage = rawMessage;
-  error.code = pollData?.error?.code || pollData?.code || undefined;
+  error.code = code;
   error.taskFailed = true;
   return error;
 }

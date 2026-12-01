@@ -288,6 +288,32 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     } catch (error) { if (saveSessionRef.current === owner) showGlobalToast(error.message || '历史素材预览恢复失败', 'warning'); }
   }, [canvasId, setNodes]);
   useEffect(() => {
+    if (loadedCanvasId !== canvasId || isDevelopmentCanvas(canvasId)) return undefined;
+    let controller = null;
+    const refreshLiveMaterials = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const owner = saveSessionRef.current;
+      const current = history.getCurrentNodes();
+      const targets = current.filter((node) => node.data?.asset?.liveMaterialAssetId);
+      if (!targets.length) return;
+      try {
+        const resolved = await resolveCanvasDocumentAssets(canvasId, targets, apiResolveCanvasAssetViews,
+          { signal: controller.signal, normalizeMediaUrl: normalizeImageUrl });
+        if (controller.signal.aborted || saveSessionRef.current !== owner) return;
+        const resolvedById = new Map(resolved.map((node) => [node.id, node]));
+        setNodes((nodesNow) => nodesNow.map((node) => resolvedById.has(node.id)
+          ? mergeCanvasResolvedAssetViews(node, resolvedById.get(node.id)) : node),
+        { record: false, origin: 'system' });
+        showGlobalToast('真人素材状态已刷新', 'info');
+      } catch (refreshError) {
+        if (!controller.signal.aborted) showGlobalToast(refreshError.message || '真人素材状态刷新失败，请稍后重试', 'warning');
+      }
+    };
+    window.addEventListener('api-config:changed', refreshLiveMaterials);
+    return () => { window.removeEventListener('api-config:changed', refreshLiveMaterials); controller?.abort(); };
+  }, [canvasId, history, loadedCanvasId, setNodes]);
+  useEffect(() => {
     if (loadedCanvasId !== canvasId) return;
     const present = new Set(nodes.map((node) => node.id));
     for (const id of restorePreviewRef.current.keys()) if (!present.has(id)) restorePreviewRef.current.delete(id);

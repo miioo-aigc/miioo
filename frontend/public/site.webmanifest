@@ -1,7 +1,7 @@
 {
-  "name": "miioo AI - 免费开源视频创作工具",
+  "name": "miioo AI - AI 漫剧创作应用",
   "short_name": "miioo AI",
-  "description": "免费开源的 AI 视频创作工具，支持剧本、角色、场景、分镜、图片、视频和配音。",
+  "description": "无订阅费用的 AI 漫剧创作应用，配置自己的模型 API，即可完成剧本、角色、场景、分镜、图片、视频和配音创作。",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#060606",

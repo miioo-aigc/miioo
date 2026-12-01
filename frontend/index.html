@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#061b2b" />
-    <meta name="description" content="miioo AI 是一款免费开源的 AI 视频创作工具，支持剧本创作、角色与场景生成、AI 分镜、图片生成、视频生成和配音，适合个人创作者、自由职业者、广告与游戏团队。" />
-    <meta name="keywords" content="AI 视频创作工具,免费 AI 视频生成,开源 AI 视频工具,AI 短片制作,AI 分镜生成,AI 剧本创作,AI 图片转视频" />
+    <meta name="description" content="miioo AI 是一款无订阅费用的 AI 漫剧创作应用。配置自己的模型 API，即可在同一个工作台中完成剧本、角色、场景、分镜、图片、视频和配音创作。" />
+    <meta name="keywords" content="miioo AI,miioo,miiooai,miioo AI 应用,miioo 漫剧创作" />
+    <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1" />
     <meta name="author" content="miioo" />
     <meta name="application-name" content="miioo AI" />
     <meta name="apple-mobile-web-app-title" content="miioo AI" />
@@ -17,16 +18,16 @@
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="miioo AI" />
-    <meta property="og:title" content="miioo AI - 免费开源视频创作工具" />
-    <meta property="og:description" content="从剧本、角色、场景和分镜，到图片、视频和配音，一站式开启 AI 漫剧与短片创作。" />
+    <meta property="og:title" content="miioo AI - AI 漫剧创作应用" />
+    <meta property="og:description" content="无订阅费用，配置自己的模型 API，在一个工作台中完成 AI 漫剧创作。" />
     <meta property="og:url" content="https://miiooai.com/" />
     <meta property="og:image" content="https://miiooai.com/miioo-og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:locale" content="zh_CN" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="miioo AI - 免费开源视频创作工具" />
-    <meta name="twitter:description" content="免费开源的 AI 视频创作工具，支持剧本、角色、场景、分镜、图片、视频和配音。" />
+    <meta name="twitter:title" content="miioo AI - AI 漫剧创作应用" />
+    <meta name="twitter:description" content="无订阅费用，配置自己的模型 API，在一个工作台中完成 AI 漫剧创作。" />
     <meta name="twitter:image" content="https://miiooai.com/miioo-og-image.png" />
 
     <script type="application/ld+json">
@@ -34,11 +35,11 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "miioo AI",
-        "alternateName": "miioo",
+        "alternateName": ["miioo", "miiooai"],
         "url": "https://miiooai.com/",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Web",
-        "description": "免费开源的 AI 视频创作工具，支持剧本创作、角色与场景生成、AI 分镜、图片生成、视频生成和配音。",
+        "description": "无订阅费用的 AI 漫剧创作应用。配置自己的模型 API，即可完成剧本、角色、场景、分镜、图片、视频和配音创作。",
         "image": "https://miiooai.com/miioo-og-image.png",
         "offers": {
           "@type": "Offer",
@@ -52,23 +53,43 @@
         "featureList": "AI 剧本创作, AI 角色生成, AI 场景生成, AI 分镜生成, AI 图片生成, AI 图片转视频, AI 视频生成, AI 配音"
       }
     </script>
-    <title>miioo AI - 免费开源视频创作工具</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "miioo AI",
+        "alternateName": ["miioo", "miiooai", "miioo AI 应用"],
+        "url": "https://miiooai.com/",
+        "inLanguage": "zh-CN"
+      }
+    </script>
+    <script>
+      (() => {
+        const path = window.location.pathname.replace(/\/+$/, '') || '/';
+        const isPrivateAppRoute = path === '/editor'
+          || path.startsWith('/workspace/')
+          || path.startsWith('/project/')
+          || path.startsWith('/share/canvas/');
+        if (!isPrivateAppRoute) return;
+        document.querySelector('meta[name="robots"]')?.setAttribute('content', 'noindex,nofollow,noarchive');
+        document.querySelector('link[rel="canonical"]')?.remove();
+      })();
+    </script>
+    <title>miioo AI - AI 漫剧创作应用</title>
   </head>
   <body class="bg-black text-white antialiased">
-    <div id="root"></div>
-    <noscript>
-      <section aria-label="miioo AI 产品介绍">
-        <h1>miioo AI - 免费开源视频创作工具</h1>
-        <p>miioo AI 是一款免费开源的 AI 视频创作工具，支持剧本创作、角色与场景生成、AI 分镜、图片生成、视频生成和配音。</p>
-        <p>miioo AI 面向个人创作者、自由职业者、短视频创作者、编剧、导演和影视团队、自媒体团队、小型广告工作室、广告策划、游戏工作室、游戏宣发团队和开源开发者。</p>
-        <nav aria-label="miioo AI 功能">
-          <a href="/about">了解 miioo AI</a>
-          <a href="/script">AI 剧本创作</a>
-          <a href="/storyboard">AI 分镜生成</a>
-          <a href="/creation">AI 图片、视频与配音创作</a>
-        </nav>
-      </section>
-    </noscript>
+    <div id="root">
+      <main aria-labelledby="miioo-app-title" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060606;color:#fff;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;text-align:center">
+        <section style="padding:24px">
+          <h1 id="miioo-app-title" style="margin:0 0 16px;font-size:32px;font-weight:500">miioo AI</h1>
+          <p style="margin:0 0 8px;color:rgba(255,255,255,.72);font-size:20px">无订阅费用，一键配置 API，开启漫剧创作之旅</p>
+          <p style="max-width:680px;margin:0;color:rgba(255,255,255,.56);line-height:1.8">在 miioo AI 应用中完成剧本、角色、场景、分镜、图片、视频和配音创作。</p>
+          <nav aria-label="miioo AI 公开页面" style="margin-top:20px">
+            <a href="/about" style="color:#2dc3e1">关于 miioo AI</a>
+          </nav>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

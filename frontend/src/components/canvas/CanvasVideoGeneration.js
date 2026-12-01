@@ -6,6 +6,7 @@ import { isSeedanceVideoModel } from '../../utils/videoModelCapabilities.js';
 import { setCanvasSelection } from './CanvasGroups.js';
 import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
 import { isCanvasSeedanceVideoEdit } from './CanvasVideoModels.js';
+import { getCanvasLiveMaterialGenerationBlock } from './CanvasLiveMaterialAvailability.js';
 
 const TYPES = ['text', 'image', 'video', 'audio'];
 const MEDIA_TYPES = ['image', 'video', 'audio'];
@@ -206,6 +207,11 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
     label: source.data.label, content: source.type === 'text' ? source.data.content : undefined,
     asset: source.type === 'text' ? undefined : structuredClone(source.data.asset),
   }));
+  const blockedLiveMaterials = sources.filter((source) => getCanvasLiveMaterialGenerationBlock(source.asset));
+  if (blockedLiveMaterials.length) {
+    const reason = getCanvasLiveMaterialGenerationBlock(blockedLiveMaterials[0].asset);
+    throw new Error(blockedLiveMaterials.length > 1 ? `${blockedLiveMaterials.length} 个真人素材当前不可用于生成：${reason}` : reason);
+  }
   const images = sources.filter((source) => source.type === 'image' && source.asset?.url);
   const occupancy = validateCanvasVideoMedia(sources.filter((source) => MEDIA_TYPES.includes(source.type)).map((source) => source.type),
     capabilities, model, mode);

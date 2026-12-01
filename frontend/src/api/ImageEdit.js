@@ -67,7 +67,7 @@ export async function apiSubmitImageEdit(source, options = {}) {
     if (!source.url) throw new Error('未找到可用原图');
     const context = options.business_context || {};
     return request('/api/creation/images/generate', {
-      prompt: options.prompt?.trim() || '', model: 'image-kling-v3', count: 1,
+      prompt: options.prompt?.trim() || '', model: 'gpt-image-2', count: 1,
       generation_mode: 'outpainting',
       expand_options: Object.fromEntries(['up', 'down', 'left', 'right'].map((side) => [`${side}_expansion_ratio`, expansion[`${side}_expansion_ratio`]])),
       reference_images: [source.url],

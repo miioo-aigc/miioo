@@ -98,6 +98,8 @@ import { readMediaDuration } from '../../utils/ReadMediaDuration.js';
 import {
   getEffectiveReferenceCapabilities,
   getReferenceLimitMessage,
+  getReferenceOverLimitMessages,
+  isReferenceRemoval,
 } from '../creation/CreationFileUtils';
 
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -217,6 +219,7 @@ export default function GenerateVideoPanel({
     isManualBlank ? '' : (formState?.frame_prompt ?? stripPromptMentions(initialPrompt))
   ));
   const promptRef = useRef(null);
+  const previousValidatedModelRef = useRef(formState?.model || '');
   const fullPromptEditedRef = useRef(false);
   const framePromptEditedRef = useRef(false);
   const lastEmittedFormStateRef = useRef(null);
@@ -444,6 +447,18 @@ export default function GenerateVideoPanel({
   const videoCountLabel = maxRefVideos != null ? `${refVideos.length}/${maxRefVideos}` : null;
   const audioCountLabel = maxRefAudios != null ? `${refAudios.length}/${maxRefAudios}` : null;
 
+  // 模型切换后立即检查已保留的参考素材。超限素材不自动裁剪，交给用户决定
+  // 删除哪一项；这里只提前告知并由新增/生成校验继续阻断非法操作。
+  useEffect(() => {
+    if (!model || !currentVideoModel) return;
+    const previousModel = previousValidatedModelRef.current;
+    previousValidatedModelRef.current = model;
+    if (!previousModel || previousModel === model) return;
+
+    getReferenceOverLimitMessages(currentReferenceFiles, videoCaps)
+      .forEach((message) => onShowToast?.(message, 'warning'));
+  }, [currentReferenceFiles, currentVideoModel, model, onShowToast, videoCaps]);
+
   const handleReferenceModeChange = (nextMode) => {
     if (nextMode === referenceMode) return;
 
@@ -497,6 +512,9 @@ export default function GenerateVideoPanel({
       setter((previous) => {
         const next = typeof value === 'function' ? value(previous) : value;
         const normalizedNext = normalizeStoryboardReferenceGroups({ [group]: next })[group];
+        // 删除是修复超限状态的动作。即使删掉一项后仍高于新模型上限，也必须
+        // 接受本次更新，不能把“新增素材”校验反向用来阻止用户继续删除。
+        if (isReferenceRemoval(previous, normalizedNext)) return normalizedNext;
         const groups = {
           subjects: refSubjects,
           images: refImages,

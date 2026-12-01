@@ -362,11 +362,11 @@ export default function Home({ onGoToAdmin }) {
   const [sharedChars, setSharedChars] = useState(null);
   const [sharedScenes, setSharedScenes] = useState(null);
   const [sharedProps, setSharedProps] = useState(null);
-  // 主体分页 meta：{ cursor, hasMore, loading, rawList }
+  // 主体分页 meta：total 是后端按当前类型统计的真实总数，不等同于已加载列表长度。
   const [subjectPageMeta, setSubjectPageMeta] = useState({
-    chars:  { nextOffset: null, hasMore: false, loading: true, rawList: [] },
-    scenes: { nextOffset: null, hasMore: false, loading: true, rawList: [] },
-    props:  { nextOffset: null, hasMore: false, loading: true, rawList: [] },
+    chars:  { nextOffset: null, hasMore: false, loading: true, rawList: [], total: null },
+    scenes: { nextOffset: null, hasMore: false, loading: true, rawList: [], total: null },
+    props:  { nextOffset: null, hasMore: false, loading: true, rawList: [], total: null },
   });
   // 主体首屏、分页和删除后刷新可能并行返回；按类别隔离代际，旧响应不得覆盖新请求。
   const subjectRequestVersions = useRef({ chars: 0, scenes: 0, props: 0 });
@@ -608,9 +608,9 @@ export default function Home({ onGoToAdmin }) {
     setConfirmedEditingEpisodes([]);
     setIsLoadingProject(!sameProject);
     if (!sameProject) setSubjectPageMeta({
-      chars: { nextOffset: null, hasMore: false, loading: true, rawList: [], error: false },
-      scenes: { nextOffset: null, hasMore: false, loading: true, rawList: [], error: false },
-      props: { nextOffset: null, hasMore: false, loading: true, rawList: [], error: false },
+      chars: { nextOffset: null, hasMore: false, loading: true, rawList: [], total: null, error: false },
+      scenes: { nextOffset: null, hasMore: false, loading: true, rawList: [], total: null, error: false },
+      props: { nextOffset: null, hasMore: false, loading: true, rawList: [], total: null, error: false },
     });
     // 每次进入项目时主动失效 episodes 和 overview 缓存，确保拿到后端最新数据
     invalidate(K.episodes(projectId));
@@ -762,7 +762,7 @@ export default function Home({ onGoToAdmin }) {
 
       const buildMeta = (page) => page.error
         ? { nextOffset: null, hasMore: false, loading: false, rawList: null, error: true }
-        : { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: page.list, error: false };
+        : { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: page.list, total: page.total, error: false };
       setSubjectPageMeta((prev) => ({
         // 失败类保留上一次的分页 meta（rawList 等），只把 error 标记合并进去，
         // 这样已加载的卡片和「加载更多」状态不被清掉。
@@ -1024,7 +1024,7 @@ export default function Home({ onGoToAdmin }) {
           setShared(normalizeSubjects(page.list));
           setSubjectPageMeta(prev => ({
             ...prev,
-            [key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, error: false, rawList: page.list },
+            [key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, error: false, rawList: page.list, total: page.total },
           }));
         })
         .catch(() => {
@@ -1089,7 +1089,7 @@ export default function Home({ onGoToAdmin }) {
             SETTERS[key](normalizeSubjects(page.list));
             setSubjectPageMeta((prev) => ({
               ...prev,
-              [key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: page.list },
+              [key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: page.list, total: page.total, error: false },
             }));
           })
           .catch((err) => {
@@ -1182,6 +1182,7 @@ export default function Home({ onGoToAdmin }) {
         [key]: {
           nextOffset: page.nextOffset,
           hasMore: page.hasMore,
+          total: page.total,
           loading: false,
           error: false,
           rawList: mergeSubjectItems(prev[key]?.rawList, page.list),
@@ -1215,7 +1216,7 @@ export default function Home({ onGoToAdmin }) {
       setShared(prev => offset != null ? mergeSubjectItems(prev, items) : items);
       setSubjectPageMeta(prev => ({
         ...prev,
-        [key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: offset != null ? mergeSubjectItems(prev[key]?.rawList, page.list) : page.list, error: false },
+        [key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: offset != null ? mergeSubjectItems(prev[key]?.rawList, page.list) : page.list, total: page.total, error: false },
       }));
     } catch (err) {
       console.error(`[Home] 重试加载主体失败 (${type}):`, err);
@@ -1415,7 +1416,7 @@ export default function Home({ onGoToAdmin }) {
           target.setter(normalizeSubjects(page.list));
           setSubjectPageMeta(prev => ({
             ...prev,
-            [target.key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: page.list, error: false },
+            [target.key]: { nextOffset: page.nextOffset, hasMore: page.hasMore, loading: false, rawList: page.list, total: page.total, error: false },
           }));
         });
         setForceExtract(false);
@@ -2145,6 +2146,9 @@ export default function Home({ onGoToAdmin }) {
                 onScenesChange={setSharedScenes}
                 props={sharedProps}
                 onPropsChange={setSharedProps}
+                charTotal={subjectPageMeta.chars.total}
+                sceneTotal={subjectPageMeta.scenes.total}
+                propTotal={subjectPageMeta.props.total}
                 subjectsLoading={subjectPageMeta.chars.loading || subjectPageMeta.scenes.loading || subjectPageMeta.props.loading}
                 isExtractingSubjects={subjectExtractionByProject[activeProject.id] === getAuthSessionGeneration() || (!activePendingExtraction?.status && !!activePendingExtraction?.taskId)}
                 subjectExtractionStatusMessage={activeSubjectExtractionStatusMessage}

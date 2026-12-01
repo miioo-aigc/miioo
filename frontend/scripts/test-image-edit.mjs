@@ -58,6 +58,7 @@ await api.apiSubmitImageEdit(source, { mode: 'outpaint', ratio: 'original', reso
   up_expansion_ratio: 0, down_expansion_ratio: 0, left_expansion_ratio: 0.5, right_expansion_ratio: 0.5,
 }, canvas_id: canvasId });
 assert.equal(calls.at(-1).body.generation_mode, 'outpainting');
+assert.equal(calls.at(-1).body.model, 'gpt-image-2');
 assert.equal(Object.keys(calls.at(-1).body.expand_options).length, 4);
 assert.equal(calls.at(-1).body.resolution, undefined);
 assert.equal(calls.at(-1).body.aspect_ratio, undefined);

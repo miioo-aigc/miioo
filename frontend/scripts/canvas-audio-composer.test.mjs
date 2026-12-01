@@ -36,11 +36,11 @@ test('音频发送不置灰，点击时校验文字和模型', () => {
 test('音频空编辑区光标让开音色卡片12px，非空保留绕排', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
   const editor = read('creation/CreationPromptEditor.jsx');
-  const css = read('canvas/canvas-nodes.css');
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
   assert.match(source, /voiceWrapGap=\{12\}/);
   assert.match(editor, /data-empty=\{!hasContent\}/);
-  assert.match(css, /\.canvas-audio-creation-panel \.creation-prompt-editor--voice-wrap\[data-empty='true'\]\s*\{[^}]*padding-left: var\(--creation-voice-wrap-width\)/s);
-  assert.match(css, /\.canvas-audio-creation-panel \.creation-prompt-editor--voice-wrap\[data-empty='true'\]::before\s*\{\s*display: none;/s);
+  assert.match(css, /\.creation-prompt-editor--voice-wrap\[data-empty='true'\]\s*\{[^}]*padding-left: var\(--creation-voice-wrap-width/s);
+  assert.match(css, /\.creation-prompt-editor--voice-wrap\[data-empty='true'\]::before\s*\{[^}]*display: none;/s);
 });
 test('复用高级编辑、音色弹窗和工具栏，不新增模式开关', () => {
   assert.ok(existsSync(new URL('../src/components/canvas/CanvasAudioCreationPanel.jsx', import.meta.url)));

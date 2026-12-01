@@ -133,6 +133,8 @@ export function DubbingVoiceFileCard({ voiceName, onRemove, onOpenModal }) {
 }
 
 export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast, currentVoice, zIndex = 110 }) {
+  // 暂时下线“我的音色”入口；保留相关实现，后续恢复时只需重新开启此开关。
+  const customVoiceTabEnabled = false;
   const jobs = useCustomVoiceStore((state) => state.jobs);
   const submitVoice = useCustomVoiceStore((state) => state.submit);
   const removeJob = useCustomVoiceStore((state) => state.remove);
@@ -205,7 +207,7 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
   const isSearchActive = searchHovered || searchFocused;
   const tabs = [
     { id: "official", label: "官方音色库" },
-    { id: "custom", label: "我的音色" },
+    ...(customVoiceTabEnabled ? [{ id: "custom", label: "我的音色" }] : []),
   ];
 
   const normalizedSearchValue = searchValue.trim().toLocaleLowerCase("zh-CN");
@@ -259,7 +261,7 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
       }
     });
 
-    (activeTab === 'custom' ? apiGetCustomVoices({ skipCache: true }) : apiGetOfficialVoices({ provider: "minimax" }))
+    (customVoiceTabEnabled && activeTab === 'custom' ? apiGetCustomVoices({ skipCache: true }) : apiGetOfficialVoices({ provider: "minimax" }))
       .then((voices) => {
         if (!valid()) return;
         const normalizedVoices = voices
@@ -284,9 +286,9 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
     return () => {
       cancelled = true;
     };
-  }, [open, activeTab, jobs, reload, generation]);
+  }, [open, activeTab, jobs, reload, generation, customVoiceTabEnabled]);
 
-  const waitingForClone = activeTab === 'custom' && tabVoices.some((voice) => voice.unavailable && !voice.submitting && getClonePresentation(voice).waiting);
+  const waitingForClone = customVoiceTabEnabled && activeTab === 'custom' && tabVoices.some((voice) => voice.unavailable && !voice.submitting && getClonePresentation(voice).waiting);
   useEffect(() => {
     if (!open || !waitingForClone) return undefined;
     let cancelled = false;
@@ -305,7 +307,7 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
       finally { busy = false; }
     }, 4000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [open, waitingForClone, activeTab, generation]);
+  }, [open, waitingForClone, activeTab, generation, customVoiceTabEnabled]);
 
   const handleGenerate = (input) => {
     submitVoice(input);

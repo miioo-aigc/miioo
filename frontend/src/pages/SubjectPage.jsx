@@ -1108,7 +1108,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
 
 // ── Main export ────────────────────────────────────────────────────────────
 
-export default function SubjectPage({ projectId, ownerId, projectName = '两只老虎的奇遇', onBack, onUnlockStep, onStartStoryboard, onRegenerateStoryboard, onExtractSubjects, onRetryExtractSubjects, extractError = null, isExtractingSubjects = false, subjectExtractionStatusMessage = '', isStoryboardGenerated = false, initialTab = 'char', chars: externalChars, onCharsChange, scenes: externalScenes, onScenesChange, props: externalProps, onPropsChange, subjectsLoading = false, onLoadMoreChars, onLoadMoreScenes, onLoadMoreProps, hasMoreChars = false, hasMoreScenes = false, hasMoreProps = false, charsLoadError = false, scenesLoadError = false, propsLoadError = false, onRetryChars, onRetryScenes, onRetryProps, onRefreshSubjects, onGoToSeedanceLiveMaterials }) {
+export default function SubjectPage({ projectId, ownerId, projectName = '两只老虎的奇遇', onBack, onUnlockStep, onStartStoryboard, onRegenerateStoryboard, onExtractSubjects, onRetryExtractSubjects, extractError = null, isExtractingSubjects = false, subjectExtractionStatusMessage = '', isStoryboardGenerated = false, initialTab = 'char', chars: externalChars, onCharsChange, scenes: externalScenes, onScenesChange, props: externalProps, onPropsChange, charTotal = null, sceneTotal = null, propTotal = null, subjectsLoading = false, onLoadMoreChars, onLoadMoreScenes, onLoadMoreProps, hasMoreChars = false, hasMoreScenes = false, hasMoreProps = false, charsLoadError = false, scenesLoadError = false, propsLoadError = false, onRetryChars, onRetryScenes, onRetryProps, onRefreshSubjects, onGoToSeedanceLiveMaterials }) {
   const pendingGenerations = useMemo(() => getSubjectGenerationScope(projectId, ownerId, error => showGlobalToast(error.message, 'error')), [projectId, ownerId]);
   useEffect(() => {
     try { pendingGenerations.assertReadable(); }
@@ -2091,10 +2091,15 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
     return () => window.removeEventListener('project-assets:deleted', handleAssetsDeleted);
   }, [projectId]);
 
+  const resolveSubjectCount = (total, loadedCount) => {
+    if (total === null || total === undefined || total === '') return loadedCount;
+    const parsed = Number(total);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : loadedCount;
+  };
   const counts = {
-    char: chars.length,
-    scene: scenes.length,
-    prop: props.length,
+    char: resolveSubjectCount(charTotal, chars.length),
+    scene: resolveSubjectCount(sceneTotal, scenes.length),
+    prop: resolveSubjectCount(propTotal, props.length),
   };
 
   const handleAdd = async () => {

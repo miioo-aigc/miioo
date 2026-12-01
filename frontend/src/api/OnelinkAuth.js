@@ -2,6 +2,7 @@ import { buildOnelinkAuthorizeUrl } from '../utils/OnelinkAuthorize';
 import { getAuthSessionGeneration, setTokens, getToken } from './request';
 const BASE = import.meta.env.VITE_API_BASE_URL || '';
 const AUTHORIZE_ORIGIN = import.meta.env.VITE_ONELINK_AUTHORIZE_ORIGIN || 'https://scenic.wanlian.cloud';
+const DIRECT_LOGIN = import.meta.env.VITE_ONELINK_LOGIN_MODE === 'direct';
 
 export async function readOnelinkResponse(response) {
   const body = await response.json().catch(() => ({}));
@@ -32,7 +33,12 @@ async function performOnelinkStart({ signal, isCurrent = () => true, intent = 'l
   if (!keyString || new TextEncoder().encode(keyString).length !== 32) throw new Error('账号授权配置有误，请联系管理员');
   const generation = getAuthSessionGeneration();
   const data = await post('/api/auth/onelink/start', { intent }, signal);
-  const url = await buildOnelinkAuthorizeUrl({ ...data, allowedOrigin: AUTHORIZE_ORIGIN, keyString });
+  const url = await buildOnelinkAuthorizeUrl({
+    ...data,
+    allowedOrigin: AUTHORIZE_ORIGIN,
+    keyString,
+    directLogin: DIRECT_LOGIN,
+  });
   if (signal?.aborted || !isCurrent() || generation !== getAuthSessionGeneration()) return;
   window.location.assign(url);
   return { redirecting: true };

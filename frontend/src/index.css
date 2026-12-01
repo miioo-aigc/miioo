@@ -962,6 +962,14 @@ body {
   height: var(--creation-voice-wrap-height, 0px);
   pointer-events: none;
 }
+/* 空编辑器没有文字行盒，浮动占位不会推动折叠光标；首字输入前改用内边距定位。 */
+.creation-prompt-editor--voice-wrap[data-empty='true'] {
+  box-sizing: border-box;
+  padding-left: var(--creation-voice-wrap-width, 0px);
+}
+.creation-prompt-editor--voice-wrap[data-empty='true']::before {
+  display: none;
+}
 
 .timeline-scrollbar {
   scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.04);

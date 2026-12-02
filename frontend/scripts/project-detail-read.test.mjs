@@ -21,6 +21,7 @@ function harness(overrides = {}) {
     subjectInFlight: { current: {} },
     invalidate() {}, K: new Proxy({}, { get: () => () => '' }), MEDIUM: {}, peekCache: () => null,
     generateErrorProjectId: null, readUnlockedSteps: () => new Set(['subject']),
+    readScriptSubjectConfirmed: (_projectId, steps) => steps.has('subject'),
     localStorage: { getItem: () => null }, normalizeSubjects: (value) => value,
     buildEpisodeStatusMap: () => ({}), console: { error() {}, warn() {} },
     apiGetProject: async (id) => ({ id }), apiGetSubjects: async () => [],

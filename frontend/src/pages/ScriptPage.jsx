@@ -234,7 +234,7 @@ function Toast({ toasts }) {
 
 void Toast;
 
-export default function ScriptPage({ projectId, projectName = '', projectVisualStyle, projectVisualStyleLabel, projectAspectRatio, projectCreationType, onGoToSubject, onEpisodesChange, phase: phaseProp, onPhaseChange, hasStarted: hasStartedProp, onHasStartedChange, scriptContent: scriptContentProp, onScriptContentChange, isSubjectUnlocked = false }) {
+export default function ScriptPage({ projectId, projectName = '', projectVisualStyle, projectVisualStyleLabel, projectAspectRatio, projectCreationType, onGoToSubject, onEpisodesChange, phase: phaseProp, onPhaseChange, hasStarted: hasStartedProp, onHasStartedChange, scriptContent: scriptContentProp, onScriptContentChange, scriptSubjectConfirmed = false, onScriptSubjectConfirmedChange }) {
   const [phaseLocal, setPhaseLocalRaw] = useState('initial');
   const [hasStartedLocal, setHasStartedLocalRaw] = useState(false);
   const [scriptContentLocal, setScriptContentLocalRaw] = useState('');
@@ -1145,6 +1145,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
 
   const handleConfirmModifyScript = useCallback(async () => {
     setModifyConfirmOpen(false);
+    onScriptSubjectConfirmedChange?.(false);
     setScriptModificationMode(true);
     setScriptOutlineMode(true);
     setScriptOutlineError('');
@@ -1158,7 +1159,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
     } finally {
       setScriptOutlineLoading(false);
     }
-  }, [projectId, setScriptOutlineMode]);
+  }, [projectId, setScriptOutlineMode, onScriptSubjectConfirmedChange]);
 
   const handleDownloadScript = useCallback(async () => {
     const feedback = startDownloadFeedback();
@@ -1248,7 +1249,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               onDeleteEpisode={handleDeleteEpisode}
               episodeActionLoading={episodeActionLoading || reopeningDialogue}
               episodeActionError={episodeActionError}
-              hideEpisodeActions={!outlineIsSnapshot && isSubjectUnlocked && !scriptModificationMode}
+              hideEpisodeActions={!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode}
               outlineType={scriptOutlineType}
               storyboardFileName={storyboardFileName || storyboardInputFile?.name || ''}
               storyboardDownloadUrl={storyboardDownloadUrl}
@@ -1261,7 +1262,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               <div style={{ position: 'absolute', top: 0, left: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start' }}>
                 <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} disabled={reopeningDialogue || episodeActionLoading} onClick={handleBackToConversation}>{reopeningDialogue ? '正在返回…' : '返回对话'}</Button>
               </div>
-              {!outlineIsSnapshot && isSubjectUnlocked && !scriptModificationMode ? (
+              {!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode ? (
                 <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
                   <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} onClick={handleDownloadScript}>下载剧本</Button>
                   <Button type="button" variant="accent" size="large" style={{ height: '32px' }} disabled={reopeningDialogue} onClick={handleRequestModifyScript}>修改剧本</Button>
@@ -1278,7 +1279,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
                     </svg>
                   )}
                   iconPosition="right"
-                  onClick={() => onGoToSubject?.('char')}
+                  onClick={() => { onScriptSubjectConfirmedChange?.(true); onGoToSubject?.('char'); }}
                   disabled={reopeningDialogue}
                   style={{ position: 'absolute', top: 0, right: 0, zIndex: 3 }}
                 >

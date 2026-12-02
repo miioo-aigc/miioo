@@ -77,8 +77,9 @@ test('手动定稿版本变化或旧任务缺少版本，只加候选图不改�
 test('任务结果包含其他主体时不写回', async () => {
   const result = await recover([task('a')], () => done('unknown'));
   assert.deepEqual(result.images, []);
-  assert.deepEqual(result.removed, []);
+  assert.deepEqual(result.removed, ['a']);
   assert.equal(result.calls.a, 5);
+  assert.deepEqual(result.toasts, []);
 });
 
 test('终态先到、结果后到时补查原任务，完整后才删除记录', async () => {
@@ -94,7 +95,7 @@ test('只等待预计生成主体，已有定稿图的跳过项不算缺失', as
 
 const submitSection = page.slice(page.indexOf('  const handleBatchGenerate = async (params) => {'));
 const submit = submitSection.slice(submitSection.indexOf('{') + 1, submitSection.indexOf('\n  const [confirmStoryboardOpen')).replace(/};\s*$/, '');
-async function generate({ switchScope = false, manual = false, missing = false, query } = {}) {
+async function generate({ switchScope = false, manual = false, missing = false, storageFailure = false, query } = {}) {
   const state = { subjects: [{ id: 'a' }], images: [], removed: [], pending: [], toasts: [], loading: {}, tabs: {} };
   const scope = { current: {} };
   const setter = update => { state.subjects = update(state.subjects); };
@@ -115,7 +116,7 @@ async function generate({ switchScope = false, manual = false, missing = false, 
       callbacks.onSubjectImage('foreign', '/foreign', {});
       callbacks.onComplete();
     },
-    addPendingTask: (_project, record) => state.pending.push(record),
+    addPendingTask: (_project, record) => { if (storageFailure) throw new Error('任务记录保存失败'); state.pending.push(record); },
     removePendingTask: (_project, id) => state.removed.push(id),
     normalizeImageUrl: url => url, getGeneratedSubjectImageId: () => 'image', getGeneratedSubjectReferenceImages: () => [],
     appendBatchGeneratedImage: (...args) => state.images.push(args),
@@ -128,14 +129,14 @@ async function generate({ switchScope = false, manual = false, missing = false, 
   await new Function(...Object.keys(bindings), `return (async () => {${submit}})();`)(...Object.values(bindings));
   return state;
 }
-test('历史批量记录、恢复任务和单主体 loading 不再阻止重新生成', async () => {
-  const gateStart = submitSection.indexOf('// 只拦截当前页面仍在提交中的同一批请求');
+test('历史批量记录、恢复任务、存储异常和单主体 loading 不再阻止重新生成', async () => {
+  const gateStart = submitSection.indexOf('// 历史任务、恢复查询和任务记录存储异常都不再作为提交门禁');
   const gateEnd = submitSection.indexOf('// 关闭弹窗', gateStart);
   const gate = submitSection.slice(gateStart, gateEnd);
   const toasts = [];
   const bindings = {
     projectId: 'p', ownerId: 'a',
-    assertPendingTaskStorageReady() {},
+    assertPendingTaskStorageReady() { throw new Error('存储异常'); },
     batchAbortRef: { current: null },
     batchRecoveryRef: { current: new Set(['old-task']) },
     batchLoadingSubjects: { subject: true },
@@ -146,10 +147,10 @@ test('历史批量记录、恢复任务和单主体 loading 不再阻止重新�
   const allowed = new Function(...Object.keys(bindings), `${gate} return true;`)(...Object.values(bindings));
   assert.equal(allowed, true);
   assert.deepEqual(toasts, []);
-  assert.doesNotMatch(gate, /getPendingTasks|batchRecoveryRef|batchLoadingSubjects/);
+  assert.doesNotMatch(gate, /assertPendingTaskStorageReady|getPendingTasks|batchRecoveryRef|batchLoadingSubjects/);
 });
-test('当前页面仍在提交的批量请求继续防止重复点击', () => {
-  const gateStart = submitSection.indexOf('// 只拦截当前页面仍在提交中的同一批请求');
+test('当前页面仍在提交时静默忽略重复点击', () => {
+  const gateStart = submitSection.indexOf('// 历史任务、恢复查询和任务记录存储异常都不再作为提交门禁');
   const gateEnd = submitSection.indexOf('// 关闭弹窗', gateStart);
   const gate = submitSection.slice(gateStart, gateEnd);
   const toasts = [];
@@ -160,8 +161,7 @@ test('当前页面仍在提交的批量请求继续防止重复点击', () => {
     showBatchToast: (...args) => toasts.push(args),
   };
   new Function(...Object.keys(bindings), gate)(...Object.values(bindings));
-  assert.equal(toasts.length, 1);
-  assert.match(toasts[0][0], /正在提交/);
+  assert.deepEqual(toasts, []);
 });
 test('即时终态缺结果时只补查原任务，回填成功才清记录', async () => {
   const result = await generate({ missing: true, query: () => done('a') });
@@ -174,7 +174,8 @@ test('补查五次仍不完整时保留原任务且不提示完成', async () =>
   const result = await generate({ missing: true });
   assert.equal(result.queries, 5);
   assert.deepEqual(result.removed, []);
-  assert.match(result.toasts[0][0], /尚未完整/);
+  assert.match(result.toasts[0][0], /仍在同步/);
+  assert.doesNotMatch(result.toasts[0][0], /请勿重复|勿直接重新生成/);
 });
 test('即时结果去重并校验主体范围，新任务保存归属和定稿版本', async () => {
   const result = await generate();
@@ -184,6 +185,13 @@ test('即时结果去重并校验主体范围，新任务保存归属和定稿�
   assert.deepEqual(result.pending[0].primaryVersions, { a: 0 });
   assert.deepEqual(result.loading, {});
   assert.deepEqual(result.removed, ['task']);
+});
+test('任务恢复记录保存失败不阻止当前批量生成且不提示门禁', async () => {
+  const result = await generate({ storageFailure: true });
+  assert.equal(result.images.length, 1);
+  assert.equal(result.subjects[0].imageUrl, '/image');
+  assert.deepEqual(result.pending, []);
+  assert.deepEqual(result.toasts, [['批量生成全部完成', 'success']]);
 });
 test('即时任务切换归属后不回填、不清记录、不提示完成', async () => {
   const result = await generate({ switchScope: true });

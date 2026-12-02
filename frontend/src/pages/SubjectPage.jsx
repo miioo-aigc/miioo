@@ -1367,14 +1367,19 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
               removePendingTask(projectId, task.taskId, ownerId);
               break;
             }
-            if (++incompleteReads >= 5) throw new Error('原任务已结束，但部分主体结果尚未返回');
+            if (++incompleteReads >= 5) {
+              // 服务端已经明确进入终态时，缺失的逐项结果不再视为仍在执行。
+              // 清理历史恢复记录，避免用户每次进入主体页都收到同一条任务状态误报。
+              removePendingTask(projectId, task.taskId, ownerId);
+              break;
+            }
           }
           await sleep(3000);
         }
       } catch (err) {
         if (!isCurrent()) return;
         console.error('[SubjectPage] 恢复批量任务失败:', task.taskId, err);
-        showGlobalToast('批量生成结果暂时无法确认，任务记录已保留，请稍后重新进入主体页恢复，请勿重复提交', 'error');
+        showGlobalToast('批量生成任务状态暂时无法查询，请稍后刷新主体页查看', 'error');
       } finally {
         if (isCurrent()) {
           active.delete(task.taskId);
@@ -1644,14 +1649,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
       return;
     }
 
-    // 只拦截当前页面仍在提交中的同一批请求。历史 pending 记录、恢复查询和
-    // 单主体 loading 不能证明后台仍在运行，不再据此阻止用户重新生成。
-    try {
-      assertPendingTaskStorageReady(projectId, ownerId);
-    }
-    catch (error) { showBatchToast(error.message, 'error'); return; }
+    // 历史任务、恢复查询和任务记录存储异常都不再作为提交门禁。
+    // 当前页面已有请求时仅静默忽略重复点击，避免两个流互相覆盖前端状态。
     if (batchAbortRef.current) {
-      showBatchToast('当前批量生成正在提交，请稍后再试', 'error');
       return;
     }
 
@@ -1711,7 +1711,12 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
         signal: controller.signal,
         onTaskCreated: (taskId) => {
           batchTaskId = taskId;
-          addPendingTask(projectId, { taskId, shotId: '', episodeId: '', type: 'batch-subject', tab: captureTab, subjectIds, expectedSubjectIds, ownerId, primaryVersions });
+          // 本地恢复记录只用于刷新后的结果补查，写入失败不能成为批量生成门禁。
+          try {
+            addPendingTask(projectId, { taskId, shotId: '', episodeId: '', type: 'batch-subject', tab: captureTab, subjectIds, expectedSubjectIds, ownerId, primaryVersions });
+          } catch (error) {
+            console.warn('[SubjectPage] 批量任务恢复记录保存失败，继续当前生成:', error);
+          }
         },
         onSubjectImage: (subjectId, imageUrl, result) => {
           if (!isCurrent() || !allowedIds.has(subjectId) || processedIds.has(subjectId)) return;
@@ -1783,8 +1788,8 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
       }
       if (!completed || !hasAllResults()) {
         showBatchToast(batchTaskId
-          ? '批量结果尚未完整返回，原任务已保留；请稍后重新进入主体页补查，请勿重复提交'
-          : '批量结果不完整且未返回任务编号，无法补查；请先确认服务端结果，勿直接重新生成', 'error');
+          ? '部分生成结果仍在同步，可稍后刷新主体页查看'
+          : '部分生成结果暂未返回，请稍后刷新主体页查看', 'error');
         return;
       }
       if (batchTaskId) removePendingTask(projectId, batchTaskId, ownerId);

@@ -216,7 +216,10 @@ import {
 import { buildStoryboardCandidatePayload, normalizeSavedStoryboardCandidate } from '../utils/storyboardCandidateAdapter';
 import { applyStoryboardFinalization, findFinalizedCandidate } from '../utils/StoryboardFinalization';
 import { areStoryboardMediaSame, mergeStoryboardMediaItems } from '../utils/storyboardMediaDedup';
-import { mergeStoryboardMediaItems as mergeDisplayCandidates } from '../components/storyboard/StoryboardMediaItems';
+import {
+  mergeStoryboardMediaItems as mergeDisplayCandidates,
+  selectStoryboardCandidateItems,
+} from '../components/storyboard/StoryboardMediaItems';
 import { insertStoryboardShot, moveStoryboardShot, removeStoryboardShot, renumberStoryboardShots } from '../utils/storyboardShotUtils';
 import useStoryboardTaskRecovery from '../hooks/useStoryboardTaskRecovery';
 import { loadLocalImages, useLocalImageEditStore } from '../stores/LocalImageEdits';
@@ -2572,7 +2575,7 @@ function hasStoryboardMediaHint(shot = {}) {
     shots.map((shot) => [shot.id, isMediaLoading(shot)]),
   );
   const getCreationCandidates = (shotId) => applyStoryboardFinalization(mergeDisplayCandidates(
-    mergeDisplayCandidates(
+    selectStoryboardCandidateItems(
       candidateMediaMap[shotId] || [],
       fallbackCandidates(shots.find((shot) => shot.id === shotId)),
     ),
@@ -2586,7 +2589,10 @@ function hasStoryboardMediaHint(shot = {}) {
     const currentShot = shots.find((item) => item.id === shotId) || videoPanel?.shot;
     const merged = mergeStoryboardMediaItems(
       genImageHistoryMap[shotId] || [],
-      mergeStoryboardMediaItems(candidateMediaMap[shotId] || [], currentShot?.storyboardImage ? [currentShot.storyboardImage] : []),
+      selectStoryboardCandidateItems(
+        candidateMediaMap[shotId] || [],
+        currentShot?.storyboardImage ? [currentShot.storyboardImage] : [],
+      ),
     );
     return merged.filter((item) => {
       const type = String(item?.media_type || item?.type || '').toLowerCase();

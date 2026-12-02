@@ -43,3 +43,11 @@ export function mergeStoryboardMediaItems(candidates = [], edits = []) {
     return leftValid ? leftTime - rightTime : 0;
   });
 }
+
+/**
+ * 正式候选记录是分镜候选列表的唯一主数据。分镜自身的 image/video 字段只用于
+ * 兼容尚未建立候选记录的旧数据，不能在正式候选落盘后继续并入列表。
+ */
+export function selectStoryboardCandidateItems(candidates = [], fallback = []) {
+  return Array.isArray(candidates) && candidates.length > 0 ? candidates : fallback;
+}

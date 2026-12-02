@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../ui/Button';
+import Tabs from '../ui/Tabs';
 import { assetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
+import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 
-const FILTERS = [['', '全部'], ['generation_history', '生成历史'], ['file', '文件'], ['folder', '文件夹']];
+const FILTERS = [
+  { value: '', label: '全部' },
+  { value: 'generation_history', label: '生成历史' },
+  { value: 'file', label: '文件' },
+  { value: 'folder', label: '文件夹' },
+];
 const TYPE_NAME = { generation_history: '生成历史', file: '文件', folder: '文件夹' };
 
 export default function RecycleBinPanel({ accountKey }) {
@@ -86,8 +92,8 @@ export default function RecycleBinPanel({ accountKey }) {
 
   return (
     <section className={panelShell} aria-label="回收站">
-      <div className={toolbarShell}>
-        {FILTERS.map(([key, label]) => <Button key={label} variant={filter === key ? 'primary' : 'secondary'} onClick={() => setFilter(key)}>{label}</Button>)}
+      <div className="flex h-[48px] shrink-0 items-center border-b border-white/5 px-6">
+        <Tabs options={FILTERS} value={filter} onChange={setFilter} variant="plain-ghost" gap="24px" />
         <Button className="ml-auto" variant="danger" disabled={!items.length || busy} onClick={() => setDialog({ type: 'empty' })}>清空回收站</Button>
       </div>
       <SelectionBar count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>

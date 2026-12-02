@@ -321,7 +321,15 @@ export default function Home({ onGoToAdmin }) {
   }, [projectRouteRestore, cancelProjectRead]);
   const [assetsEntry, setAssetsEntry] = useState({ module: initialRoute.key === 'assets' ? (new URLSearchParams(window.location.search).get('module') || 'history') : 'history', seedanceTab: 'real' });
   const [bottomActiveKey, setBottomActiveKey] = useState(null);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(() => (
+    new URLSearchParams(window.location.search).get('login') === '1' && !getToken()
+  ));
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('login')) return;
+    url.searchParams.delete('login');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  }, []);
   const [apiConfigOpen, setApiConfigOpen] = useState(false);
   const [noModelNoticeOpen, setNoModelNoticeOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);

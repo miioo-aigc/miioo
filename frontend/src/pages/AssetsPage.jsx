@@ -31,7 +31,7 @@ import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, Recyc
 const MODULE_TABS = [
   { key: 'history', label: '生成历史' },
   { key: 'library', label: '我的资产' },
-  { key: 'seedance', label: 'Seedance 认证素材库' },
+  { key: 'seedance', label: 'seedance认证素材库' },
   { key: 'recycle', label: '回收站' },
 ];
 const LEGACY_MODULE_MAP = { creative: 'history', project: 'library', canvas: 'library' };
@@ -68,7 +68,7 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
         flex: 1,
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: '16px',
+        borderRadius: '10px',
         border: '1px solid #FFFFFF14',
         backgroundColor: '#161616',
         overflow: 'hidden',

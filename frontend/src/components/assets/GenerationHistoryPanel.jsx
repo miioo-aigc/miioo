@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../ui/Button';
+import Tabs from '../ui/Tabs';
 import { assetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
+import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import AssetDownloadTasks from './AssetDownloadTasks';
 import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 
-const TYPES = [['all', '全部'], ['image', '图片'], ['video', '视频'], ['audio', '音频']];
+const TYPES = [
+  { value: 'all', label: '全部' },
+  { value: 'image', label: '图片' },
+  { value: 'video', label: '视频' },
+  { value: 'audio', label: '音频' },
+];
 const typeLabel = { image: '图片', video: '视频', audio: '音频' };
 const mediaUrl = (item) => item.media?.preview_url || item.media?.thumbnail_url || item.media?.original_url || null;
 const resource = (item) => ({ resource_type: 'generation_history', resource_id: item.id });
@@ -115,9 +121,8 @@ export default function GenerationHistoryPanel({ accountKey }) {
 
   return (
     <section className={panelShell} aria-label="生成历史">
-      <div className={toolbarShell}>
-        <span className="mr-1 text-sm text-white/45">类型</span>
-        {TYPES.map(([key, label]) => <Button key={key} variant={key === type ? 'primary' : 'secondary'} onClick={() => setType(key)}>{label}</Button>)}
+      <div className="flex h-[48px] shrink-0 items-center border-b border-white/5 px-6">
+        <Tabs options={TYPES} value={type} onChange={setType} variant="plain-ghost" gap="24px" />
       </div>
       <SelectionBar count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
         <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'save' })}>保存</Button>

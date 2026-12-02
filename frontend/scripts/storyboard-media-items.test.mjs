@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { mergeStoryboardMediaItems as merge } from '../src/components/storyboard/StoryboardMediaItems.js';
+import {
+  mergeStoryboardMediaItems as merge,
+  selectStoryboardCandidateItems as selectCandidates,
+} from '../src/components/storyboard/StoryboardMediaItems.js';
 
 const candidate = { id: 'candidate-1', asset_id: 'asset-1', url: '/result.png', is_finalized: true };
 const edit = { id: 'local-edit-1', creationAssetId: 'asset-1', remoteUrl: '/result.png', localEdit: true };
@@ -16,6 +19,18 @@ test('本地补位在后端返回前可见，返回后只保留一张，且不�
   assert.deepEqual(merge([], local), [edit]);
   assert.deepEqual(merge([candidate], local), [candidate]);
   assert.deepEqual(local, [edit]);
+});
+
+test('正式候选落盘后不再混入分镜兼容图片，即使两者编号和地址都不同', () => {
+  const saved = { id: 'candidate-record', asset_id: 'asset-record', url: '/uploads/original.png', prompt: '完整提示词' };
+  const fallback = { id: 'https://cdn.test/result.png', url: 'https://cdn.test/result.png', source: 'storyboard-existing' };
+  assert.deepEqual(selectCandidates([saved], [fallback]), [saved]);
+  assert.deepEqual(selectCandidates([], [fallback]), [fallback]);
+});
+
+test('分镜页面的列表与视频参考选择均使用正式候选优先规则', async () => {
+  const source = await readFile(new URL('../src/pages/StoryboardPage.jsx', import.meta.url), 'utf8');
+  assert.equal((source.match(/selectStoryboardCandidateItems\(/g) || []).length, 2);
 });
 
 test('支持真实资产字段别名及数字编号', () => {

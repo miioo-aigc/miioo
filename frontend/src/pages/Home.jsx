@@ -267,6 +267,20 @@ function readUnlockedSteps(projectId) {
   }
 }
 
+const scriptSubjectConfirmedKey = (projectId) => `miioo_script_subject_confirmed_${projectId}`;
+
+function readScriptSubjectConfirmed(projectId, unlockedSteps = new Set()) {
+  if (!projectId) return false;
+  try {
+    const stored = localStorage.getItem(scriptSubjectConfirmedKey(projectId));
+    if (stored !== null) return stored === 'true';
+    // 兼容上线前已经点击过生成主体的项目，仅迁移旧操作状态，不根据主体数量推断。
+    return unlockedSteps.has('subject');
+  } catch {
+    return unlockedSteps.has('subject');
+  }
+}
+
 export default function Home({ onGoToAdmin }) {
   const [wechatCallbackBinding, setWechatCallbackBinding] = useState(null);
   const callbackCancelled = useRef(false);
@@ -399,6 +413,7 @@ export default function Home({ onGoToAdmin }) {
   }, []);
   // 自上次提取主体后，剧本是否又重新定稿过（用于控制"开始提取主体"按钮行为）
   const [scriptFinalizedSinceExtraction, setScriptFinalizedSinceExtraction] = useState(false);
+  const [scriptSubjectConfirmed, setScriptSubjectConfirmed] = useState(false);
   const [scriptEpisodes, setScriptEpisodes] = useState([]);
   const [scriptPhase, setScriptPhase] = useState('initial');
   const [scriptHasStarted, setScriptHasStarted] = useState(false);
@@ -625,6 +640,7 @@ export default function Home({ onGoToAdmin }) {
       setScriptPhase('initial');
       setScriptHasStarted(false);
       setScriptFinalizedSinceExtraction(false);
+      setScriptSubjectConfirmed(false);
       setForceExtract(false);
       setSharedChars([]);
       setSharedScenes([]);
@@ -669,7 +685,9 @@ export default function Home({ onGoToAdmin }) {
         // 恢复步骤
         const savedStep = requestedStep || localStorage.getItem(`miioo_active_step_${projectId}`);
         setActiveStep(savedStep || 'script');
-        setUnlockedSteps(readUnlockedSteps(projectId));
+        const cachedUnlockedSteps = readUnlockedSteps(projectId);
+        setUnlockedSteps(cachedUnlockedSteps);
+        setScriptSubjectConfirmed(readScriptSubjectConfirmed(projectId, cachedUnlockedSteps));
         const savedFinalized = localStorage.getItem(`miioo_finalized_since_extraction_${projectId}`);
         setScriptFinalizedSinceExtraction(savedFinalized === 'true');
         // 立即关掉 loading，让 StoryboardPage 先渲染缓存数据
@@ -685,6 +703,7 @@ export default function Home({ onGoToAdmin }) {
       // 2. 恢复步骤解锁状态（从 localStorage，按项目 ID）
       const restoredUnlockedSteps = readUnlockedSteps(projectId);
       setUnlockedSteps(restoredUnlockedSteps);
+      setScriptSubjectConfirmed(readScriptSubjectConfirmed(projectId, restoredUnlockedSteps));
 
       // 如果后端已有主体数据，自动解锁 subject 步骤
       // （避免换浏览器/清缓存后明明有数据却被锁住）
@@ -1440,6 +1459,12 @@ export default function Home({ onGoToAdmin }) {
     } catch (err) {
       if (!isCurrent()) return;
       console.error('提取主体失败:', err);
+      // 只有服务端明确宣告主体解析失败/取消时才撤销剧本确认态。
+      // 网络异常、查询暂停或结果同步延迟仍保留用户已经点击过“生成主体”的状态。
+      if (err.taskTerminal) {
+        localStorage.setItem(scriptSubjectConfirmedKey(projectId), 'false');
+        if (currentProjectIdRef.current === projectId) setScriptSubjectConfirmed(false);
+      }
       const saved = readPendingSubjectExtraction(projectId, ownerId);
       const unknown = ['submitting', 'unknown'].includes(saved?.status);
       const message = unknown
@@ -1798,6 +1823,12 @@ export default function Home({ onGoToAdmin }) {
     }
   };
 
+  const handleScriptSubjectConfirmedChange = (confirmed) => {
+    const next = Boolean(confirmed);
+    setScriptSubjectConfirmed(next);
+    if (activeProject?.id) localStorage.setItem(scriptSubjectConfirmedKey(activeProject.id), String(next));
+  };
+
   const handleNavChange = (key) => {
     if (key === 'assets') setAssetsEntry({ module: 'project', seedanceTab: 'real' });
     setActiveKey(key);
@@ -2076,6 +2107,8 @@ export default function Home({ onGoToAdmin }) {
                 onStepChange={setActiveStep}
                 onUnlockStep={handleUnlockStep}
                 isSubjectUnlocked={unlockedSteps.has('subject')}
+                scriptSubjectConfirmed={scriptSubjectConfirmed}
+                onScriptSubjectConfirmedChange={handleScriptSubjectConfirmedChange}
                 chars={sharedChars ?? []}
                 scenes={sharedScenes ?? []}
                 props={sharedProps ?? []}

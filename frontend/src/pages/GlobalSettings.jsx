@@ -430,6 +430,8 @@ export default function GlobalSettings({
   activeStep,
   onGoToSubject,
   isSubjectUnlocked = false,
+  scriptSubjectConfirmed = false,
+  onScriptSubjectConfirmedChange,
   scriptFinalizedSinceExtraction = false,
   onScriptFinalized,
   onEpisodesChange,
@@ -563,6 +565,8 @@ export default function GlobalSettings({
             projectCreationType={projectCreationType}
             onGoToSubject={onGoToSubject}
             isSubjectUnlocked={isSubjectUnlocked}
+            scriptSubjectConfirmed={scriptSubjectConfirmed}
+            onScriptSubjectConfirmedChange={onScriptSubjectConfirmedChange}
             scriptFinalizedSinceExtraction={scriptFinalizedSinceExtraction}
             onScriptFinalized={onScriptFinalized}
             onEpisodesChange={onEpisodesChange}

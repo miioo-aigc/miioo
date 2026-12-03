@@ -28,7 +28,15 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
  * 资产卡片的更多操作菜单。
  * 下载由调用方执行；删除只负责发出确认后的回调，不接触资产 API 或页面状态。
  */
-export default function AssetsMoreMenu({ onDownload, onDelete }) {
+export default function AssetsMoreMenu({
+  onDownload,
+  onDelete,
+  deleteActionLabel = '删除',
+  deleteTitle = '确定要删除吗？',
+  deleteDescription = '删除后，该资产将被清除且不可恢复。',
+  deleteConfirmText = '删除',
+  onActiveChange,
+}) {
   const [open, setOpen] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -45,9 +53,13 @@ export default function AssetsMoreMenu({ onDownload, onDelete }) {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [open]);
 
+  useEffect(() => {
+    onActiveChange?.(open || showConfirm);
+  }, [onActiveChange, open, showConfirm]);
+
   const items = [
     { label: '下载', icon: <DownloadIcon />, action: () => { onDownload?.(); setOpen(false); } },
-    { label: '删除', icon: <DeleteIcon size={16} color="currentColor" />, action: () => { setOpen(false); setShowConfirm(true); }, danger: true },
+    { label: deleteActionLabel, icon: <DeleteIcon size={16} color="currentColor" />, action: () => { setOpen(false); setShowConfirm(true); }, dangerOnHover: true },
   ];
 
   return (
@@ -107,7 +119,7 @@ export default function AssetsMoreMenu({ onDownload, onDelete }) {
                 fontFamily: FONT,
                 fontSize: '14px',
                 lineHeight: '18px',
-                color: item.danger ? '#FF6B6B' : 'rgba(255,255,255,0.8)',
+                color: item.danger || (item.dangerOnHover && hoveredIndex === index) ? '#F75F5F' : '#FFFFFF',
                 transition: 'background 0.1s',
               }}
               onMouseEnter={() => setHoveredIndex(index)}
@@ -123,9 +135,9 @@ export default function AssetsMoreMenu({ onDownload, onDelete }) {
 
       {showConfirm && (
         <ConfirmDialog
-          title="确定要删除吗？"
-          description="删除后，该资产将被清除且不可恢复。"
-          confirmText="删除"
+          title={deleteTitle}
+          description={deleteDescription}
+          confirmText={deleteConfirmText}
           onCancel={() => setShowConfirm(false)}
           onConfirm={() => { setShowConfirm(false); onDelete?.(); }}
           zIndex={100}

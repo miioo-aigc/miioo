@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- 资产面板共享的小型展示组件和纯选择工具集中维护。 */
+import { X } from 'lucide-react';
 import Button from '../ui/Button';
 
 export const panelShell = 'flex min-h-0 flex-1 flex-col bg-[#161616] text-white';
@@ -28,13 +29,39 @@ export function InlineNotice({ tone = 'neutral', children, action }) {
   );
 }
 
-export function SelectionBar({ count, busy, onClear, children }) {
+export function BatchTextAction({
+  icon,
+  children,
+  onClick,
+  disabled = false,
+  dangerOnHover = false,
+  className = '',
+  ...props
+}) {
+  const color = dangerOnHover
+    ? 'text-white/80 hover:text-text-danger focus-visible:text-text-danger'
+    : 'text-white/80 hover:text-white focus-visible:text-white';
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[6px] whitespace-nowrap rounded-sm border-0 bg-transparent p-0 text-[14px] leading-[20px] transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-brand-main disabled:cursor-not-allowed disabled:text-white/30 ${color} ${className}`}
+      {...props}
+    >
+      {icon && <span className="inline-flex size-[16px] shrink-0 items-center justify-center" aria-hidden="true">{icon}</span>}
+      <span>{children}</span>
+    </button>
+  );
+}
+
+export function AssetBatchActions({ count, busy, onClear, children, className = '' }) {
   if (!count) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#202020] px-6 py-3">
-      <span className="mr-2 text-sm text-white/70">已选择 {count} 项</span>
+    <div className={`flex min-w-0 flex-wrap items-center justify-end gap-x-[24px] gap-y-[8px] ${className}`} aria-label={`已选择 ${count} 项`}>
+      <span className="shrink-0 text-[14px] leading-[20px] text-white/45">已选 {count} 项</span>
       {children}
-      <Button variant="text" disabled={busy} onClick={onClear}>取消选择</Button>
+      <BatchTextAction disabled={busy} icon={<X size={16} />} onClick={onClear}>取消选择</BatchTextAction>
     </div>
   );
 }

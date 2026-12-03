@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Button from '../ui/Button';
+import { Download, Plus, Save, Trash2 } from 'lucide-react';
 import Tabs from '../ui/Tabs';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
-import { waitForAssetOperation } from '../../utils/assetOperations';
 import AssetDownloadTasks from './AssetDownloadTasks';
+import HistoryResultCard from './HistoryResultCard';
 import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
+import { groupHistoryItemsByCompletedDate } from '../../utils/historyTimeline';
+import { importAssetsToNewCanvas } from '../../utils/assetCanvasImport';
 
 const TYPES = [
   { value: 'all', label: '全部' },
@@ -16,18 +18,14 @@ const TYPES = [
   { value: 'video', label: '视频' },
   { value: 'audio', label: '音频' },
 ];
-const typeLabel = { image: '图片', video: '视频', audio: '音频' };
-const mediaUrl = (item) => item.media?.preview_url || item.media?.thumbnail_url || item.media?.original_url || null;
 const resource = (item) => ({ resource_type: 'generation_history', resource_id: item.id });
-
-function HistoryPreview({ item }) {
-  const url = mediaUrl(item);
-  if (!url) return <div className="flex h-full items-center justify-center text-xs text-white/35">暂无预览</div>;
-  if (item.media_type === 'video') return <video className="h-full w-full object-cover" src={url} muted controls preload="metadata" />;
-  if (item.media_type === 'audio') return <div className="flex h-full items-center px-4"><audio className="w-full" src={url} controls preload="metadata" /></div>;
-  if (item.media_type === 'image') return <img className="h-full w-full object-cover" src={url} alt="" />;
-  return <div className="flex h-full items-center justify-center text-xs text-white/35">未知媒体类型</div>;
-}
+const SECONDARY_TABS_STYLE = {
+  gap: '24px',
+  alignSelf: 'auto',
+  height: 'auto',
+  paddingTop: '12px',
+  paddingBottom: '12px',
+};
 
 export default function GenerationHistoryPanel({ accountKey, api = defaultAssetManagementApi }) {
   const [type, setType] = useState('all');
@@ -43,6 +41,7 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
   const [dialog, setDialog] = useState(null);
   const requestId = useRef(0);
   const chosen = useMemo(() => selectedItems(items, selected), [items, selected]);
+  const timeline = useMemo(() => groupHistoryItemsByCompletedDate(items), [items]);
 
   const load = useCallback(async ({ append = false, pageCursor } = {}) => {
     const id = ++requestId.current;
@@ -88,15 +87,22 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
     if (ok) { setSelected(new Set()); publishAssetChange('library'); }
   }
 
-  async function importCanvas(name) {
-    const ok = await run(async () => {
-      const result = await api.canvas.importProject({ projectName: name.trim(), items: chosen.map(resource) });
-      const completed = result?.operation_id ? await waitForAssetOperation(result.operation_id, api.operations.get) : result;
-      const projectId = completed?.project_id || completed?.result?.project_id;
-      const canvasId = completed?.canvas_id || completed?.result?.canvas_id;
-      if (projectId && canvasId) window.location.assign(`/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}`);
-    }, '画布项目创建请求已完成');
-    if (ok) setSelected(new Set());
+  async function importCanvas() {
+    setBusy(true);
+    setNotice('');
+    try {
+      await importAssetsToNewCanvas({
+        api,
+        resources: chosen.map(resource),
+        openTab: () => window.open('about:blank', '_blank'),
+      });
+      setSelected(new Set());
+      setNotice('已创建未命名项目，并在新标签页打开画布1');
+    } catch (importError) {
+      setNotice(`添加到新画布失败：${getErrorMessage(importError, '请重试')}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function downloadSelected() {
@@ -113,49 +119,82 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
     }, 'ZIP 打包任务已创建，可稍后从任务状态继续下载');
   }
 
+  async function downloadItem(item) {
+    await run(async () => {
+      const result = await api.downloads.resolve(resource(item));
+      const url = result?.download_url || result?.url;
+      if (!url) throw new Error('服务端未返回下载地址');
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = item.name || '';
+      anchor.click();
+    }, `已开始下载“${item.name || '生成结果'}”`);
+  }
+
   async function removeSelected() {
     const ids = chosen.map((item) => item.id);
     const ok = await run(() => api.history.remove(ids), '所选生成历史已移入回收站');
     if (ok) { setItems((current) => current.filter((item) => !ids.includes(item.id))); setSelected(new Set()); publishAssetChange('history'); publishAssetChange('recycle'); }
   }
 
+  async function removeItem(item) {
+    const key = stableKey(item);
+    const ok = await run(() => api.history.remove([item.id]), `“${item.name || '生成结果'}”已移入回收站`);
+    if (ok) {
+      setItems((current) => current.filter((currentItem) => currentItem.id !== item.id));
+      setSelected((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+      publishAssetChange('history');
+      publishAssetChange('recycle');
+    }
+  }
+
   return (
     <section className={panelShell} aria-label="生成历史">
-      <div className="flex h-[48px] shrink-0 items-center border-b border-white/5 px-6">
-        <Tabs options={TYPES} value={type} onChange={setType} variant="plain-ghost" gap="24px" />
+      <div className="flex min-h-[48px] flex-wrap items-center gap-3 px-6" style={{ flex: '0 1 auto', height: 'auto' }}>
+        <div className="shrink-0">
+          <Tabs options={TYPES} value={type} onChange={setType} variant="plain-ghost" gap="24px" containerStyle={SECONDARY_TABS_STYLE} />
+        </div>
+        <AssetBatchActions className="ml-auto" count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
+          <BatchTextAction icon={<Save size={16} />} disabled={busy} onClick={() => setDialog({ type: 'save' })}>保存到资产</BatchTextAction>
+          <BatchTextAction icon={<Plus size={16} />} disabled={busy} onClick={importCanvas}>添加到新画布</BatchTextAction>
+          <BatchTextAction icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
+          <BatchTextAction icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete' })}>删除</BatchTextAction>
+        </AssetBatchActions>
       </div>
-      <SelectionBar count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
-        <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'save' })}>保存</Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'canvas', name: `画布项目 ${new Date().toLocaleDateString('zh-CN')}` })}>添加到新画布</Button>
-        <Button variant="secondary" disabled={busy} onClick={downloadSelected}>下载</Button>
-        <Button variant="danger" disabled={busy} onClick={() => setDialog({ type: 'delete' })}>删除</Button>
-      </SelectionBar>
       {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
       <AssetDownloadTasks accountKey={accountKey} api={api} />
       <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText="暂无生成历史" onRetry={() => load()}>
-        <div className={contentShell}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-            {items.map((item) => {
-              const key = stableKey(item);
-              return (
-                <article key={item.id} className={`overflow-hidden rounded-xl border bg-[#202020] ${selected.has(key) ? 'border-[#24E0C0]' : 'border-white/10'}`}>
-                  <button className="block h-36 w-full bg-black/25 text-left" onClick={() => setSelected((value) => toggleSelected(value, key))}><HistoryPreview item={item} /></button>
-                  <div className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-3"><h3 className="truncate text-sm font-medium">{item.name || '未命名结果'}</h3><span className="shrink-0 text-xs text-white/40">{typeLabel[item.media_type] || '其他'}</span></div>
-                    <p className="truncate text-xs text-white/45">{item.source?.source_deleted ? `${item.source?.project_name_snapshot || '来源'}（已删除）` : item.source?.project_name_snapshot || item.source?.context_name_snapshot || '生成结果'}</p>
-                    <time className="block text-xs text-white/35">{item.completed_at ? new Date(item.completed_at).toLocaleString('zh-CN') : '完成时间未知'}</time>
-                  </div>
-                </article>
-              );
-            })}
+        <div className={contentShell} style={{ paddingTop: '12px', paddingBottom: '16px' }}>
+          <div className="flex flex-col gap-[16px]">
+            {timeline.map((group) => (
+              <section key={group.date} aria-label={group.date}>
+                <h2 className="mb-2 text-[14px] font-normal leading-5 text-white/60">{group.date}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+                  {group.items.map((item) => {
+                    const key = stableKey(item);
+                    return (
+                      <HistoryResultCard
+                        key={item.id}
+                        item={item}
+                        selected={selected.has(key)}
+                        onToggleSelect={() => setSelected((value) => toggleSelected(value, key))}
+                        onDownload={() => downloadItem(item)}
+                        onDelete={() => removeItem(item)}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
       {dialog?.type === 'delete' && <ConfirmDialog title="删除生成历史" danger busy={busy} confirmText="移入回收站" description="所选生成历史将移入回收站，保留 30 天。角色定稿、分镜已选素材、画布节点和已保存到我的资产的副本不受影响。" onCancel={() => setDialog(null)} onConfirm={removeSelected} />}
-      {dialog?.type === 'canvas' && <ConfirmDialog title="添加到新画布" busy={busy} confirmText="创建并打开" description="将新建一个画布项目，并把所选素材放入画布1，每个素材一个节点。" onCancel={() => setDialog(null)} onConfirm={() => importCanvas(dialog.name)}>
-        <label className="mt-4 block text-sm text-white/65">项目名称<input className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label>
-      </ConfirmDialog>}
       {dialog?.type === 'save' && <AssetFolderPickerDialog title="保存到我的资产" busy={busy} api={api} onCancel={() => setDialog(null)} onConfirm={saveSelected} />}
     </section>
   );

@@ -1,22 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Button from '../ui/Button';
-import Tabs from '../ui/Tabs';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
-
-const FILTERS = [
-  { value: '', label: '全部' },
-  { value: 'generation_history', label: '生成历史' },
-  { value: 'file', label: '文件' },
-  { value: 'folder', label: '文件夹' },
-];
-const TYPE_NAME = { generation_history: '生成历史', file: '文件', folder: '文件夹' };
+import RecycleBinCard from './RecycleBinCard';
 
 export default function RecycleBinPanel({ accountKey, api = defaultAssetManagementApi }) {
-  const [filter, setFilter] = useState('');
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [selected, setSelected] = useState(new Set());
@@ -35,7 +26,7 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
     append ? setMoreLoading(true) : setLoading(true);
     append ? setMoreError('') : setError('');
     try {
-      const page = await api.recycle.list({ type: filter || undefined, cursor: append ? pageCursor : undefined });
+      const page = await api.recycle.list({ cursor: append ? pageCursor : undefined });
       if (id !== requestId.current) return;
       const next = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...next] : next);
@@ -47,13 +38,13 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
     } finally {
       if (id === requestId.current) { setLoading(false); setMoreLoading(false); }
     }
-  }, [api, filter]);
+  }, [api]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 回收对象类型或账号变化时不能保留旧范围结果。
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 账号变化时不能保留旧账号的回收站结果。
     setItems([]); setCursor(null); setSelected(new Set()); setNotice(''); load();
     return () => { requestId.current += 1; };
-  }, [filter, accountKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accountKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => subscribeAssetChanges(({ domain }) => {
     if (domain === 'recycle' || domain === 'focus') load();
@@ -92,28 +83,30 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
 
   return (
     <section className={panelShell} aria-label="回收站">
-      <div className="flex h-[48px] shrink-0 items-center border-b border-white/5 px-6">
-        <Tabs options={FILTERS} value={filter} onChange={setFilter} variant="plain-ghost" gap="24px" />
-        <Button className="ml-auto" variant="danger" disabled={!items.length || busy} onClick={() => setDialog({ type: 'empty' })}>清空回收站</Button>
+      <div className="flex min-h-[48px] flex-wrap items-center px-6">
+        {chosen.length > 0 ? (
+          <AssetBatchActions className="ml-auto" count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
+            <BatchTextAction icon={<RotateCcw size={16} />} disabled={busy} onClick={restore}>恢复</BatchTextAction>
+            <BatchTextAction icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'purge' })}>彻底删除</BatchTextAction>
+          </AssetBatchActions>
+        ) : (
+          <BatchTextAction className="ml-auto" icon={<Trash2 size={16} />} disabled={!items.length || busy} dangerOnHover onClick={() => setDialog({ type: 'empty' })}>清空回收站</BatchTextAction>
+        )}
       </div>
-      <SelectionBar count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
-        <Button variant="secondary" disabled={busy} onClick={restore}>恢复</Button>
-        <Button variant="danger" disabled={busy} onClick={() => setDialog({ type: 'purge' })}>彻底删除</Button>
-      </SelectionBar>
       {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
       <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText="回收站为空" onRetry={() => load()}>
         <div className={contentShell}>
-          <div className="overflow-hidden rounded-xl border border-white/10">
-            <div className="grid grid-cols-[minmax(180px,2fr)_110px_minmax(160px,1fr)_150px_100px] gap-4 bg-white/[0.04] px-4 py-3 text-xs text-white/40"><span>名称</span><span>类型</span><span>来源 / 原路径</span><span>删除时间</span><span>剩余天数</span></div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
             {items.map((item) => {
               const key = stableKey(item);
-              return <button key={key} className={'grid w-full grid-cols-[minmax(180px,2fr)_110px_minmax(160px,1fr)_150px_100px] gap-4 border-t px-4 py-4 text-left text-sm ' + (selected.has(key) ? 'border-[#24E0C0]/50 bg-[#24E0C0]/10' : 'border-white/10 hover:bg-white/[0.03]')} onClick={() => setSelected((value) => toggleSelected(value, key))}>
-                <span className="truncate">{item.name || '未命名'}</span>
-                <span className="text-white/55">{TYPE_NAME[item.root_type] || item.root_type || '其他'}</span>
-                <span className="truncate text-white/45">{item.original_path || item.source_snapshot?.name || '—'}</span>
-                <span className="text-white/45">{item.deleted_at ? new Date(item.deleted_at).toLocaleString('zh-CN') : '—'}</span>
-                <span className="text-white/55">{Number.isFinite(item.remaining_days) ? item.remaining_days + ' 天' : '—'}</span>
-              </button>;
+              return (
+                <RecycleBinCard
+                  key={key}
+                  item={item}
+                  selected={selected.has(key)}
+                  onToggleSelect={() => setSelected((value) => toggleSelected(value, key))}
+                />
+              );
             })}
           </div>
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />

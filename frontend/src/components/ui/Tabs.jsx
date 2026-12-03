@@ -13,6 +13,7 @@
  *   value     string                               当前选中值
  *   onChange  (value: string) => void              选中回调
  *   gap       string                               选项间距，默认 '24px'
+ *   containerStyle object                          仅用于调用方覆盖根容器布局样式
  *   variant   'underline' | 'underline-ghost' | 'plain' | 'plain-ghost' | 'resplit'
  *             - underline       蓝色下划线 + 蓝色激活文字 + 底部全宽分隔线（默认）
  *             - underline-ghost 蓝色下划线 + 蓝色激活文字，无底部分隔线
@@ -38,10 +39,11 @@ export default function Tabs({
   onInputStep,
   gap = '24px',
   variant = 'underline',
+  containerStyle,
 }) {
   if (variant === 'resplit') {
     return (
-      <div className="[font-synthesis:none] flex w-full antialiased" style={{ gap }}>
+      <div className="[font-synthesis:none] flex w-full antialiased" style={{ gap, ...containerStyle }}>
         {options.map((opt) => {
           const active = value === opt.value;
           const hasStepper = Boolean(opt.input && opt.stepper);
@@ -129,7 +131,7 @@ export default function Tabs({
   return (
     <div
       className="[font-synthesis:none] antialiased flex items-baseline pt-[12px] pb-[10px] relative"
-      style={{ gap }}
+      style={{ gap, ...containerStyle }}
     >
       {options.map((opt) => {
         const active = value === opt.value;

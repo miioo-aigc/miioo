@@ -159,7 +159,7 @@ const HISTORY_SEEDS = [
   ['audio', '环境音 · 雨夜街道', '赛博侦探', '声音设计 / 环境', 7, false],
   ['audio', '品牌短音效 · 品牌落版', '夏日品牌 campaign', '声音设计 / 标识音', 15, true],
   ['audio', '角色对白 · 林夏样音', '山海异闻录', '第 2 集 / 对白', 22, false],
-  ['audio', '节奏铺底 · 轻快电子', null, null, null, false],
+  ['audio', '节奏铺底 · 轻快电子', null, null, 40, false],
 ];
 
 const historyItems = HISTORY_SEEDS.map(([mediaType, name, projectName, contextName, hoursAgo, sourceDeleted], index) => {
@@ -171,7 +171,7 @@ const historyItems = HISTORY_SEEDS.map(([mediaType, name, projectName, contextNa
     media_id: mediaId,
     name,
     media_type: mediaType,
-    completed_at: hoursAgo === null ? null : isoFromNow(hoursAgo),
+    completed_at: isoFromNow(hoursAgo),
     source: {
       mode: projectName ? 'creative' : 'standalone',
       project_id: projectName ? `project-${index % 4 + 1}` : null,
@@ -182,7 +182,7 @@ const historyItems = HISTORY_SEEDS.map(([mediaType, name, projectName, contextNa
       source_deleted: sourceDeleted,
     },
     media: mediaSummary({ id: mediaId, type: mediaType, index, name }),
-    created_at: isoFromNow((hoursAgo ?? 48) + 1),
+    created_at: isoFromNow(hoursAgo + 1),
   };
 });
 

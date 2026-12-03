@@ -288,6 +288,13 @@ export default function CreationVideoDetailModal({
   frameResultDestination = null,
   historyMode = false,
   onAddToCanvas,
+  showFavorite = true,
+  showDownload = true,
+  showDelete = true,
+  showEditActions = !historyMode,
+  deleteTitle = '确认删除',
+  deleteDescription = '删除后无法恢复，确定要删除这个视频吗？',
+  deleteConfirmText = '确认删除',
 }) {
   console.log('CreationVideoDetailModal props:', { videoUrl, posterUrl, prompt, model, ratio, resolution, duration });
 
@@ -406,9 +413,9 @@ export default function CreationVideoDetailModal({
 
           {/* Right: params panel */}
           <div className="w-[340px] flex flex-col min-h-0 h-full shrink-0 bg-[#161616] border-l border-l-solid border-l-[#FFFFFF0F]">
-            {!historyMode && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] border-b border-b-solid border-b-[#FFFFFF0A]">
+            {!historyMode && (showFavorite || showDownload || showDelete) && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] border-b border-b-solid border-b-[#FFFFFF0A]">
               <div className="flex items-center gap-[8px]">
-                <PanelAction
+                {showFavorite && <PanelAction
                   label="收藏"
                   active={favorited}
                   onClick={() => {
@@ -421,10 +428,10 @@ export default function CreationVideoDetailModal({
                       <FavoriteIcon filled={favorited} />
                     </div>
                   )}
-                />
-                <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />
+                />}
+                {showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}
               </div>
-              <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />
+              {showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}
             </div>}
 
             {/* Scrollable content area */}
@@ -649,7 +656,7 @@ export default function CreationVideoDetailModal({
               <AddToCanvasButton onClick={onAddToCanvas} />
             </div>}
 
-            {!historyMode && <div
+            {!historyMode && showEditActions && <div
               style={{
                 display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0,
                 width: '100%', padding: '16px 20px 16px', boxSizing: 'border-box',
@@ -692,9 +699,9 @@ export default function CreationVideoDetailModal({
     {!historyMode && frameOpen && <VideoFrameModal key={originalVideoUrl || videoUrl} videoUrl={videoUrl} originalVideoUrl={originalVideoUrl || videoUrl} sourceAsset={sourceAsset} resultDestination={frameResultDestination} onClose={() => setFrameOpen(false)} />}
     {!historyMode && confirmDelete && (
       <ConfirmDialog
-        title="确认删除"
-        description="删除后无法恢复，确定要删除这个视频吗？"
-        confirmText="确认删除"
+        title={deleteTitle}
+        description={deleteDescription}
+        confirmText={deleteConfirmText}
         onConfirm={() => {
           setConfirmDelete(false);
           onDelete?.();

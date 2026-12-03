@@ -1,3 +1,5 @@
+import { CreationTabBar } from '../creation/CreationToolbar';
+
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
@@ -44,52 +46,21 @@ export function AssetsTabBar({ tabs, active, onChange }) {
 
 export function AssetsModuleTabBar({ tabs, active, onChange }) {
   return (
-    <div
-      role="tablist"
-      aria-label="资产模块"
-      style={{
-        display: 'flex',
-        alignItems: 'stretch',
-        flexShrink: 0,
-        height: '48px',
-        background: '#111111',
-        borderBottom: '1px solid #FFFFFF14',
-      }}
-    >
-      {tabs.map((tab, index) => {
-        const isActive = tab.key === active;
-        return (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            tabIndex={isActive ? 0 : -1}
-            className={`relative -mb-px shrink-0 transition-colors duration-150 ${isActive ? 'text-white-100' : 'text-white-60 hover:text-white-80'}`}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: isActive ? '#161616' : '#111111',
-              border: '1px solid #FFFFFF14',
-              borderBottomColor: isActive ? '#161616' : '#FFFFFF14',
-              borderTopLeftRadius: '16px',
-              borderTopRightRadius: '16px',
-              marginLeft: index === 0 ? 0 : '-12px',
-              padding: '0 24px',
-              zIndex: isActive ? tabs.length + 1 : tabs.length - index,
-              cursor: 'pointer',
-              fontFamily: isActive ? FONT_MEDIUM : FONT,
-              fontSize: '15px',
-              lineHeight: '20px',
-              whiteSpace: 'nowrap',
-            }}
-            onClick={() => onChange(tab.key)}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
+    <div style={{
+      display: 'flex',
+      alignItems: 'center',
+      flexShrink: 0,
+      borderBottom: '1px solid var(--color-stroke-normal)',
+    }}>
+      <CreationTabBar
+        tabs={tabs.map((tab) => ({ key: tab.key, label: tab.label }))}
+        activeTab={active}
+        onChange={onChange}
+        font={FONT}
+        fontMedium={FONT_MEDIUM}
+        ariaLabel="资产模块"
+        paddingBottom="16px"
+      />
     </div>
   );
 }

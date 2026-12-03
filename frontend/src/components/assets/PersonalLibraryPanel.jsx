@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, Download, Move, Pencil, Plus, Trash2 } from 'lucide-react';
 import Button from '../ui/Button';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import AssetDownloadTasks from './AssetDownloadTasks';
 import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
+import { importAssetsToNewCanvas } from '../../utils/assetCanvasImport';
 
 const ACCEPTED = '.jpg,.jpeg,.png,.webp,.mp4,.mp3';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -150,15 +152,22 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
     }, 'ZIP 打包任务已创建');
   }
 
-  async function importCanvas(name) {
-    const ok = await run(async () => {
-      const result = await api.canvas.importProject({ projectName: name.trim(), items: chosen.map(resource) });
-      const completed = result?.operation_id ? await waitForAssetOperation(result.operation_id, api.operations.get) : result;
-      const projectId = completed?.project_id || completed?.result?.project_id;
-      const canvasId = completed?.canvas_id || completed?.result?.canvas_id;
-      if (projectId && canvasId) window.location.assign(`/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}`);
-    }, '画布项目创建请求已完成');
-    if (ok) setSelected(new Set());
+  async function importCanvas() {
+    setBusy(true);
+    setNotice('');
+    try {
+      await importAssetsToNewCanvas({
+        api,
+        resources: chosen.map(resource),
+        openTab: () => window.open('about:blank', '_blank'),
+      });
+      setSelected(new Set());
+      setNotice('已创建未命名项目，并在新标签页打开画布1');
+    } catch (importError) {
+      setNotice(`添加到新画布失败：${getErrorMessage(importError, '请重试')}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function updateUpload(clientId, changes) {
@@ -213,20 +222,24 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   return (
     <section className={panelShell} aria-label="我的资产">
       <div className={toolbarShell}>
-        <label><span className="sr-only">上传文件</span><input className="hidden" type="file" accept={ACCEPTED} multiple onChange={(event) => { uploadFiles(event.target.files); event.target.value = ''; }} /><span className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-white/15 bg-white/[0.04] px-4 text-sm hover:bg-white/[0.08]">上传</span></label>
-        <Button variant="secondary" onClick={() => setDialog({ type: 'folder', name: '' })}>新建文件夹</Button>
-        <input className="ml-auto h-9 min-w-[260px] rounded-lg border border-white/15 bg-black/20 px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#24E0C0]" value={search} placeholder="搜索我的资产文件名" onChange={(event) => setSearch(event.target.value)} />
+        <div className="flex shrink-0 items-center gap-3">
+          <label><span className="sr-only">上传文件</span><input className="hidden" type="file" accept={ACCEPTED} multiple onChange={(event) => { uploadFiles(event.target.files); event.target.value = ''; }} /><span className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-white/15 bg-white/[0.04] px-4 text-sm hover:bg-white/[0.08]">上传</span></label>
+          <Button variant="secondary" onClick={() => setDialog({ type: 'folder', name: '' })}>新建文件夹</Button>
+        </div>
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
+          <input className="h-9 w-[240px] min-w-[180px] rounded-lg border border-white/15 bg-black/20 px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#24E0C0]" value={search} placeholder="搜索我的资产文件名" onChange={(event) => setSearch(event.target.value)} />
+          <AssetBatchActions count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
+            {chosen.length === 1 && <BatchTextAction icon={<Pencil size={16} />} disabled={busy} onClick={() => setDialog({ type: 'rename', name: chosen[0].name })}>重命名</BatchTextAction>}
+            <BatchTextAction icon={<Move size={16} />} disabled={busy} onClick={() => setDialog({ type: 'move' })}>移动</BatchTextAction>
+            <BatchTextAction icon={<Copy size={16} />} disabled={busy} onClick={() => setDialog({ type: 'copy' })}>复制</BatchTextAction>
+            <BatchTextAction icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
+            {chosen.every((item) => item.node_type === 'file') && <BatchTextAction icon={<Plus size={16} />} disabled={busy} onClick={importCanvas}>添加到新画布</BatchTextAction>}
+            <BatchTextAction icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete' })}>删除</BatchTextAction>
+          </AssetBatchActions>
+        </div>
       </div>
       {!searchTerm && <nav className="flex min-h-11 items-center gap-2 border-b border-white/10 px-6 text-sm" aria-label="文件夹路径"><button className="text-white/70 hover:text-white" onClick={() => setFolderId(null)}>我的资产</button>{breadcrumb.map((folder) => <span key={folder.id} className="contents"><span className="text-white/25">/</span><button className="max-w-[180px] truncate text-white/70 hover:text-white" onClick={() => setFolderId(folder.id)}>{folder.name}</button></span>)}</nav>}
       {searchTerm && <InlineNotice>正在全库搜索文件名“{searchTerm}”，结果不包含文件夹、历史、认证素材和回收站内容。</InlineNotice>}
-      <SelectionBar count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
-        {chosen.length === 1 && <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'rename', name: chosen[0].name })}>重命名</Button>}
-        <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'move' })}>移动</Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'copy' })}>复制</Button>
-        <Button variant="secondary" disabled={busy} onClick={downloadSelected}>下载</Button>
-        {chosen.every((item) => item.node_type === 'file') && <Button variant="secondary" disabled={busy} onClick={() => setDialog({ type: 'canvas', name: `画布项目 ${new Date().toLocaleDateString('zh-CN')}` })}>添加到新画布</Button>}
-        <Button variant="danger" disabled={busy} onClick={() => setDialog({ type: 'delete' })}>删除</Button>
-      </SelectionBar>
       <UploadQueue uploads={uploads} onCancel={cancelUpload} onRemove={(id) => setUploads((current) => current.filter((item) => item.clientId !== id))} />
       {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
       <AssetDownloadTasks accountKey={accountKey} api={api} />
@@ -245,7 +258,6 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
       {dialog?.type === 'rename' && <ConfirmDialog title="重命名" busy={busy} confirmText="保存" onCancel={() => setDialog(null)} onConfirm={() => renameSelected(dialog.name)}><label className="mt-4 block text-sm text-white/65">名称<input autoFocus className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label></ConfirmDialog>}
       {['move', 'copy'].includes(dialog?.type) && <AssetFolderPickerDialog title={dialog.type === 'move' ? '移动到' : '复制到'} busy={busy} api={api} excludedIds={chosen.filter((item) => item.node_type === 'folder').map((item) => item.id)} onCancel={() => setDialog(null)} onConfirm={(targetId) => transferSelected(dialog.type, targetId)} />}
       {dialog?.type === 'delete' && <ConfirmDialog title="删除所选内容" danger busy={busy} confirmText="移入回收站" description="所选文件或文件夹将作为独立逻辑条目移入回收站；生成历史和作品中的既有媒体引用不受影响。" onCancel={() => setDialog(null)} onConfirm={removeSelected} />}
-      {dialog?.type === 'canvas' && <ConfirmDialog title="添加到新画布" busy={busy} confirmText="创建并打开" description="将新建一个画布项目，并把所选素材放入画布1，每个素材一个节点。" onCancel={() => setDialog(null)} onConfirm={() => importCanvas(dialog.name)}><label className="mt-4 block text-sm text-white/65">项目名称<input className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label></ConfirmDialog>}
     </section>
   );
 }

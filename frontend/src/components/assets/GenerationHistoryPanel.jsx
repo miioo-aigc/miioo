@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../ui/Button';
 import Tabs from '../ui/Tabs';
-import { assetManagementApi } from '../../api/assetManagement';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
@@ -29,7 +29,7 @@ function HistoryPreview({ item }) {
   return <div className="flex h-full items-center justify-center text-xs text-white/35">未知媒体类型</div>;
 }
 
-export default function GenerationHistoryPanel({ accountKey }) {
+export default function GenerationHistoryPanel({ accountKey, api = defaultAssetManagementApi }) {
   const [type, setType] = useState('all');
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -50,7 +50,7 @@ export default function GenerationHistoryPanel({ accountKey }) {
     append ? setMoreLoading(true) : setLoading(true);
     append ? setMoreError('') : setError('');
     try {
-      const page = await assetManagementApi.history.list({ type, cursor: append ? pageCursor : undefined, signal: controller.signal });
+      const page = await api.history.list({ type, cursor: append ? pageCursor : undefined, signal: controller.signal });
       if (id !== requestId.current) return;
       const nextItems = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...nextItems] : nextItems);
@@ -63,7 +63,7 @@ export default function GenerationHistoryPanel({ accountKey }) {
       if (id === requestId.current) { setLoading(false); setMoreLoading(false); }
     }
     return () => controller.abort();
-  }, [type]);
+  }, [api, type]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 查询维度变化必须立即清空旧账号或旧类型的可见结果。
@@ -84,14 +84,14 @@ export default function GenerationHistoryPanel({ accountKey }) {
   }
 
   async function saveSelected(targetFolderId) {
-    const ok = await run(() => assetManagementApi.library.save(chosen.map(resource), targetFolderId), `已保存 ${chosen.length} 项到我的资产`);
+    const ok = await run(() => api.library.save(chosen.map(resource), targetFolderId), `已保存 ${chosen.length} 项到我的资产`);
     if (ok) { setSelected(new Set()); publishAssetChange('library'); }
   }
 
   async function importCanvas(name) {
     const ok = await run(async () => {
-      const result = await assetManagementApi.canvas.importProject({ projectName: name.trim(), items: chosen.map(resource) });
-      const completed = result?.operation_id ? await waitForAssetOperation(result.operation_id, assetManagementApi.operations.get) : result;
+      const result = await api.canvas.importProject({ projectName: name.trim(), items: chosen.map(resource) });
+      const completed = result?.operation_id ? await waitForAssetOperation(result.operation_id, api.operations.get) : result;
       const projectId = completed?.project_id || completed?.result?.project_id;
       const canvasId = completed?.canvas_id || completed?.result?.canvas_id;
       if (projectId && canvasId) window.location.assign(`/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}`);
@@ -102,20 +102,20 @@ export default function GenerationHistoryPanel({ accountKey }) {
   async function downloadSelected() {
     if (chosen.length === 1) {
       await run(async () => {
-        const result = await assetManagementApi.downloads.resolve(resource(chosen[0]));
+        const result = await api.downloads.resolve(resource(chosen[0]));
         const url = result?.download_url || result?.url;
         if (!url) throw new Error('服务端未返回下载地址');
         const anchor = document.createElement('a'); anchor.href = url; anchor.download = chosen[0].name || ''; anchor.click();
       }, '下载已开始');
     } else await run(async () => {
-      const task = await assetManagementApi.downloads.create(chosen.map(resource));
+      const task = await api.downloads.create(chosen.map(resource));
       rememberDownloadTask(accountKey, task);
     }, 'ZIP 打包任务已创建，可稍后从任务状态继续下载');
   }
 
   async function removeSelected() {
     const ids = chosen.map((item) => item.id);
-    const ok = await run(() => assetManagementApi.history.remove(ids), '所选生成历史已移入回收站');
+    const ok = await run(() => api.history.remove(ids), '所选生成历史已移入回收站');
     if (ok) { setItems((current) => current.filter((item) => !ids.includes(item.id))); setSelected(new Set()); publishAssetChange('history'); publishAssetChange('recycle'); }
   }
 
@@ -131,7 +131,7 @@ export default function GenerationHistoryPanel({ accountKey }) {
         <Button variant="danger" disabled={busy} onClick={() => setDialog({ type: 'delete' })}>删除</Button>
       </SelectionBar>
       {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
-      <AssetDownloadTasks accountKey={accountKey} />
+      <AssetDownloadTasks accountKey={accountKey} api={api} />
       <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText="暂无生成历史" onRetry={() => load()}>
         <div className={contentShell}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
@@ -156,7 +156,7 @@ export default function GenerationHistoryPanel({ accountKey }) {
       {dialog?.type === 'canvas' && <ConfirmDialog title="添加到新画布" busy={busy} confirmText="创建并打开" description="将新建一个画布项目，并把所选素材放入画布1，每个素材一个节点。" onCancel={() => setDialog(null)} onConfirm={() => importCanvas(dialog.name)}>
         <label className="mt-4 block text-sm text-white/65">项目名称<input className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label>
       </ConfirmDialog>}
-      {dialog?.type === 'save' && <AssetFolderPickerDialog title="保存到我的资产" busy={busy} onCancel={() => setDialog(null)} onConfirm={saveSelected} />}
+      {dialog?.type === 'save' && <AssetFolderPickerDialog title="保存到我的资产" busy={busy} api={api} onCancel={() => setDialog(null)} onConfirm={saveSelected} />}
     </section>
   );
 }

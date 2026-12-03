@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../ui/Button';
 import Tabs from '../ui/Tabs';
-import { assetManagementApi } from '../../api/assetManagement';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import { waitForAssetOperation } from '../../utils/assetOperations';
@@ -15,7 +15,7 @@ const FILTERS = [
 ];
 const TYPE_NAME = { generation_history: '生成历史', file: '文件', folder: '文件夹' };
 
-export default function RecycleBinPanel({ accountKey }) {
+export default function RecycleBinPanel({ accountKey, api = defaultAssetManagementApi }) {
   const [filter, setFilter] = useState('');
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -35,7 +35,7 @@ export default function RecycleBinPanel({ accountKey }) {
     append ? setMoreLoading(true) : setLoading(true);
     append ? setMoreError('') : setError('');
     try {
-      const page = await assetManagementApi.recycle.list({ type: filter || undefined, cursor: append ? pageCursor : undefined });
+      const page = await api.recycle.list({ type: filter || undefined, cursor: append ? pageCursor : undefined });
       if (id !== requestId.current) return;
       const next = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...next] : next);
@@ -47,7 +47,7 @@ export default function RecycleBinPanel({ accountKey }) {
     } finally {
       if (id === requestId.current) { setLoading(false); setMoreLoading(false); }
     }
-  }, [filter]);
+  }, [api, filter]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 回收对象类型或账号变化时不能保留旧范围结果。
@@ -63,7 +63,7 @@ export default function RecycleBinPanel({ accountKey }) {
     setBusy(true); setNotice('');
     try {
       const response = await action();
-      const result = response?.operation_id ? await waitForAssetOperation(response.operation_id, assetManagementApi.operations.get) : response;
+      const result = response?.operation_id ? await waitForAssetOperation(response.operation_id, api.operations.get) : response;
       setNotice(success(result)); setDialog(null); return result;
     } catch (actionError) {
       setNotice(getErrorMessage(actionError, '操作失败，请重试')); return null;
@@ -72,7 +72,7 @@ export default function RecycleBinPanel({ accountKey }) {
 
   async function restore() {
     const ids = chosen.map((item) => item.id);
-    const result = await run(() => assetManagementApi.recycle.restore(ids), (response) => {
+    const result = await run(() => api.recycle.restore(ids), (response) => {
       const renamed = (response?.items || []).filter((item) => item.renamed).length;
       return renamed ? '已恢复 ' + ids.length + ' 项，其中 ' + renamed + ' 项因同名自动改名' : '已恢复 ' + ids.length + ' 项';
     });
@@ -81,12 +81,12 @@ export default function RecycleBinPanel({ accountKey }) {
 
   async function purge() {
     const ids = chosen.map((item) => item.id);
-    const result = await run(() => assetManagementApi.recycle.purge(ids), () => '已彻底删除 ' + ids.length + ' 项');
+    const result = await run(() => api.recycle.purge(ids), () => '已彻底删除 ' + ids.length + ' 项');
     if (result) { setItems((current) => current.filter((item) => !ids.includes(item.id))); setSelected(new Set()); publishAssetChange('recycle'); }
   }
 
   async function empty() {
-    const result = await run(() => assetManagementApi.recycle.empty(), (response) => response?.operation_id ? '清空任务已创建，正在由服务端处理' : '回收站已清空');
+    const result = await run(() => api.recycle.empty(), (response) => response?.operation_id ? '清空任务已创建，正在由服务端处理' : '回收站已清空');
     if (result && !result.operation_id) { setItems([]); setSelected(new Set()); publishAssetChange('recycle'); }
   }
 

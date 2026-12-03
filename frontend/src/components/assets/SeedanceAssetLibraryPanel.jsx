@@ -34,7 +34,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { assetManagementApi } from '../../api/assetManagement';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange } from '../../utils/assetManagementEvents';
 import Tabs from '../ui/Tabs';
@@ -43,15 +43,7 @@ import ConfirmDialog from '../ConfirmDialog';
 import CreationLiveMaterialModal from '../creation/CreationLiveMaterialModal';
 import { showGlobalToast } from '../../stores/toastStore';
 import { AssetsProjectRenameModal } from './AssetsProjectModals';
-import {
-  apiDeleteLiveMaterialGroup,
-  apiDeleteLiveMaterialAsset,
-  apiCreateAigcMaterialGroup,
-  apiListLiveMaterialAssets,
-  apiListLiveMaterialGroups,
-  apiUploadLiveMaterialAsset,
-  apiUpdateLiveMaterialGroup,
-} from '../../api/liveMaterials';
+import { liveMaterialsApi as defaultLiveMaterialsApi } from '../../api/liveMaterials';
 import SeedanceFolderCard from './SeedanceFolderCard';
 import SeedanceFolderDetail from './SeedanceFolderDetail';
 import AddVirtualGroupCard from './AddVirtualGroupCard';
@@ -144,7 +136,11 @@ function isLiveAssetPending(asset) {
   return !isLiveAssetApproved(asset) && !isLiveAssetRejected(asset);
 }
 
-export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
+export default function SeedanceAssetLibraryPanel({
+  initialTab = 'real',
+  api = defaultLiveMaterialsApi,
+  assetManagementApi = defaultAssetManagementApi,
+}) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [folders, setFolders] = useState([]);
   const [virtualFolders, setVirtualFolders] = useState([]);
@@ -192,7 +188,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
   const mapGroupToFolder = useCallback(async (group) => {
     let assets = [];
     try {
-      assets = await apiListLiveMaterialAssets(group.id, { refresh: true });
+      assets = await api.listAssets(group.id, { refresh: true });
     } catch (error) {
       console.warn('[SeedanceAssetLibraryPanel] 获取素材组预览失败', error);
     }
@@ -211,12 +207,12 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       }).filter((preview) => preview?.url),
       groupType: group.group_type,
     };
-  }, []);
+  }, [api]);
 
   const refreshFolders = useCallback(async () => {
     setFoldersLoading(true);
     try {
-      const groups = await apiListLiveMaterialGroups();
+      const groups = await api.listGroups();
       const realGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() !== 'AIGC');
       const aigcGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() === 'AIGC');
       const [nextFolders, nextVirtualFolders] = await Promise.all([
@@ -230,7 +226,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     } finally {
       setFoldersLoading(false);
     }
-  }, [mapGroupToFolder]);
+  }, [api, mapGroupToFolder]);
 
   useEffect(() => {
     const refreshTimer = setTimeout(() => refreshFolders(), 0);
@@ -256,7 +252,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (activeFolder?.id !== folder.id) setFolderAssets([]);
     setFolderAssetsLoading(true);
     try {
-      const assets = await apiListLiveMaterialAssets(folder.id, { refresh: true });
+      const assets = await api.listAssets(folder.id, { refresh: true });
       if (version !== folderReadVersion.current) return;
       setFolderAssets(assets.map((asset) => ({
         ...asset,
@@ -336,7 +332,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       if (assetPollRequestRef.current) return;
       assetPollRequestRef.current = true;
       try {
-        const assets = await apiListLiveMaterialAssets(groupId, { refresh: true });
+        const assets = await api.listAssets(groupId, { refresh: true });
         if (!isCurrent()) return;
         const targetsFinished = target.assetIds.size > 0 && [...target.assetIds].every((id) => {
           const asset = assets.find((item) => item.id === id);
@@ -381,7 +377,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
         }
         return { error: validation.error || '当前素材类型暂不支持上传' };
       }
-      const asset = await apiUploadLiveMaterialAsset(groupId, file, validation.type, file.name);
+      const asset = await api.uploadAsset(groupId, file, validation.type, file.name);
       if (!isCurrent()) return;
       if (!asset?.id) throw new Error('上传未返回素材编号');
       if (asset?.id) {
@@ -510,7 +506,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (!assetDeleteTarget || deletingAsset) return;
     setDeletingAsset(true);
     try {
-      await apiDeleteLiveMaterialAsset(assetDeleteTarget.id);
+      await api.deleteAsset(assetDeleteTarget.id);
       setFolderAssets((current) => current.filter((asset) => asset.id !== assetDeleteTarget.id));
       setPreviewAsset((current) => current?.id === assetDeleteTarget.id ? null : current);
       setAssetDeleteTarget(null);
@@ -534,7 +530,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (!renameTarget || !nextName) return;
 
     try {
-      const updated = await apiUpdateLiveMaterialGroup(renameTarget.id, { name: nextName });
+      const updated = await api.updateGroup(renameTarget.id, { name: nextName });
       const updateFolderName = (current) => current.map((folder) => (
         folder.id === renameTarget.id ? { ...folder, name: updated.name || nextName } : folder
       ));
@@ -561,7 +557,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await apiDeleteLiveMaterialGroup(deleteTarget.id);
+      await api.deleteGroup(deleteTarget.id);
       const removeFolder = (current) => current.filter((folder) => folder.id !== deleteTarget.id);
       setFolders(removeFolder);
       setVirtualFolders(removeFolder);
@@ -599,7 +595,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (!nextName || creatingVirtualGroup) return;
     setCreatingVirtualGroup(true);
     try {
-      const group = await apiCreateAigcMaterialGroup({ name: nextName });
+      const group = await api.createAigcGroup({ name: nextName });
       const folder = await mapGroupToFolder(group);
       setVirtualFolders((current) => [folder, ...current]);
       setCreateVirtualGroupOpen(false);
@@ -751,6 +747,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       <CreationLiveMaterialModal
         open={liveMaterialModalOpen}
         qrOnly
+        api={api}
         onClose={handleCloseLiveMaterialModal}
         onCreated={handleCloseLiveMaterialModal}
       />

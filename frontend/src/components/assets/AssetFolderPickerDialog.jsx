@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { assetManagementApi } from '../../api/assetManagement';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { ConfirmDialog } from './AssetManagementShared';
 
-export default function AssetFolderPickerDialog({ title, busy, excludedIds = [], onCancel, onConfirm }) {
+export default function AssetFolderPickerDialog({ title, busy, excludedIds = [], api = defaultAssetManagementApi, onCancel, onConfirm }) {
   const [folderId, setFolderId] = useState(null);
   const [folders, setFolders] = useState([]);
   const [breadcrumb, setBreadcrumb] = useState([]);
@@ -14,14 +14,14 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
     let active = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 目标目录变化后立即进入新的加载状态，避免误选旧目录。
     setLoading(true); setError('');
-    assetManagementApi.library.nodes({ folderId, limit: 100 }).then((page) => {
+    api.library.nodes({ folderId, limit: 100 }).then((page) => {
       if (!active) return;
       setFolders((page?.items || []).filter((item) => item.node_type === 'folder'));
       setBreadcrumb(page?.breadcrumb || []);
     }).catch((requestError) => active && setError(getErrorMessage(requestError, '目录加载失败')))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [folderId]);
+  }, [api, folderId]);
 
   return (
     <ConfirmDialog title={title} busy={busy || loading} confirmText="选择此位置" onCancel={onCancel} onConfirm={() => onConfirm(folderId)}>

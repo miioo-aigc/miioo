@@ -39,7 +39,7 @@ function queryString(params = {}) {
   return serialized ? `?${serialized}` : '';
 }
 
-async function request(path, { method = 'GET', body, signal, headers } = {}) {
+async function realRequest(path, { method = 'GET', body, signal, headers } = {}) {
   const response = await authFetch(apiUrl(path), {
     method,
     signal,
@@ -54,72 +54,84 @@ async function request(path, { method = 'GET', body, signal, headers } = {}) {
   return response.json();
 }
 
-function write(path, body, options = {}) {
-  const idempotencyKey = options.idempotencyKey || operationKey();
-  return request(path, {
-    ...options,
-    method: options.method || 'POST',
-    body,
-    headers: { ...options.headers, 'Idempotency-Key': idempotencyKey },
-  });
+async function realUploadContent({ uploadId, uploadUrl, method = 'PUT', headers = {}, file, signal, onProgress }) {
+  const target = uploadUrl || apiUrl(`/personal-library/uploads/${encodeURIComponent(uploadId)}/content`);
+  const authenticate = !uploadUrl;
+  try {
+    return await xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
+  } catch (error) {
+    if (!authenticate || error.status !== 401 || signal?.aborted || !(await refreshAccessToken())) throw error;
+    return xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
+  }
 }
 
-export const assetManagementApi = {
-  history: {
-    list: ({ type = 'all', cursor, limit = 50, signal } = {}) => request(`/asset-history${queryString({ type: type === 'all' ? undefined : type, cursor, limit })}`, { signal }),
-    remove: (historyIds, options) => write('/asset-history/deletions', { items: historyIds.map((id) => ({ resource_type: 'generation_history', resource_id: id })) }, options),
-  },
-  library: {
-    nodes: ({ folderId, cursor, limit = 50, signal } = {}) => request(`/personal-library/nodes${queryString({ folder_id: folderId, cursor, limit })}`, { signal }),
-    folder: (id, { signal } = {}) => request(`/personal-library/folders/${encodeURIComponent(id)}`, { signal }),
-    search: ({ q, cursor, limit = 50, signal } = {}) => request(`/personal-library/search${queryString({ q, cursor, limit })}`, { signal }),
-    save: (items, targetFolderId = null, options) => write('/personal-library/saves', { items, target_folder_id: targetFolderId }, options),
-    createFolder: ({ name, parentId = null }, options) => write('/personal-library/folders', { name, parent_id: parentId }, options),
-    renameFolder: ({ id, name, version }, options = {}) => write(`/personal-library/folders/${encodeURIComponent(id)}`, { name, version }, { ...options, method: 'PATCH', headers: version ? { 'If-Match': String(version), ...options.headers } : options.headers }),
-    renameItem: ({ id, name, version }, options = {}) => write(`/personal-library/items/${encodeURIComponent(id)}`, { name, version }, { ...options, method: 'PATCH', headers: version ? { 'If-Match': String(version), ...options.headers } : options.headers }),
-    move: (items, targetFolderId, options) => write('/personal-library/moves', { items, target_folder_id: targetFolderId }, options),
-    copy: (items, targetFolderId, options) => write('/personal-library/copies', { items, target_folder_id: targetFolderId }, options),
-    remove: (items, options) => write('/personal-library/deletions', { items }, options),
-    initializeUploads: (files, options) => write('/personal-library/uploads', { items: files }, options),
-    cancelUpload: (uploadId, options = {}) => request(`/personal-library/uploads/${encodeURIComponent(uploadId)}`, { ...options, method: 'DELETE' }),
-    uploadContent: async ({ uploadId, uploadUrl, method = 'PUT', headers = {}, file, signal, onProgress }) => {
-      const target = uploadUrl || apiUrl(`/personal-library/uploads/${encodeURIComponent(uploadId)}/content`);
-      const authenticate = !uploadUrl;
-      try {
-        return await xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
-      } catch (error) {
-        if (!authenticate || error.status !== 401 || signal?.aborted || !(await refreshAccessToken())) throw error;
-        return xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
-      }
+/**
+ * 创建独立 API 实例。普通业务默认使用真实接口；资产库开发页面可显式注入 Mock 请求器和上传器。
+ */
+export function createAssetManagementApi({
+  request: requestImpl = realRequest,
+  uploadContent: uploadContentImpl = realUploadContent,
+} = {}) {
+  const write = (path, body, options = {}) => {
+    const idempotencyKey = options.idempotencyKey || operationKey();
+    return requestImpl(path, {
+      ...options,
+      method: options.method || 'POST',
+      body,
+      headers: { ...options.headers, 'Idempotency-Key': idempotencyKey },
+    });
+  };
+
+  return {
+    history: {
+      list: ({ type = 'all', cursor, limit = 50, signal } = {}) => requestImpl(`/asset-history${queryString({ type: type === 'all' ? undefined : type, cursor, limit })}`, { signal }),
+      remove: (historyIds, options) => write('/asset-history/deletions', { items: historyIds.map((id) => ({ resource_type: 'generation_history', resource_id: id })) }, options),
     },
-  },
-  recycle: {
-    list: ({ type, cursor, limit = 50, signal } = {}) => request(`/recycle-bin${queryString({ type, cursor, limit })}`, { signal }),
-    restore: (ids, options) => write('/recycle-bin/restores', { items: ids.map((id) => ({ recycle_id: id })) }, options),
-    purge: (ids, options) => write('/recycle-bin/purges', { items: ids.map((id) => ({ recycle_id: id })) }, options),
-    empty: (options) => write('/recycle-bin/empty', {}, options),
-  },
-  canvas: {
-    importProject: ({ projectName, items }, options) => write('/canvas-project-imports', { project_name: projectName, items }, options),
-  },
-  media: {
-    resolve: (items, options) => write('/media/resolve', { items }, options),
-  },
-  downloads: {
-    resolve: (item, options) => write('/downloads/resolve', { item }, options),
-    create: (items, options) => write('/download-jobs', { items }, options),
-    get: (id, { signal } = {}) => request(`/download-jobs/${encodeURIComponent(id)}`, { signal }),
-    retry: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/retry`, {}, options),
-    link: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/download-link`, {}, options),
-  },
-  operations: {
-    get: (id, { signal } = {}) => request(`/operations/${encodeURIComponent(id)}`, { signal }),
-  },
-  projects: {
-    assetOverview: (projectId, { category, cursor, limit = 50, signal } = {}) => request(`/projects/${encodeURIComponent(projectId)}/asset-overview${queryString({ category, cursor, limit })}`, { signal }),
-  },
-  certification: {
-    reauthenticate: (assetId, options) => write(`/certification-assets/${encodeURIComponent(assetId)}/reauthentications`, {}, options),
-    getAttempt: (attemptId, { signal } = {}) => request(`/reauthentications/${encodeURIComponent(attemptId)}`, { signal }),
-  },
-};
+    library: {
+      nodes: ({ folderId, cursor, limit = 50, signal } = {}) => requestImpl(`/personal-library/nodes${queryString({ folder_id: folderId, cursor, limit })}`, { signal }),
+      folder: (id, { signal } = {}) => requestImpl(`/personal-library/folders/${encodeURIComponent(id)}`, { signal }),
+      search: ({ q, cursor, limit = 50, signal } = {}) => requestImpl(`/personal-library/search${queryString({ q, cursor, limit })}`, { signal }),
+      save: (items, targetFolderId = null, options) => write('/personal-library/saves', { items, target_folder_id: targetFolderId }, options),
+      createFolder: ({ name, parentId = null }, options) => write('/personal-library/folders', { name, parent_id: parentId }, options),
+      renameFolder: ({ id, name, version }, options = {}) => write(`/personal-library/folders/${encodeURIComponent(id)}`, { name, version }, { ...options, method: 'PATCH', headers: version ? { 'If-Match': String(version), ...options.headers } : options.headers }),
+      renameItem: ({ id, name, version }, options = {}) => write(`/personal-library/items/${encodeURIComponent(id)}`, { name, version }, { ...options, method: 'PATCH', headers: version ? { 'If-Match': String(version), ...options.headers } : options.headers }),
+      move: (items, targetFolderId, options) => write('/personal-library/moves', { items, target_folder_id: targetFolderId }, options),
+      copy: (items, targetFolderId, options) => write('/personal-library/copies', { items, target_folder_id: targetFolderId }, options),
+      remove: (items, options) => write('/personal-library/deletions', { items }, options),
+      initializeUploads: (files, options) => write('/personal-library/uploads', { items: files }, options),
+      cancelUpload: (uploadId, options = {}) => requestImpl(`/personal-library/uploads/${encodeURIComponent(uploadId)}`, { ...options, method: 'DELETE' }),
+      uploadContent: uploadContentImpl,
+    },
+    recycle: {
+      list: ({ type, cursor, limit = 50, signal } = {}) => requestImpl(`/recycle-bin${queryString({ type, cursor, limit })}`, { signal }),
+      restore: (ids, options) => write('/recycle-bin/restores', { items: ids.map((id) => ({ recycle_id: id })) }, options),
+      purge: (ids, options) => write('/recycle-bin/purges', { items: ids.map((id) => ({ recycle_id: id })) }, options),
+      empty: (options) => write('/recycle-bin/empty', {}, options),
+    },
+    canvas: {
+      importProject: ({ projectName, items }, options) => write('/canvas-project-imports', { project_name: projectName, items }, options),
+    },
+    media: {
+      resolve: (items, options) => write('/media/resolve', { items }, options),
+    },
+    downloads: {
+      resolve: (item, options) => write('/downloads/resolve', { item }, options),
+      create: (items, options) => write('/download-jobs', { items }, options),
+      get: (id, { signal } = {}) => requestImpl(`/download-jobs/${encodeURIComponent(id)}`, { signal }),
+      retry: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/retry`, {}, options),
+      link: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/download-link`, {}, options),
+    },
+    operations: {
+      get: (id, { signal } = {}) => requestImpl(`/operations/${encodeURIComponent(id)}`, { signal }),
+    },
+    projects: {
+      assetOverview: (projectId, { category, cursor, limit = 50, signal } = {}) => requestImpl(`/projects/${encodeURIComponent(projectId)}/asset-overview${queryString({ category, cursor, limit })}`, { signal }),
+    },
+    certification: {
+      reauthenticate: (assetId, options) => write(`/certification-assets/${encodeURIComponent(assetId)}/reauthentications`, {}, options),
+      getAttempt: (attemptId, { signal } = {}) => requestImpl(`/reauthentications/${encodeURIComponent(attemptId)}`, { signal }),
+    },
+  };
+}
+
+export const assetManagementApi = createAssetManagementApi();

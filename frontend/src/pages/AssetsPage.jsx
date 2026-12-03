@@ -27,6 +27,10 @@
 
 import { useMemo, useState } from 'react';
 import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, RecycleBinPanel, SeedanceAssetLibraryPanel } from '../components/assets';
+import {
+  assetManagementDevelopmentApi,
+  liveMaterialsDevelopmentApi,
+} from '../api/assetManagementDevelopmentApi';
 
 const MODULE_TABS = [
   { key: 'history', label: '生成历史' },
@@ -74,10 +78,10 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
         overflow: 'hidden',
       }}>
         <AssetsModuleTabBar tabs={MODULE_TABS} active={activeModule} onChange={switchModule} />
-        {activeModule === 'history' && <GenerationHistoryPanel accountKey={accountKey} />}
-        {activeModule === 'library' && <PersonalLibraryPanel accountKey={accountKey} />}
-        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={initialSeedanceTab} />}
-        {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} />}
+        {activeModule === 'history' && <GenerationHistoryPanel accountKey={accountKey} api={assetManagementDevelopmentApi} />}
+        {activeModule === 'library' && <PersonalLibraryPanel accountKey={accountKey} api={assetManagementDevelopmentApi} />}
+        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={initialSeedanceTab} api={liveMaterialsDevelopmentApi} assetManagementApi={assetManagementDevelopmentApi} />}
+        {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} api={assetManagementDevelopmentApi} />}
       </div>
     </div>
   );

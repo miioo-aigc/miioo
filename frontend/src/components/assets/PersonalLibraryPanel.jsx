@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../ui/Button';
-import { assetManagementApi } from '../../api/assetManagement';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { AssetPanelStatus, ConfirmDialog, InlineNotice, LoadMore, SelectionBar, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
@@ -43,7 +43,7 @@ function UploadQueue({ uploads, onCancel, onRemove }) {
   );
 }
 
-export default function PersonalLibraryPanel({ accountKey }) {
+export default function PersonalLibraryPanel({ accountKey, api = defaultAssetManagementApi }) {
   const [folderId, setFolderId] = useState(null);
   const [breadcrumb, setBreadcrumb] = useState([]);
   const [items, setItems] = useState([]);
@@ -74,8 +74,8 @@ export default function PersonalLibraryPanel({ accountKey }) {
     append ? setMoreError('') : setError('');
     try {
       const page = searchTerm
-        ? await assetManagementApi.library.search({ q: searchTerm, cursor: append ? pageCursor : undefined })
-        : await assetManagementApi.library.nodes({ folderId, cursor: append ? pageCursor : undefined });
+        ? await api.library.search({ q: searchTerm, cursor: append ? pageCursor : undefined })
+        : await api.library.nodes({ folderId, cursor: append ? pageCursor : undefined });
       if (id !== requestId.current) return;
       const next = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...next] : next);
@@ -86,7 +86,7 @@ export default function PersonalLibraryPanel({ accountKey }) {
       const message = getErrorMessage(requestError, '我的资产加载失败');
       append ? setMoreError(message) : setError(message);
     } finally { if (id === requestId.current) { setLoading(false); setMoreLoading(false); } }
-  }, [breadcrumb, folderId, searchTerm]);
+  }, [api, breadcrumb, folderId, searchTerm]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 目录、搜索或账号变化时必须先移除旧范围结果。
@@ -108,36 +108,36 @@ export default function PersonalLibraryPanel({ accountKey }) {
   }
 
   async function createFolder(name) {
-    const ok = await run(() => assetManagementApi.library.createFolder({ name: name.trim(), parentId: folderId }), '文件夹已创建');
+    const ok = await run(() => api.library.createFolder({ name: name.trim(), parentId: folderId }), '文件夹已创建');
     if (ok) { load(); publishAssetChange('library'); }
   }
 
   async function renameSelected(name) {
     const item = chosen[0];
-    const action = item.node_type === 'folder' ? assetManagementApi.library.renameFolder : assetManagementApi.library.renameItem;
+    const action = item.node_type === 'folder' ? api.library.renameFolder : api.library.renameItem;
     const ok = await run(() => action({ id: item.id, name: name.trim(), version: item.version }), '名称已更新');
     if (ok) { setSelected(new Set()); load(); publishAssetChange('library'); }
   }
 
   async function transferSelected(mode, targetFolderId) {
-    const action = mode === 'move' ? assetManagementApi.library.move : assetManagementApi.library.copy;
+    const action = mode === 'move' ? api.library.move : api.library.copy;
     const ok = await run(async () => {
       const response = await action(chosen.map(resource), targetFolderId);
-      if (response?.operation_id) await waitForAssetOperation(response.operation_id, assetManagementApi.operations.get);
+      if (response?.operation_id) await waitForAssetOperation(response.operation_id, api.operations.get);
     }, mode === 'move' ? '所选内容已移动' : '所选内容已复制');
     if (ok) { setSelected(new Set()); load(); publishAssetChange('library'); }
   }
 
   async function removeSelected() {
     const keys = new Set(chosen.map(stableKey));
-    const ok = await run(() => assetManagementApi.library.remove(chosen.map(resource)), '所选文件或文件夹已移入回收站');
+    const ok = await run(() => api.library.remove(chosen.map(resource)), '所选文件或文件夹已移入回收站');
     if (ok) { setItems((current) => current.filter((item) => !keys.has(stableKey(item)))); setSelected(new Set()); publishAssetChange('library'); publishAssetChange('recycle'); }
   }
 
   async function downloadSelected() {
     if (chosen.length === 1 && chosen[0].node_type === 'file') {
       await run(async () => {
-        const result = await assetManagementApi.downloads.resolve(resource(chosen[0]));
+        const result = await api.downloads.resolve(resource(chosen[0]));
         const url = result?.download_url || result?.url;
         if (!url) throw new Error('服务端未返回下载地址');
         const anchor = document.createElement('a'); anchor.href = url; anchor.download = chosen[0].name || ''; anchor.click();
@@ -145,15 +145,15 @@ export default function PersonalLibraryPanel({ accountKey }) {
       return;
     }
     await run(async () => {
-      const task = await assetManagementApi.downloads.create(chosen.map(resource));
+      const task = await api.downloads.create(chosen.map(resource));
       rememberDownloadTask(accountKey, task);
     }, 'ZIP 打包任务已创建');
   }
 
   async function importCanvas(name) {
     const ok = await run(async () => {
-      const result = await assetManagementApi.canvas.importProject({ projectName: name.trim(), items: chosen.map(resource) });
-      const completed = result?.operation_id ? await waitForAssetOperation(result.operation_id, assetManagementApi.operations.get) : result;
+      const result = await api.canvas.importProject({ projectName: name.trim(), items: chosen.map(resource) });
+      const completed = result?.operation_id ? await waitForAssetOperation(result.operation_id, api.operations.get) : result;
       const projectId = completed?.project_id || completed?.result?.project_id;
       const canvasId = completed?.canvas_id || completed?.result?.canvas_id;
       if (projectId && canvasId) window.location.assign(`/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}`);
@@ -173,14 +173,14 @@ export default function PersonalLibraryPanel({ accountKey }) {
     setUploads((current) => [...current, ...accepted, ...rejected]);
     if (!accepted.length) return;
     try {
-      const initialized = await assetManagementApi.library.initializeUploads(accepted.map(({ file, clientId }) => ({ client_file_id: clientId, name: file.name, extension: file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '', declared_content_type: file.type || null, size_bytes: file.size, target_folder_id: targetFolderId })));
+      const initialized = await api.library.initializeUploads(accepted.map(({ file, clientId }) => ({ client_file_id: clientId, name: file.name, extension: file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '', declared_content_type: file.type || null, size_bytes: file.size, target_folder_id: targetFolderId })));
       const results = initialized?.items || [];
       const uploadOne = async (candidate) => {
         const session = results.find((item) => item.client_file_id === candidate.clientId);
         if (!session?.upload_id || session.error) { updateUpload(candidate.clientId, { status: 'failed', error: session?.error?.message || '服务端未创建上传会话' }); return; }
         const controller = new AbortController(); uploadControllers.current.set(candidate.clientId, controller); updateUpload(candidate.clientId, { status: 'uploading', uploadId: session.upload_id, progress: 0 });
         try {
-          await assetManagementApi.library.uploadContent({ uploadId: session.upload_id, uploadUrl: session.upload_url, method: session.method, headers: session.headers, file: candidate.file, signal: controller.signal, onProgress: ({ percent }) => updateUpload(candidate.clientId, { progress: percent }) });
+          await api.library.uploadContent({ uploadId: session.upload_id, uploadUrl: session.upload_url, method: session.method, headers: session.headers, file: candidate.file, signal: controller.signal, onProgress: ({ percent }) => updateUpload(candidate.clientId, { progress: percent }) });
           setUploads((current) => current.filter((item) => item.clientId !== candidate.clientId));
         }
         catch (uploadError) { if (uploadError.name !== 'AbortError') updateUpload(candidate.clientId, { status: 'failed', error: getErrorMessage(uploadError, '上传失败') }); }
@@ -201,7 +201,7 @@ export default function PersonalLibraryPanel({ accountKey }) {
 
   async function cancelUpload(upload) {
     uploadControllers.current.get(upload.clientId)?.abort();
-    if (upload.uploadId) { try { await assetManagementApi.library.cancelUpload(upload.uploadId); } catch (error) { updateUpload(upload.clientId, { status: 'failed', error: getErrorMessage(error, '取消失败，请刷新确认文件状态') }); return; } }
+    if (upload.uploadId) { try { await api.library.cancelUpload(upload.uploadId); } catch (error) { updateUpload(upload.clientId, { status: 'failed', error: getErrorMessage(error, '取消失败，请刷新确认文件状态') }); return; } }
     setUploads((current) => current.filter((item) => item.clientId !== upload.clientId));
   }
 
@@ -229,7 +229,7 @@ export default function PersonalLibraryPanel({ accountKey }) {
       </SelectionBar>
       <UploadQueue uploads={uploads} onCancel={cancelUpload} onRemove={(id) => setUploads((current) => current.filter((item) => item.clientId !== id))} />
       {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
-      <AssetDownloadTasks accountKey={accountKey} />
+      <AssetDownloadTasks accountKey={accountKey} api={api} />
       <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText={searchTerm ? '没有匹配的文件' : '当前文件夹为空'} onRetry={() => load()}>
         <div className={contentShell}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-4">
@@ -243,7 +243,7 @@ export default function PersonalLibraryPanel({ accountKey }) {
       </AssetPanelStatus>
       {dialog?.type === 'folder' && <ConfirmDialog title="新建文件夹" busy={busy} confirmText="创建" onCancel={() => setDialog(null)} onConfirm={() => createFolder(dialog.name)}><label className="mt-4 block text-sm text-white/65">文件夹名称<input autoFocus className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label></ConfirmDialog>}
       {dialog?.type === 'rename' && <ConfirmDialog title="重命名" busy={busy} confirmText="保存" onCancel={() => setDialog(null)} onConfirm={() => renameSelected(dialog.name)}><label className="mt-4 block text-sm text-white/65">名称<input autoFocus className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label></ConfirmDialog>}
-      {['move', 'copy'].includes(dialog?.type) && <AssetFolderPickerDialog title={dialog.type === 'move' ? '移动到' : '复制到'} busy={busy} excludedIds={chosen.filter((item) => item.node_type === 'folder').map((item) => item.id)} onCancel={() => setDialog(null)} onConfirm={(targetId) => transferSelected(dialog.type, targetId)} />}
+      {['move', 'copy'].includes(dialog?.type) && <AssetFolderPickerDialog title={dialog.type === 'move' ? '移动到' : '复制到'} busy={busy} api={api} excludedIds={chosen.filter((item) => item.node_type === 'folder').map((item) => item.id)} onCancel={() => setDialog(null)} onConfirm={(targetId) => transferSelected(dialog.type, targetId)} />}
       {dialog?.type === 'delete' && <ConfirmDialog title="删除所选内容" danger busy={busy} confirmText="移入回收站" description="所选文件或文件夹将作为独立逻辑条目移入回收站；生成历史和作品中的既有媒体引用不受影响。" onCancel={() => setDialog(null)} onConfirm={removeSelected} />}
       {dialog?.type === 'canvas' && <ConfirmDialog title="添加到新画布" busy={busy} confirmText="创建并打开" description="将新建一个画布项目，并把所选素材放入画布1，每个素材一个节点。" onCancel={() => setDialog(null)} onConfirm={() => importCanvas(dialog.name)}><label className="mt-4 block text-sm text-white/65">项目名称<input className="mt-2 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-white outline-none focus:border-[#24E0C0]" value={dialog.name} onChange={(event) => setDialog({ ...dialog, name: event.target.value })} /></label></ConfirmDialog>}
     </section>

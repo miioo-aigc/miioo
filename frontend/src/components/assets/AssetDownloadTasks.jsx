@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react';
 import Button from '../ui/Button';
-import { assetManagementApi } from '../../api/assetManagement';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { readDownloadTasks, rememberDownloadTask, writeDownloadTasks } from '../../utils/assetDownloadTasks';
 
-async function resolveTask(reference) {
+async function resolveTask(reference, api) {
   let jobId = reference.jobId;
   if (!jobId && reference.operationId) {
-    const operation = await assetManagementApi.operations.get(reference.operationId);
+    const operation = await api.operations.get(reference.operationId);
     const state = String(operation?.state || operation?.status || '').toLowerCase();
     if (['failed', 'error', 'cancelled', 'canceled'].includes(state)) return { id: reference.operationId, state: 'failed', error: operation.error };
     jobId = operation?.result?.download_job_id || operation?.result?.job_id || operation?.download_job_id;
     if (!jobId) return { id: reference.operationId, state: state || 'pending', operationReference: reference };
   }
-  const task = await assetManagementApi.downloads.get(jobId);
+  const task = await api.downloads.get(jobId);
   return { ...task, id: task?.id || jobId, jobId, operationReference: reference };
 }
 
-export default function AssetDownloadTasks({ accountKey }) {
+export default function AssetDownloadTasks({ accountKey, api = defaultAssetManagementApi }) {
   const [tasks, setTasks] = useState([]);
   const [error, setError] = useState('');
 
@@ -28,7 +28,7 @@ export default function AssetDownloadTasks({ accountKey }) {
       const references = readDownloadTasks(accountKey);
       if (!references.length) { if (active) setTasks([]); return; }
       try {
-        const results = await Promise.all(references.map((reference) => resolveTask(reference).catch((requestError) => ({ id: reference.jobId || reference.operationId, state: 'failed', error: { message: getErrorMessage(requestError) } }))));
+        const results = await Promise.all(references.map((reference) => resolveTask(reference, api).catch((requestError) => ({ id: reference.jobId || reference.operationId, state: 'failed', error: { message: getErrorMessage(requestError) } }))));
         if (!active) return;
         setTasks(results); setError('');
         const normalized = results.map((item, index) => item.jobId ? { jobId: item.jobId } : item.operationReference || references[index]);
@@ -39,17 +39,17 @@ export default function AssetDownloadTasks({ accountKey }) {
     const changed = (event) => { if (event.detail?.accountKey === accountKey) read(); };
     window.addEventListener('asset-download-task:changed', changed); read();
     return () => { active = false; clearTimeout(timer); window.removeEventListener('asset-download-task:changed', changed); };
-  }, [accountKey]);
+  }, [accountKey, api]);
 
   async function openDownload(task) {
-    const result = task.result?.download_url ? task.result : await assetManagementApi.downloads.link(task.jobId || task.id);
+    const result = task.result?.download_url ? task.result : await api.downloads.link(task.jobId || task.id);
     const url = result?.download_url || result?.url;
     if (!url) { setError('服务端未返回有效下载地址'); return; }
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.archive_name || ''; anchor.click();
   }
 
   async function retry(task) {
-    try { const next = await assetManagementApi.downloads.retry(task.jobId || task.id); rememberDownloadTask(accountKey, next); }
+    try { const next = await api.downloads.retry(task.jobId || task.id); rememberDownloadTask(accountKey, next); }
     catch (requestError) { setError(getErrorMessage(requestError, '重试失败')); }
   }
 

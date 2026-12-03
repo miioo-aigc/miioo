@@ -86,6 +86,7 @@ export default function CreationAudioResultCard({
   actions,
   actionsWidth = 56,
   height,
+  aspectRatio = '16/9',
   overlayActions = false,
   fillWaveform = false,
   retainUnavailableLayout = false,
@@ -142,7 +143,7 @@ export default function CreationAudioResultCard({
         onPointerDownCapture={cardDraggable ? (event) => {
           suppressCardDrag.current = Boolean(event.target.closest?.('button, a, input, textarea, select, [data-canvas-card-no-drag="true"]'));
         } : undefined}
-        style={{ width: '100%', height, aspectRatio: height ? undefined : '16/9', borderRadius: '8px', overflow: 'hidden', backgroundColor: hovered ? '#242424' : '#1A1A1A', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
+        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', overflow: 'hidden', backgroundColor: hovered ? '#242424' : '#1A1A1A', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {
@@ -164,7 +165,7 @@ export default function CreationAudioResultCard({
               style={{ width: '100%', minHeight: 0, flex: 1, overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, fontSize: '14px', lineHeight: '150%', color: '#FFFFFF99' }}
             />
             {!isDone && <span style={{ fontSize: '12px', color: '#FFFFFF66' }}>音频暂不可播放</span>}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', paddingRight: !overlayActions && !batchMode && (hovered || actions) ? `${actionsWidth}px` : 0, boxSizing: 'border-box', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', paddingRight: !overlayActions && !batchMode && (actions !== null || (actions === undefined && hovered)) ? `${actionsWidth}px` : 0, boxSizing: 'border-box', flexShrink: 0 }}>
               <button
                 type="button"
                 disabled={!isDone}

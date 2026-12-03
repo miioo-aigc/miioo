@@ -1,40 +1,19 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import AsyncImagePreview from '../AsyncImagePreview';
-import Checkbox from '../Checkbox';
 import CreationAudioDetailModal from '../creation/CreationAudioDetailModal';
 import CreationAudioResultCard from '../creation/CreationAudioResultCard';
 import RecoverableVideoPreview from '../creation/RecoverableVideoPreview';
 import AssetCardCreativeDetail from './AssetCardCreativeDetail';
+import AssetMediaCardShell from './AssetMediaCardShell';
 import AssetsMoreMenu from './AssetsMoreMenu';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
-const DELETE_COPY = {
+const DEFAULT_DELETE_COPY = {
   deleteTitle: '确认删除生成历史',
   deleteDescription: '删除后，该生成历史将移入回收站并保留 30 天。',
   deleteConfirmText: '删除',
 };
-
-function SelectionMark({ selected, onToggleSelect, itemLabel }) {
-  return (
-    <span
-      style={{
-        position: 'absolute',
-        top: '8px',
-        left: '8px',
-        zIndex: 4,
-      }}
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <Checkbox
-        checked={selected}
-        onChange={() => onToggleSelect?.()}
-        aria-label={selected ? `取消选择${itemLabel}` : `选择${itemLabel}`}
-      />
-    </span>
-  );
-}
 
 function MediaFallback() {
   return (
@@ -45,15 +24,25 @@ function MediaFallback() {
 }
 
 /**
- * 生成历史卡片复用创作结果卡的媒体外壳。
+ * 生成历史与我的资产共用创作结果卡的媒体外壳。
  * 复选框负责批量选择，卡片主体负责打开对应媒体的详情弹窗。
  */
-export default function HistoryResultCard({ item, selected = false, onToggleSelect, onDownload, onDelete }) {
-  const [hovered, setHovered] = useState(false);
+export default function HistoryResultCard({
+  item,
+  selected = false,
+  onToggleSelect,
+  onDownload,
+  onDelete,
+  extraMenuActions = [],
+  deleteActionLabel = '删除',
+  deleteTitle = DEFAULT_DELETE_COPY.deleteTitle,
+  deleteDescription = DEFAULT_DELETE_COPY.deleteDescription,
+  deleteConfirmText = DEFAULT_DELETE_COPY.deleteConfirmText,
+}) {
   const [menuActive, setMenuActive] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const media = item.media || {};
-  const mediaType = String(item.media_type || '').toLowerCase();
+  const mediaType = String(item.media_type || media.content_type?.split('/')?.[0] || '').toLowerCase();
   const previewUrl = media.preview_url || media.original_url || null;
   const posterUrl = media.thumbnail_url || '';
   const cardLabel = item.name || '未命名生成结果';
@@ -83,72 +72,46 @@ export default function HistoryResultCard({ item, selected = false, onToggleSele
     setDetailOpen(true);
   }
 
-  function handleKeyDown(event) {
-    if (event.target !== event.currentTarget) return;
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    handleOpenDetail();
-  }
-
-  function keepMediaControlsIndependent(event) {
-    if (event.target?.closest?.('button, a, input, textarea, select')) {
-      event.stopPropagation();
-    }
-  }
-
-  const interactionProps = {
-    role: 'button',
-    tabIndex: 0,
-    'aria-label': `查看详情：${cardLabel}`,
-    'aria-haspopup': 'dialog',
-    onClick: handleOpenDetail,
-    onKeyDown: handleKeyDown,
-  };
-
-  let card;
-  if (mediaType === 'audio') {
-    card = (
-      <CreationAudioResultCard
-        id={item.id}
-        audioId={media.id}
-        playbackKey={`history-${item.id}`}
-        status="done"
-        audioUrl={previewUrl}
-        prompt={cardLabel}
-        retainUnavailableLayout
-        showFavorite={false}
-        showSelection={false}
-        actions={null}
-        isSelected={selected}
-      />
-    );
-  } else {
-    card = (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          backgroundColor: hovered ? '#343434' : '#272727',
-          transition: 'background-color 0.15s',
-          position: 'relative',
-        }}
-      >
-        {mediaType === 'video' && previewUrl ? (
-          <RecoverableVideoPreview src={previewUrl} poster={posterUrl} hovered={hovered} />
-        ) : mediaType === 'image' && previewUrl ? (
-          <AsyncImagePreview
-            visual
-            plain
-            src={previewUrl}
-            alt={cardLabel}
-            imageStyle={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-          />
-        ) : (
-          <MediaFallback />
-        )}
-      </div>
-    );
-  }
+  const renderCard = ({ hovered }) => mediaType === 'audio' ? (
+    <CreationAudioResultCard
+      id={item.id}
+      audioId={media.id}
+      playbackKey={`history-${item.id}`}
+      status="done"
+      audioUrl={previewUrl}
+      prompt={cardLabel}
+      retainUnavailableLayout
+      showFavorite={false}
+      showSelection={false}
+      actions={null}
+      isSelected={selected}
+      height="100%"
+    />
+  ) : (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        backgroundColor: hovered ? '#343434' : '#272727',
+        transition: 'background-color 0.15s',
+        position: 'relative',
+      }}
+    >
+      {mediaType === 'video' && previewUrl ? (
+        <RecoverableVideoPreview src={previewUrl} poster={posterUrl} hovered={hovered} objectFit="cover" />
+      ) : mediaType === 'image' && previewUrl ? (
+        <AsyncImagePreview
+          visual
+          plain
+          src={previewUrl}
+          alt={cardLabel}
+          imageStyle={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        <MediaFallback />
+      )}
+    </div>
+  );
 
   const closeDetail = () => setDetailOpen(false);
   const closeAndDelete = () => {
@@ -158,33 +121,14 @@ export default function HistoryResultCard({ item, selected = false, onToggleSele
 
   return (
     <>
-      <div
-        {...interactionProps}
-        title={cardLabel}
-        style={{
-          width: '100%',
-          aspectRatio: '16/9',
-          borderRadius: '8px',
-          overflow: 'visible',
-          position: 'relative',
-          outline: selected ? '2px solid #2DC3E1' : 'none',
-          outlineOffset: '-2px',
-          cursor: 'pointer',
-        }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-      >
-        <div
-          style={{ width: '100%', height: '100%', borderRadius: '8px', overflow: 'hidden' }}
-          onClick={keepMediaControlsIndependent}
-          onKeyDown={keepMediaControlsIndependent}
-        >
-          {card}
-        </div>
-        {(hovered || selected) && (
-          <SelectionMark selected={selected} onToggleSelect={onToggleSelect} itemLabel={cardLabel} />
-        )}
-        {(hovered || menuActive) && (
+      <AssetMediaCardShell
+        itemLabel={cardLabel}
+        selected={selected}
+        onToggleSelect={onToggleSelect}
+        onActivate={handleOpenDetail}
+        activateLabel={`查看详情：${cardLabel}`}
+        activateHasPopup="dialog"
+        renderOverlay={({ hovered }) => (hovered || menuActive) && (
           <div
             style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 3 }}
             onClick={(event) => event.stopPropagation()}
@@ -193,15 +137,18 @@ export default function HistoryResultCard({ item, selected = false, onToggleSele
             <AssetsMoreMenu
               onDownload={onDownload}
               onDelete={onDelete}
-              deleteActionLabel="删除"
-              deleteTitle={DELETE_COPY.deleteTitle}
-              deleteDescription={DELETE_COPY.deleteDescription}
-              deleteConfirmText={DELETE_COPY.deleteConfirmText}
+              extraActions={extraMenuActions}
+              deleteActionLabel={deleteActionLabel}
+              deleteTitle={deleteTitle}
+              deleteDescription={deleteDescription}
+              deleteConfirmText={deleteConfirmText}
               onActiveChange={setMenuActive}
             />
           </div>
         )}
-      </div>
+      >
+        {renderCard}
+      </AssetMediaCardShell>
       {detailOpen && createPortal(
         mediaType === 'audio' ? (
           <CreationAudioDetailModal
@@ -220,7 +167,9 @@ export default function HistoryResultCard({ item, selected = false, onToggleSele
             onDownload={onDownload}
             onDelete={closeAndDelete}
             showFavorite={false}
-            {...DELETE_COPY}
+            deleteTitle={deleteTitle}
+            deleteDescription={deleteDescription}
+            deleteConfirmText={deleteConfirmText}
           />
         ) : (
           <AssetCardCreativeDetail
@@ -231,7 +180,9 @@ export default function HistoryResultCard({ item, selected = false, onToggleSele
             onDelete={closeAndDelete}
             showFavorite={false}
             showEditActions={false}
-            {...DELETE_COPY}
+            deleteTitle={deleteTitle}
+            deleteDescription={deleteDescription}
+            deleteConfirmText={deleteConfirmText}
           />
         ),
         document.body,

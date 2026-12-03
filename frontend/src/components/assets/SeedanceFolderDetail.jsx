@@ -8,6 +8,8 @@ import ListLoading from '../feedback/ListLoading';
 import { useEffect, useRef, useState } from 'react';
 import SeedanceAssetCard from './SeedanceAssetCard';
 import { Button, CreateCard } from '../ui';
+import AssetFolderGrid from './AssetFolderGrid';
+import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
@@ -61,7 +63,7 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
       {error && !loading && <div role="alert" className="text-text-secondary text-font-size-14">{error} <Button onClick={onRetry}>重试</Button></div>}
       <div style={{ position: 'relative', flex: '1 1 0%', minHeight: '200px' }}>
         {loading && <ListLoading style={{ position: 'absolute', inset: 0, height: '100%' }} />}
-        <div style={{ display: loading ? 'none' : 'flex', flexWrap: 'wrap', gap: '12px', alignContent: 'flex-start' }}>
+        <AssetFolderGrid className={loading ? 'hidden' : 'content-start'}>
         <input
           ref={inputRef}
           accept=".jpeg,.jpg,.png,.webp,.gif,.heic,.mp4,.mov,.mp3,.wav,image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,audio/mpeg,audio/wav"
@@ -70,10 +72,11 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
           style={{ display: 'none' }}
           onChange={handleFileChange}
         />
-        <div ref={uploadMenuRef} style={{ position: 'relative', width: '242px', height: '160px', flexShrink: 0 }}>
+        <div ref={uploadMenuRef} style={{ position: 'relative', width: '100%', aspectRatio: ASSET_CARD_ASPECT_RATIO }}>
           <CreateCard
             label="上传"
             className="h-full"
+            style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }}
             busy={uploading}
             disabled={loading}
             aria-haspopup="menu"
@@ -122,8 +125,8 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
             </div>
           ) : null}
         </div>
-        {assets.map((asset) => <SeedanceAssetCard key={asset.id} asset={asset} onPreview={onPreview} onDelete={onDelete} onReauthenticate={onReauthenticate} />)}
-        </div>
+        {assets.map((asset) => <SeedanceAssetCard key={asset.id} asset={asset} width="100%" aspectRatio={ASSET_CARD_ASPECT_RATIO} onPreview={onPreview} onDelete={onDelete} onReauthenticate={onReauthenticate} />)}
+        </AssetFolderGrid>
       </div>
     </div>
   );

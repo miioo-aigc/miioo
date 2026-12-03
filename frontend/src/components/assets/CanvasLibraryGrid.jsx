@@ -7,17 +7,20 @@ import AddVirtualGroupCard from './AddVirtualGroupCard';
 import SeedanceFolderCard from './SeedanceFolderCard';
 import SeedanceAssetCard from './SeedanceAssetCard';
 import AssetFolderGrid from './AssetFolderGrid';
+import {
+  ASSET_CARD_ASPECT_RATIO,
+  ASSET_CARD_MAX_WIDTH,
+  ASSET_CARD_MIN_WIDTH,
+} from './AssetFolderGridSizing';
 import useCanvasDragPreview from './UseCanvasDragPreview';
 import { canvasLibraryItemKey, canvasLibraryUnavailable, canvasLibraryMedia, canvasLibraryAudioUrl, canvasLibraryDragType, canvasLibraryDrop } from './CanvasLibraryItems';
-
-const CREATIVE_CARD_MIN_WIDTH = 240;
-const CREATIVE_CARD_ASPECT_RATIO = '16 / 9';
 
 /** 卡片、选择与拖放展示；所有写入经上层串行执行。
  * 2026-11-02：松手后卡片缩小飞入目标，末段淡出，失败恢复原卡片。
  * 2026-11-02：拖入文件夹复用悬停动画，拖离、放下及取消后清理。
  * 2026-11-17：音频卡由卡片本体直接发起拖动，覆盖区域与图片、视频卡保持一致。
- * 2026-11-17：新增文件夹、文件夹及媒体卡统一为创作资产网格的列宽与 16:9 比例。
+ * 2026-11-17：新增文件夹、文件夹及媒体卡统一为创作资产网格。
+ * 2026-12-03：改用资产库共享的 216-270px、16px 间距与 3:2 基准，避免画布库出现独立卡片规格。
  */
 export default function CanvasLibraryGrid({ collectionId, parentId, items, selected, batch, busy, onSelect, onOpen, onCreate, onRename, onDelete, onMove, onDestination, onDownload, pickerMode = false, isSelectionDisabled = () => false }) {
   const dragPreview = useCanvasDragPreview();
@@ -82,8 +85,8 @@ export default function CanvasLibraryGrid({ collectionId, parentId, items, selec
     };
   }, []);
 
-  return <AssetFolderGrid columns={pickerMode ? 3 : undefined} minCardWidth={CREATIVE_CARD_MIN_WIDTH} maxCardWidth={Number.POSITIVE_INFINITY}>
-    {!pickerMode && <AddVirtualGroupCard label="新增文件夹" maxWidth="none" aspectRatio={CREATIVE_CARD_ASPECT_RATIO} onClick={() => !busy && onCreate()} />}
+  return <AssetFolderGrid columns={pickerMode ? 3 : undefined} minCardWidth={ASSET_CARD_MIN_WIDTH} maxCardWidth={ASSET_CARD_MAX_WIDTH}>
+    {!pickerMode && <AddVirtualGroupCard label="新增文件夹" maxWidth="none" aspectRatio={ASSET_CARD_ASPECT_RATIO} onClick={() => !busy && onCreate()} />}
     {items.map((item) => {
       const key = canvasLibraryItemKey(item);
       const folder = item.type === 'folder';
@@ -131,7 +134,7 @@ export default function CanvasLibraryGrid({ collectionId, parentId, items, selec
         canvasLibraryDrop(event, moveWithAnimation, item.id);
       } : undefined}>
         {folder ? (
-          <SeedanceFolderCard maxWidth="none" aspectRatio={CREATIVE_CARD_ASPECT_RATIO} dragHovered={flightTarget === key || (!busy && dragOverKey === key)} name={item.name} count={item.count} images={item.images || []} disabled={busy} editLabel="重命名" onEdit={!pickerMode && !batch && !locked ? () => onRename(item) : undefined} onMove={!pickerMode && !batch && !locked ? () => onDestination([item]) : undefined} onDelete={!pickerMode && !batch ? () => onDelete([item]) : undefined} onOpen={open} />
+          <SeedanceFolderCard maxWidth="none" aspectRatio={ASSET_CARD_ASPECT_RATIO} dragHovered={flightTarget === key || (!busy && dragOverKey === key)} name={item.name} count={item.count} images={item.images || []} disabled={busy} editLabel="重命名" onEdit={!pickerMode && !batch && !locked ? () => onRename(item) : undefined} onMove={!pickerMode && !batch && !locked ? () => onDestination([item]) : undefined} onDelete={!pickerMode && !batch ? () => onDelete([item]) : undefined} onOpen={open} />
         ) : unavailable ? (
           <div role="status" className="flex aspect-video items-center justify-center rounded-[8px] bg-white/5 text-[14px] text-text-secondary">{{ trashed: '素材已移入回收站', forbidden: '无权访问素材', missing: '素材已不存在' }[item.asset.availability]}</div>
         ) : audio ? (
@@ -142,10 +145,11 @@ export default function CanvasLibraryGrid({ collectionId, parentId, items, selec
             onToggleSelect={select} selectionDisabled={disabled}
             selectionCheckboxPosition="left" showSelection={false} showFavorite={false}
             actions={actions} overlayActions fillWaveform
+            aspectRatio={ASSET_CARD_ASPECT_RATIO}
             cardDraggable={canDrag} onCardDragStart={startDrag}
           />
         ) : (
-          <SeedanceAssetCard asset={media} width="100%" aspectRatio={CREATIVE_CARD_ASPECT_RATIO} showActions={false} lazyVideoPreview selected={selected.has(key)} disabled={disabled} onClick={open} />
+          <SeedanceAssetCard asset={media} width="100%" aspectRatio={ASSET_CARD_ASPECT_RATIO} showActions={false} lazyVideoPreview selected={selected.has(key)} disabled={disabled} onClick={open} />
         )}
         {batch && (!pickerMode || !folder) && (
           <div className={`absolute z-[4] ${folder ? 'left-[24px] top-[12px]' : 'left-[8px] top-[8px]'}`}>

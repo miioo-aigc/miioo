@@ -47,7 +47,7 @@ export default function AssetCardMedia({
       {asset.videoUrl ? (
         <RecoverableVideoPreview src={asset.videoUrl} hovered={hovered} objectFit={videoObjectFit} timeoutMs={null} />
       ) : url ? (
-        <AsyncImagePreview visual plain src={url} alt={name} timeoutMs={null} imageStyle={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+        <AsyncImagePreview visual plain src={url} alt={name} timeoutMs={null} imageStyle={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
       ) : null}
 
       {batchMode ? (

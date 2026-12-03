@@ -1,6 +1,11 @@
 /* eslint-disable react-refresh/only-export-components -- 资产面板共享的小型展示组件和纯选择工具集中维护。 */
 import { X } from 'lucide-react';
+import { createContext, useContext } from 'react';
 import Button from '../ui/Button';
+import CanvasToolbarButton from '../canvas/CanvasToolbarButton';
+import AssetFloatingToolbar from './AssetFloatingToolbar';
+
+const FloatingActionsContext = createContext(false);
 
 export const panelShell = 'flex min-h-0 flex-1 flex-col bg-[#161616] text-white';
 export const toolbarShell = 'flex min-h-[64px] flex-wrap items-center gap-3 border-b border-white/10 px-6 py-3';
@@ -38,6 +43,12 @@ export function BatchTextAction({
   className = '',
   ...props
 }) {
+  const floating = useContext(FloatingActionsContext);
+  if (floating) return (
+    <CanvasToolbarButton label={typeof children === 'string' ? children : undefined} showLabel disabled={disabled} onClick={onClick} className={`${dangerOnHover ? 'asset-floating-toolbar__danger' : ''} ${className}`} {...props}>
+      {icon}{children}
+    </CanvasToolbarButton>
+  );
   const color = dangerOnHover
     ? 'text-white/80 hover:text-text-danger focus-visible:text-text-danger'
     : 'text-white/80 hover:text-white focus-visible:text-white';
@@ -55,14 +66,16 @@ export function BatchTextAction({
   );
 }
 
-export function AssetBatchActions({ count, busy, onClear, children, className = '' }) {
+export function AssetBatchActions({ count, busy, onClear, children, anchor }) {
   if (!count) return null;
   return (
-    <div className={`flex min-w-0 flex-wrap items-center justify-end gap-x-[24px] gap-y-[8px] ${className}`} aria-label={`已选择 ${count} 项`}>
-      <span className="shrink-0 text-[14px] leading-[20px] text-white/45">已选 {count} 项</span>
-      {children}
-      <BatchTextAction disabled={busy} icon={<X size={16} />} onClick={onClear}>取消选择</BatchTextAction>
-    </div>
+    <AssetFloatingToolbar anchor={anchor} label={`已选择 ${count} 项`}>
+      <FloatingActionsContext.Provider value={true}>
+        <span className="shrink-0 whitespace-nowrap text-[14px] leading-[20px] text-white/45">已选 {count} 项</span>
+        {children}
+        <BatchTextAction disabled={busy} icon={<X size={16} />} onClick={onClear}>取消选择</BatchTextAction>
+      </FloatingActionsContext.Provider>
+    </AssetFloatingToolbar>
   );
 }
 

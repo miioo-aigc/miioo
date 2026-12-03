@@ -31,6 +31,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
 export default function AssetsMoreMenu({
   onDownload,
   onDelete,
+  extraActions = [],
   deleteActionLabel = '删除',
   deleteTitle = '确定要删除吗？',
   deleteDescription = '删除后，该资产将被清除且不可恢复。',
@@ -58,6 +59,13 @@ export default function AssetsMoreMenu({
   }, [onActiveChange, open, showConfirm]);
 
   const items = [
+    ...extraActions.filter((item) => item?.label && typeof item.onSelect === 'function').map((item) => ({
+      ...item,
+      action: () => {
+        item.onSelect();
+        setOpen(false);
+      },
+    })),
     { label: '下载', icon: <DownloadIcon />, action: () => { onDownload?.(); setOpen(false); } },
     { label: deleteActionLabel, icon: <DeleteIcon size={16} color="currentColor" />, action: () => { setOpen(false); setShowConfirm(true); }, dangerOnHover: true },
   ];

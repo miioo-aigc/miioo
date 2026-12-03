@@ -12,6 +12,7 @@
 
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import CreationAudioVisualizer from './CreationAudioVisualizer';
+import DeletedTimeRow from '../DeletedTimeRow';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
 import { useEffect, useRef, useState } from 'react';
 import { useModalSize } from '../../utils/useModalSize';
@@ -79,6 +80,7 @@ export default function CreationAudioDetailModal({
   voiceId = '',
   voiceOriginLabel = '',
   createdAt = '',
+  deletedAt,
   onDownload,
   onDelete,
   favorited = false,
@@ -242,10 +244,11 @@ export default function CreationAudioDetailModal({
                   <ValueRow label="音频时长" value={formatDuration(audioDuration)} />
                 </section>
                 {DETAIL_PANEL_DIVIDER}
-                <section style={{ display: 'flex', flexDirection: 'row', gap: '4px', padding: '16px 20px', justifyContent: 'flex-start', alignItems: 'center', flexShrink: 0 }}>
+                <section style={{ display: deletedAt ? 'none' : 'flex', flexDirection: 'row', gap: '4px', padding: '16px 20px', justifyContent: 'flex-start', alignItems: 'center', flexShrink: 0 }}>
                   <span style={{ flex: '1 1 0px', fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>创作时间</span>
                   <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{formatCreatedAt(createdAt)}</span>
                 </section>
+                <DeletedTimeRow value={deletedAt} createdLabel="创作时间" createdText={formatCreatedAt(createdAt)} />
                 {DETAIL_PANEL_DIVIDER}
               </div>
               {historyMode && <div style={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0, padding: '16px 20px', borderTop: '1px solid #FFFFFF0A', backgroundColor: '#161616' }}>

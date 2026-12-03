@@ -230,6 +230,13 @@ const recycleItems = [
     root_type: 'generation_history',
     root_entity_id: 'history-history-preview',
     name: '旧版角色概念图.jpg',
+    media_type: 'image',
+    media: mediaSummary({
+      id: 'recycle-media-history-image',
+      type: 'image',
+      index: 1,
+      name: '旧版角色概念图.jpg',
+    }),
     original_path: '生成历史 / 图片',
     source_snapshot: { name: '山海异闻录', source_deleted: false },
     deleted_at: isoFromNow(20),
@@ -242,6 +249,13 @@ const recycleItems = [
     root_type: 'generation_history',
     root_entity_id: 'history-history-preview-video',
     name: '旧版片头镜头.webm',
+    media_type: 'video',
+    media: mediaSummary({
+      id: 'recycle-media-history-video',
+      type: 'video',
+      index: 2,
+      name: '旧版片头镜头.webm',
+    }),
     original_path: '生成历史 / 视频',
     source_snapshot: { name: '城市脉搏', source_deleted: false },
     deleted_at: isoFromNow(31),
@@ -254,6 +268,13 @@ const recycleItems = [
     root_type: 'generation_history',
     root_entity_id: 'history-history-preview-audio',
     name: '旁白初版.mp3',
+    media_type: 'audio',
+    media: mediaSummary({
+      id: 'recycle-media-history-audio',
+      type: 'audio',
+      index: 3,
+      name: '旁白初版.mp3',
+    }),
     original_path: '生成历史 / 音频',
     source_snapshot: { name: '旅途纪录片', source_deleted: true },
     deleted_at: isoFromNow(50),
@@ -266,6 +287,13 @@ const recycleItems = [
     root_type: 'file',
     root_entity_id: 'deleted-file-image',
     name: '废弃海报方案.jpg',
+    media_type: 'image',
+    media: mediaSummary({
+      id: 'recycle-media-file-image',
+      type: 'image',
+      index: 4,
+      name: '废弃海报方案.jpg',
+    }),
     original_path: '我的资产 / 品牌素材',
     source_snapshot: null,
     deleted_at: isoFromNow(12),
@@ -278,6 +306,13 @@ const recycleItems = [
     root_type: 'file',
     root_entity_id: 'deleted-file-video',
     name: '测试视频片段.webm',
+    media_type: 'video',
+    media: mediaSummary({
+      id: 'recycle-media-file-video',
+      type: 'video',
+      index: 5,
+      name: '测试视频片段.webm',
+    }),
     original_path: '我的资产 / 项目交付',
     source_snapshot: null,
     deleted_at: isoFromNow(40),
@@ -290,6 +325,13 @@ const recycleItems = [
     root_type: 'file',
     root_entity_id: 'deleted-file-audio',
     name: '临时配乐.mp3',
+    media_type: 'audio',
+    media: mediaSummary({
+      id: 'recycle-media-file-audio',
+      type: 'audio',
+      index: 6,
+      name: '临时配乐.mp3',
+    }),
     original_path: '我的资产 / 音频归档',
     source_snapshot: null,
     deleted_at: isoFromNow(65),
@@ -302,6 +344,11 @@ const recycleItems = [
     root_type: 'folder',
     root_entity_id: 'deleted-folder-brand',
     name: '旧品牌素材',
+    count: 4,
+    images: [
+      { url: IMAGE_URLS[5], type: 'image' },
+      { url: VIDEO_URLS[3], type: 'video', posterUrl: IMAGE_URLS[2] },
+    ],
     original_path: '我的资产',
     source_snapshot: null,
     deleted_at: isoFromNow(80),
@@ -314,6 +361,11 @@ const recycleItems = [
     root_type: 'folder',
     root_entity_id: 'deleted-folder-campaign',
     name: '双十一活动图',
+    count: 6,
+    images: [
+      { url: IMAGE_URLS[3], type: 'image' },
+      { url: IMAGE_URLS[0], type: 'image' },
+    ],
     original_path: '我的资产 / 项目交付',
     source_snapshot: null,
     deleted_at: isoFromNow(95),
@@ -583,6 +635,20 @@ function handlePersonalLibrary(url, method, body) {
     const folderId = url.searchParams.get('folder_id') || null;
     const items = [...libraryFolders, ...libraryItems]
       .filter((item) => (item.node_type === 'folder' ? item.parent_id : item.folder_id) === folderId)
+      .map((item) => {
+        if (item.node_type !== 'folder') return item;
+        const children = libraryItems.filter((child) => child.folder_id === item.id);
+        return {
+          ...item,
+          child_count: children.length + libraryFolders.filter((child) => child.parent_id === item.id).length,
+          images: children.slice(0, 2).map((child) => ({
+            type: child.media?.content_type?.split('/')[0] || 'image',
+            url: child.media?.preview_url || child.media?.original_url,
+            posterUrl: child.media?.thumbnail_url,
+            label: child.name,
+          })),
+        };
+      })
       .sort((left, right) => {
         if (left.node_type !== right.node_type) return left.node_type === 'folder' ? -1 : 1;
         return left.name.localeCompare(right.name, 'zh-CN');

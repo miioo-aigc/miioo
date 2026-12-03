@@ -5,8 +5,10 @@ import { assetManagementApi as defaultAssetManagementApi } from '../../api/asset
 import { getErrorMessage } from '../../api/error';
 import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
+import AssetFolderGrid from './AssetFolderGrid';
 import AssetDownloadTasks from './AssetDownloadTasks';
 import HistoryResultCard from './HistoryResultCard';
+import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
 import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import { groupHistoryItemsByCompletedDate } from '../../utils/historyTimeline';
@@ -28,6 +30,7 @@ const SECONDARY_TABS_STYLE = {
 };
 
 export default function GenerationHistoryPanel({ accountKey, api = defaultAssetManagementApi }) {
+  const selectionAnchor = useAssetSelectionAnchor();
   const [type, setType] = useState('all');
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -153,12 +156,12 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
   }
 
   return (
-    <section className={panelShell} aria-label="生成历史">
+    <section className={panelShell} aria-label="生成历史" onClickCapture={selectionAnchor.onClickCapture} onKeyDownCapture={selectionAnchor.onKeyDownCapture}>
       <div className="flex min-h-[48px] flex-wrap items-center gap-3 px-6" style={{ flex: '0 1 auto', height: 'auto' }}>
         <div className="shrink-0">
           <Tabs options={TYPES} value={type} onChange={setType} variant="plain-ghost" gap="24px" containerStyle={SECONDARY_TABS_STYLE} />
         </div>
-        <AssetBatchActions className="ml-auto" count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
+        <AssetBatchActions anchor={selectionAnchor.anchor} count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
           <BatchTextAction icon={<Save size={16} />} disabled={busy} onClick={() => setDialog({ type: 'save' })}>保存到资产</BatchTextAction>
           <BatchTextAction icon={<Plus size={16} />} disabled={busy} onClick={importCanvas}>添加到新画布</BatchTextAction>
           <BatchTextAction icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
@@ -173,7 +176,7 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
             {timeline.map((group) => (
               <section key={group.date} aria-label={group.date}>
                 <h2 className="mb-2 text-[14px] font-normal leading-5 text-white/60">{group.date}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+                <AssetFolderGrid>
                   {group.items.map((item) => {
                     const key = stableKey(item);
                     return (
@@ -187,7 +190,7 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
                       />
                     );
                   })}
-                </div>
+                </AssetFolderGrid>
               </section>
             ))}
           </div>

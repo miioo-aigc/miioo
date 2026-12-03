@@ -48,6 +48,7 @@ import SeedanceFolderCard from './SeedanceFolderCard';
 import SeedanceFolderDetail from './SeedanceFolderDetail';
 import AddVirtualGroupCard from './AddVirtualGroupCard';
 import AssetFolderGrid from './AssetFolderGrid';
+import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
 import { createVideoFirstFrame, validateSeedanceUpload } from './SeedanceUploadValidation';
 import SeedanceResolutionDialog from './SeedanceResolutionDialog';
 import SeedanceAssetPreviewModal from './SeedanceAssetPreviewModal';
@@ -669,11 +670,13 @@ export default function SeedanceAssetLibraryPanel({
         </>
       ) : activeTab === 'real' ? (
         foldersLoading ? <div role="status" aria-label="真人人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
-          <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px]" />
+          <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px]" style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }} />
           {folders.map((folder) => (
             <SeedanceFolderCard
               key={folder.id}
               {...folder}
+              maxWidth="none"
+              aspectRatio={ASSET_CARD_ASPECT_RATIO}
               onOpen={() => handleOpenFolder(folder)}
               onEdit={() => handleEdit(folder)}
               onDelete={() => handleDelete(folder)}
@@ -682,11 +685,13 @@ export default function SeedanceAssetLibraryPanel({
         </AssetFolderGrid>
       ) : (
         foldersLoading ? <div role="status" aria-label="虚拟人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
-          <AddVirtualGroupCard onClick={handleOpenCreateVirtualGroup} />
+          <AddVirtualGroupCard onClick={handleOpenCreateVirtualGroup} maxWidth="none" aspectRatio={ASSET_CARD_ASPECT_RATIO} />
           {virtualFolders.map((folder) => (
             <SeedanceFolderCard
               key={folder.id}
               {...folder}
+              maxWidth="none"
+              aspectRatio={ASSET_CARD_ASPECT_RATIO}
               onOpen={() => handleOpenFolder(folder)}
               onEdit={() => handleEdit(folder)}
               onDelete={() => handleDelete(folder)}

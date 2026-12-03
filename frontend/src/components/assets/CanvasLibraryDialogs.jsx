@@ -37,37 +37,89 @@ export function CanvasLibraryDialog({ title, busy, onClose, children, footer, fi
 export function CanvasLibraryDestinationDialog({ collection, selection, sourceFolderId, busy, onClose, onConfirm }) {
   const browser = useCanvasLibraryBrowser(collection);
   const { path, page, loading, error } = browser;
-  const [target, setTarget] = useState(null);
-  const radioName = useId();
   const forbidden = new Set(selection.filter((item) => item.type === 'folder').map((item) => item.id));
   forbidden.add(sourceFolderId);
-  const visibleFolders = page.items.filter((item) => item.type === 'folder' && !forbidden.has(item.id));
   const root = { id: collection.root_folder_id, name: '项目根目录' };
-  const targetPath = (item) => item.id === root.id ? root.name : [...path.map((entry, index) => index === 0 ? root.name : entry.name), item.name].join(' / ');
+
+  return (
+    <FolderDestinationDialog
+      title="移动到"
+      root={root}
+      path={path}
+      page={page}
+      loading={loading}
+      error={error}
+      busy={busy}
+      forbiddenIds={forbidden}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      onRoot={browser.root}
+      onBack={browser.back}
+      onEnter={browser.enter}
+      onRetry={browser.retry}
+      onMore={browser.more}
+    />
+  );
+}
+
+/**
+ * 通用目录目标选择视图。
+ * 2026-12-03：画布资产库与“我的资产”移动/复制/保存共用同一弹窗结构和交互。
+ */
+export function FolderDestinationDialog({
+  title,
+  root,
+  path,
+  page,
+  loading,
+  error,
+  busy,
+  forbiddenIds = new Set(),
+  onClose,
+  onConfirm,
+  onRoot,
+  onBack,
+  onEnter,
+  onRetry,
+  onMore,
+  targetLabel = '移动目标',
+  emptyText = '没有子文件夹',
+}) {
+  const radioName = useId();
+  const [target, setTarget] = useState(null);
+  const items = Array.isArray(page?.items) ? page.items : [];
+  const visibleFolders = items.filter((item) => item.type === 'folder' && !forbiddenIds.has(item.id));
+  const targetPath = (item) => {
+    if (item.id === root.id) return root.name;
+    const parents = path.slice(1).map((entry) => entry.name).filter(Boolean);
+    return [root.name, ...parents, item.name].filter(Boolean).join(' / ');
+  };
+
   const renderRow = (item, isRoot = false) => {
-    const disabled = busy || loading || Boolean(error) || forbidden.has(item.id);
+    const disabled = busy || loading || Boolean(error) || forbiddenIds.has(item.id);
     return <div key={item.id} className="flex items-center gap-[12px] rounded-[6px] px-[12px] py-[12px] hover:bg-white/5">
       <label className={`flex min-w-0 flex-1 items-center gap-[12px] ${disabled ? 'cursor-not-allowed opacity-30' : 'cursor-pointer'}`}>
         <Radio name={radioName} value={item.id} checked={target?.id === item.id} disabled={disabled} onChange={() => setTarget({ id: item.id, path: targetPath(item) })} />
         <Folder size={18} className="shrink-0" /><span className="truncate">{item.name}</span>
       </label>
-      {(!isRoot || path.length > 1) && <button type="button" disabled={disabled} aria-label={isRoot ? '浏览项目根目录' : `进入${item.name}`} onClick={() => isRoot ? browser.root() : browser.enter(item)} className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] text-white-60 disabled:opacity-30"><ChevronRight size={16} /></button>}
+      {(!isRoot || path.length > 1) && <button type="button" disabled={disabled} aria-label={isRoot ? '浏览根目录' : `进入${item.name}`} onClick={() => { setTarget(null); if (isRoot) onRoot?.(); else onEnter?.(item); }} className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] text-white-60 disabled:opacity-30"><ChevronRight size={16} /></button>}
     </div>;
   };
-  return <CanvasLibraryDialog fixedHeight radiusClass="rounded-[16px]" title="移动到" busy={busy} onClose={onClose} footer={<>
-    <p title={target?.path} className="mr-auto min-w-0 flex-1 self-center truncate text-[12px] text-white-60">移动目标：{target?.path || '请选择目标文件夹'}</p>
+
+  return <CanvasLibraryDialog fixedHeight radiusClass="rounded-[16px]" title={title} busy={busy} onClose={onClose} footer={<>
+    <p title={target?.path} className="mr-auto min-w-0 flex-1 self-center truncate text-[12px] text-white-60">{targetLabel}：{target?.path || '请选择目标文件夹'}</p>
     <Button variant="secondary" disabled={busy} onClick={onClose}>取消</Button>
-    <Button loading={busy} disabled={busy || loading || Boolean(error) || !target || forbidden.has(target.id)} onClick={() => onConfirm(target.id)}>确认</Button>
+    <Button loading={busy} disabled={busy || loading || Boolean(error) || !target || forbiddenIds.has(target.id)} onClick={() => onConfirm(target.id)}>确认</Button>
   </>}>
-    {path.length > 1 && <button type="button" aria-label="返回上一级" title="返回上一级" disabled={busy || loading} onClick={browser.back} className="mb-[12px] flex h-[24px] w-[24px] shrink-0 items-center justify-center self-start rounded-[6px] text-white-60 hover:text-white disabled:opacity-30"><ArrowLeft size={16} /></button>}
+    {path.length > 1 && <button type="button" aria-label="返回上一级" title="返回上一级" disabled={busy || loading} onClick={() => { setTarget(null); onBack?.(); }} className="mb-[12px] flex h-[24px] w-[24px] shrink-0 items-center justify-center self-start rounded-[6px] text-white-60 hover:text-white disabled:opacity-30"><ArrowLeft size={16} /></button>}
     <div role="group" aria-label="目标文件夹">
-      {path.length === 1 && !forbidden.has(root.id) && renderRow(root, true)}
+      {path.length === 1 && !forbiddenIds.has(root.id) && renderRow(root, true)}
       {!loading && !error && visibleFolders.map((item) => renderRow(item))}
     </div>
     {loading && <ListLoading />}
-    {error && <div role="alert">加载失败<Button variant="link" onClick={browser.retry}>重试</Button></div>}
-    {!loading && !error && visibleFolders.length === 0 && !page.next_cursor && <div role="status" className="flex min-h-[100px] flex-1 flex-col items-center justify-center gap-[12px] text-text-secondary"><FolderOpen size={64} strokeWidth={1} className="text-white/20" aria-hidden="true" /><p>没有子文件夹</p></div>}
-    {page.next_cursor && <Button disabled={busy || loading} onClick={browser.more}>加载更多</Button>}
+    {error && <div role="alert">{error}<Button variant="link" onClick={() => { setTarget(null); onRetry?.(); }}>重试</Button></div>}
+    {!loading && !error && visibleFolders.length === 0 && !page?.next_cursor && <div role="status" className="flex min-h-[100px] flex-1 flex-col items-center justify-center gap-[12px] text-text-secondary"><FolderOpen size={64} strokeWidth={1} className="text-white/20" aria-hidden="true" /><p>{emptyText}</p></div>}
+    {page?.next_cursor && <Button disabled={busy || loading} onClick={onMore}>加载更多</Button>}
   </CanvasLibraryDialog>;
 }
 

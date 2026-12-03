@@ -44,11 +44,16 @@ function formatShanghaiDate(timestamp) {
  * 后端游标分页追加后仍调用同一函数，避免同一天出现多个日期标题。
  */
 export function groupHistoryItemsByCompletedDate(items = []) {
+  return groupAssetsByDate(items, 'completed_at', UNKNOWN_DATE_LABEL);
+}
+
+/** 按指定时间字段倒序排列，以上海自然日合并分页后的资产。 */
+export function groupAssetsByDate(items = [], field = 'deleted_at', unknownLabel = '移入时间未知') {
   const sortedItems = items
     .map((item, index) => ({
       item,
       index,
-      timestamp: parseCompletedAt(item?.completed_at),
+      timestamp: parseCompletedAt(item?.[field]),
     }))
     .sort((left, right) => {
       if (left.timestamp == null && right.timestamp == null) return left.index - right.index;
@@ -60,7 +65,7 @@ export function groupHistoryItemsByCompletedDate(items = []) {
 
   const groups = new Map();
   for (const { item, timestamp } of sortedItems) {
-    const date = timestamp == null ? UNKNOWN_DATE_LABEL : formatShanghaiDate(timestamp);
+    const date = timestamp == null ? unknownLabel : formatShanghaiDate(timestamp);
     if (!groups.has(date)) groups.set(date, []);
     groups.get(date).push(item);
   }

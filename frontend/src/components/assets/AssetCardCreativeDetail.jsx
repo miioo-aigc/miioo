@@ -45,6 +45,7 @@ export default function AssetCardCreativeDetail({
         lastFrame={asset.lastFrame}
         sound={asset.sound}
         createdAt={asset.createdAt}
+        deletedAt={asset.deletedAt}
         onDownload={onDownload}
         refImages={asset.refImages || []}
         onClose={onClose}
@@ -80,6 +81,7 @@ export default function AssetCardCreativeDetail({
           resolution: asset.resolution,
           refImages: asset.refImages,
           createdAt: asset.createdAt,
+          deletedAt: asset.deletedAt,
         }}
         onClose={onClose}
         onDownload={onDownload}

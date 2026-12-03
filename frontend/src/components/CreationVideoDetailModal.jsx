@@ -22,6 +22,7 @@
  *   2026-10-09                                       参考视频抽帧使用本地媒体代理，生产地址保持不变
  */
 import { useMediaPlayback } from '../hooks/useMediaPlayback';
+import DeletedTimeRow from './DeletedTimeRow';
 import MediaLoadStatus from './feedback/MediaLoadStatus';
 import VideoEditIcon from './video-edit/VideoEditIcon';
 
@@ -280,6 +281,7 @@ export default function CreationVideoDetailModal({
   lastFrame = '',
   sound,
   createdAt = '',
+  deletedAt,
   onDownload,
   onDelete,
   favorited = false,
@@ -630,7 +632,7 @@ export default function CreationVideoDetailModal({
             </div>
 
             {/* AI generation time */}
-            {createdAt && (
+            {createdAt && !deletedAt && (
               <>
                 <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
                 <div className="flex flex-row items-center justify-start w-[340px] py-[16px] px-[20px] gap-[4px] shrink-0 bg-[#161616]">
@@ -643,7 +645,7 @@ export default function CreationVideoDetailModal({
                 </div>
               </>
             )}
-
+              <DeletedTimeRow value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} />
               <div className="h-[1px] shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
             </div>
 

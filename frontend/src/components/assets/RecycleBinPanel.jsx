@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
+import Button from '../ui/Button';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import RecycleBinCard from './RecycleBinCard';
+import AssetFolderGrid from './AssetFolderGrid';
+import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
+import { groupAssetsByDate } from '../../utils/historyTimeline';
 
 export default function RecycleBinPanel({ accountKey, api = defaultAssetManagementApi }) {
+  const selectionAnchor = useAssetSelectionAnchor();
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [selected, setSelected] = useState(new Set());
@@ -20,6 +25,7 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   const [dialog, setDialog] = useState(null);
   const requestId = useRef(0);
   const chosen = useMemo(() => selectedItems(items, selected), [items, selected]);
+  const timeline = useMemo(() => groupAssetsByDate(items), [items]);
 
   const load = useCallback(async ({ append = false, pageCursor } = {}) => {
     const id = ++requestId.current;
@@ -82,22 +88,23 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   }
 
   return (
-    <section className={panelShell} aria-label="回收站">
-      <div className="flex min-h-[48px] flex-wrap items-center px-6">
-        {chosen.length > 0 ? (
-          <AssetBatchActions className="ml-auto" count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
+    <section className={panelShell} aria-label="回收站" onClickCapture={selectionAnchor.onClickCapture} onKeyDownCapture={selectionAnchor.onKeyDownCapture}>
+      <div className="flex min-h-[48px] shrink-0 flex-wrap items-center gap-[24px] px-[24px] py-[8px]">
+        <p className="text-[14px] leading-[24px] text-text-secondary">回收站为您保存最多近30天的已删除资产，超出时间范围的将自动清除，您可以现在直接<Button variant="link" disabled={!items.length || busy} onClick={() => setDialog({ type: 'empty' })} className="!inline-flex !h-auto align-baseline">清空回收站</Button>，来节省磁盘资源。</p>
+          <AssetBatchActions anchor={selectionAnchor.anchor} count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
             <BatchTextAction icon={<RotateCcw size={16} />} disabled={busy} onClick={restore}>恢复</BatchTextAction>
             <BatchTextAction icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'purge' })}>彻底删除</BatchTextAction>
           </AssetBatchActions>
-        ) : (
-          <BatchTextAction className="ml-auto" icon={<Trash2 size={16} />} disabled={!items.length || busy} dangerOnHover onClick={() => setDialog({ type: 'empty' })}>清空回收站</BatchTextAction>
-        )}
       </div>
       {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
       <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText="回收站为空" onRetry={() => load()}>
-        <div className={contentShell}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-            {items.map((item) => {
+        <div className={contentShell} style={{ paddingTop: 8 }}>
+          <div className="flex flex-col gap-[16px]">
+            {timeline.map((group) => (
+              <section key={group.date} aria-label={group.date}>
+                <h2 className="mb-[8px] text-[14px] font-normal leading-[20px] text-white/60">{group.date}</h2>
+                <AssetFolderGrid>
+            {group.items.map((item) => {
               const key = stableKey(item);
               return (
                 <RecycleBinCard
@@ -108,6 +115,9 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
                 />
               );
             })}
+                </AssetFolderGrid>
+              </section>
+            ))}
           </div>
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>

@@ -1,5 +1,7 @@
 ## 2026-12-04 编辑恢复与资产动作
 
+旧创作页已退役：默认入口切会话；旧结果/空态/工具栏/生成Hook及专属任务快照工具删除。共享CreationTabBar、CreationEmptyIcons独立保留，资产历史和输入/卡片/详情消费者不变。详见docs/creation/legacy-retirement-2026-12-04.md。
+
 AssetAudioEditAction最新职责：服务端today_recent目标请求、Session/Turn受理校验、账号/来源隔离日志与原请求查询；CreationConversationEntry负责受理目标记忆及既有pushState/popstate导航，不新增路由库。
 
 - CreationEditJournal：账号/源结果/编辑模式隔离的请求身份持久化和findEdit查询包装；不保存可重放请求体。

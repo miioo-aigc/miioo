@@ -43,15 +43,3 @@ test('后端失败或未明确确认成功时拒绝清空', async () => {
     await assert.rejects(api.apiHideCreationHistory('video'));
   }
 });
-
-test('页面首屏和后续分页均过滤隐藏记录，成功后使旧请求与缓存失效', () => {
-  const page = readFileSync(new URL('../src/pages/CreationPage.jsx', import.meta.url), 'utf8');
-  assert.equal((page.match(/requestParams.exclude_hidden = true/g) || []).length, 2);
-  assert.doesNotMatch(page, /if \(tab !== 'video'\) requestParams.exclude_hidden/);
-  const start = page.indexOf('async function handleClearHistory');
-  const handler = page.slice(start, page.indexOf('generateCreation: handleGenerate', start));
-  assert.match(handler, /await apiHideCreationHistory\(activeTab\)/);
-  assert.match(handler, /if \(!visit.isCurrent\(\)\) return/);
-  assert.match(handler, /invalidateHistory\(activeTab\)/);
-  assert.match(page, /historyRequestsRef.current\[tab\] = null/);
-});

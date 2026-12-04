@@ -1,4 +1,4 @@
-import { CreationTabBar } from '../creation/CreationToolbar';
+import { CreationTabBar } from '../creation/CreationTabBar';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";

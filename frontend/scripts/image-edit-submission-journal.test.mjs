@@ -45,26 +45,28 @@ async function load() {
   return module.namespace;
 }
 const input = { owner: '甲', scope: 'subject:p:s', sourceId: 'source', mode: 'inpaint', requestId: 'request-1' };
-test('刷新后阻止相同账号同源同模式；其他账号隔离；回执留存及精确清理', async () => {
+test('刷新后相同账号同源同模式可替换旧记录；其他账号隔离；回执留存及精确清理', async () => {
   const api = await load();
   const record = await api.reserveImageEditSubmission(input);
   const reloaded = await load();
-  await assert.rejects(reloaded.reserveImageEditSubmission({ ...input, scope: 'subject:owner:甲:p:s' }), /未核清/);
-  await assert.rejects(reloaded.reserveImageEditSubmission({ ...input, requestId: 'request-2' }), /未核清/);
+  const replaced = await reloaded.reserveImageEditSubmission({ ...input, scope: 'subject:owner:甲:p:s', requestId: 'request-2' });
+  assert.equal(replaced.requestId, 'request-2');
+  assert.equal(records.get(record.id).requestId, 'request-2');
   const other = await reloaded.reserveImageEditSubmission({ ...input, owner: '乙' });
   assert.notEqual(other.id, record.id);
-  await api.recordImageEditReceipt(record, { accepted: { task_id: 'task-1' } });
+  await api.recordImageEditReceipt(replaced, { accepted: { task_id: 'task-1' } });
   assert.equal(records.get(record.id).accepted.task_id, 'task-1');
   await assert.rejects(api.finishImageEditSubmission({ ...record, requestId: 'wrong' }), /不一致/);
   assert.ok(records.has(record.id));
-  await api.finishImageEditSubmission(record);
+  await api.finishImageEditSubmission(replaced);
   assert.ok(records.has(other.id));
   await api.reserveImageEditSubmission(input);
 });
-test('损坏记录不当作空记录；存储不可用不放行', async () => {
+test('损坏历史记录可被新提交替换；存储不可用仍不发送', async () => {
   const api = await load();
   records.set(JSON.stringify([input.owner, input.scope, input.sourceId, input.mode]), null);
-  await assert.rejects(api.reserveImageEditSubmission(input), /未核清/);
+  await api.reserveImageEditSubmission(input);
+  assert.equal(records.get(JSON.stringify([input.owner, input.scope, input.sourceId, input.mode])).requestId, input.requestId);
   unavailable = true;
   await assert.rejects(api.reserveImageEditSubmission(input), /尚未发送/);
   unavailable = false;

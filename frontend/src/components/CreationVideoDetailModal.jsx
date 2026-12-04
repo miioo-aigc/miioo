@@ -25,6 +25,7 @@ import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
  *   2026-10-09                                       参考视频抽帧使用本地媒体代理，生产地址保持不变
  */
 import { useMediaPlayback } from '../hooks/useMediaPlayback';
+import DeletedTimeRow from './DeletedTimeRow';
 import MediaLoadStatus from './feedback/MediaLoadStatus';
 import VideoEditIcon from './creation/CreationDetailEditIcon';
 
@@ -120,7 +121,7 @@ function ReferenceVideoCard({ vidUrl }) {
     <>
       <div
         ref={cardRef}
-        className="rounded-md overflow-clip w-full aspect-square bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] cursor-pointer"
+        className="rounded-[6px] overflow-clip w-full aspect-square bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] cursor-pointer"
         style={previewUrl ? { backgroundImage: `url(${previewUrl})`, backgroundSize: 'cover', backgroundPosition: '50%' } : {}}
         onMouseEnter={() => {
           hoverTimerRef.current = setTimeout(() => {
@@ -285,6 +286,7 @@ export default function CreationVideoDetailModal({
   lastFrame = '',
   sound,
   createdAt = '',
+  deletedAt,
   onDownload,
   onSaveToAsset,
   onDelete,
@@ -292,6 +294,12 @@ export default function CreationVideoDetailModal({
   frameResultDestination = null,
   historyMode = false,
   onAddToCanvas,
+  showDownload = true,
+  showDelete = true,
+  showEditActions = !historyMode,
+  deleteTitle = '确认删除',
+  deleteDescription = '删除后无法恢复，确定要删除这个视频吗？',
+  deleteConfirmText = '确认删除',
 }) {
   console.log('CreationVideoDetailModal props:', { videoUrl, posterUrl, prompt, model, ratio, resolution, duration });
 
@@ -352,7 +360,7 @@ export default function CreationVideoDetailModal({
       onClick={onClose}
     >
       <div
-        className="flex flex-col overflow-hidden rounded-2xl h-fit [box-shadow:#00000099_-10px_24px_64px] bg-[#161616] border border-solid border-[#FFFFFF14]" style={{ width: `${modalW}px`, height: `${modalH}px`, transform: `scale(${modalScale})`, transformOrigin: 'center center' }}
+        className="flex flex-col overflow-hidden rounded-large h-fit [box-shadow:#00000099_-10px_24px_64px] bg-[#161616] border border-solid border-[#FFFFFF14]" style={{ width: `${modalW}px`, height: `${modalH}px`, transform: `scale(${modalScale})`, transformOrigin: 'center center' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -411,9 +419,9 @@ export default function CreationVideoDetailModal({
           <div className="w-[360px] flex flex-col min-h-0 h-full shrink-0 bg-[#161616] border-l border-l-solid border-l-[#FFFFFF0F]">
             {!historyMode && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] ">
               <div className="flex items-center gap-[8px]">
-                <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />
+                {!deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} /><PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} /></div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
             </div>}
 
             {/* Scrollable content area */}
@@ -429,7 +437,7 @@ export default function CreationVideoDetailModal({
                     <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
                       首帧
                     </div>
-                    <div className="rounded-md overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
+                    <div className="rounded-[6px] overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
                       {getFrameImageUrl(firstFrameImage) ? (
                         <AsyncImagePreview retryOnError={false} visual
                           src={getFrameImageUrl(firstFrameImage)}
@@ -446,7 +454,7 @@ export default function CreationVideoDetailModal({
                     <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
                       尾帧
                     </div>
-                    <div className="rounded-md overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
+                    <div className="rounded-[6px] overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
                       {getFrameImageUrl(lastFrameImage) ? (
                         <AsyncImagePreview retryOnError={false} visual
                           src={getFrameImageUrl(lastFrameImage)}
@@ -543,8 +551,8 @@ export default function CreationVideoDetailModal({
 
             {/* Generation params */}
 
-            <div className="px-[20px] pt-[8px] pb-[16px]"><CreationConversationPromptTags detail timestamp={createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'video', model, ratio, resolution, duration }} extraTags={[(refModeLabel || refMode) && formatReferenceMode(refMode, refModeLabel), sound !== undefined ? (sound ? '有声音' : '无声音') : null]} /></div>
-            </CreationDetailScrollArea>
+            <div className="px-[20px] pt-[8px] pb-[16px]"><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'video', model, ratio, resolution, duration }} extraTags={[(refModeLabel || refMode) && formatReferenceMode(refMode, refModeLabel), sound !== undefined ? (sound ? '有声音' : '无声音') : null]} /></div>
+            <DeletedTimeRow value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
 
             {historyMode && <div
               style={{
@@ -555,7 +563,7 @@ export default function CreationVideoDetailModal({
               <AddToCanvasButton onClick={onAddToCanvas} />
             </div>}
 
-            {!historyMode && <div
+            {!historyMode && showEditActions && <div
               style={{
                 display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0,
                 width: '100%', padding: '16px 20px 16px', boxSizing: 'border-box',
@@ -596,9 +604,9 @@ export default function CreationVideoDetailModal({
     {!historyMode && frameOpen && <VideoFrameModal key={originalVideoUrl || videoUrl} videoUrl={videoUrl} originalVideoUrl={originalVideoUrl || videoUrl} sourceAsset={sourceAsset} resultDestination={frameResultDestination} onClose={() => setFrameOpen(false)} />}
     {!historyMode && confirmDelete && (
       <ConfirmDialog
-        title="确认删除"
-        description="删除后无法恢复，确定要删除这个视频吗？"
-        confirmText="确认删除"
+        title={deleteTitle}
+        description={deleteDescription}
+        confirmText={deleteConfirmText}
         onConfirm={() => {
           setConfirmDelete(false);
           onDelete?.();

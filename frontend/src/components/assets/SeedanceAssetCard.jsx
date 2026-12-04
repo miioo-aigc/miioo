@@ -9,6 +9,7 @@ import { createVideoFirstFrame } from './SeedanceUploadValidation';
 import DotsLoading from '../DotsLoading';
 import AsyncImagePreview from '../AsyncImagePreview';
 import AssetLibraryPlayer from './AssetLibraryPlayer';
+import AssetMediaCardShell from './AssetMediaCardShell';
 import { DeleteIcon } from '../ui';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -16,7 +17,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
 function getReviewState(asset) {
   const status = String(asset?.status || '').trim().toLowerCase();
   if (['active', 'approved', 'success', 'succeeded', 'completed', 'complete', 'ready', 'done'].includes(status)) return 'approved';
-  if (['failed', 'rejected', 'reject', 'invalid', 'error'].includes(status)) return 'rejected';
+  if (['failed', 'rejected', 'reject', 'invalid', 'expired', 'revoked', 'error'].includes(status)) return 'rejected';
   return 'pending';
 }
 
@@ -90,6 +91,7 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
   asset,
   onPreview,
   onDelete,
+  onReauthenticate,
   onClick,
   selected = false,
   disabled = false,
@@ -101,7 +103,6 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
   lazyVideoPreview = false,
 }) {
   const [generatedPoster, setGeneratedPoster] = useState(null);
-  const [isHovered, setIsHovered] = useState(false);
   const [failedMediaUrls, setFailedMediaUrls] = useState(() => new Set());
   const assetType = getAssetType(asset);
   const isVideo = assetType === 'video';
@@ -133,35 +134,58 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
   };
 
   return (
-    <div
-      style={{ width, height: aspectRatio ? undefined : height, aspectRatio, maxWidth: '100%', flex: width === '100%' ? '1 1 auto' : `0 0 ${width}`, minWidth: 0, borderRadius: '8px', position: 'relative', overflow: 'hidden', cursor: disabled ? 'not-allowed' : canPreview || onClick ? 'pointer' : 'default', boxSizing: 'border-box', background: '#1A1A1A', opacity: disabled ? 0.6 : 1 }}
-      title={asset.name || undefined}
-      onClick={handleClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+    <AssetMediaCardShell
+      itemLabel={asset.name || '媒体素材'}
+      selected={selected}
+      onActivate={!disabled && (onClick || showSelection) ? handleClick : undefined}
+      onToggleSelect={showSelection ? handleClick : undefined}
+      activateLabel={showSelection ? `${selected ? '取消选择' : '选择'}${asset.name || '媒体素材'}` : `查看${asset.name || '媒体素材'}`}
+      ariaPressed={showSelection ? selected : undefined}
+      width={width}
+      height={height}
+      aspectRatio={aspectRatio}
+      style={{
+        maxWidth: '100%',
+        flex: width === '100%' ? '1 1 auto' : `0 0 ${width}`,
+        minWidth: 0,
+        boxSizing: 'border-box',
+        background: '#1A1A1A',
+        opacity: disabled ? 0.6 : 1,
+      }}
+      renderOverlay={({ hovered }) => showActions && hovered ? (
+        <div style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 3, display: 'flex', alignItems: 'center', gap: '6px' }} onClick={(event) => event.stopPropagation()}>
+          {canPreview && reviewState === 'approved' ? <button type="button" aria-label={`放大查看${asset.name ? ` ${asset.name}` : ''}`} onClick={() => onPreview?.(asset)} style={{ width: '24px', height: '24px', padding: 0, border: 0, borderRadius: '6px', background: '#00000099', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><PreviewIcon /></button> : null}
+          <button type="button" aria-label={`删除${asset.name ? ` ${asset.name}` : ''}`} onClick={() => onDelete?.(asset)} style={{ width: '24px', height: '24px', padding: 0, border: 0, borderRadius: '6px', background: '#00000099', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><DeleteIcon /></button>
+        </div>
+      ) : null}
     >
-      {isVideo && normalizedVideoUrl && (!lazyVideoPreview || isHovered) ? (
-        <AssetLibraryPlayer src={normalizedVideoUrl} poster={posterUrl || undefined} label={asset.name || '视频素材'} muted hovered={isHovered} controls={false} objectFit="cover"
+      {({ hovered }) => (
+        <>
+      {isVideo && normalizedVideoUrl && (!lazyVideoPreview || hovered) ? (
+        <AssetLibraryPlayer src={normalizedVideoUrl} poster={posterUrl || undefined} label={asset.name || '视频素材'} muted hovered={hovered} controls={false} objectFit="cover"
           onError={() => setFailedMediaUrls(current => current.has(videoUrl) ? current : new Set([...current, videoUrl]))} />
       ) : isAudio ? (
         <AssetLibraryPlayer type="audio" src={normalizeImageUrl(asset.source_url || asset.preview_url)} label={asset.name || '音频素材'} />
       ) : normalizedImageUrl ? (
-        <AsyncImagePreview visual plain src={normalizedImageUrl} fallbackSrc={imageUrls.length > 1 ? normalizeImageUrl(imageUrls.at(-1)) : undefined} alt={asset.name || '图片素材'} />
+        <AsyncImagePreview
+          visual
+          plain
+          src={normalizedImageUrl}
+          fallbackSrc={imageUrls.length > 1 ? normalizeImageUrl(imageUrls.at(-1)) : undefined}
+          alt={asset.name || '图片素材'}
+          imageStyle={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
       ) : lazyVideoPreview && isVideo ? <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">视频</div> : lazyVideoPreview ? <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">预览暂不可用</div> : null}
 
       {isUploading || reviewState !== 'approved' ? (
         <div style={{ position: 'absolute', inset: 0, zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#00000099', pointerEvents: 'none' }}>
-          {isUploading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>上传中，请勿离开</span></div> : reviewState === 'rejected' ? <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>审核未通过</span> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>审核中</span></div>}
+          {isUploading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>上传中，请勿离开</span></div> : reviewState === 'rejected' ? <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}><span style={{ fontFamily: FONT, fontSize: '14px', color: '#FFFFFF' }}>{['expired', 'revoked', 'invalid'].includes(String(asset?.status || '').toLowerCase()) ? '认证已失效' : '审核未通过'}</span>{onReauthenticate && <button type="button" onClick={(event) => { event.stopPropagation(); onReauthenticate(asset); }} style={{ border: '1px solid #2DC3E1', borderRadius: '6px', background: '#2DC3E122', color: '#FFFFFF', padding: '5px 10px', cursor: 'pointer' }}>重新认证</button>}</div> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>认证中</span></div>}
         </div>
       ) : null}
 
-      {showSelection ? <div style={{ position: 'absolute', top: '8px', left: '8px', zIndex: 3, width: '18px', height: '18px', borderRadius: '4px', border: selected ? '1px solid #2DC3E1' : '1px solid rgba(255,255,255,0.5)', background: selected ? '#2DC3E1' : 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{selected ? <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4L3.5 6.5L9 1" stroke="#000" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}</div> : null}
-
-      {showActions && isHovered ? <div style={{ position: 'absolute', right: '12px', bottom: '12px', zIndex: 3, display: 'flex', alignItems: 'center', gap: '6px' }} onClick={(event) => event.stopPropagation()}>
-        {canPreview && reviewState === 'approved' ? <button type="button" aria-label={`放大查看${asset.name ? ` ${asset.name}` : ''}`} onClick={() => onPreview?.(asset)} style={{ width: '24px', height: '24px', padding: 0, border: 0, borderRadius: '6px', background: '#00000099', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><PreviewIcon /></button> : null}
-        <button type="button" aria-label={`删除${asset.name ? ` ${asset.name}` : ''}`} onClick={() => onDelete?.(asset)} style={{ width: '24px', height: '24px', padding: 0, border: 0, borderRadius: '6px', background: '#00000099', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><DeleteIcon /></button>
-      </div> : null}
-    </div>
+        </>
+      )}
+    </AssetMediaCardShell>
   );
 });
 

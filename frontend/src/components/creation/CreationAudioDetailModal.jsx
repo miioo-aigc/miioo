@@ -1,3 +1,4 @@
+import DeletedTimeRow from '../DeletedTimeRow';
 import CreationAudioSpeedModal from './CreationAudioSpeedModal';
 import CreationAudioTrimModal from './CreationAudioTrimModal';
 import CreationDetailScrollArea from './CreationDetailScrollArea';
@@ -84,7 +85,9 @@ export default function CreationAudioDetailModal({
   advancedEnabled = false,
   voiceName = '',
   voiceId = '',
+  voiceOriginLabel = '',
   createdAt = '',
+  deletedAt,
   onDownload,
   onTrim,
   onSpeed,
@@ -92,7 +95,13 @@ export default function CreationAudioDetailModal({
   onSaveToAsset,
   onDelete,
   historyMode = false,
+  showEditActions = !historyMode && !deletedAt,
   onAddToCanvas,
+  showDownload = true,
+  showDelete = true,
+  deleteTitle = '确认删除',
+  deleteDescription = '删除后无法恢复，确定要删除这段配音吗？',
+  deleteConfirmText = '确认删除',
 }) {
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
   const audioRef = useRef(null);
@@ -200,9 +209,9 @@ export default function CreationAudioDetailModal({
             <div style={{ width: '360px', display: 'flex', flexDirection: 'column', minHeight: 0, flexShrink: 0, background: '#161616', borderLeft: '1px solid #FFFFFF0F', color: '#FFFFFF', position: 'relative' }}>
               {!historyMode && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', backgroundColor: '#161616' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />
+                  {!deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} /><PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} /></div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
               </div>}
               <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
             <CreationDetailScrollArea>
@@ -227,9 +236,9 @@ export default function CreationAudioDetailModal({
 
 
 
-                <section style={{ padding: '6px 20px 12px' }}><CreationConversationPromptTags detail timestamp={createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'dubbing', model, speed, pitch, volume, edit_type, edit_mode, metadata_json, start_time, end_time }} extraTags={[voiceDisplayName, audioDuration ? formatDuration(audioDuration) : null]} /></section>
-              </CreationDetailScrollArea>
-              {!historyMode && <div className="shrink-0  bg-[#161616] px-[20px] py-[16px]">
+                <section style={{ padding: '6px 20px 12px' }}><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'dubbing', model, speed, pitch, volume, edit_type, edit_mode, metadata_json, start_time, end_time }} extraTags={[voiceDisplayName, voiceOriginLabel, audioDuration ? formatDuration(audioDuration) : null]} /></section>
+              <DeletedTimeRow value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
+              {!historyMode && showEditActions && <div className="shrink-0  bg-[#161616] px-[20px] py-[16px]">
 
                 <div className="grid w-full grid-cols-4 gap-[8px]">
                   {['截取', '变速'].map((label) => <button key={label} type="button" aria-label={label} title={label}
@@ -247,7 +256,7 @@ export default function CreationAudioDetailModal({
           </div>
         </div>
       </div>
-      {!historyMode && confirmDelete && <ConfirmDialog title="确认删除" description="删除后无法恢复，确定要删除这段配音吗？" confirmText="确认删除" onConfirm={() => { setConfirmDelete(false); onDelete?.(); }} onCancel={() => setConfirmDelete(false)} zIndex={1100} />}
+      {!historyMode && confirmDelete && <ConfirmDialog title={deleteTitle} description={deleteDescription} confirmText={deleteConfirmText} onConfirm={() => { setConfirmDelete(false); onDelete?.(); }} onCancel={() => setConfirmDelete(false)} zIndex={1100} />}
     </>
   );
 }

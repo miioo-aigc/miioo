@@ -5,6 +5,7 @@ import { showGlobalToast } from '../../stores/toastStore';
 import { getCanvasFailureReason } from './CanvasFailureFeedback';
 import { apiEnableCanvasShare } from '../../api/canvas';
 import { copyCanvasShareLink, enableAndCopyCanvasShare } from './CanvasShareLink';
+import { isLiveMaterialOnlySaveFailure } from './CanvasLiveMaterialAvailability';
 
 export function useCanvasFileActions({ nodes, setNodes, name, flowInstance, canvasId }) {
   const inputRef = useRef(null);
@@ -36,7 +37,10 @@ export function useCanvasFileActions({ nodes, setNodes, name, flowInstance, canv
   const reportSaveError = useCallback((error) => {
     const token = scope.current;
     if (!token) return;
-    showGlobalToast('error', '画布保存失败：' + getCanvasFailureReason(error) + '。建议下载画布文件，备份最新进度，请勿刷新或离开。', {
+    const reason = isLiveMaterialOnlySaveFailure(error)
+      ? '服务端暂未允许保存这些历史真人素材，请先下载画布备份；不要刷新或离开'
+      : getCanvasFailureReason(error) + '。建议下载画布文件，备份最新进度，请勿刷新或离开';
+    showGlobalToast('error', '画布保存失败：' + reason + '。', {
       action: { label: '下载画布', onClick: () => {
         if (scope.current === token) return latestExport.current?.();
       } },

@@ -1,0 +1,373 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html { scroll-behavior: smooth; }
+body { @apply bg-white text-slate-900 antialiased dark:bg-[#0d0d12] dark:text-slate-100; }
+
+/* ─── 隐藏滚动条（仍可滚动）─────────────────────────────────────────────
+   用于手机上一行放不下、需要横向滚动查看的窄条（如 Feature02 英文版 Tab 栏）。 */
+.no-scrollbar {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* 旧版 Edge */
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome / Safari */
+}
+
+/* ─── Scroll-reveal (React Bits AnimatedContent-style: rise-in + fade, one-shot) ──
+   `<ScrollReveal>` toggles `.sr-in` on the element once it scrolls into view
+   (IntersectionObserver); CSS then plays the reveal. No dependencies, and only
+   opacity + transform animate (compositor-friendly). Motion is intentionally NOT
+   gated on prefers-reduced-motion, matching the hero's AnimateText (site preference). */
+.sr {
+  opacity: 0;
+  transform: translateY(100px);
+}
+/* Transition lives on the revealed state, so it resets instantly when it leaves
+   view (ready to replay) and animates in each time it re-enters. */
+.sr-in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--sr-delay, 0ms);
+}
+
+/* ─── Feature04 CTA "浮光掠影" (gleam) ──────────────────────────────────
+   A soft white band sweeps across the black button — but only while the button
+   is hovered, and it starts immediately (faster than the original 3s loop).
+   The design's static white linear-gradient layer is the mid-frame of this sweep. */
+@keyframes fx-gleam {
+  0% { transform: translateX(-140%); }
+  60% { transform: translateX(140%); }
+  100% { transform: translateX(140%); }
+}
+.btn-gleam {
+  background-image: linear-gradient(
+    66.67deg,
+    rgba(255, 255, 255, 0) 15.82%,
+    rgba(255, 255, 255, 0.3) 46.16%,
+    rgba(255, 255, 255, 0) 77.46%
+  );
+  transform: translateX(-140%);
+  opacity: 0;
+}
+.group:hover .btn-gleam {
+  opacity: 1;
+  animation: fx-gleam 2.0s ease-in-out infinite;
+}
+/* 暗色下按钮反色成白底，白色扫光会看不见，这里换成暗色的一道。 */
+.dark .btn-gleam {
+  background-image: linear-gradient(
+    66.67deg,
+    rgba(0, 0, 0, 0) 15.82%,
+    rgba(0, 0, 0, 0.18) 46.16%,
+    rgba(0, 0, 0, 0) 77.46%
+  );
+}
+
+/* ─── Feature04 image carousel — "sweep away up-right" transition ───────────
+   Verified against the Paper mid-state (p-E-1/2P31-1): the incoming image is
+   already part-visible while the outgoing one sits lifted 72px right + 48px up —
+   i.e. the outgoing image sweeps away up-right and REVEALS the incoming one
+   beneath it (the incoming image is never slid, it just develops in place).
+   The exit is one continuous move with no hold: the outgoing image travels
+   up-right and off the frame, accelerating the whole way, clipped by the
+   section's overflow-hidden.
+   Stacked layers: the leaving image sits on top (z-3) so it sweeps over the
+   incoming one (z-2); idle images stay hidden (opacity 0). */
+.f4-img {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.f4-img.is-current {
+  opacity: 1;
+  z-index: 2;
+}
+.f4-img.is-leaving {
+  opacity: 0;
+  z-index: 3;
+}
+
+/* Reduced motion: fall back to a plain opacity cross-fade (no spatial movement). */
+@media (prefers-reduced-motion: reduce) {
+  .f4-img {
+    transition: opacity 1000ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .f4-img.is-current {
+    animation: fx-f4-enter 1100ms ease-out both;
+  }
+  /* Two animations on one element: they touch different properties, so they run
+     side by side — the position curve can accelerate hard without dragging the
+     fade along with it. */
+  .f4-img.is-leaving {
+    animation:
+      fx-f4-exit-move 500ms cubic-bezier(0.55, 0, 1, 0.45) both,
+      fx-f4-exit-fade 500ms cubic-bezier(0.45, 0, 1, 0.35) both;
+  }
+}
+
+/* Incoming image: no transform — it develops in place at the resting spot while
+   the outgoing image sweeps off it. Starts part-way visible (50%) rather than
+   from 0, so the incoming image is never a barely-there ghost. The jump 0 → 50%
+   at swap time is fully hidden: the outgoing image still covers it opaquely. */
+@keyframes fx-f4-enter {
+  0% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Outgoing image — position: one continuous sweep to the upper-right and out of
+   frame over 500ms on a steep ease-in, `cubic-bezier(0.55, 0, 1, 0.45)` (half the
+   travel happens in the last ~30% of the time), so it creeps then whips away
+   rather than being pushed. 100% is exactly one image-width right, which already
+   clears the right edge in every case where the image bleeds off it. Vertical
+   travel is deliberately modest — the frame is 724px tall but the image must
+   travel ~1600px sideways to clear the right edge, so a steeper diagonal would
+   just eat the image against the top clip. */
+@keyframes fx-f4-exit-move {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, -160px, 0);
+  }
+}
+
+/* Outgoing image — opacity: stays fully opaque just long enough to clear the
+   incoming image (so the reveal is clean), then dissolves on its own steep
+   ease-in so it shares the position curve's rhythm: almost unchanged, then gone.
+   Two deliberate deviations from the position curve. The hold is shorter (20%)
+   to buy the fade some runway, and the curve is a notch gentler — opacity has a
+   much smaller range to cover, so the position curve verbatim would leave the
+   image ~98% opaque at the 25% mark and cram the whole fade into the last few
+   frames. */
+@keyframes fx-f4-exit-fade {
+  0%,
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ─── Feature03 ScrollingGallery — 横向无限滚动画廊 ──────────────────────
+   滚动与无缝环绕由组件内的 requestAnimationFrame 驱动（见 scrolling-gallery.tsx），
+   以便自动滚动与手动拖拽共用同一个 offset。这里只负责两侧淡出遮罩，让卡片在边缘
+   柔和进出而不是硬切。 */
+.gallery-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 6%,
+    #000 94%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 6%,
+    #000 94%,
+    transparent 100%
+  );
+}
+
+/* ─── Feature03 滚动带的点阵背景 ─────────────────────────────────────────
+   这块图案原先由 Paper Shaders 的 DotGrid 绘制，但它是个纯静态图案（片元着色器没有
+   时间输入，库的 speed 因此默认为 0，挂载后只画一帧就停掉 rAF），却占着页面里有限的
+   WebGL 上下文名额；而库不处理 webglcontextlost，上下文一旦被浏览器没收就再也画不
+   回来（拖动画廊时的点阵消失就是这么来的）。换成等价的 CSS 后不再持有任何上下文。
+   参数与着色器一一对应：12px 网格、每格中心一个圆点、圆心半径 0.6px、纯白 20% 不
+   透明度；羽化范围也照搬着色器里的 fwidth 平滑区间（0.1px 处仍是实心，1.1px 处完全
+   透明）。着色器的 fit=none / scale=1 / offset=0，图案从画布原点起算，因此 CSS 的
+   平铺起点（background-position 默认 0 0）与它对齐。 */
+.f3-dotgrid {
+  background-image: radial-gradient(
+    circle at 6px 6px,
+    rgba(255, 255, 255, 0.2) 0.1px,
+    rgba(255, 255, 255, 0) 1.1px
+  );
+  background-size: 12px 12px;
+}
+
+/* ─── Feature03 画布节点动画 —— 输入框打字光标 ─────────────────────────
+   「打字输入」阶段在文本末尾显示的闪烁光标。 */
+@keyframes cn-caret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* ─── Feature03 音频卡 —— 播放中的波形跳动 ────────────────────────────────
+   一根柱子的伸缩循环（见 canvas-nodes/AudioPlayback.tsx）。每根柱子用的是同一组
+   关键帧，但时长和起始相位各不相同，整排看起来才是无序地跳，而不是整体呼吸。
+   和播放进度无关：进度只决定哪一段柱子是已播的品牌色，柱子从头到尾一直在跳。
+   只动 transform，不动 height —— 52 根柱子每帧改高度会一直触发布局。 */
+@keyframes cn-audio-bar {
+  0% { transform: scaleY(0.5); }
+  35% { transform: scaleY(1.15); }
+  62% { transform: scaleY(0.72); }
+  100% { transform: scaleY(0.5); }
+}
+
+.cn-audio-bar {
+  /* 柱子按底边对齐（align-items: flex-end），从底部往上伸缩才像电平表。 */
+  transform-origin: bottom;
+}
+
+/* 系统开了「减弱动态效果」就不跳了：柱子停在设计稿的基准高度上。
+   已播 / 未播的分界仍然随时间推进 —— 那是内容，不是动效。
+   !important 是必须的：animation 写在内联样式里，普通声明盖不过它。 */
+@media (prefers-reduced-motion: reduce) {
+  .cn-audio-bar {
+    animation: none !important;
+  }
+}
+
+/* ─── Feature03 03 号位「图片模糊 → 清晰」—— 原画质蒙版的自动扫过 ────────
+   蒙版右缘那条 1px 白线就是对比分界线：宽度 0% 时整张是高清，100% 时整张是原画质。
+   单程 1500ms、线性、到了就回程（不停顿），所以一轮 3s。
+   延迟取 -0.75s（一轮的 1/4），首帧正好停在设计稿的 50% 上，不会从边缘突然窜出来。 */
+@keyframes cn-compare-sweep {
+  0% { width: 0%; }
+  50% { width: 100%; }
+  100% { width: 0%; }
+}
+
+.cn-compare-mask {
+  animation: cn-compare-sweep 3s linear -0.75s infinite;
+}
+
+/* 系统开了「减弱动态效果」就停在设计稿的静态帧上。这里的 animation 来自类而不是
+   内联样式，所以普通声明按源码顺序就能盖住它，不需要 !important（对比上面音频柱）。 */
+@media (prefers-reduced-motion: reduce) {
+  .cn-compare-mask {
+    animation: none;
+  }
+}
+
+/* ─── Feature03 04 号位「剧本正文持续下滚」────────────────────────────────
+   卡片里装不下这段剧本（正文 378px，可视区只有 206px），所以让它缓慢往下滚。
+   做法不是「滚到底再跳回顶部」—— 那在一直看得见的展示位上会像卡了一下；而是把正文
+   排两份首尾相接，整块往上走半程（-50%），走到时第二份正好落回第一份的位置，循环
+   接点完全看不出来。
+
+   间隔（两份之间的一行空白）必须算在每一份里面（padding-bottom），整块高度才正好是
+   两份，-50% 才严丝合缝；改用 flex 的 gap 就会差半个间隔，每次循环都跳一下。
+
+   时长按「慢」定：一份（378px 正文 + 21px 间隔）36s 走完 ≈ 11px/s，约两秒一行，
+   与 08 号音频卡台词的滚动速度（≈9px/s）基本一致。只动 transform，不触发排版。 */
+@keyframes cn-script-roll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -50%, 0); }
+}
+
+.cn-script-track {
+  display: flex;
+  flex-direction: column;
+  animation: cn-script-roll 36s linear infinite;
+}
+
+.cn-script-track > * {
+  padding-bottom: 21px;
+}
+
+/* 减弱动态效果：停在设计稿那一帧（正文开头），不滚。 */
+@media (prefers-reduced-motion: reduce) {
+  .cn-script-track {
+    animation: none;
+  }
+}
+
+/* ─── Feature03 05 号位「多参考图生图」—— 生成态的一道扫光 ────────────────
+   结果卡从空框到出图之间只有 300ms 的生成态（见 canvas-nodes/RefToImage.tsx），
+   这点时间放不下文案，也不值得再开一个 WebGL 上下文，就扫一道斜光过去：#161616
+   的空卡上一道光带掠过，读起来就是「正在生成」。光带只在生成态挂载（条件渲染），
+   所以 animation 每轮都是从头播一遍，不用操心重播。 */
+@keyframes cn-gen-sweep {
+  from { transform: translateX(-120%); opacity: 0; }
+  20% { opacity: 1; }
+  to { transform: translateX(120%); opacity: 0; }
+}
+
+.cn-gen-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 30%,
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  animation: cn-gen-sweep 300ms linear both;
+}
+
+/* 结果图浮现：直接复用上面的 cn-media-in（淡入 + 从 1.02 回缩），只是把时长定成
+   700ms —— 300ms 的生成态之后接一段更长的浮现，两段节奏才分得开。 */
+.cn-result-in {
+  animation: cn-media-in 700ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-result-in {
+    animation: none;
+  }
+}
+
+/* 发送按钮 loading 态的三点跳动（移植自 CreationSendButton 的注入样式） */
+@keyframes creation-thinking-dot {
+  0%, 60%, 100% { opacity: 0.2; transform: translateY(0px); }
+  30% { opacity: 1; transform: translateY(-4px); }
+}
+
+/* 媒体结果入场：淡入 + 轻微回缩（图片/视频展示态） */
+@keyframes cn-media-in {
+  from { opacity: 0; transform: scale(1.02); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ─── Feature03 11 号位「自由组合输入」—— 输入框描边流光的容器 ───────────
+   BorderBeam 靠伪元素 + @property 自定义属性生成流光，容器样式必须走类名，
+   传内联 style 会把那几层盖掉。
+
+   这里包的是现成的 CanvasCard，边框、圆角、底色都在卡里，所以外层只做一件事
+   —— 尺寸贴着卡、不加任何 padding/背景，让流光正好跑在卡的那圈 16px 圆角上。 */
+.cn-input-beam {
+  display: inline-flex;
+  width: 600px;
+  height: 182px;
+  padding: 0;
+  background: none;
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+
+/* ─── Feature03 连线流光（移植自 miioo canvas-connection-pulse.css）───────
+   4 层叠加：0 号是 blur 光晕打底，3 号是最亮的头。运动由 JS 用 WAAPI 驱动
+   stroke-dashoffset（见 canvas-nodes/ConnectionPulse.tsx）。 */
+.cn-pulse__layer {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.40);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.cn-pulse__layer--0 {
+  stroke-width: 5;
+  filter: blur(3px);
+}
+.cn-pulse__layer--1 { stroke: rgba(255, 255, 255, 0.60); }
+.cn-pulse__layer--2 { stroke: rgba(255, 255, 255, 0.80); }
+.cn-pulse__layer--3 { stroke: #FFFFFF; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-pulse__layer { display: none; }
+}

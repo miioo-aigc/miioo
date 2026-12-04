@@ -13,6 +13,7 @@ async function setup(responses) {
   const transformed = source.replace(/^import .*;$/gm, '')
     .replaceAll('import.meta.env.VITE_API_BASE_URL', "''")
     .replaceAll('import.meta.env.VITE_ONELINK_AUTHORIZE_ORIGIN', "'https://scenic.wanlian.cloud'")
+    .replaceAll('import.meta.env.VITE_ONELINK_LOGIN_MODE', "'direct'")
     .replaceAll('import.meta.env.VITE_DECRYPTION_KEY', "'k'.repeat(32)");
   const mocks = 'const getAuthSessionGeneration=()=>0; const getToken=()=>null; const setTokens=(a,b)=>globalThis.__ssoTest.saved.push([a,b]); const buildOnelinkAuthorizeUrl=async()=>"https://scenic.wanlian.cloud/authorize?enc=test";';
   const api=await import('data:text/javascript;base64,'+Buffer.from(mocks+transformed+'\n//'+Math.random()).toString('base64'));

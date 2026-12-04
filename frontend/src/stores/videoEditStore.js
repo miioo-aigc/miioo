@@ -62,6 +62,12 @@ export async function runVideoEdit(source, options, onStarted) {
           pending.current = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
           if (pending.current?.ownerId && pending.current.ownerId !== useVideoEditStore.getState().ownerId) pending.current = null;
         } catch { /* 本地记录不可读时仍可执行参数校验。 */ }
+        // 受理结果不明的历史记录不再阻止新编辑。当前页面真实运行中的请求
+        // 仍由 current.busy 防止重复点击。
+        if (pending.current?.uncertain) {
+          pending.current = null;
+          remember(storageKey, null);
+        }
         if (!pending.current) {
           videoEditPayload(options);
           pending.current = {
@@ -78,7 +84,6 @@ export async function runVideoEdit(source, options, onStarted) {
       }
       const work = pending.current;
       if (work.ownerId && work.ownerId !== useVideoEditStore.getState().ownerId) return;
-      if (work.uncertain) throw new Error('上次提交结果尚不明确，请先核查任务或资产库，避免重复生成');
       if (work.options.persistToCreation !== false && ['trim', 'upscale', 'subtitle_remove'].includes(options.mode)) {
         work.generationId ||= `video-edit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         work.createdAt ||= new Date().toISOString();

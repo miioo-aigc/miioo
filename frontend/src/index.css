@@ -302,6 +302,7 @@ video[controls] {
   --color-btn-primary-bg-disabled: rgba(0, 0, 0, 0.10);
   --color-btn-primary-border: rgba(255, 255, 255, 0.05);
   --color-btn-primary-text: rgba(255, 255, 255, 0.80);    /* Secondary 按钮默认文字色 */
+  --color-btn-secondary-shadow: rgba(0, 0, 0, 0.20);      /* Secondary 按钮阴影，透明度为通用按钮阴影的一半 */
 
   /* ----------------------------------------------------------
      按钮 Button - Danger（危险操作按钮）
@@ -961,14 +962,14 @@ body {
   height: var(--creation-voice-wrap-height, 0px);
   pointer-events: none;
 }
-/* Empty contenteditable has no text line for the float to displace its caret.
-   Reserve the voice control width directly until real text creates that line. */
-.creation-prompt-editor--voice-wrap[data-empty='true'] {
+/* 创作配音空态没有文字行盒，以内边距把真实光标放到音色控件之后；输入后恢复浮动绕排。 */
+.creation-prompt-editor--empty-caret-after-voice[data-empty='true'] {
   box-sizing: border-box;
   padding-left: var(--creation-voice-wrap-width, 0px);
 }
-.creation-prompt-editor--voice-wrap[data-empty='true']::before { display: none; }
-
+.creation-prompt-editor--empty-caret-after-voice[data-empty='true']::before {
+  display: none;
+}
 
 .timeline-scrollbar {
   scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.04);

@@ -100,14 +100,14 @@ function CustomStyleModal({ open, onClose, onConfirm, initialDesc = '' }) {
           <button
             type="button"
             onClick={handleClose}
-            className="flex items-center h-9 shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
+            className="flex items-center h-[36px] shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
           >
             <span className="text-btn-primary-text text-font-size-14" style={{ fontFamily: FONT }}>取消</span>
           </button>
           <button
             type="button"
             onClick={handleConfirm}
-            className="flex flex-col h-9 shrink-0 rounded-medium p-px [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer"
+            className="flex flex-col h-[36px] shrink-0 rounded-medium p-[1px] [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer"
             style={{ backgroundImage: PRIMARY_BTN_GRADIENT }}
           >
             <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[20px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active">
@@ -168,7 +168,7 @@ function StyleLibraryModal({ open, onClose, selectedValue, onSelect }) {
                   <button
                     type="button"
                     onClick={() => onSelect(s.value)}
-                    className="w-full aspect-square rounded-md overflow-hidden relative shrink-0 bg-[#2A2A2A] border border-solid transition-[border-color,box-shadow] duration-150 cursor-pointer p-0"
+                    className="w-full aspect-square rounded-[6px] overflow-hidden relative shrink-0 bg-[#2A2A2A] border border-solid transition-[border-color,box-shadow] duration-150 cursor-pointer p-0"
                     style={{
                       borderColor: selected ? '#2DC3E1' : '#FFFFFF1F',
                       boxShadow: selected ? '0 0 8px rgba(45,195,225,0.25)' : 'none',
@@ -185,7 +185,7 @@ function StyleLibraryModal({ open, onClose, selectedValue, onSelect }) {
                     )}
                     {/* 选中态：右上角蓝色对勾角标 */}
                     {selected && (
-                      <div className="absolute right-0 top-0 w-[22px] h-[22px] flex items-center justify-center bg-[#2DC3E1] rounded-bl-sm">
+                      <div className="absolute right-0 top-0 w-[22px] h-[22px] flex items-center justify-center bg-[#2DC3E1] rounded-bl-small">
                         <svg viewBox="0 0 82 81.92" version="1.1" xmlns="http://www.w3.org/2000/svg" width="14" height="14">
                           <path d="M76.8 25.466l-6.466-6.466L33.479 55.854l-21.899-21.899-6.469 6.47 28.363 28.36 6.197-6.202 0.008 0.008L76.8 25.466zM76.8 25.466" fill="#FFFFFF" />
                         </svg>
@@ -447,7 +447,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
                     className="flex flex-col items-center gap-[6px] flex-1 self-stretch bg-transparent border-0 p-0 cursor-pointer"
                   >
                     <div
-                      className="w-full h-[110px] flex flex-col items-center justify-center gap-[6px] rounded-md self-stretch shrink-0 bg-origin-border border border-solid px-[12px] transition-[box-shadow] duration-150"
+                      className="w-full h-[110px] flex flex-col items-center justify-center gap-[6px] rounded-[6px] self-stretch shrink-0 bg-origin-border border border-solid px-[12px] transition-[box-shadow] duration-150"
                       style={{
                         borderColor: '#2DC3E1',
                         backgroundImage: 'linear-gradient(in oklab 134.47deg, oklab(20% 0 0) 0.09%, oklab(27.4% -0.039 -0.028) 101.55%)',
@@ -475,7 +475,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
                     className="flex flex-col items-center gap-[6px] flex-1 self-stretch bg-transparent border-0 p-0 cursor-pointer"
                   >
                     <div
-                      className="h-[110px] flex items-center justify-center rounded-md self-stretch shrink-0 bg-origin-border border border-solid transition-[border-color,box-shadow] duration-150"
+                      className="h-[110px] flex items-center justify-center rounded-[6px] self-stretch shrink-0 bg-origin-border border border-solid transition-[border-color,box-shadow] duration-150"
                       style={{
                         borderColor: styleMode === 'custom' ? '#2DC3E1' : styleCustomHovered ? '#FFFFFF33' : '#FFFFFF14',
                         backgroundImage: 'linear-gradient(in oklab 134.47deg, oklab(20% 0 0) 0.23%, oklab(27.3% -0.039 -0.027) 101.55%)',
@@ -504,11 +504,11 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
                       onClick={() => setLibraryOpen(true)}
                       onMouseEnter={() => setStyleLibraryHovered(true)}
                       onMouseLeave={() => setStyleLibraryHovered(false)}
-                      className="[font-synthesis:none] flex flex-col items-center gap-1.5 flex-1 self-stretch relative antialiased text-xs/4 bg-transparent border-0 p-0 cursor-pointer"
+                      className="[font-synthesis:none] flex flex-col items-center gap-[6px] flex-1 self-stretch relative antialiased text-xs/4 bg-transparent border-0 p-0 cursor-pointer"
                     >
                       {/* 卡片容器：统一管理圆角、边框、overflow裁切 */}
                       <div
-                        className="relative rounded-md self-stretch flex-1 overflow-hidden border border-solid transition-[border-color,box-shadow] duration-150"
+                        className="relative rounded-[6px] self-stretch flex-1 overflow-hidden border border-solid transition-[border-color,box-shadow] duration-150"
                         style={{
                           borderColor: styleMode === 'library' ? '#2DC3E1' : styleLibraryHovered ? '#FFFFFF33' : '#FFFFFF14',
                           boxShadow: styleMode === 'library' ? '0 0 8px rgba(45,195,225,0.25)' : styleLibraryHovered ? '0 0 8px rgba(255,255,255,0.08)' : 'none',
@@ -606,7 +606,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
             <button
               type="button"
               onClick={handleClose}
-              className="flex items-center h-9 shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
+              className="flex items-center h-[36px] shrink-0 rounded-medium px-[20px] bg-btn-primary-bg-normal border border-btn-primary-border [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active cursor-pointer"
             >
               <span className="text-btn-primary-text text-font-size-14" style={{ fontFamily: FONT }}>取消</span>
             </button>
@@ -614,7 +614,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
               type="button"
               onClick={handleConfirm}
               disabled={submitting}
-              className="flex flex-col h-9 shrink-0 rounded-medium p-px [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex flex-col h-[36px] shrink-0 rounded-medium p-[1px] [outline:1px_solid_var(--color-stroke-outline)] outline-offset-0 [box-shadow:var(--color-shadow)_3px_3px_8px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ backgroundImage: PRIMARY_BTN_GRADIENT }}
             >
               <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[20px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active">

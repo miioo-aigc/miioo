@@ -91,8 +91,8 @@ export default function TextField({
     'flex-1 min-h-0 w-full bg-transparent border-0 outline-none text-font-size-14 text-input-text-content placeholder:text-input-text-hint';
   // showCounter 必须在使用前声明，避免 const 暂时性死区（TDZ）报错
   const showCounter = !hideCounter && typeof maxLength === 'number';
-  // 多行带字数统计时，右下角计数会覆盖文字，预留底部内边距避免遮挡
-  const inputPaddingClass = multiline && showCounter ? 'pb-[26px]' : '';
+  // 多行计数器保持为右下角紧凑角标；底部安全区确保滚动到底时末行不会进入角标下方。
+  const inputPaddingClass = multiline && showCounter ? 'pb-[24px]' : '';
   const inputStyle = {
     ...(multiline ? { resize: 'none', fontFamily: FONT, lineHeight: '150%' } : { fontFamily: FONT_MEDIUM, fontWeight: 500 }),
     fontSize: '14px',
@@ -150,8 +150,14 @@ export default function TextField({
   const renderMultilineCounter = () =>
     showCounter ? (
       <span
-        className="absolute right-[12px] bottom-[8px] text-font-size-12 text-input-text-hint pointer-events-none select-none"
-        style={{ fontFamily: FONT }}
+        className="absolute right-[8px] bottom-[6px] rounded-[4px] px-[5px] py-[1px] text-[11px] leading-[16px] text-input-text-hint pointer-events-none select-none"
+        style={{
+          fontFamily: FONT,
+          background: 'rgba(32, 32, 32, 0.92)',
+          boxShadow: '0 0 8px 4px rgba(32, 32, 32, 0.72)',
+          backdropFilter: 'blur(2px)',
+          WebkitBackdropFilter: 'blur(2px)',
+        }}
       >
         {counterLength}/{maxLength}
       </span>

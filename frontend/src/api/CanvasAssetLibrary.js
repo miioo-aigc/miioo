@@ -1,14 +1,11 @@
 import { authFetch } from './request';
 import { withCanvasFolderCounts } from './CanvasLibraryCounts';
 import { canvasLibraryVisiblePage } from './CanvasLibraryPresetFolders';
-import { createCanvasAssetLibraryDevelopment } from './CanvasAssetLibraryDevelopment';
 import { apiUpdateAsset, apiDownloadAsset, apiGetAssetDetail } from './assets';
 
-// 按画布资产库需求契约请求；只在显式开发开关启用时模拟，不因请求失败降级。
-export const canvasLibraryMockEnabled = import.meta.env.DEV && import.meta.env.VITE_CANVAS_ASSET_LIBRARY_MOCK === 'true';
+// 按画布资产库需求契约请求，只使用真实接口。
 const base = `${import.meta.env.VITE_API_BASE_URL || ''}/api/canvas-asset-library`;
 const canvasCollectionsBase = String(import.meta.env.VITE_API_BASE_URL || '') + '/api/canvas-assets';
-const development = canvasLibraryMockEnabled ? createCanvasAssetLibraryDevelopment() : null;
 const key = () => crypto.randomUUID();
 const messages = {
   DELETE_PREVIEW_EXPIRED: '删除确认已过期，请重新预检并确认',
@@ -57,7 +54,7 @@ async function settle(result) {
 
 // 画布资产页专用集合入口：服务端保证只返回 kind=canvas，避免项目资产集合混入左侧列表。
 async function requestCanvasCollections(params = {}, signal) {
-  if (development) return development.collections({ ...params, kind: 'canvas' });
+
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) if (value != null) query.set(name, value);
   const response = await authFetch(canvasCollectionsBase + '/collections?' + query, {
@@ -70,24 +67,22 @@ async function requestCanvasCollections(params = {}, signal) {
 }
 
 export const canvasAssetLibrary = {
-  detail: (entry) => development ? development.detail(entry.asset_id ?? entry.asset?.id) : apiGetAssetDetail(entry.asset_id ?? entry.asset?.id).then((asset) => {
+  detail: (entry) => apiGetAssetDetail(entry.asset_id ?? entry.asset?.id).then((asset) => {
     if (!asset?.id) throw new Error('素材详情读取失败，请重试');
     return asset;
   }),
-  favorite: (entry, is_starred) => development ? development.favorite(entry.asset_id ?? entry.asset?.id, is_starred) : apiUpdateAsset(entry.asset_id ?? entry.asset?.id, { is_starred }),
-  collections: (params = {}, signal) => development ? development.collections(params) : request(`/collections?${new URLSearchParams(params)}`, 'GET', undefined, signal),
+  favorite: (entry, is_starred) => apiUpdateAsset(entry.asset_id ?? entry.asset?.id, { is_starred }),
+  collections: (params = {}, signal) => request(`/collections?${new URLSearchParams(params)}`, 'GET', undefined, signal),
   canvasCollections: requestCanvasCollections,
-  renameCollection: (id, body) => development ? development.renameCollection(id, body) : request(`/collections/${encodeURIComponent(id)}`, 'PATCH', { ...body, idempotency_key: key() }).then(settle),
-  copyCollection: (id, body) => development ? development.copyCollection(id, body) : request(`/collections/${encodeURIComponent(id)}/copies`, 'POST', { idempotency_key: key(), ...body }),
-  previewDownload: (id) => development ? development.previewDownload(id) : request(`/collections/${encodeURIComponent(id)}/downloads/preview`, 'POST', {}),
-  downloadCollection: (id, body) => development ? development.downloadCollection(id, body) : request(`/collections/${encodeURIComponent(id)}/downloads`, 'POST', { idempotency_key: key(), ...body }),
+  renameCollection: (id, body) => request(`/collections/${encodeURIComponent(id)}`, 'PATCH', { ...body, idempotency_key: key() }).then(settle),
+  copyCollection: (id, body) => request(`/collections/${encodeURIComponent(id)}/copies`, 'POST', { idempotency_key: key(), ...body }),
+  previewDownload: (id) => request(`/collections/${encodeURIComponent(id)}/downloads/preview`, 'POST', {}),
+  downloadCollection: (id, body) => request(`/collections/${encodeURIComponent(id)}/downloads`, 'POST', { idempotency_key: key(), ...body }),
   operation: (id, signal) => request(`/operations/${encodeURIComponent(id)}`, 'GET', undefined, signal),
-  selection: (body) => development ? development.selection(body) : request('/selections', 'POST', body),
+  selection: (body) => request('/selections', 'POST', body),
   list: async (params = {}, signal, { includeCounts = true } = {}) => {
     const readPage = async (cursor) => {
-      const page = development
-        ? await development.list({ ...params, ...(cursor ? { cursor } : {}) })
-        : await request(`/items?${new URLSearchParams(Object.entries({
+      const page = await request(`/items?${new URLSearchParams(Object.entries({
           ...params,
           ...(cursor ? { cursor } : {}),
         }).filter(([, value]) => value != null))}`, 'GET', undefined, signal);
@@ -116,22 +111,22 @@ export const canvasAssetLibrary = {
     }, signal);
   },
   folder: async (id, signal) => {
-    const data = development ? await development.folder(id) : await request('/folders/' + encodeURIComponent(id), 'GET', undefined, signal);
+    const data = await request('/folders/' + encodeURIComponent(id), 'GET', undefined, signal);
     const folder = data.folder || data;
     if (!folder.id) throw new Error('目录响应格式异常');
     return { ...folder, ancestors: data.ancestors || folder.ancestors || [], permissions: data.permissions ?? folder.permissions, revision: data.revision ?? folder.revision, depth: data.depth ?? folder.depth };
   },
-  create: (body) => development ? development.create(body) : request('/folders', 'POST', { ...body, idempotency_key: key() }).then(settle),
+  create: (body) => request('/folders', 'POST', { ...body, idempotency_key: key() }).then(settle),
   rename: (body) => {
-    if (development) return development.rename(body);
+
     if (body.type !== 'folder') return apiUpdateAsset(body.asset_id, { name: body.name, base_revision: body.base_revision });
     return request(`/folders/${encodeURIComponent(body.id)}`, 'PATCH', { name: body.name, base_revision: body.base_revision }).then(settle);
   },
-  move: (body) => development ? development.move(body) : request('/moves', 'POST', { ...body, idempotency_key: key() }).then(settle),
-  preview: (body) => development ? development.preview(body) : request('/deletions/preview', 'POST', body),
-  commit: (body) => development ? development.commit(body) : request('/deletions/commit', 'POST', { ...body, idempotency_key: key() }).then(settle),
+  move: (body) => request('/moves', 'POST', { ...body, idempotency_key: key() }).then(settle),
+  preview: (body) => request('/deletions/preview', 'POST', body),
+  commit: (body) => request('/deletions/commit', 'POST', { ...body, idempotency_key: key() }).then(settle),
   async download(entry) {
-    if (development) return { url: entry.asset.url, name: entry.asset.name };
+
     const blob = await apiDownloadAsset(entry.asset_id ?? entry.asset?.id);
     return { url: URL.createObjectURL(blob), name: entry.asset?.name, revoke: true };
   },

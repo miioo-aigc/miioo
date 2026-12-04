@@ -21,7 +21,7 @@ function setup({ status = 200, payload = { ok: true } } = {}) {
     apiListCanvasDocuments,
     apiGetCanvasRuns, apiGetCanvasRun, apiCancelCanvasRun, apiReconcileCanvasRuns })`, {
     authFetch: request('auth'), fetch: request('public'), throwResponseError, getResponseErrorCode,
-    isDevelopmentCanvas: (id) => id.startsWith('dev-'), URLSearchParams,
+    URLSearchParams,
   });
   return { api, calls };
 }
@@ -135,11 +135,7 @@ test('结构化冲突保留版本与错误码，字符串错误保留中文信�
   await assert.rejects(missing.api.apiGetCanvasShareStatus('canvas'), /画布不存在/);
 });
 
-test('模拟画布不泄漏到真实接口', async () => {
-  const { api, calls } = setup();
-  await assert.rejects(api.apiEnableCanvasShare('dev-local'), /模拟画布不支持/);
-  assert.equal(calls.length, 0);
-});
+
 
 const canvasA = '10000000-0000-0000-0000-000000000001';
 const canvasB = '10000000-0000-0000-0000-000000000002';

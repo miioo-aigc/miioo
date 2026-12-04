@@ -50,7 +50,7 @@ function NotificationCard({ item, onOpenDetail }) {
   return (
     <button
       type="button"
-      className="flex shrink-0 items-start gap-[12px] self-stretch rounded-lg px-[12px] py-[8px] border-0 text-left cursor-pointer transition-colors"
+      className="flex shrink-0 items-start gap-[12px] self-stretch rounded-medium px-[12px] py-[8px] border-0 text-left cursor-pointer transition-colors"
       style={{
         backgroundColor: pressed
           ? '#FFFFFF14'
@@ -174,7 +174,7 @@ function NotificationDetailModal({ item, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="flex flex-col h-[36px] shrink-0 rounded-lg [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-px cursor-pointer border-0"
+              className="flex flex-col h-[36px] shrink-0 rounded-medium [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080] p-[1px] cursor-pointer border-0"
               style={{ backgroundImage: 'linear-gradient(in oklab 148.76deg, oklab(94.7% -0.078 -0.022 / 30%) 3.64%, oklab(75.5% -0.102 -0.072 / 0%) 42.81%), linear-gradient(in oklab 180deg, #FFFFFF14, #FFFFFF14)' }}
             >
               <div className="flex items-center grow shrink basis-[0%] rounded-[7px] px-[15px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active">

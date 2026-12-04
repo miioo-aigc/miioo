@@ -30,7 +30,7 @@ function MenuItem({ icon: Icon, label, onClick }) {
   return (
     <button
       type="button"
-      className="flex items-center gap-[4px] px-[12px] py-[8px] self-stretch rounded-md cursor-pointer w-full text-left border-0"
+      className="flex items-center gap-[4px] px-[12px] py-[8px] self-stretch rounded-[6px] cursor-pointer w-full text-left border-0"
       style={{
         background: hovered ? 'rgba(255,255,255,0.05)' : 'transparent',
         color: hovered ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0.6)',
@@ -50,7 +50,7 @@ function MenuItem({ icon: Icon, label, onClick }) {
 }
 
 function Divider() {
-  return <div className="self-stretch h-px bg-stroke-normal mx-[4px] flex-shrink-0" />;
+  return <div className="self-stretch h-[1px] bg-stroke-normal mx-[4px] flex-shrink-0" />;
 }
 
 function formatStorage(bytes) {
@@ -244,10 +244,10 @@ className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4p
             />
             {isAdmin && onGoToAdmin && (
               <>
-                <div className="self-stretch h-px bg-stroke-normal mx-[4px] flex-shrink-0" />
+                <div className="self-stretch h-[1px] bg-stroke-normal mx-[4px] flex-shrink-0" />
                 <button
                   type="button"
-                  className="flex items-center gap-[4px] px-[12px] py-[8px] self-stretch rounded-md cursor-pointer w-full text-left border-0"
+                  className="flex items-center gap-[4px] px-[12px] py-[8px] self-stretch rounded-[6px] cursor-pointer w-full text-left border-0"
                   style={{
                     background: 'transparent',
                     color: 'rgba(255,255,255,0.6)',

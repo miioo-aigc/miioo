@@ -21,6 +21,14 @@ AssetAudioEditAction最新职责：服务端today_recent目标请求、Session/T
 
 # 组件重构盘点基线
 
+## 2026-12-04 团队管理即将上线占位
+
+- 新增项目域纯展示组件 TeamComingSoon：静态蓝青／灰白矢量火箭与提示文案；在总览团队管理 Tab 的剩余内容区水平、垂直居中，不新增业务请求、按钮或动画。由 GlobalSettings 直接组合。
+- 待用户手动视觉验收，不自动打开浏览器。
+
+> 2026-12-04 合并说明：2.5 原有模块的运行时模拟已移除；经用户确认，本分支创作开发预览和模拟提交继续保留，仅限开发环境。正式接口未接通的能力仍待联调。下文有关模拟入口、开关和历史验收的记录仅作历史留档，不再可用；单元测试替身不属于产品运行入口。
+
+
 ## 2026-11-27 配音与克隆前端收尾（待真实录音联调）
 
 新增无业务副作用纯工具 VoiceClonePolicy（统一试听、录音限制、状态）与 DubbingVoiceSettings（创作/画布共用效果映射）；RecordingWave 固定32kHz，校验实际解码时长/体积。录音300秒自动停止，提交防连点。API增加脚本/试听版本、标签备注及request_id字段，后端接收落库和幂等仍待实现。会话任务在auth:session-changed清理，响应按代际隔离；列表增加重试、轮询防重入和删除旧响应过滤。自定义音色禁止源录音兜底试听。详见integration/audio-generation-voice-cloning-handoff-2026-11-27.md最新修订。
@@ -4774,3 +4782,21 @@ CreationScopedComposer先读取草稿与模型目录，再挂载完整CreationIn
 角色、场景、道具与分镜的旧详情入口接入 ProjectMediaDetailPanel / ProjectDetailReferences：右栏固定360px、左右20px、文字14px、引用先于提示词、参数与时间标签、渐隐滚动及共用编辑图标。保留候选切换、定稿和编辑保存回调，移除收藏入口；弹窗随视口布局且不整体缩放。浏览器视觉验收由用户进行。
 
 2026-12-04：成片 FinalVideoDetailModal 复用 ProjectMediaDetailPanel，右栏360px、左右20px、参数/创建时间标签及顶部添加到资产、下载/删除动作（含Tooltip）；取消整体缩放，保留播放器和删除确认，不增加二次编辑。添加到资产回调未传入时仍提示尚未接入。
+
+# 2026-11-30 资产模块新契约入口（待后端联调与手动验收）
+
+AssetsPage 按交接文档切换为“生成历史 / 我的资产 / Seedance 认证素材库 / 回收站”四个并列模块，旧 creative/project/canvas 深链分别映射到生成历史或我的资产，并移除旧项目筛选语义。新增 assetManagement API 边界，统一经 authFetch 接入生成历史、个人文件库、上传、回收站、画布项目导入、媒体解析、下载任务和异步操作建议契约；写请求携带 Idempotency-Key，真实接口失败不回落假数据。
+
+GenerationHistoryPanel 提供媒体类型筛选、游标加载、稳定 history_id 选择、保存、添加到新画布、单文件/ZIP 下载与安全删除确认；PersonalLibraryPanel 提供固定面包屑、全库文件名搜索、文件/文件夹列表、批量普通上传、新建目录、选择下载、画布导入和逻辑删除；RecycleBinPanel 提供三类根对象筛选、恢复、彻底删除和清空任务。三个面板均隔离迟到请求和账号范围，保留增量失败已有内容。Seedance 继续复用既有实现。
+
+定向 ESLint 通过；Vite 使用同系列项目依赖执行到 3503 个模块转换和产物生成，最终被仓库既有 CanvasNodeNavigator 的 morphicons/react 缺失阻断。未自动打开浏览器，视觉、真实上传进度、后端异步终态及完整业务验收等待真实服务和用户手动验证。
+## 2026-12-03 资产交接补齐
+
+- EpisodeTag 从 ScriptEpisodeOutline 的既有标签提取，剧集解构与 ProjectAssetOverview 共用蓝色选中胶囊；组件无 API／Store，保持原标签交互。
+
+- 项目概况共用 SubjectImageCard（从 GlobalSettings 原主体卡无损提取，增加媒体内容插槽）与 OverviewNavigateButton，主体卡和新成片／分镜不再分别维护视觉；音频复用 CreationAudioResultCard，分集导航复用 Tabs。分镜使用唯一 finalized_media，空位不省略。
+
+- AssetManagementPickerPanel 复用 SeedanceFolderCard、AssetLibraryPlayer 和 ListLoading；文件夹仅用于导航，不作为媒体回传。
+- FolderDestinationDialog 可选 getDisabledReason，资产库提供自身／后代及子树深度校验，保留原有画布调用默认行为。
+- assetBatchResults 统一解释批量终态，多个资产面板继续复用 InlineNotice、原确认弹窗和工具栏。
+- ProjectOverviewDevelopment 为独立开发演示，开关默认关闭，演示写操作全部禁用；验收及暂缓事项见资产模块交接台账最新节。

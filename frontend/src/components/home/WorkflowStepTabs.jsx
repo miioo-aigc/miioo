@@ -201,7 +201,7 @@ function WorkflowStepTabs({ activeStep, onStepChange, unlockedSteps }) {
             return (
               <div
                 key={tab.key}
-                className="flex flex-col h-[32px] rounded-full p-px [outline:1px_solid_#00000080]"
+                className="flex flex-col h-[32px] rounded-full p-[1px] [outline:1px_solid_#00000080]"
                 style={{ backgroundImage: 'linear-gradient(in oklab 180deg, #FFFFFF14, #FFFFFF14)', pointerEvents: 'none' }}
               >
                 <div className="flex items-center grow shrink basis-[0%] rounded-full px-[15px] gap-[4px] self-stretch justify-center bg-[#090909]">
@@ -218,7 +218,7 @@ function WorkflowStepTabs({ activeStep, onStepChange, unlockedSteps }) {
           return (
             <div
               key={tab.key}
-              className="flex flex-col h-[32px] rounded-full p-px [outline:1px_solid_#00000080] cursor-pointer"
+              className="flex flex-col h-[32px] rounded-full p-[1px] [outline:1px_solid_#00000080] cursor-pointer"
               style={{ backgroundImage: 'linear-gradient(in oklab 148.76deg, oklab(94.7% -0.078 -0.022 / 30%) 3.64%, oklab(75.5% -0.102 -0.072 / 0%) 42.81%), linear-gradient(in oklab 180deg, #FFFFFF14, #FFFFFF14)' }}
               onClick={() => onStepChange(tab.key)}
             >

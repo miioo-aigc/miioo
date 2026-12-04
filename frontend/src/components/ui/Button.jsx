@@ -16,6 +16,7 @@
  *   2026-07-21  将 Danger 统一为深色容器配红色图标和文字
  *   2026-07-22  仅图标按钮默认移除黑色 outline，保留键盘聚焦描边
  *   2026-08-04  为按钮文字补齐显式行高，修正小尺寸按钮文字的垂直居中
+ *   2026-11-27  Secondary 变体改用半透明阴影，降低全站次要按钮视觉重量
  */
 import { forwardRef } from 'react';
 
@@ -36,7 +37,7 @@ const VARIANT_STYLES = {
     content: 'w-full min-w-0 flex-1 rounded-[7px] px-[15px] bg-btn-primary-bg-normal text-text-primary group-hover:bg-btn-primary-bg-hover group-active:bg-btn-primary-bg-active group-disabled:bg-btn-primary-bg-disabled',
   },
   secondary: {
-    button: 'h-9 min-w-0 rounded-[8px] px-[16px] border border-btn-primary-border bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active disabled:border-0 disabled:bg-btn-primary-bg-disabled',
+    button: 'min-w-0 rounded-[8px] px-[16px] border border-btn-primary-border bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active disabled:border-0 disabled:bg-btn-primary-bg-disabled',
     content: 'text-btn-primary-text group-hover:text-white group-active:text-white group-disabled:text-[#FFFFFF33]',
   },
   link: {
@@ -44,25 +45,25 @@ const VARIANT_STYLES = {
     content: 'text-brand-main transition-colors duration-[180ms] ease-out group-hover:text-[#73E6F5] group-active:text-[#73E6F5]',
   },
   danger: {
-    button: 'h-9 min-w-0 rounded-[8px] px-[16px] border border-btn-danger-border bg-btn-danger-bg-normal hover:bg-btn-danger-bg-hover active:bg-btn-danger-bg-active disabled:border-0 disabled:bg-btn-danger-bg-disabled',
+    button: 'min-w-0 rounded-[8px] px-[16px] border border-btn-danger-border bg-btn-danger-bg-normal hover:bg-btn-danger-bg-hover active:bg-btn-danger-bg-active disabled:border-0 disabled:bg-btn-danger-bg-disabled',
     content: 'text-btn-danger-text group-hover:text-btn-danger-text-hover group-active:text-btn-danger-text-hover group-disabled:text-btn-danger-text-disabled',
   },
 };
 
 const SIZE_STYLES = {
   large: {
-    button: 'h-9 min-w-0 px-[16px] rounded-medium',
-    primaryButton: 'h-9 min-w-0 rounded-medium',
+    button: 'h-[36px] min-w-0 px-[16px] rounded-medium',
+    primaryButton: 'h-[36px] min-w-0 rounded-medium',
     content: 'text-font-size-14 leading-[20px]',
-    icon: 'size-[4px]',
-    iconOnly: 'size-9 px-0',
+    icon: 'size-[16px]',
+    iconOnly: 'size-[36px] px-0',
   },
   small: {
-    button: 'h-[6px] min-w-0 px-[12px] rounded-[6px]',
-    primaryButton: 'h-[6px] min-w-0 rounded-[6px]',
+    button: 'h-[24px] min-w-0 px-[12px] rounded-[6px]',
+    primaryButton: 'h-[24px] min-w-0 rounded-[6px]',
     content: 'text-font-size-12 leading-[16px]',
-    icon: 'size-3',
-    iconOnly: 'size-[6px] px-0',
+    icon: 'size-[12px]',
+    iconOnly: 'size-[24px] px-0',
   },
 };
 
@@ -126,7 +127,7 @@ export const Button = forwardRef(function Button(
         ...(variant === 'link' ? { boxShadow: 'none', outline: 'none' } : {}),
         ...(isPrimary ? { padding: '1px', backgroundImage: isDisabled ? 'none' : PRIMARY_BACKGROUND_IMAGE } : {}),
       }}
-      className={`group inline-flex items-center justify-center gap-[4px] shrink-0 antialiased [font-synthesis:none] font-font-weight-medium [box-shadow:var(--color-shadow)_3px_3px_8px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand-main ${isPrimary ? sizeStyle.primaryButton : isLink ? 'h-auto min-h-0 px-0' : sizeStyle.button} ${variantStyle.button} ${iconOnly ? sizeStyle.iconOnly : ''} ${className}`}
+      className={`group inline-flex items-center justify-center gap-[4px] shrink-0 antialiased [font-synthesis:none] font-font-weight-medium ${variant === 'secondary' ? '[box-shadow:var(--color-btn-secondary-shadow)_3px_3px_8px]' : '[box-shadow:var(--color-shadow)_3px_3px_8px]'} transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-brand-main ${isPrimary ? sizeStyle.primaryButton : isLink ? 'h-auto min-h-0 px-0' : sizeStyle.button} ${variantStyle.button} ${iconOnly ? sizeStyle.iconOnly : ''} ${className}`}
       {...props}
     >
       {isPrimary ? (

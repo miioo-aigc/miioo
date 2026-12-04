@@ -35,7 +35,7 @@
  *   2026-10-19：UseCanvasSnapping 编排可选网格/边缘吸附，CanvasSnapGuides 显示辅助线；正文边界排除输入框，CanvasGrid 统一网格坐标；2026-11-03：CanvasGridBackground 在低缩放时平滑隐藏网点。
  *
  * ─── 页面区块 ────────────────────────────────────────────────────
- *   CanvasProjectHeader components/canvas；正式新建项目由首页回调，项目改名持久化；仅旧模拟详情保持会话内名称。删除接入撤销，仅运行/排队任务确认。
+ *   CanvasProjectHeader components/canvas；正式新建项目由首页回调，项目改名持久化。删除接入撤销，仅运行/排队任务确认。
  *   CanvasUserMenu      components/canvas；右上角用户信息与菜单
  *   CanvasCenterPrompt  components/canvas；中央空态提示
  *   CanvasToolbar       components/canvas；底部画布工具栏；2026-10-10 文本节点更多入口复用右键菜单，仅选当前卡片。
@@ -90,7 +90,6 @@ import { showGlobalToast } from '../stores/toastStore';
 import '@xyflow/react/dist/style.css';
 import { apiGetCanvasDocument, apiUpdateCanvasDocument, apiResolveCanvasAssetViews } from '../api/canvas';
 import { ensureCanvasImageAsset, uploadCanvasAsset } from '../api/canvasAssets';
-import { isDevelopmentCanvas } from '../api/CanvasDevelopment';
 import { apiGetCurrentUser } from '../api/user';
 import { apiGetProject, apiUpdateProject } from '../api/project';
 import { getAuthSessionGeneration } from '../api/request';
@@ -138,6 +137,7 @@ import CanvasVideoEditor from '../components/canvas/CanvasVideoEditor';
 import { getCanvasUnavailableAssetIds, readCanvasDocument, removeUnavailableCanvasReferences, serializeCanvasDocument } from '../components/canvas/CanvasDocument';
 import { resolveCanvasDocumentAssets } from '../components/canvas/CanvasAssetResolver';
 import { normalizeImageUrl } from '../utils/imageUrl';
+import { PROVIDER_CREDENTIAL_CHANGED_EVENT } from '../utils/providerCredentialEvents.js';
 import { createCanvasSaveSession } from '../components/canvas/CanvasSaveSession';
 import { useCanvasList } from '../components/canvas/UseCanvasList';
 import { selectCanvasNodeOutput, commitCanvasNodeOutput } from '../components/canvas/CanvasResultMutations.js';
@@ -267,7 +267,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
   }, [history, setNodes]);
   const resolvePreviewAssets = useCallback(async (targetNodes, ids) => {
     const unique = [...new Set(ids)];
-    if (!unique.length || isDevelopmentCanvas(canvasId)) return;
+    if (!unique.length) return;
     const token = {};
     const owner = saveSessionRef.current;
     const session = getAuthSessionGeneration();
@@ -287,6 +287,23 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
       }, { record: false, origin: 'system' });
     } catch (error) { if (saveSessionRef.current === owner) showGlobalToast(error.message || '历史素材预览恢复失败', 'warning'); }
   }, [canvasId, setNodes]);
+  useEffect(() => {
+    if (loadedCanvasId !== canvasId) return undefined;
+    const refreshLiveMaterials = () => {
+      const current = history.getCurrentNodes();
+      const live = current.filter((node) => node.data.asset?.liveMaterialAssetId);
+      if (!live.length) return;
+      void resolveCanvasDocumentAssets(canvasId, live, apiResolveCanvasAssetViews, { normalizeMediaUrl: normalizeImageUrl })
+        .then((resolved) => {
+          const byId = new Map(resolved.map((node) => [node.id, node]));
+          setNodes((nodesNow) => nodesNow.map((node) => byId.has(node.id)
+            ? mergeCanvasResolvedAssetViews(node, byId.get(node.id)) : node), { record: false, origin: 'system' });
+        })
+        .catch((refreshError) => showGlobalToast(refreshError.message || '真人素材状态刷新失败，请稍后重试', 'warning'));
+    };
+    window.addEventListener(PROVIDER_CREDENTIAL_CHANGED_EVENT, refreshLiveMaterials);
+    return () => window.removeEventListener(PROVIDER_CREDENTIAL_CHANGED_EVENT, refreshLiveMaterials);
+  }, [canvasId, history, loadedCanvasId, setNodes]);
   useEffect(() => {
     if (loadedCanvasId !== canvasId) return;
     const present = new Set(nodes.map((node) => node.id));
@@ -350,7 +367,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     const isCurrent = () => !cancelled && session === getAuthSessionGeneration();
     const controller = new AbortController();
     saveSessionRef.current = { canvasId, session: createCanvasSaveSession(apiUpdateCanvasDocument), textEdits: new Map() };
-    Promise.allSettled([apiGetCanvasDocument(canvasId), isDevelopmentCanvas(canvasId) ? Promise.resolve({}) : apiGetCurrentUser()]).then(async ([documentResult, userResult]) => {
+    Promise.allSettled([apiGetCanvasDocument(canvasId), apiGetCurrentUser()]).then(async ([documentResult, userResult]) => {
       if (!isCurrent()) return;
       if (documentResult.status === 'rejected') {
         setError(documentResult.reason?.message || '画布加载失败，请返回重试');
@@ -358,8 +375,8 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
         try {
           const document = readCanvasDocument(documentResult.value);
           const projectId = documentResult.value?.project_id;
-          const projectDetails = !isDevelopmentCanvas(canvasId) && projectId ? await apiGetProject(projectId) : null;
-          const restoredNodes = isDevelopmentCanvas(canvasId) ? document.nodes : await resolveCanvasDocumentAssets(
+          const projectDetails = projectId ? await apiGetProject(projectId) : null;
+          const restoredNodes = await resolveCanvasDocumentAssets(
             canvasId, document.nodes, apiResolveCanvasAssetViews, { signal: controller.signal, normalizeMediaUrl: normalizeImageUrl },
           );
           if (!isCurrent()) return;
@@ -385,10 +402,6 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
   }, [canvasId, setNodes]);
 
   const renameProject = async (name) => {
-    if (isDevelopmentCanvas(canvasId)) {
-      setCanvas((current) => ({ ...current, project_name: name }));
-      return;
-    }
     if (!project?.id) throw new Error('项目尚未加载完成，请稍后重试');
     const session = getAuthSessionGeneration();
     const updated = await apiUpdateProject(project.id, { name });
@@ -696,7 +709,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     let result;
     try {
       await owner.session.recover();
-      if (!isDevelopmentCanvas(canvasId)) await owner.session.mutate(async (accept) => {
+      await owner.session.mutate(async (accept) => {
         let retry;
         let attempts = 0;
         do {

@@ -116,13 +116,7 @@ export async function loginWithPhone(phone, code, options) {
 // ── 微信扫码登录（新版，完整闭环实现）────────────────────────────────────
 // 1. 生成二维码会话 → 返回真实微信授权链接
 export async function apiGetWechatQrCode() {
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return {
-      qrcode_id: 'mock-qr-001',
-      raw_qr_code_value: 'https://open.weixin.qq.com/connect/qrconnect?appid=wx2a38a6d71c1b6b72&redirect_uri=https%3A%2F%2Fmiiooai.com%2F&response_type=code&scope=snsapi_login&state=mock-state-001&#wechat_redirect',
-      expire_seconds: 120,
-    };
-  }
+
   const res = await fetch(`${BASE}/api/auth/wechat/qrcode`, { credentials: 'include' });
   if (!res.ok) {
     let detail = res.statusText;
@@ -151,9 +145,7 @@ export async function apiPollWechatQrCodeStatus(qrcodeId, { isCurrent = () => tr
   const current = () => isCurrent() && generation === getAuthSessionGeneration();
   const check = () => { if (!current()) throw new DOMException('登录流程已失效', 'AbortError'); };
   check();
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return { status: 'pending' };
-  }
+
   const res = await fetch(`${BASE}/api/auth/wechat/poll/${encodeURIComponent(qrcodeId)}`, { credentials: 'include' });
   if (!res.ok) {
     let detail = res.statusText;
@@ -173,13 +165,7 @@ export async function apiCompleteWechatCallback({ code, state }, { isCurrent = (
   const generation = getAuthSessionGeneration();
   const check = () => { if (!isCurrent() || generation !== getAuthSessionGeneration()) throw new DOMException('登录流程已失效', 'AbortError'); };
   check();
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return {
-      status: 'confirmed',
-      access_token: 'mock-token',
-      refresh_token: 'mock-refresh',
-    };
-  }
+
   const res = await fetch(`${BASE}/api/auth/wechat/callback/complete`, {
     credentials: 'include',
     method: 'POST',
@@ -208,9 +194,7 @@ export async function apiConfirmWechatLogin({ session_id, phone, sms_code }, { i
   const current = () => isCurrent() && generation === getAuthSessionGeneration();
   const check = () => { if (!current()) throw new DOMException('登录流程已失效', 'AbortError'); };
   check();
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return { access_token: 'mock-token', refresh_token: 'mock-refresh' };
-  }
+
   const res = await fetch(`${BASE}/api/auth/wechat/confirm`, {
     credentials: 'include',
     method: 'POST',

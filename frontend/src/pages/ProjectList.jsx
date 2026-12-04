@@ -1,14 +1,14 @@
 /**
  * @file ProjectList.jsx
- * @structure-index：2026-11-03
+ * @structure-index：2026-11-27
  * 页面职责：项目筛选、卡片操作与弹窗编排；新建入口复用 CreateCard。
- * FONT L36
- * 图标组件 L41
- * MoreMenu L88
- * RenameModal L105
- * NewProjectCard L250
- * ProjectCard L254
- * ProjectList L384
+ * FONT L37
+ * 图标组件 L43
+ * MoreMenu L90
+ * RenameModal L107
+ * NewProjectCard L218
+ * ProjectCard L222
+ * ProjectList L352
  * ─── 更新记录 ───────────────────────────────────────────────────────
  *   2026-07-22  项目删除二次确认改用标准 ConfirmDialog
  *   2026-07-22  移除更多操作下拉菜单选项的黑色描边
@@ -22,19 +22,21 @@
  *   2026-10-27 新建项目与新建草稿共用 CreateCard 视觉。
  *   2026-11-02 项目和画布列表复用素材库网格，卡片宽度统一为 216–270px。
  *   2026-11-23  列表加载统一青色圆点，首屏居中、追加置底。
+ *   2026-11-27  重命名弹窗的项目名称限制为 50 字并显示字数计数器；历史超长名称可原样保存。
  */
 import ListLoading from '../components/feedback/ListLoading';
 import { useState, useRef, useEffect } from 'react';
 import defaultCover from '../assets/project-default-cover.png';
 import { formatRelativeTime } from '../utils/formatTime';
 import { normalizeImageUrl } from '../utils/imageUrl';
-import { Button, ButtonGroup, CreateCard, DeleteIcon, DropdownMenu, IconButton, TextButton } from '../components/ui';
+import { Button, ButtonGroup, CreateCard, DeleteIcon, DropdownMenu, IconButton, TextButton, TextField } from '../components/ui';
 import ConfirmDialog from '../components/ConfirmDialog';
 import RemoteReadStatus from '../components/feedback/RemoteReadStatus';
 import AssetFolderGrid from '../components/assets/AssetFolderGrid';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
+const PROJECT_NAME_MAX_LENGTH = 50;
 
 // ── Icons ──────────────────────────────────────────────────────────────────
 
@@ -109,7 +111,6 @@ function RenameModal({ initialName, onConfirm, onCancel }) {
   const savingRef = useRef(false);
   const cancel = () => { if (!savingRef.current) onCancel(); };
   const inputRef = useRef(null);
-  const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -179,56 +180,23 @@ function RenameModal({ initialName, onConfirm, onCancel }) {
             variant="secondary"
             size="small"
             onClick={cancel}
-            className="size-7 rounded-[6px] border-0 bg-transparent p-0 shadow-none hover:bg-white-5 active:bg-white-10"
+            className="size-[28px] rounded-[6px] border-0 bg-transparent p-0 shadow-none hover:bg-white-5 active:bg-white-10"
           />
         </div>
 
         {/* Input area */}
         <div style={{ padding: '8px 24px', background: '#161616' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: 'rgba(255,255,255,0.6)' }}>
-              项目名称
-            </span>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                height: '36px',
-                paddingLeft: '12px',
-                paddingRight: '6px',
-                borderRadius: '8px',
-                background: '#1D1E1E',
-                border: `1px solid ${focused ? 'rgba(45,195,225,0.6)' : 'rgba(255,255,255,0.08)'}`,
-                outline: '1px solid #00000080',
-                outlineOffset: '0',
-                boxShadow: focused ? '0 0 0 3px rgba(45,195,225,0.08)' : 'none',
-                transition: 'border-color 120ms, box-shadow 120ms',
-              }}
-            >
-              <input
-                ref={inputRef}
-                value={value}
-                maxLength={200}
-                disabled={saving}
-                onChange={(e) => setValue(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                style={{
-                  flex: 1,
-                  background: 'transparent',
-                  border: 'none',
-                  outline: 'none',
-                  fontFamily: FONT,
-                  fontSize: '14px',
-                  lineHeight: '18px',
-                  color: '#FFFFFF',
-                  caretColor: '#2DC3E1',
-                }}
-              />
-            </div>
-          </div>
+          <TextField
+            label="项目名称"
+            value={value}
+            placeholder="请输入项目名称"
+            maxLength={PROJECT_NAME_MAX_LENGTH}
+            disabled={saving}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            inputRef={inputRef}
+            wrapperClassName="gap-[4px]"
+          />
         </div>
 
         {error && <p role="alert" className="px-[24px] text-text-secondary">{error}</p>}

@@ -1,3 +1,4 @@
+import { formatEastEightDateTime } from '../utils/formatTime';
 import ProjectMediaDetailPanel from './creation/ProjectMediaDetailPanel';
 import ProjectDetailReferences from './creation/ProjectDetailReferences';
 /**
@@ -38,6 +39,7 @@ export default function MediaDetailModal({
   onSaveToAsset,
   onCreateImage,
   showPrimaryBadge = true,
+  hidePromptForImportedSource = false,
 }) {
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
   const videoRef = useRef(null);
@@ -69,6 +71,9 @@ export default function MediaDetailModal({
   const canShowGenerationInfo = isAiGenerated || currentSource === 'asset-library';
   // 来源标签
   const sourceLabel = currentSource === 'local-upload' ? '本地上传' : currentSource === 'asset-library' ? '资产库' : '';
+  const visiblePrompt = hidePromptForImportedSource && currentSource === 'asset-library'
+    ? ''
+    : (currentImg?.input_prompt ?? currentImg?.prompt ?? '');
   const isImageMode = mode === 'image';
 
 
@@ -200,10 +205,10 @@ export default function MediaDetailModal({
             </div>
 
             <ProjectMediaDetailPanel
-              prompt={canShowGenerationInfo ? currentImg?.input_prompt || currentImg?.prompt : ''}
+              prompt={canShowGenerationInfo ? visiblePrompt : ''}
               turn={canShowGenerationInfo ? { ...currentImg, model: genModel, ratio: isShotMode ? null : genRatio, resolution: genResolution } : {}}
               extraTags={sourceLabel ? [sourceLabel] : []}
-              timestamp={isAiGenerated ? generatedAt || currentImg?.created_at : ''}
+              timestamp={isAiGenerated ? formatEastEightDateTime(generatedAt || currentImg?.created_at) : ''}
               references={<ProjectDetailReferences items={refImages} />}
               showTools={isImageMode}
               onSaveToAsset={onSaveToAsset ? () => onSaveToAsset(currentImg) : undefined}

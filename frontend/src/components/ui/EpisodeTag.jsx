@@ -1,0 +1,4 @@
+/** 分集胶囊标签：剧集解构与项目概况共用，不包含业务逻辑。 */
+export default function EpisodeTag({ active, disabled, children, onClick, onDoubleClick, title, compact = false }) {
+  return <button className="episode-tag" data-active={active ? 'true' : 'false'} aria-pressed={Boolean(active)} type="button" onClick={onClick} onDoubleClick={onDoubleClick} disabled={disabled} title={title} style={{ flex: '0 0 auto', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: compact ? '2px 12px' : '6px 16px', borderRadius: '999px', border: active ? '1px solid #2DC3E180' : 0, background: active ? '#2DC3E133' : '#FFFFFF0D', color: active ? '#FFFFFF' : '#FFFFFFCC', fontFamily: "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif", fontSize: '14px', lineHeight: '20px', cursor: disabled ? 'not-allowed' : 'pointer' }}>{children}</button>;
+}

@@ -24,7 +24,7 @@ function AlertIcon() {
 export default function NoModelNotice({ onConfigureAPI, onViewTutorial, onClose }) {
   return (
     <div
-      className="fixed top-[24px] right-[24px] z-[100] flex w-[400px] flex-col rounded-2xl overflow-clip backdrop-blur-[20px]"
+      className="fixed top-[24px] right-[24px] z-[100] flex w-[400px] flex-col rounded-large overflow-clip backdrop-blur-[20px]"
       style={{ backgroundColor: '#EB8B141A', border: '1px solid #EB8B14' }}
     >
       {/* 头部 */}
@@ -60,7 +60,7 @@ export default function NoModelNotice({ onConfigureAPI, onViewTutorial, onClose 
         <button
           type="button"
           onClick={onViewTutorial}
-          className="flex shrink-0 items-center self-stretch justify-center gap-[4px] rounded-lg px-[16px] transition-colors hover:brightness-110 active:brightness-90 [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080]"
+          className="flex shrink-0 items-center self-stretch justify-center gap-[4px] rounded-medium px-[16px] transition-colors hover:brightness-110 active:brightness-90 [box-shadow:#00000066_3px_3px_8px] [outline:1px_solid_#00000080]"
           style={{ backgroundColor: '#161616', border: '1px solid #FFFFFF0D' }}
         >
           <div className="inline-block w-max shrink-0 text-sm/[18px] text-white" style={{ fontFamily: FONT }}>
@@ -71,7 +71,7 @@ export default function NoModelNotice({ onConfigureAPI, onViewTutorial, onClose 
         <button
           type="button"
           onClick={onConfigureAPI}
-          className="flex h-[36px] shrink-0 items-center justify-center gap-[4px] rounded-lg px-[16px] transition-colors hover:brightness-110 active:brightness-90 [outline:1px_solid_#00000080]"
+          className="flex h-[36px] shrink-0 items-center justify-center gap-[4px] rounded-medium px-[16px] transition-colors hover:brightness-110 active:brightness-90 [outline:1px_solid_#00000080]"
           style={{ backgroundColor: '#EB8B14', border: '1px solid #FFFFFF33' }}
         >
           <div className="inline-block w-max shrink-0 text-center text-sm/[18px] font-medium" style={{ fontFamily: FONT_MEDIUM, color: '#090909' }}>

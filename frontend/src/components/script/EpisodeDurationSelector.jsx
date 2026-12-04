@@ -76,7 +76,7 @@ function EpisodeDurationSelector({ value, onChange, disabled = false }) {
             variant="secondary"
             type="button"
             onClick={() => handleAutoSelect(close)}
-            className={`!h-auto !w-full !justify-start !rounded-md !border-0 !px-[12px] !py-[8px] !shadow-none !text-left ${
+            className={`!h-auto !w-full !justify-start !rounded-[6px] !border-0 !px-[12px] !py-[8px] !shadow-none !text-left ${
               value == null
                 ? '!bg-select-item-bg-active !text-select-item-text-active'
                 : '!bg-select-item-bg-normal !text-select-item-text-normal hover:!bg-select-item-bg-hover hover:!text-select-item-text-hover'
@@ -88,7 +88,7 @@ function EpisodeDurationSelector({ value, onChange, disabled = false }) {
           </Button>
 
           <div
-            className={`flex items-center px-[12px] py-[8px] rounded-md gap-[8px] ${
+            className={`flex items-center px-[12px] py-[8px] rounded-[6px] gap-[8px] ${
               value != null
                 ? 'bg-select-item-bg-active'
                 : 'bg-select-item-bg-normal hover:bg-select-item-bg-hover'

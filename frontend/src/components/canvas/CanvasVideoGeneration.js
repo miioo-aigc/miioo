@@ -6,6 +6,7 @@ import { isSeedanceVideoModel } from '../../utils/videoModelCapabilities.js';
 import { setCanvasSelection } from './CanvasGroups.js';
 import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
 import { isCanvasSeedanceVideoEdit } from './CanvasVideoModels.js';
+import { assertCanvasLiveMaterialsGeneratable } from './CanvasLiveMaterialAvailability.js';
 
 const TYPES = ['text', 'image', 'video', 'audio'];
 const MEDIA_TYPES = ['image', 'video', 'audio'];
@@ -206,6 +207,7 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
     label: source.data.label, content: source.type === 'text' ? source.data.content : undefined,
     asset: source.type === 'text' ? undefined : structuredClone(source.data.asset),
   }));
+  assertCanvasLiveMaterialsGeneratable(sources);
   const images = sources.filter((source) => source.type === 'image' && source.asset?.url);
   const occupancy = validateCanvasVideoMedia(sources.filter((source) => MEDIA_TYPES.includes(source.type)).map((source) => source.type),
     capabilities, model, mode);

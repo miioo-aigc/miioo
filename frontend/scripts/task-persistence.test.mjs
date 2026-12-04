@@ -42,7 +42,7 @@ test('读取权限异常不能当空列表，也不尝试写入', () => {
 });
 
 for (const mode of ['writeError', 'silent', 'mismatch']) {
-  test(`${mode}：已受理编号会话保留，暂停新提交，恢复保存后才能解锁`, () => {
+  test(`${mode}：已受理编号会话保留，存储恢复后允许新提交`, () => {
     const { state, store } = fixture();
     state[mode] = true;
     assert.throws(() => store.addPendingTask('p', task()), /保存或清理失败/);
@@ -65,20 +65,21 @@ test('提交前写入失败直接阻止生成', () => {
 });
 
 for (const mode of ['writeError', 'mismatch']) {
-  test(`${mode}：清理失败仍保留编号，确认清理成功后解除锁定`, () => {
+  test(`${mode}：清理失败仍保留编号，存储恢复后不再形成历史门禁`, () => {
     const { state, store } = fixture(JSON.stringify([task()]));
     state[mode] = true;
     assert.throws(() => store.removePendingTask('p', 't', 'a'), /保存或清理失败/);
     assert.equal(store.getPendingTasks('p', 'e')[0].taskId, 't');
-    assert.throws(() => store.assertPendingTaskStorageReady('p', 'a'), /未保存或清理未确认/);
+    assert.throws(() => store.assertPendingTaskStorageReady('p', 'a'), /保存或清理失败/);
     state[mode] = false;
-    store.removePendingTask('p', 't', 'a');
     store.assertPendingTaskStorageReady('p', 'a');
+    assert.equal(JSON.parse(state.raw)[0].taskId, 't');
+    store.removePendingTask('p', 't', 'a');
     assert.equal(state.raw, '[]');
   });
 }
 
-test('同编号跨账号和项目隔离；查询只返回指定分集；旧无归属保留并阻止该项目提交', () => {
+test('同编号跨账号和项目隔离；查询只返回指定分集；旧无归属记录不再阻止提交', () => {
   const tasks = [task(), task({ ownerId: 'b' }), task({ projectId: 'q' }), task({ taskId: 'other', episodeId: 'f' }), task({ taskId: 'legacy', ownerId: undefined })];
   const { state, store } = fixture(JSON.stringify(tasks));
   assert.equal(store.getPendingTasks('p', 'e').length, 3);
@@ -86,7 +87,7 @@ test('同编号跨账号和项目隔离；查询只返回指定分集；旧无�
   store.removePendingTask('p', 't', 'a');
   assert.equal(JSON.parse(state.raw).length, 4);
   assert.ok(store.getPendingTasks('p', 'e').some((t) => t.ownerId === 'b'));
-  assert.throws(() => store.assertPendingTaskStorageReady('p', 'a'), /旧任务/);
+  assert.doesNotThrow(() => store.assertPendingTaskStorageReady('p', 'a'));
   store.assertPendingTaskStorageReady('q', 'a');
   assert.ok(JSON.parse(state.raw).some((t) => t.taskId === 'legacy'));
 });

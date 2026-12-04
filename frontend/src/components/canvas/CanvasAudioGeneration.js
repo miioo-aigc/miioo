@@ -2,6 +2,7 @@
 import { getTextAudioEdges } from './CanvasTextAudio.js';
 import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
 import { getCanvasOperationLocks } from './CanvasOperationGuards.js';
+import { assertCanvasLiveMaterialsGeneratable } from './CanvasLiveMaterialAvailability.js';
 
 export function planCanvasAudioGeneration(nodes, nodeId, prompt, model, params = {}) {
   const target = nodes.find((node) => node.id === nodeId);
@@ -17,6 +18,7 @@ export function planCanvasAudioGeneration(nodes, nodeId, prompt, model, params =
     || source.data.upstreamProtected || source.data.asset?.uploadStatus === 'uploading'
     || source.data.pendingCanvasUpload?.asset?.uploadStatus === 'uploading')) throw new Error('直接上游正在执行或上传，无法生成');
   if (sources.some((source) => source.type === 'text' && !source.data.content?.trim())) throw new Error('直接上游文本缺失或无有效结果');
+  assertCanvasLiveMaterialsGeneratable(sources.map((node) => ({ asset: node.data.asset })));
   const requestId = crypto.randomUUID();
   return { nodeId, prompt, model, params, createsResult: true, resultId: nodeId, requestId, submittedAt: Date.now(),
     snapshot: { prompt, model, params: { ...params }, inputs: sources.map((source) => ({ nodeId: source.id, type: source.type,

@@ -204,3 +204,14 @@ await new Promise(setImmediate);
 assert.equal(storage.size, 0);
 assert.equal(useVideoEditStore.getState().tasks[key].result.id, 'recovered');
 console.log('异常结果暂停、跨账号隔离、刷新恢复原任务通过');
+
+const uncertainBefore = submits;
+storage.set(key, JSON.stringify({ ownerId: 'owner', source, options, uncertain: true }));
+useVideoEditStore.setState({ tasks: {} });
+const uncertainRetry = runVideoEdit(source, options);
+await new Promise(setImmediate);
+assert.equal(submits, uncertainBefore + 1, '历史受理不明记录允许创建新编辑任务');
+finish({ id: 'uncertain-retry', video_url: '/uncertain-retry.mp4' });
+await uncertainRetry;
+assert.equal(useVideoEditStore.getState().tasks[key].result.id, 'uncertain-retry');
+console.log('历史受理不明记录不再阻止新视频编辑任务');

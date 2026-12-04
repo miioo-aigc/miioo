@@ -12,6 +12,7 @@ import { prepareCanvasMediaAsset } from './CanvasMediaSize';
 import { createCanvasTextRequests } from './CanvasTextRequests';
 import { createCanvasProgressHandler } from './CanvasGenerationProgress';
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
+import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
 
 export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, projectId, creationSessionId, canvasId, onMultiResultCommitted) {
   const [requests] = useState(createCanvasTextRequests);
@@ -97,8 +98,9 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        onRejected?.(error.message || '请重试');
-        showGlobalToast(`图片创作失败：${error.message || '请重试'}`, 'error');
+        const message = getCanvasGenerationErrorMessage(error);
+        onRejected?.(message);
+        showGlobalToast(`图片创作失败：${message}`, 'error');
         systemSetNodes((current) => recoverCanvasImageGenerationFailure(current, plan), { record: false });
       }
     } finally {

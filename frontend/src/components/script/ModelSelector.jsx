@@ -94,7 +94,7 @@ function ModelSelector({ label, options, width, disabled = false, onSelect }) {
                 setOpen(false);
                 onSelect?.(option);
               }}
-              className={`!h-auto !w-full !justify-start !rounded-md !border-0 !px-[12px] !py-[8px] !shadow-none !text-left ${
+              className={`!h-auto !w-full !justify-start !rounded-[6px] !border-0 !px-[12px] !py-[8px] !shadow-none !text-left ${
                 option === selected
                   ? '!bg-select-item-bg-active !text-select-item-text-active'
                   : '!bg-select-item-bg-normal !text-select-item-text-normal hover:!bg-select-item-bg-hover hover:!text-select-item-text-hover'

@@ -34,25 +34,21 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
+import { waitForAssetOperation } from '../../utils/assetOperations';
+import { publishAssetChange } from '../../utils/assetManagementEvents';
 import Tabs from '../ui/Tabs';
 import { CreateCard } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 import CreationLiveMaterialModal from '../creation/CreationLiveMaterialModal';
 import { showGlobalToast } from '../../stores/toastStore';
 import { AssetsProjectRenameModal } from './AssetsProjectModals';
-import {
-  apiDeleteLiveMaterialGroup,
-  apiDeleteLiveMaterialAsset,
-  apiCreateAigcMaterialGroup,
-  apiListLiveMaterialAssets,
-  apiListLiveMaterialGroups,
-  apiUploadLiveMaterialAsset,
-  apiUpdateLiveMaterialGroup,
-} from '../../api/liveMaterials';
+import { liveMaterialsApi as defaultLiveMaterialsApi } from '../../api/liveMaterials';
 import SeedanceFolderCard from './SeedanceFolderCard';
 import SeedanceFolderDetail from './SeedanceFolderDetail';
 import AddVirtualGroupCard from './AddVirtualGroupCard';
 import AssetFolderGrid from './AssetFolderGrid';
+import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
 import { createVideoFirstFrame, validateSeedanceUpload } from './SeedanceUploadValidation';
 import SeedanceResolutionDialog from './SeedanceResolutionDialog';
 import SeedanceAssetPreviewModal from './SeedanceAssetPreviewModal';
@@ -61,6 +57,7 @@ import { apiDownloadAsset } from '../../api/assets';
 import { authFetch } from '../../api/request';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import DotsLoading from '../DotsLoading';
+import { AssetReadFailure } from './AssetManagementShared';
 import { runSeedanceUploadQueue } from './SeedanceUploadQueue';
 
 const SUB_TABS = [
@@ -134,18 +131,23 @@ function isLiveAssetApproved(asset) {
 }
 
 function isLiveAssetRejected(asset) {
-  return ['failed', 'rejected', 'reject', 'invalid', 'error'].includes(getLiveAssetStatus(asset));
+  return ['failed', 'rejected', 'reject', 'invalid', 'expired', 'revoked', 'error'].includes(getLiveAssetStatus(asset));
 }
 
 function isLiveAssetPending(asset) {
   return !isLiveAssetApproved(asset) && !isLiveAssetRejected(asset);
 }
 
-export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
+export default function SeedanceAssetLibraryPanel({
+  initialTab = 'real',
+  api = defaultLiveMaterialsApi,
+  assetManagementApi = defaultAssetManagementApi,
+}) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [folders, setFolders] = useState([]);
   const [virtualFolders, setVirtualFolders] = useState([]);
   const [foldersLoading, setFoldersLoading] = useState(true);
+  const [foldersReadError, setFoldersReadError] = useState(false);
   const [liveMaterialModalOpen, setLiveMaterialModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [renameTarget, setRenameTarget] = useState(null);
@@ -189,7 +191,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
   const mapGroupToFolder = useCallback(async (group) => {
     let assets = [];
     try {
-      assets = await apiListLiveMaterialAssets(group.id, { refresh: true });
+      assets = await api.listAssets(group.id, { refresh: true });
     } catch (error) {
       console.warn('[SeedanceAssetLibraryPanel] 获取素材组预览失败', error);
     }
@@ -208,12 +210,13 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       }).filter((preview) => preview?.url),
       groupType: group.group_type,
     };
-  }, []);
+  }, [api]);
 
   const refreshFolders = useCallback(async () => {
     setFoldersLoading(true);
+    setFoldersReadError(false);
     try {
-      const groups = await apiListLiveMaterialGroups();
+      const groups = await api.listGroups();
       const realGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() !== 'AIGC');
       const aigcGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() === 'AIGC');
       const [nextFolders, nextVirtualFolders] = await Promise.all([
@@ -224,10 +227,11 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       setVirtualFolders(nextVirtualFolders);
     } catch (error) {
       console.warn('[SeedanceAssetLibraryPanel] 刷新素材库失败', error);
+      setFoldersReadError(true);
     } finally {
       setFoldersLoading(false);
     }
-  }, [mapGroupToFolder]);
+  }, [api, mapGroupToFolder]);
 
   useEffect(() => {
     const refreshTimer = setTimeout(() => refreshFolders(), 0);
@@ -253,7 +257,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (activeFolder?.id !== folder.id) setFolderAssets([]);
     setFolderAssetsLoading(true);
     try {
-      const assets = await apiListLiveMaterialAssets(folder.id, { refresh: true });
+      const assets = await api.listAssets(folder.id, { refresh: true });
       if (version !== folderReadVersion.current) return;
       setFolderAssets(assets.map((asset) => ({
         ...asset,
@@ -263,9 +267,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     } catch (error) {
       if (version !== folderReadVersion.current) return;
       console.warn('[SeedanceAssetLibraryPanel] 获取文件夹素材失败', error);
-      const message = error?.message || '素材读取失败，请重试';
-      setFolderReadError(message);
-      showToast(message);
+      setFolderReadError('获取失败');
     } finally {
       if (version === folderReadVersion.current) setFolderAssetsLoading(false);
     }
@@ -333,7 +335,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       if (assetPollRequestRef.current) return;
       assetPollRequestRef.current = true;
       try {
-        const assets = await apiListLiveMaterialAssets(groupId, { refresh: true });
+        const assets = await api.listAssets(groupId, { refresh: true });
         if (!isCurrent()) return;
         const targetsFinished = target.assetIds.size > 0 && [...target.assetIds].every((id) => {
           const asset = assets.find((item) => item.id === id);
@@ -378,7 +380,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
         }
         return { error: validation.error || '当前素材类型暂不支持上传' };
       }
-      const asset = await apiUploadLiveMaterialAsset(groupId, file, validation.type, file.name);
+      const asset = await api.uploadAsset(groupId, file, validation.type, file.name);
       if (!isCurrent()) return;
       if (!asset?.id) throw new Error('上传未返回素材编号');
       if (asset?.id) {
@@ -507,7 +509,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (!assetDeleteTarget || deletingAsset) return;
     setDeletingAsset(true);
     try {
-      await apiDeleteLiveMaterialAsset(assetDeleteTarget.id);
+      await api.deleteAsset(assetDeleteTarget.id);
       setFolderAssets((current) => current.filter((asset) => asset.id !== assetDeleteTarget.id));
       setPreviewAsset((current) => current?.id === assetDeleteTarget.id ? null : current);
       setAssetDeleteTarget(null);
@@ -531,7 +533,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (!renameTarget || !nextName) return;
 
     try {
-      const updated = await apiUpdateLiveMaterialGroup(renameTarget.id, { name: nextName });
+      const updated = await api.updateGroup(renameTarget.id, { name: nextName });
       const updateFolderName = (current) => current.map((folder) => (
         folder.id === renameTarget.id ? { ...folder, name: updated.name || nextName } : folder
       ));
@@ -558,7 +560,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await apiDeleteLiveMaterialGroup(deleteTarget.id);
+      await api.deleteGroup(deleteTarget.id);
       const removeFolder = (current) => current.filter((folder) => folder.id !== deleteTarget.id);
       setFolders(removeFolder);
       setVirtualFolders(removeFolder);
@@ -596,7 +598,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     if (!nextName || creatingVirtualGroup) return;
     setCreatingVirtualGroup(true);
     try {
-      const group = await apiCreateAigcMaterialGroup({ name: nextName });
+      const group = await api.createAigcGroup({ name: nextName });
       const folder = await mapGroupToFolder(group);
       setVirtualFolders((current) => [folder, ...current]);
       setCreateVirtualGroupOpen(false);
@@ -622,6 +624,23 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
     refreshFolders();
   };
 
+  const handleReauthenticate = async (asset) => {
+    if (!asset?.id) return;
+    try {
+      setFolderAssets((current) => current.map((item) => item.id === asset.id ? { ...item, status: 'pending' } : item));
+      const started = await assetManagementApi.certification.reauthenticate(asset.id);
+      const attemptId = started?.attempt_id || started?.id;
+      if (started?.next_action?.url) window.open(started.next_action.url, '_blank', 'noopener,noreferrer');
+      if (attemptId) await waitForAssetOperation(attemptId, assetManagementApi.certification.getAttempt, { interval: 2000, attempts: 150 });
+      await handleOpenFolder(activeFolder);
+      publishAssetChange('certification');
+      showToast('重新认证已完成', 'success');
+    } catch (error) {
+      await handleOpenFolder(activeFolder);
+      showToast(error?.message || '重新认证失败，请重试');
+    }
+  };
+
   useEffect(() => () => {
     folderReadVersion.current++;
     stopAssetStatusPolling();
@@ -641,22 +660,24 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
             assets={folderAssets}
             loading={folderAssetsLoading}
             error={folderReadError}
-            onRetry={() => handleOpenFolder(activeFolder)}
             uploading={uploading}
             onBack={handleBackToFolders}
             onUpload={handleUploadAssets}
             onSelectFromLibrary={() => setAssetPickerOpen(true)}
             onPreview={setPreviewAsset}
             onDelete={setAssetDeleteTarget}
+            onReauthenticate={handleReauthenticate}
           />
         </>
-      ) : activeTab === 'real' ? (
+      ) : !foldersLoading && foldersReadError ? <AssetReadFailure /> : activeTab === 'real' ? (
         foldersLoading ? <div role="status" aria-label="真人人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
-          <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px]" />
+          <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px]" style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }} />
           {folders.map((folder) => (
             <SeedanceFolderCard
               key={folder.id}
               {...folder}
+              maxWidth="none"
+              aspectRatio={ASSET_CARD_ASPECT_RATIO}
               onOpen={() => handleOpenFolder(folder)}
               onEdit={() => handleEdit(folder)}
               onDelete={() => handleDelete(folder)}
@@ -665,11 +686,13 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
         </AssetFolderGrid>
       ) : (
         foldersLoading ? <div role="status" aria-label="虚拟人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
-          <AddVirtualGroupCard onClick={handleOpenCreateVirtualGroup} />
+          <AddVirtualGroupCard onClick={handleOpenCreateVirtualGroup} maxWidth="none" aspectRatio={ASSET_CARD_ASPECT_RATIO} />
           {virtualFolders.map((folder) => (
             <SeedanceFolderCard
               key={folder.id}
               {...folder}
+              maxWidth="none"
+              aspectRatio={ASSET_CARD_ASPECT_RATIO}
               onOpen={() => handleOpenFolder(folder)}
               onEdit={() => handleEdit(folder)}
               onDelete={() => handleDelete(folder)}
@@ -730,6 +753,7 @@ export default function SeedanceAssetLibraryPanel({ initialTab = 'real' }) {
       <CreationLiveMaterialModal
         open={liveMaterialModalOpen}
         qrOnly
+        api={api}
         onClose={handleCloseLiveMaterialModal}
         onCreated={handleCloseLiveMaterialModal}
       />

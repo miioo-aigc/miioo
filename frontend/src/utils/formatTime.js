@@ -5,6 +5,18 @@ const eastEightFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 export function formatEastEightDateTime(value) {
+  if (value == null || value === '') return '未知';
+  const numericValue = typeof value === 'number'
+    ? value
+    : (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value.trim()) : null);
+  if (numericValue != null) {
+    if (!Number.isFinite(numericValue) || numericValue <= 0) return '未知';
+    const milliseconds = numericValue < 1e12 ? numericValue * 1000 : numericValue;
+    const date = new Date(milliseconds);
+    if (!Number.isFinite(date.getTime())) return '未知';
+    const parts = Object.fromEntries(eastEightFormatter.formatToParts(date).map(({ type, value: part }) => [type, part]));
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+  }
   if (typeof value !== 'string' || !value.trim()) return '未知';
   let timestamp = value.trim().replace(' ', 'T');
   // 接口的无时区日期时间已是东八区，不能使用浏览器本地时区解析。

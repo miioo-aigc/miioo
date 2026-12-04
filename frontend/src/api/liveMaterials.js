@@ -224,3 +224,24 @@ export async function apiUploadLiveMaterialAsset(groupId, file, assetType = 'ima
   if (!res.ok) throw new Error(`上传真人素材失败: ${res.status}`);
   return res.json();
 }
+
+/**
+ * 真人素材 API 对象用于可注入的资产库界面。
+ * 统一使用真实接口。
+ */
+export const liveMaterialsApi = {
+  createAuthSession: apiCreateLiveMaterialAuthSession,
+  getAuthSessionStatus: apiGetLiveMaterialAuthSessionStatus,
+  createAigcGroup: apiCreateAigcMaterialGroup,
+  updateGroup: apiUpdateLiveMaterialGroup,
+  getAsset: apiGetLiveMaterialAsset,
+  getPreview: apiGetLiveMaterialPreview,
+  getPreviewByRef: apiGetLiveMaterialPreviewByRef,
+  deleteAsset: apiDeleteLiveMaterialAsset,
+  deleteGroup: apiDeleteLiveMaterialGroup,
+  listGroups: apiListLiveMaterialGroups,
+  listSubjectBindings: apiListLiveMaterialSubjectBindings,
+  bindSubjectFinalAsset: apiBindSubjectFinalAsset,
+  listAssets: apiListLiveMaterialAssets,
+  uploadAsset: apiUploadLiveMaterialAsset,
+};

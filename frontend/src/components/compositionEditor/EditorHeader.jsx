@@ -10,7 +10,7 @@ const ASPECTS = ['16:9', '9:16', '1:1'];
 
 function selectClass() {
   return [
-    'h-9 rounded-medium px-[12px] bg-input-bg-normal border border-input-border-normal',
+    'h-[36px] rounded-medium px-[12px] bg-input-bg-normal border border-input-border-normal',
     'text-input-text-content text-font-size-14 outline-none cursor-pointer',
   ].join(' ');
 }
@@ -68,7 +68,7 @@ export default function EditorHeader() {
             if (e.key === 'Enter') e.currentTarget.blur();
           }}
           placeholder="未命名成片"
-          className="h-9 rounded-medium px-[12px] bg-input-bg-normal border border-input-border-normal focus:border-input-border-focus text-input-text-content text-font-size-14 outline-none w-[220px]"
+          className="h-[36px] rounded-medium px-[12px] bg-input-bg-normal border border-input-border-normal focus:border-input-border-focus text-input-text-content text-font-size-14 outline-none w-[220px]"
           style={{ fontFamily: FONT }}
         />
 
@@ -105,7 +105,7 @@ export default function EditorHeader() {
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="flex items-center h-9 shrink-0 rounded-medium px-[16px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active border border-btn-primary-border disabled:border-transparent disabled:bg-btn-primary-bg-disabled disabled:cursor-not-allowed cursor-pointer"
+          className="flex items-center h-[36px] shrink-0 rounded-medium px-[16px] gap-[4px] bg-btn-primary-bg-normal hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active border border-btn-primary-border disabled:border-transparent disabled:bg-btn-primary-bg-disabled disabled:cursor-not-allowed cursor-pointer"
         >
           <span className="text-btn-primary-text text-font-size-14 font-font-weight-regular shrink-0" style={{ fontFamily: FONT }}>
             保存草稿
@@ -124,7 +124,7 @@ export default function EditorHeader() {
             onClick={() => { if (exporting) openExport(); else if (!exportDisabledReason) void startExport(); }}
             aria-disabled={Boolean(exportDisabledReason)}
             aria-description={exportDisabledReason || undefined}
-            className="flex items-center h-9 shrink-0 rounded-medium px-[16px] gap-[4px] bg-btn-accent-bg-normal hover:bg-btn-accent-bg-hover active:bg-btn-accent-bg-active disabled:bg-btn-accent-bg-disabled border border-btn-accent-border disabled:border-transparent cursor-pointer disabled:cursor-not-allowed"
+            className="flex items-center h-[36px] shrink-0 rounded-medium px-[16px] gap-[4px] bg-btn-accent-bg-normal hover:bg-btn-accent-bg-hover active:bg-btn-accent-bg-active disabled:bg-btn-accent-bg-disabled border border-btn-accent-border disabled:border-transparent cursor-pointer disabled:cursor-not-allowed"
             style={{
               backgroundImage: 'linear-gradient(157.78deg, #7AE5B94D 2.88%, #7AE5B900 56.77%)',
               cursor: exportDisabledReason ? 'not-allowed' : 'pointer',

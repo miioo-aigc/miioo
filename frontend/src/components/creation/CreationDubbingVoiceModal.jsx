@@ -190,10 +190,6 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
   const handleConfirm = async () => {
     const selectedVoice = visibleVoices.find((voice) => voice.id === selectedVoiceId);
     if (selectedVoice?.unavailable) return;
-    if (selectedVoice?.id.startsWith('preview-custom-voice-')) {
-      showToast?.('info', '这是前端测试音色，仅用于列表验证，不能用于真实生成');
-      return;
-    }
     if (!selectedVoice) {
       onClose?.();
       return;

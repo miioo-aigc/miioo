@@ -1,7 +1,8 @@
 import { useCreationStore } from './creationStore';
 import { imageEditBusinessScope } from '../utils/CreationEditScope';
 
-// 独立数据库：提交前占位与去重在同一个事务中完成，避免多标签页同时发送。
+// 独立数据库：记录最近一次提交，供回执与精确清理使用。历史未核清记录
+// 不能证明后台仍在执行，新提交会原子替换旧记录。
 function database() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('miioo-image-edit-submissions', 1);
@@ -38,14 +39,10 @@ export async function reserveImageEditSubmission({ owner, scope, sourceId, mode,
   if (!owner || !scope || !sourceId || !mode || !requestId) throw new Error('提交记录缺少必要信息，未发送图片编辑请求');
   const record = { id: JSON.stringify([owner, scope, sourceId, mode]), owner, scope, sourceId, mode, requestId,
     createdAt: new Date().toISOString(), status: 'uncertain' };
-  return transact((store, done, fail) => {
+  return transact((store, done) => {
     const request = store.get(record.id);
     request.onsuccess = () => {
-      if (request.result !== undefined) {
-        fail(new Error('这张图片的同类编辑已有未核清的提交记录，请核查任务或资产库；为避免重复生成，本次未发送'));
-        return;
-      }
-      store.add(record);
+      store.put(record);
       done(record);
     };
   });

@@ -1,14 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { getAssetFolderGridSizing } from './AssetFolderGridSizing';
+import {
+  ASSET_CARD_GRID_GAP,
+  ASSET_CARD_MAX_WIDTH,
+  ASSET_CARD_MIN_WIDTH,
+  getAssetFolderGridSizing,
+} from './AssetFolderGridSizing';
 
 /** 按最小宽度确定列数，均分空间并限制上限；数量不足时仍保留空列。 */
 export default function AssetFolderGrid({
   children,
   className = '',
-  gap = 16,
+  gap = ASSET_CARD_GRID_GAP,
   columns,
-  minCardWidth = 216,
-  maxCardWidth = 270,
+  minCardWidth = ASSET_CARD_MIN_WIDTH,
+  maxCardWidth = ASSET_CARD_MAX_WIDTH,
 }) {
   const gridRef = useRef(null);
 

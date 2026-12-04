@@ -216,7 +216,10 @@ import {
 import { buildStoryboardCandidatePayload, normalizeSavedStoryboardCandidate } from '../utils/storyboardCandidateAdapter';
 import { applyStoryboardFinalization, findFinalizedCandidate } from '../utils/StoryboardFinalization';
 import { areStoryboardMediaSame, mergeStoryboardMediaItems } from '../utils/storyboardMediaDedup';
-import { mergeStoryboardMediaItems as mergeDisplayCandidates } from '../components/storyboard/StoryboardMediaItems';
+import {
+  mergeStoryboardMediaItems as mergeDisplayCandidates,
+  selectStoryboardCandidateItems,
+} from '../components/storyboard/StoryboardMediaItems';
 import { insertStoryboardShot, moveStoryboardShot, removeStoryboardShot, renumberStoryboardShots } from '../utils/storyboardShotUtils';
 import useStoryboardTaskRecovery from '../hooks/useStoryboardTaskRecovery';
 import { loadLocalImages, useLocalImageEditStore } from '../stores/LocalImageEdits';
@@ -2022,14 +2025,14 @@ function hasStoryboardMediaHint(shot = {}) {
   async function executeEpisodeGeneration(submit, episodeId) {
     const isCurrent = captureGenerationScope();
     if (!isCurrent() || isGenerating || homeIsGenerating || generatingEpisodeRef.current?.isCurrent?.()) return false;
-    let pendingTasks;
     try {
       assertPendingTaskStorageReady(projectId, ownerId);
-      pendingTasks = getPendingTasks(projectId, episodeId);
     }
     catch (error) { showToast(error.message, 'error'); return false; }
-    if (generatingImages || generatingVideos || pendingTasks.some((task) => String(task.ownerId) === String(ownerId))) {
-      showToast('当前分集还有待确认任务，请先等待完成或恢复查询', 'error');
+    // 只拦截当前页面真实执行中的批量请求；历史 pending 记录和恢复失败
+    // 不能证明后台仍在运行，不再阻止用户重新生成整集分镜。
+    if (generatingImages || generatingVideos) {
+      showToast('当前分集正在批量生成图片或视频，请稍后再试', 'error');
       return false;
     }
     generatingEpisodeRef.current = { episodeId, isCurrent };
@@ -2572,7 +2575,7 @@ function hasStoryboardMediaHint(shot = {}) {
     shots.map((shot) => [shot.id, isMediaLoading(shot)]),
   );
   const getCreationCandidates = (shotId) => applyStoryboardFinalization(mergeDisplayCandidates(
-    mergeDisplayCandidates(
+    selectStoryboardCandidateItems(
       candidateMediaMap[shotId] || [],
       fallbackCandidates(shots.find((shot) => shot.id === shotId)),
     ),
@@ -2586,7 +2589,10 @@ function hasStoryboardMediaHint(shot = {}) {
     const currentShot = shots.find((item) => item.id === shotId) || videoPanel?.shot;
     const merged = mergeStoryboardMediaItems(
       genImageHistoryMap[shotId] || [],
-      mergeStoryboardMediaItems(candidateMediaMap[shotId] || [], currentShot?.storyboardImage ? [currentShot.storyboardImage] : []),
+      selectStoryboardCandidateItems(
+        candidateMediaMap[shotId] || [],
+        currentShot?.storyboardImage ? [currentShot.storyboardImage] : [],
+      ),
     );
     return merged.filter((item) => {
       const type = String(item?.media_type || item?.type || '').toLowerCase();

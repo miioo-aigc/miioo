@@ -14,11 +14,15 @@
  *   2026-07-15  清理页面级按钮样式覆盖，主体常规动作统一复用全局 Button 的 Primary/Accent 结构
  *   2026-08-03  右上角新增按钮默认文案统一使用「新增」
  *   2026-08-21  角色 Tab 新增 Seedance 真人素材认证入口和认证模式退出按钮
+ *   2026-11-27  角色 Tab 的新增、批量生成和真人素材认证入口统一切换为 Secondary 样式
+ *   2026-11-27  角色 Tab 三个 Secondary 入口的描边调整为 8% 白色
+ *   2026-11-27  场景和道具 Tab 的新增、批量生成入口跟随角色 Tab 统一样式
  */
 import { Button } from '../ui';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
+const SECONDARY_BUTTON_BORDER_STYLE = { borderColor: 'rgba(255, 255, 255, 0.08)' };
 
 function BackIcon() {
   return (
@@ -78,15 +82,20 @@ function ExitCertificationIcon() {
   );
 }
 
-function SubjectToolbarButton({ children, icon, fontSize = 14, onClick }) {
+function SubjectToolbarButton({ children, icon, fontSize = 14, onClick, variant = 'primary' }) {
   return (
     <Button
       type="button"
-      variant="primary"
+      variant={variant}
       size="large"
       icon={icon}
       onClick={onClick}
-      style={{ fontFamily: FONT, fontSize: `${fontSize}px`, lineHeight: '18px' }}
+      style={{
+        fontFamily: FONT,
+        fontSize: `${fontSize}px`,
+        lineHeight: '18px',
+        ...(variant === 'secondary' ? SECONDARY_BUTTON_BORDER_STYLE : {}),
+      }}
     >
       {children}
     </Button>
@@ -138,19 +147,29 @@ export default function SubjectToolbar({
           </Button>
         ) : (
           <>
-            <SubjectToolbarButton icon={<AddIcon />} onClick={onAddSubject}>
+            <SubjectToolbarButton
+              icon={<AddIcon />}
+              onClick={onAddSubject}
+              variant="secondary"
+            >
               {addLabel}
             </SubjectToolbarButton>
-            <SubjectToolbarButton icon={<BatchGenerateIcon />} fontSize={13} onClick={onBatchGenerate}>
+            <SubjectToolbarButton
+              icon={<BatchGenerateIcon />}
+              fontSize={13}
+              onClick={onBatchGenerate}
+              variant="secondary"
+            >
               批量生成{tabLabel}
             </SubjectToolbarButton>
             {isCharacterTab && (
               <Button
                 type="button"
-                variant="primary"
+                variant="secondary"
                 size="large"
                 icon={<CertificationIcon />}
                 onClick={onEnterSeedanceCertification}
+                style={SECONDARY_BUTTON_BORDER_STYLE}
               >
                 seedance真人素材认证
               </Button>

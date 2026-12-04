@@ -9,16 +9,16 @@ export default function AsyncImagePreview(props) {
   return <ImagePreviewSession key={[props.src, props.fallbackSrc].join('|')} {...props} />;
 }
 
-function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName, fallbackSrc, decorative = false, onMouseDown, resolveSrc, plain = false, visual = false, retryOnError = true, showRetry = retryOnError, automaticRecovery = false, timeoutMs }) {
+function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName, fallbackSrc, decorative = false, onMouseDown, resolveSrc, plain = false, visual = false, retryOnError = true, showRetry = retryOnError, showErrorLabel = true, automaticRecovery = false, continuousRecovery = false, timeoutMs, onLoadError }) {
   const [resolution, setResolution] = useState({ status: src ? 'loading' : 'error' });
   const loader = useRef(null);
   useEffect(() => {
     if (!src) return undefined;
-    const session = createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange: setResolution, automaticRecovery, timeoutMs });
+    const session = createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange: setResolution, automaticRecovery, continuousRecovery, timeoutMs });
     loader.current = session;
     queueMicrotask(session.start);
     return () => session.dispose();
-  }, [src, fallbackSrc, resolveSrc, automaticRecovery, timeoutMs]);
+  }, [src, fallbackSrc, resolveSrc, automaticRecovery, continuousRecovery, timeoutMs]);
   const { status, resolvedSrc, message } = resolution;
   return (
     <div onMouseDown={onMouseDown} style={{
@@ -28,7 +28,7 @@ function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName,
       backgroundColor: plain ? 'transparent' : 'var(--color-stroke-normal)',
       overflow: 'hidden', flexShrink: 0, ...style,
     }}>
-      {visual && !automaticRecovery && <VisualMediaStatus status={status} showRetry={showRetry} onRetry={src && !decorative ? () => loader.current?.retry() : undefined} />}
+      {visual && !automaticRecovery && <VisualMediaStatus status={status} showRetry={showRetry} showErrorLabel={showErrorLabel} onRetry={src && !decorative ? () => loader.current?.retry() : undefined} />}
       {(!visual || automaticRecovery) && status === 'loading' && (
         <div aria-label="图片加载中" role="status" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <DotsLoading size={4} color="var(--color-brand-main)" gap={3} />
@@ -41,17 +41,18 @@ function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName,
         </div>
       )}
       {automaticRecovery && status === 'error' && (
-        <div role="img" aria-label="图片暂不可用" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'var(--color-surface-card)', color: 'var(--color-text-disabled)' }}>
+        <div role="status" aria-label={src ? '资源加载异常，正在自动恢复' : '资源地址不可用'} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center', justifyContent: 'center', background: 'var(--color-surface-card)', color: 'var(--color-text-disabled)', fontSize: '11px', lineHeight: '16px', textAlign: 'center' }}>
           <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
             <rect x="3" y="6" width="26" height="20" rx="3" stroke="currentColor" strokeWidth="1.5" />
             <circle cx="11" cy="13" r="2.5" stroke="currentColor" strokeWidth="1.5" />
             <path d="M4 22L10 15L15 20L20 14L28 22" stroke="currentColor" strokeWidth="1.5" />
           </svg>
+          <span>{src ? '资源加载异常，正在自动恢复' : '资源地址不可用'}</span>
         </div>
       )}
       {resolvedSrc && status !== 'error' && (
         <img className={imageClassName} draggable={false} key={resolution.attempt} src={resolvedSrc} alt={alt}
-          onLoad={resolution.onLoad} onError={resolution.onError}
+          onLoad={resolution.onLoad} onError={(event) => { resolution.onError(event); onLoadError?.(event); }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...imageStyle, opacity: status === 'loaded' ? 1 : 0 }} />
       )}
     </div>

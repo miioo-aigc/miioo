@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const PUBLIC_PAGE_PATHS = {
-  '/about': 'public/about/index.html',
   '/project': 'public/project/index.html',
   '/create': 'public/create/index.html',
   '/assets': 'public/assets/index.html',
@@ -19,6 +18,18 @@ function serveAboutPage() {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = req.url?.split('?')[0]
+        if (pathname === '/about' || pathname === '/about/') {
+          const html = readFileSync(resolve(process.cwd(), 'about/index.html'), 'utf8')
+          server.transformIndexHtml(req.url, html)
+            .then((transformed) => {
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'text/html; charset=UTF-8')
+              res.end(transformed)
+            })
+            .catch(next)
+          return
+        }
+
         const pagePath = PUBLIC_PAGE_PATHS[pathname]
           || PUBLIC_PAGE_PATHS[pathname?.replace(/\/$/, '')]
         if (!pagePath) {
@@ -66,7 +77,18 @@ export default defineConfig(({ mode }) => {
       ],
     },
     resolve: {
+      alias: {
+        '@about': resolve(process.cwd(), 'src/about'),
+      },
       dedupe: ['react', 'react-dom'],
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          main: resolve(process.cwd(), 'index.html'),
+          about: resolve(process.cwd(), 'about/index.html'),
+        },
+      },
     },
     server: {
       proxy: {

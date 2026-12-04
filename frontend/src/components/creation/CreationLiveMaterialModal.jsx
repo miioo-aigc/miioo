@@ -33,16 +33,7 @@ import { DeleteIcon } from '../ui';
 import DotsLoading from '../DotsLoading';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import { showGlobalToast } from '../../stores/toastStore';
-import {
-  apiCreateLiveMaterialAuthSession,
-  apiGetLiveMaterialAuthSessionStatus,
-  apiListLiveMaterialGroups,
-  apiListLiveMaterialAssets,
-  apiUploadLiveMaterialAsset,
-  apiUpdateLiveMaterialGroup,
-  apiDeleteLiveMaterialGroup,
-  apiDeleteLiveMaterialAsset,
-} from '../../api/liveMaterials';
+import { liveMaterialsApi as defaultLiveMaterialsApi } from '../../api/liveMaterials';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
@@ -333,7 +324,15 @@ function AssetCard({ asset, label, isApproved, isSel, CELL, CELL_H, FONT, onClic
   );
 }
 
-export default function CreationLiveMaterialModal({ open, onClose, onConfirm, initialSelected = [], qrOnly = false, onCreated }) {
+export default function CreationLiveMaterialModal({
+  open,
+  onClose,
+  onConfirm,
+  initialSelected = [],
+  qrOnly = false,
+  onCreated,
+  api = defaultLiveMaterialsApi,
+}) {
   const [groups, setGroups] = useState([]);
   const [assetsMap, setAssetsMap] = useState({}); // groupId -> assets[]
   const [selectedMap, setSelectedMap] = useState({}); // { [assetId]: { groupId, assetId, assetRefUrl, previewUrl, name } }
@@ -364,12 +363,12 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
     setActiveGroup(null);
     setQrState(null);
     setLoading(true);
-    apiListLiveMaterialGroups()
+    api.listGroups()
       .then(async (gs) => {
         setGroups(gs);
         const entries = await Promise.all(
           gs.map(async (g) => {
-            try { return [g.id, await apiListLiveMaterialAssets(g.id, { refresh: true })]; }
+            try { return [g.id, await api.listAssets(g.id, { refresh: true })]; }
             catch { return [g.id, []]; }
           })
         );
@@ -396,20 +395,20 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
   const handleAddNew = async () => {
     setAuthError(null);
     try {
-      const session = await apiCreateLiveMaterialAuthSession({ source: qrOnly ? 'assets' : 'creation' });
+      const session = await api.createAuthSession({ source: qrOnly ? 'assets' : 'creation' });
       const prevIds = new Set(groups.map(g => g.id));
       setQrState({ phase: 'scanning', launchUrl: session.launch_url, sessionId: session.session_id });
       pollTimerRef.current = setInterval(async () => {
         try {
-          const { status, group: statusGroup } = await apiGetLiveMaterialAuthSessionStatus(session.session_id);
+          const { status, group: statusGroup } = await api.getAuthSessionStatus(session.session_id);
           if (status === 'completed') {
             clearInterval(pollTimerRef.current);
             // 刷新 groups 列表
-            const gs = await apiListLiveMaterialGroups();
+            const gs = await api.listGroups();
             setGroups(gs);
             const entries = await Promise.all(
               gs.map(async (g) => {
-                try { return [g.id, await apiListLiveMaterialAssets(g.id, { refresh: true })]; }
+                try { return [g.id, await api.listAssets(g.id, { refresh: true })]; }
                 catch { return [g.id, []]; }
               })
             );
@@ -444,7 +443,7 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
     const finalName = pendingGroupName.trim() || '默认姓名';
     if (qrState?.newGroup) {
       try {
-        const updated = await apiUpdateLiveMaterialGroup(qrState.newGroup.id, { name: finalName });
+        const updated = await api.updateGroup(qrState.newGroup.id, { name: finalName });
         // 用后端返回的最新数据更新 groups 列表
         setGroups(prev => prev.map(g => g.id === updated.id ? updated : g));
         onCreated?.(updated);
@@ -475,14 +474,14 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
     setView('assets');
     // 每次进入都带 refresh=true，从 OneLinkAI 同步最新审核状态
     try {
-      const assets = await apiListLiveMaterialAssets(group.id, { refresh: true });
+      const assets = await api.listAssets(group.id, { refresh: true });
       setAssetsMap(prev => ({ ...prev, [group.id]: assets }));
     } catch (error) { console.warn('[CreationLiveMaterialModal] operation failed', error); }
   };
 
   const handleGroupSaveName = async (group, newName) => {
     try {
-      const updated = await apiUpdateLiveMaterialGroup(group.id, { name: newName });
+      const updated = await api.updateGroup(group.id, { name: newName });
       setGroups(prev => prev.map(g => g.id === updated.id ? updated : g));
     } catch (error) {
       console.warn('[CreationLiveMaterialModal] 更新素材组名称失败', error);
@@ -492,7 +491,7 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
 
   const handleGroupDelete = async (group) => {
     try {
-      await apiDeleteLiveMaterialGroup(group.id);
+      await api.deleteGroup(group.id);
       setGroups(prev => prev.filter(g => g.id !== group.id));
       setAssetsMap(prev => { const next = { ...prev }; delete next[group.id]; return next; });
       if (activeGroup?.id === group.id) { setActiveGroup(null); setView('groups'); }
@@ -518,7 +517,7 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
     }
     setUploading(true);
     try {
-      const asset = await apiUploadLiveMaterialAsset(activeGroup.id, file, 'image');
+      const asset = await api.uploadAsset(activeGroup.id, file, 'image');
       setAssetsMap(prev => ({ ...prev, [activeGroup.id]: [asset, ...(prev[activeGroup.id] || [])] }));
       startAssetStatusPolling(activeGroup.id);
     } catch {
@@ -533,7 +532,7 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
     if (assetPollRef.current) return; // 已在轮询
     assetPollRef.current = setInterval(async () => {
       try {
-        const assets = await apiListLiveMaterialAssets(groupId, { refresh: true });
+        const assets = await api.listAssets(groupId, { refresh: true });
         setAssetsMap(prev => {
           const previousAssets = prev[groupId] || [];
           const previousById = new Map(previousAssets.map(asset => [asset.id, asset]));
@@ -557,7 +556,7 @@ export default function CreationLiveMaterialModal({ open, onClose, onConfirm, in
 
   const handleAssetDelete = async (asset) => {
     try {
-      await apiDeleteLiveMaterialAsset(asset.id);
+      await api.deleteAsset(asset.id);
       const gid = asset.group_id || activeGroup?.id;
       setAssetsMap(prev => ({ ...prev, [gid]: (prev[gid] || []).filter(a => a.id !== asset.id) }));
       if (selectedMap[asset.id]) setSelectedMap(prev => { const next = { ...prev }; delete next[asset.id]; return next; });

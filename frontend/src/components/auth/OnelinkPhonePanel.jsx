@@ -6,12 +6,12 @@ import brandLogo from '../../assets/miioo-brand-logo.svg';
 export default function OnelinkPhonePanel({ phone, code, busy, seconds, error, traceId, linking, onPhone, onCode, onSend, onSubmit, onBack, onHome }) {
   return (
     <section className="relative flex min-h-[529px] w-[400px] max-w-full flex-col rounded-[20px] bg-surface-modal text-text-primary">
-      <button type="button" aria-label="关闭并返回首页" onClick={onHome} className="absolute right-[28px] top-[16px] flex size-[24px] items-center justify-center text-text-secondary hover:text-text-primary focus-visible:outline-1 focus-visible:outline-brand-main">
+      <button type="button" aria-label="关闭并返回首页" onClick={onHome} className="absolute right-[28px] top-[16px] flex size-[24px] items-center justify-center text-text-secondary hover:text-text-primary focus-visible:outline-[1px] focus-visible:outline-brand-main">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 3L13 13M13 3L3 13" stroke="currentColor" strokeLinecap="round" /></svg>
       </button>
       <div className="flex h-[121px] shrink-0 items-center justify-center gap-[4px]">
         <h1 className="text-[20px] leading-[25px]">欢迎登录</h1>
-        <button type="button" aria-label="返回首页" onClick={onHome} className="rounded-[4px] focus-visible:outline-1 focus-visible:outline-brand-main"><img src={brandLogo} alt="miioo" width="70" height="25" /></button>
+        <button type="button" aria-label="返回首页" onClick={onHome} className="rounded-[4px] focus-visible:outline-[1px] focus-visible:outline-brand-main"><img src={brandLogo} alt="miioo" width="70" height="25" /></button>
       </div>
       <div className="flex flex-1 flex-col gap-[32px] px-[32px]">
         <div className="flex h-[36px] shrink-0 items-center gap-[8px] rounded-[8px] bg-[#52BF921A] px-[12px] text-[14px] leading-[18px]">

@@ -3,26 +3,29 @@
  * @structure-index
  *   2026-10-14：保存失败保留当前草稿，返回操作等待保存成功；不改变现有表单布局。
  * ─── 全局常量 & 配置 ───────────────────────────────────────────────
- *   ScriptPage 懒加载定义                                        L50
- *   FONT / FONT_MEDIUM                                           L60–L61
- *   VISUAL_STYLES                                                L64
+ *   ScriptPage 懒加载定义                                        L52
+ *   FONT / FONT_MEDIUM                                           L64–L65
+ *   VISUAL_STYLES                                                L68
  *
  * ─── 结果/状态展示组件 ───────────────────────────────────────────
- *   SubjectOverviewCard（主体概览容器）                            L345
+ *   SubjectOverviewCard（主体概览容器）                            L224
+ *   SubjectImageCard / OverviewNavigateButton                    components/project/ 共用展示
  *
  * ─── 表单与业务交互组件 ─────────────────────────────────────────
  *   <CoverUpload>                                                L73
  *
  * ─── 主页面入口 ─────────────────────────────────────────────────
- *   export default function GlobalSettings()                      L415
- *     ├─ [状态] name / description / coverUrl / isSaving          L450–L453
- *     ├─ [Ref] saveTimerRef / onProjectUpdateRef                   L455–L456
- *     ├─ [函数] saveImmediately()                                  L460
- *     ├─ [副作用] onProjectUpdate 引用同步                         L457
- *     ├─ [副作用] 表单变更 debounce 自动保存                           L493
- *     └─ [渲染] ScriptPage 通过 Suspense 按需加载                    L541
+ *   export default function GlobalSettings()                      下方主入口
+ *     ├─ [状态] name / description / coverUrl / isSaving          项目信息草稿
+ *     ├─ [Ref] saveTimerRef / onProjectUpdateRef                   保存生命周期
+ *     ├─ [函数] saveImmediately()                                  返回前等待保存
+ *     ├─ [副作用] onProjectUpdate 引用同步                         最新回调
+ *     ├─ [副作用] 表单变更 debounce 自动保存                       保留失败草稿
+ *     └─ [渲染] ScriptPage 通过 Suspense 按需加载                    剧本入口
  *
  * ─── 更新记录 ──────────────────────────────────────────────────────
+ *   2026-12-04  团队管理复用独立占位区块，静态火箭插画与文案在剩余内容区居中。
+ *   2026-12-03  提取共用主体卡与跳转箭头；项目概况传入分集及原分镜导航回调。
  *   2026-07-15  修复 ScriptPage 草稿回调引用缺失，统一使用 onScriptDraftContentChange
  *   2026-07-15  修正懒加载、Suspense、主入口副作用与各定义的实际结构索引行号
  *   2026-07-15  将封面上传按钮迁移到 Button 基础能力
@@ -44,6 +47,7 @@
  *   2026-08-31  自定义视觉风格卡片恢复普通深色卡片结构
  *   2026-10-22  剧本进度按显示状态跳转，剪辑中进入草稿列表并携带分集；保持页面业务编排边界。
  *   2026-11-27  项目信息 Tab 的项目名称字数上限由 30 调整为 50，历史名称不做截断。
+ *   2026-11-27  画面比例与创作类型在项目信息中改为只读，仅展示当前值的默认选项卡。
  */
 
 import { lazy, Suspense, useState, useRef, useEffect } from 'react';
@@ -52,7 +56,10 @@ const ScriptPage = lazy(() => import('./ScriptPage'));
 import { apiUploadProjectCover } from '../api/project';
 import { normalizeImageUrl } from '../utils/imageUrl';
 import { Tabs, TextField, OptionTabs } from '../components/ui';
-import { ScriptProgress } from '../components/project';
+import { ProjectAssetOverview, ScriptProgress } from '../components/project';
+import SubjectImageCard from '../components/project/SubjectImageCard';
+import OverviewNavigateButton from '../components/project/OverviewNavigateButton';
+import TeamComingSoon from '../components/project/TeamComingSoon';
 import { CharIcon, SceneIcon, PropIcon } from '../components/subject/SubjectTypeIcons';
 import { NEW_VISUAL_STYLE_GROUPS, VISUAL_STYLE_LIST } from '../config/visualStyles';
 
@@ -196,14 +203,6 @@ function AdjustIcon() {
 
 // ── Subject Image Card ─────────────────────────────────────────────────────
 
-const ArrowUpRightIcon = () => (
-  <svg viewBox="0 0 81.92 81.92" width="16" height="16" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-    <path d="M0-0.001h81.92v81.92H0z" fill="#000000" style={{ opacity: 0.01 }} />
-    <path d="M24.148 64.038a2.94 2.94 0 0 1-4.155-0.091 2.94 2.94 0 0 1-0.123-4.114l0.036-0.037 36.505-36.509a2.94 2.94 0 0 1 4.155 0.091 2.94 2.94 0 0 1 0.123 4.119l-0.032 0.036-36.509 36.505z" fill="#FFFFFFCC" />
-    <path d="M63.169 55.791a3.004 3.004 0 0 1-6.003 0.046V23.692a3.004 3.004 0 0 1 6.003-0.045v32.149z" fill="#FFFFFFCC" />
-    <path d="M28.176 26.669a3.004 3.004 0 0 1-0.046-5.999H60.229a3.004 3.004 0 0 1 0.046 5.999H28.18z" fill="#FFFFFFCC" />
-  </svg>
-);
 
 // 按主体类型返回对应占位图标
 const SUBJECT_TYPE_ICON = {
@@ -225,123 +224,6 @@ const SUBJECT_TYPE_ICON = {
  *   selected  boolean                  激活态（蓝色边框）
  *   onClick   () => void               点击回调，不传则卡片不可交互
  */
-function SubjectImageCard({ subject, type = 'char', selected = false, onClick }) {
-  const [hovered, setHovered] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const hasImage = !!subject.imageUrl;
-  const placeholderIcon = SUBJECT_TYPE_ICON[type] ?? SUBJECT_TYPE_ICON.char;
-  const isClickable = !!onClick;
-
-  // ── 边框颜色：激活 > 悬停 > 默认 ──────────────────────────────
-  const borderColor = selected
-    ? '#2DC3E1'
-    : hovered
-    ? '#FFFFFF26'
-    : '#FFFFFF14';
-
-  // ── 背景色：有图时压暗按下；无图时亮化悬停/压暗按下 ──────────
-  const bgColor = hasImage
-    ? 'transparent'
-    : pressed ? '#2A2B2B' : '#262727';
-
-  return (
-    <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => { setHovered(false); setPressed(false); }}
-      onMouseDown={() => isClickable && setPressed(true)}
-      onMouseUp={() => setPressed(false)}
-      onClick={onClick}
-      style={{
-        width: '100%',
-        height: '140px',
-        borderRadius: '8px',
-        overflow: 'hidden',
-        position: 'relative',
-        background: bgColor,
-        border: `1px solid ${borderColor}`,
-        outline: selected ? '2px solid #2DC3E133' : 'none',
-        outlineOffset: '1px',
-        boxSizing: 'border-box',
-        cursor: isClickable ? 'pointer' : 'default',
-        transition: 'border-color 0.15s, background 0.12s',
-        flexShrink: 0,
-      }}
-    >
-      {/* 图片 */}
-      {hasImage && (
-        <img
-          src={subject.imageUrl}
-          alt={subject.name || ''}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            display: 'block',
-            opacity: pressed ? 0.82 : 1,
-            transition: 'opacity 0.12s',
-          }}
-        />
-      )}
-
-      {/* 无图占位图标：水平居中，向上偏移避免与底部渐变重叠 */}
-      {!hasImage && (
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, calc(-50% - 10px))',
-          pointerEvents: 'none',
-        }}>
-          {placeholderIcon(32)}
-        </div>
-      )}
-
-      {/* 底部渐变 + 主体名称（始终渲染，匹配 Paper 设计稿） */}
-      <div style={{
-        position: 'absolute',
-        bottom: -1,
-        left: -1,
-        right: -1,
-        height: '73px',          // h-18.25 × 4px = 73px
-        paddingTop: '18px',      // pt-4.5
-        paddingBottom: '12px',   // pb-3
-        paddingLeft: '16px',     // 原设计稿水平内边距 16px
-        paddingRight: '16px',
-        display: 'flex',
-        alignItems: 'flex-end',
-        backgroundImage: 'linear-gradient(in oklab 180deg, oklab(0% 0 0 / 0%) 0%, oklab(0% 0 0) 100%)',
-        borderRadius: '0 0 8px 8px',
-        pointerEvents: 'none',
-      }}>
-        <span style={{
-          fontFamily: FONT,
-          fontSize: '14px',
-          lineHeight: '16px',
-          color: '#FFFFFF',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          display: 'block',
-          flex: 1,
-          minWidth: 0,
-        }}>
-          {subject.name || '未命名'}
-        </span>
-      </div>
-
-      {/* 悬停 / 按下蒙层（图片卡片用，无图卡片靠背景色变化表达） */}
-      {hasImage && hovered && (
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          background: pressed ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.05)',
-          pointerEvents: 'none',
-          transition: 'background 0.12s',
-        }} />
-      )}
-    </div>
-  );
-}
 
 function SubjectOverviewCard({ label, type = 'char', subjects = [], emptyLabel, onNavigate }) {
   const finalizedCount = subjects.filter(s => s.imageUrl).length;
@@ -356,15 +238,7 @@ function SubjectOverviewCard({ label, type = 'char', subjects = [], emptyLabel, 
           <span style={{ fontFamily: FONT, fontSize: '12px', color: '#FFFFFF80' }}>定稿：{finalizedCount}/{total}</span>
         </div>
         {onNavigate && (
-          <button
-            type="button"
-            title={`打开${label}主体页`}
-            aria-label={`打开${label}主体页`}
-            onClick={onNavigate}
-            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', flexShrink: 0, lineHeight: 0 }}
-          >
-            <ArrowUpRightIcon />
-          </button>
+          <OverviewNavigateButton label={`打开${label}主体页`} onClick={onNavigate} />
         )}
       </div>
 
@@ -429,6 +303,8 @@ export default function GlobalSettings({
   activeStep,
   onGoToSubject,
   isSubjectUnlocked = false,
+  scriptSubjectConfirmed = false,
+  onScriptSubjectConfirmedChange,
   scriptFinalizedSinceExtraction = false,
   onScriptFinalized,
   onEpisodesChange,
@@ -562,6 +438,8 @@ export default function GlobalSettings({
             projectCreationType={projectCreationType}
             onGoToSubject={onGoToSubject}
             isSubjectUnlocked={isSubjectUnlocked}
+            scriptSubjectConfirmed={scriptSubjectConfirmed}
+            onScriptSubjectConfirmedChange={onScriptSubjectConfirmedChange}
             scriptFinalizedSinceExtraction={scriptFinalizedSinceExtraction}
             onScriptFinalized={onScriptFinalized}
             onEpisodesChange={onEpisodesChange}
@@ -609,6 +487,7 @@ export default function GlobalSettings({
             <SubjectOverviewCard label="角色" type="char" subjects={chars} onNavigate={isSubjectUnlocked || chars.length > 0 ? () => onGoToSubject?.('char', { fromOverview: true }) : undefined} />
             <SubjectOverviewCard label="场景" type="scene" subjects={scenes} onNavigate={isSubjectUnlocked || scenes.length > 0 ? () => onGoToSubject?.('scene', { fromOverview: true }) : undefined} />
             <SubjectOverviewCard label="道具" type="prop" subjects={props} emptyLabel="暂无道具" onNavigate={isSubjectUnlocked || props.length > 0 ? () => onGoToSubject?.('prop', { fromOverview: true }) : undefined} />
+            <ProjectAssetOverview projectId={projectId} episodes={episodes} onOpenStoryboard={onGoToStoryboard} />
           </div>
         )}
 
@@ -675,10 +554,10 @@ export default function GlobalSettings({
               <div style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFFB3', flexShrink: 0 }}>画面比例</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <OptionTabs
-                  layout="flex"
+                  layout="fixed"
                   showRatioIcon
+                  readOnly
                   value={projectRatio}
-                  onChange={() => {/* 只读，比例在创建时确定 */}}
                   options={[
                     { value: '16:9', label: '16:9' },
                     { value: '9:16', label: '9:16' },
@@ -692,9 +571,9 @@ export default function GlobalSettings({
               <div style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFFB3', flexShrink: 0 }}>创作类型</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <OptionTabs
-                  layout="flex"
+                  layout="fixed"
+                  readOnly
                   value={projectCreationType}
-                  onChange={() => {/* 只读，类型在创建时确定 */}}
                   options={[
                     { value: 'dialogue', label: '剧情对白' },
                     { value: 'narration', label: '旁白解说' },
@@ -716,9 +595,7 @@ export default function GlobalSettings({
 
         {/* 团队管理 Tab */}
         {activeTab === 'team' && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: '60px', paddingBottom: '60px' }}>
-            <span style={{ fontFamily: FONT, fontSize: '14px', color: '#FFFFFF33' }}>团队管理功能即将上线</span>
-          </div>
+          <TeamComingSoon />
         )}
 
       </div>

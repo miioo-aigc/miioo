@@ -1,6 +1,5 @@
 import { authFetch } from './request.js';
 import { getResponseErrorCode, throwResponseError } from './error.js';
-import { archiveDevelopmentCanvas, duplicateDevelopmentCanvas, getDevelopmentCanvas, isDevelopmentCanvas, updateDevelopmentCanvas } from './CanvasDevelopment.js';
 
 const BASE = import.meta.env.VITE_API_BASE_URL;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,14 +57,14 @@ export async function apiCreateCanvasDocument({ title = '未命名画布', proje
 }
 
 export async function apiGetCanvasDocument(canvasId) {
-  if (isDevelopmentCanvas(canvasId)) return getDevelopmentCanvas(canvasId);
+
   const response = await authFetch(canvasUrl(`/${encodeURIComponent(canvasId)}`), { headers: { 'Content-Type': 'application/json' } });
   if (!response.ok) await throwResponseError(response, `获取画布详情失败（${response.status}）`);
   return response.json();
 }
 
 export async function apiUpdateCanvasDocument(canvasId, { baseRevision, title, projectId, document, clientSavedAt, reconciledRunIds, clientSaveId }) {
-  if (isDevelopmentCanvas(canvasId)) return updateDevelopmentCanvas(canvasId, { baseRevision, title, document });
+
   const response = await authFetch(canvasUrl(`/${encodeURIComponent(canvasId)}`), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -99,8 +98,8 @@ export async function throwCanvasResponseError(response, fallback) {
 }
 
 async function canvasAction(canvasId, suffix, { method = 'GET', body, signal } = {}) {
-  if (!canvasId || isDevelopmentCanvas(canvasId)) {
-    throw new Error('此操作需要正式后端画布，开发模拟画布不支持');
+  if (!canvasId) {
+    throw new Error('缺少画布编号');
   }
   const response = await authFetch(canvasUrl(`/${encodeURIComponent(canvasId)}${suffix}`), {
     method,
@@ -114,12 +113,12 @@ async function canvasAction(canvasId, suffix, { method = 'GET', body, signal } =
 
 /** 仅归档指定画布，不代表项目删除，不在前端推断级联规则。 */
 export function apiArchiveCanvasDocument(canvasId, { signal } = {}) {
-  if (isDevelopmentCanvas(canvasId)) return Promise.resolve(archiveDevelopmentCanvas(canvasId));
+
   return canvasAction(canvasId, '', { method: 'DELETE', signal });
 }
 
 export function apiDuplicateCanvasDocument(canvasId, { title, clientRequestId } = {}) {
-  if (isDevelopmentCanvas(canvasId)) return Promise.resolve(duplicateDevelopmentCanvas(canvasId, { title }));
+
   return canvasAction(canvasId, '/duplicate', { method: 'POST', body: { title, client_request_id: clientRequestId } });
 }
 

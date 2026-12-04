@@ -179,17 +179,9 @@ function getSubjectDownloadName(projectName, subject, subjectType) {
 // ── 工具：触发浏览器下载 Blob ──────────────────────────────────────────
 // ── Confirm storyboard modal (二次确认弹窗) ────────────────────────────────
 
-// ── Mock data ──────────────────────────────────────────────────────────────
+// 未提供外部主体数据时保持空列表，不注入示例角色。
 
-const INITIAL_CHARS = [
-  { id: 1, name: '虎大', desc: '森林里最年长的老虎，性格沉稳，是两兄弟中的大哥，负责保护弟弟虎二。', imageUrl: null, voice: '霸气威武' },
-  { id: 1, name: '虎大', desc: '森林里最年长的老虎，性格沉稳，是两兄弟中的大哥，负责保护弟弟虎二。', imageUrl: null, voice: null },
-  { id: 2, name: '虎二', desc: '活泼好动的小老虎，总是惹麻烦，但心地善良，对哥哥虎大十分依赖。', imageUrl: null, voice: null },
-  { id: 3, name: '狐狸阿九', desc: '狡猾却重情义的狐狸，表面上爱耍小聪明，关键时刻总会挺身而出。', imageUrl: null, voice: null },
-  { id: 4, name: '老猫头鹰', desc: '森林里的智者，见过无数风雨，总在两只老虎迷路时给出关键指引。', imageUrl: null, voice: null },
-  { id: 5, name: '小松鼠', desc: '话多又热心的小松鼠，是森林里的消息灵通人士，喜欢收集各种坚果和秘密。', imageUrl: null, voice: null },
-  { id: 6, name: '大灰狼', desc: '看似凶猛的反派，实则只是想找人一起玩，孤独是他最大的秘密。', imageUrl: null, voice: null },
-];
+const INITIAL_CHARS = [];
 
 // Per-model upload limits
 
@@ -1108,7 +1100,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
 
 // ── Main export ────────────────────────────────────────────────────────────
 
-export default function SubjectPage({ projectId, ownerId, projectName = '两只老虎的奇遇', onBack, onUnlockStep, onStartStoryboard, onRegenerateStoryboard, onExtractSubjects, onRetryExtractSubjects, extractError = null, isExtractingSubjects = false, subjectExtractionStatusMessage = '', isStoryboardGenerated = false, initialTab = 'char', chars: externalChars, onCharsChange, scenes: externalScenes, onScenesChange, props: externalProps, onPropsChange, subjectsLoading = false, onLoadMoreChars, onLoadMoreScenes, onLoadMoreProps, hasMoreChars = false, hasMoreScenes = false, hasMoreProps = false, charsLoadError = false, scenesLoadError = false, propsLoadError = false, onRetryChars, onRetryScenes, onRetryProps, onRefreshSubjects, onGoToSeedanceLiveMaterials }) {
+export default function SubjectPage({ projectId, ownerId, projectName = '两只老虎的奇遇', onBack, onUnlockStep, onStartStoryboard, onRegenerateStoryboard, onExtractSubjects, onRetryExtractSubjects, extractError = null, isExtractingSubjects = false, subjectExtractionStatusMessage = '', isStoryboardGenerated = false, initialTab = 'char', chars: externalChars, onCharsChange, scenes: externalScenes, onScenesChange, props: externalProps, onPropsChange, charTotal = null, sceneTotal = null, propTotal = null, subjectsLoading = false, onLoadMoreChars, onLoadMoreScenes, onLoadMoreProps, hasMoreChars = false, hasMoreScenes = false, hasMoreProps = false, charsLoadError = false, scenesLoadError = false, propsLoadError = false, onRetryChars, onRetryScenes, onRetryProps, onRefreshSubjects, onGoToSeedanceLiveMaterials }) {
   const pendingGenerations = useMemo(() => getSubjectGenerationScope(projectId, ownerId, error => showGlobalToast(error.message, 'error')), [projectId, ownerId]);
   useEffect(() => {
     try { pendingGenerations.assertReadable(); }
@@ -1367,14 +1359,19 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
               removePendingTask(projectId, task.taskId, ownerId);
               break;
             }
-            if (++incompleteReads >= 5) throw new Error('原任务已结束，但部分主体结果尚未返回');
+            if (++incompleteReads >= 5) {
+              // 服务端已经明确进入终态时，缺失的逐项结果不再视为仍在执行。
+              // 清理历史恢复记录，避免用户每次进入主体页都收到同一条任务状态误报。
+              removePendingTask(projectId, task.taskId, ownerId);
+              break;
+            }
           }
           await sleep(3000);
         }
       } catch (err) {
         if (!isCurrent()) return;
         console.error('[SubjectPage] 恢复批量任务失败:', task.taskId, err);
-        showGlobalToast('批量生成结果暂时无法确认，任务记录已保留，请稍后重新进入主体页恢复，请勿重复提交', 'error');
+        showGlobalToast('批量生成任务状态暂时无法查询，请稍后刷新主体页查看', 'error');
       } finally {
         if (isCurrent()) {
           active.delete(task.taskId);
@@ -1644,16 +1641,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
       return;
     }
 
-    // 防止重复触发（已有加载中的主体）
-    let pendingTasks;
-    try {
-      assertPendingTaskStorageReady(projectId, ownerId);
-      pendingTasks = getPendingTasks(projectId, '');
-    }
-    catch (error) { showBatchToast(error.message, 'error'); return; }
-    if (batchAbortRef.current || batchRecoveryRef.current.size > 0 || Object.keys(batchLoadingSubjects).length > 0
-      || pendingTasks.some(t => t.type === 'batch-subject' && belongsToSubjectOwner(t, projectId, ownerId))) {
-      showBatchToast('已有生成任务尚未确认，请稍后重新进入主体页恢复，请勿重复提交', 'error');
+    // 历史任务、恢复查询和任务记录存储异常都不再作为提交门禁。
+    // 当前页面已有请求时仅静默忽略重复点击，避免两个流互相覆盖前端状态。
+    if (batchAbortRef.current) {
       return;
     }
 
@@ -1713,7 +1703,12 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
         signal: controller.signal,
         onTaskCreated: (taskId) => {
           batchTaskId = taskId;
-          addPendingTask(projectId, { taskId, shotId: '', episodeId: '', type: 'batch-subject', tab: captureTab, subjectIds, expectedSubjectIds, ownerId, primaryVersions });
+          // 本地恢复记录只用于刷新后的结果补查，写入失败不能成为批量生成门禁。
+          try {
+            addPendingTask(projectId, { taskId, shotId: '', episodeId: '', type: 'batch-subject', tab: captureTab, subjectIds, expectedSubjectIds, ownerId, primaryVersions });
+          } catch (error) {
+            console.warn('[SubjectPage] 批量任务恢复记录保存失败，继续当前生成:', error);
+          }
         },
         onSubjectImage: (subjectId, imageUrl, result) => {
           if (!isCurrent() || !allowedIds.has(subjectId) || processedIds.has(subjectId)) return;
@@ -1785,8 +1780,8 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
       }
       if (!completed || !hasAllResults()) {
         showBatchToast(batchTaskId
-          ? '批量结果尚未完整返回，原任务已保留；请稍后重新进入主体页补查，请勿重复提交'
-          : '批量结果不完整且未返回任务编号，无法补查；请先确认服务端结果，勿直接重新生成', 'error');
+          ? '部分生成结果仍在同步，可稍后刷新主体页查看'
+          : '部分生成结果暂未返回，请稍后刷新主体页查看', 'error');
         return;
       }
       if (batchTaskId) removePendingTask(projectId, batchTaskId, ownerId);
@@ -2093,10 +2088,15 @@ export default function SubjectPage({ projectId, ownerId, projectName = '两只�
     return () => window.removeEventListener('project-assets:deleted', handleAssetsDeleted);
   }, [projectId]);
 
+  const resolveSubjectCount = (total, loadedCount) => {
+    if (total === null || total === undefined || total === '') return loadedCount;
+    const parsed = Number(total);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : loadedCount;
+  };
   const counts = {
-    char: chars.length,
-    scene: scenes.length,
-    prop: props.length,
+    char: resolveSubjectCount(charTotal, chars.length),
+    scene: resolveSubjectCount(sceneTotal, scenes.length),
+    prop: resolveSubjectCount(propTotal, props.length),
   };
 
   const handleAdd = async () => {

@@ -73,10 +73,10 @@ export default function OnelinkCallback({ capture }) {
   return (
     <main className="min-h-screen flex items-center justify-center bg-surface-base px-[24px] pt-[24px] pb-[24px]">
       <section className="relative w-[400px] max-w-full self-auto h-auto rounded-[20px] bg-surface-modal px-[32px] pt-[44px] pb-[32px] text-text-primary">
-        <button type="button" aria-label="返回首页" onClick={goHome} className="absolute right-[20px] top-[20px] flex size-[24px] items-center justify-center text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-1 focus-visible:outline-brand-main">
+        <button type="button" aria-label="返回首页" onClick={goHome} className="absolute right-[20px] top-[20px] flex size-[24px] items-center justify-center text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-[1px] focus-visible:outline-brand-main">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 3L13 13M13 3L3 13" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
         </button>
-        <button type="button" aria-label="返回首页" onClick={goHome} className="mx-auto mb-[24px] block cursor-pointer rounded-[4px] focus-visible:outline-1 focus-visible:outline-brand-main">
+        <button type="button" aria-label="返回首页" onClick={goHome} className="mx-auto mb-[24px] block cursor-pointer rounded-[4px] focus-visible:outline-[1px] focus-visible:outline-brand-main">
           <img src={brandLogo} alt="miioo" width="80" height="25" className="block" />
         </button>
         <h1 className="text-[20px] text-center mb-[24px]">{titles[screen]}</h1>

@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "check:seo": "node scripts/check-seo.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:dev-cold-start": "node --test scripts/dev-cold-start.test.mjs && node scripts/check-dev-cold-start.mjs"
   },
@@ -31,6 +32,7 @@
     "@xyflow/system": "0.0.82",
     "ass-compiler": "^0.1.16",
     "border-beam": "^1.4.1",
+    "clsx": "^2.1.1",
     "lucide-react": "^1.42.0",
     "mammoth": "^1.12.1",
     "mediabunny": "^1.56.0",
@@ -41,6 +43,7 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "react-markdown": "^10.1.0",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.2.4",
     "three": "^0.185.1",
     "tiptap-markdown": "^0.9.0",

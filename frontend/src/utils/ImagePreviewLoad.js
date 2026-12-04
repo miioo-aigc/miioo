@@ -8,7 +8,7 @@ export function reportImagePreviewReady(url, network = window) {
 }
 
 /** 有界等待和代次隔离；全自动恢复由调用方显式开启。 */
-export function createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange, timeoutMs = 30000, network = window, automaticRecovery = false, retryDelays = [800, 2400], recoveryCooldownMs = 30000 }) {
+export function createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange, timeoutMs = 30000, network = window, automaticRecovery = false, continuousRecovery = false, retryDelays = [800, 2400], recoveryCooldownMs = 30000 }) {
   let stopped = false;
   let attempt = 0;
   let current;
@@ -49,7 +49,12 @@ export function createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange,
   }
   function recover() {
     if (automaticRecovery) {
-      if (network.navigator?.onLine !== false && retries < retryDelays.length) schedule(retryDelays[retries++]);
+      if (network.navigator?.onLine === false || retryDelays.length === 0) return;
+      if (continuousRecovery || retries < retryDelays.length) {
+        const delayIndex = Math.min(retries, retryDelays.length - 1);
+        retries++;
+        schedule(retryDelays[delayIndex]);
+      }
       return;
     }
     if (stopped || autoUsed || !recoveryPending || status !== 'error' || network.navigator?.onLine === false) return;

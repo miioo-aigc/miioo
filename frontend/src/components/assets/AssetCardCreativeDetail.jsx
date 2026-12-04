@@ -5,7 +5,27 @@ import CreationVideoDetailModal from '../CreationVideoDetailModal';
  * 创作资产卡片的详情弹窗组合。
  * 只接收卡片数据和业务回调，不负责请求、下载命名、收藏状态存储或删除 API。
  */
-export default function AssetCardCreativeDetail({ asset = {}, url, starred = false, onClose, onDownload, onDelete, onFavorite, onCreateImage, onBasicEdit, onGenerateImage, historyMode = false, onAddToCanvas }) {
+export default function AssetCardCreativeDetail({
+  asset = {},
+  url,
+  starred = false,
+  onClose,
+  onDownload,
+  onDelete,
+  onFavorite,
+  onCreateImage,
+  onBasicEdit,
+  onGenerateImage,
+  historyMode = false,
+  onAddToCanvas,
+  showFavorite = true,
+  showDownload = true,
+  showDelete = true,
+  showEditActions = !historyMode,
+  deleteTitle,
+  deleteDescription,
+  deleteConfirmText,
+}) {
   if (asset.type === 'video') {
     return (
       <CreationVideoDetailModal
@@ -25,6 +45,7 @@ export default function AssetCardCreativeDetail({ asset = {}, url, starred = fal
         lastFrame={asset.lastFrame}
         sound={asset.sound}
         createdAt={asset.createdAt}
+        deletedAt={asset.deletedAt}
         onDownload={onDownload}
         refImages={asset.refImages || []}
         onClose={onClose}
@@ -33,6 +54,13 @@ export default function AssetCardCreativeDetail({ asset = {}, url, starred = fal
         onFavorite={onFavorite}
         historyMode={historyMode}
         onAddToCanvas={onAddToCanvas}
+        showFavorite={showFavorite}
+        showDownload={showDownload}
+        showDelete={showDelete}
+        showEditActions={showEditActions}
+        deleteTitle={deleteTitle}
+        deleteDescription={deleteDescription}
+        deleteConfirmText={deleteConfirmText}
       />
     );
   }
@@ -53,6 +81,7 @@ export default function AssetCardCreativeDetail({ asset = {}, url, starred = fal
           resolution: asset.resolution,
           refImages: asset.refImages,
           createdAt: asset.createdAt,
+          deletedAt: asset.deletedAt,
         }}
         onClose={onClose}
         onDownload={onDownload}
@@ -62,6 +91,13 @@ export default function AssetCardCreativeDetail({ asset = {}, url, starred = fal
         onCreateImage={onCreateImage}
         historyMode={historyMode}
         onAddToCanvas={onAddToCanvas}
+        showFavorite={showFavorite}
+        showDownload={showDownload}
+        showDelete={showDelete}
+        showEditActions={showEditActions}
+        deleteTitle={deleteTitle}
+        deleteDescription={deleteDescription}
+        deleteConfirmText={deleteConfirmText}
       />
     );
   }

@@ -10,6 +10,7 @@
 
 OptionTabs 是**无业务**的受控分段选项卡，用于在有限选项之间做单选。
 与 `tab.md`（纯文字 Tabs、无背景框）不同，本组件每个选项是带背景和描边的胶囊按钮。
+`readOnly` 模式下仅展示当前选中值，并以未选中态的默认卡片呈现，不保留按钮语义和悬停反馈。
 
 | 布局模式 | 适用场景 | 宽度策略 |
 |---|---|---|
@@ -37,6 +38,7 @@ OptionTabs 是**无业务**的受控分段选项卡，用于在有限选项之�
 |---|---|---|---|---|
 | 选中 Selected | `bg-blue-alpha-10`（`#2DC3E114`） | `outline 1px solid var(--color-blue-300)` | `text-white-100` | `var(--color-blue-300)` |
 | 未选中 Unselected | `bg-white-8`（`#FFFFFF14`） | `outline 1px solid var(--color-white-20)`（`#FFFFFF33`） | `text-white-80`（`#FFFFFFCC`） | `var(--color-white-80)` |
+| 只读 Readonly | `bg-white-8`（`#FFFFFF14`） | `outline 1px solid var(--color-white-20)`（`#FFFFFF33`） | `text-white-80`（`#FFFFFFCC`） | `var(--color-white-80)` |
 | 悬停 Hover | 同原状态 | 同原状态 | 同原状态 | 整体 `brightness-110` 轻微提亮 |
 
 > 设计稿原始色值已对齐为 Token：`#FFFFFF14`→`white-8`、`#FFFFFF33`→`white-20`、`#2DC3E114`→`blue-alpha-10`、`#2DC3E1`→`blue-300`、`#FFFFFFCC`→`white-80`。
@@ -71,5 +73,6 @@ SVG `viewBox="0 0 92.16 92.16"`，`width/height=18`，`rotate: 270deg`、`flexSh
 | `onChange` | `(value) => void` | 选中变更回调 |
 | `layout` | `'fixed' \| 'flex'` | 布局模式，默认 `fixed` |
 | `showRatioIcon` | `boolean` | 是否渲染比例图标，默认 `false` |
+| `readOnly` | `boolean` | 仅展示当前值并移除交互，默认 `false` |
 
 > 组件只接收选项、当前值和回调，不调用 API、不读取 Store。

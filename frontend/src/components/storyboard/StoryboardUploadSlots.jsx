@@ -247,7 +247,7 @@ export function PanelUploadSlot({ label, onUpload, media, onRemove, accept = 'im
   }
 
   function renderMedia(item) {
-    return <MediaContent media={item} />;
+    return <MediaContent media={item} automaticRecovery continuousRecovery />;
   }
 
   function renderUploadButtons() {

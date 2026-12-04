@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, TextField } from '../ui';
 import CanvasLibraryDetail from './CanvasLibraryDetail';
-import { canvasAssetLibrary as api, canvasLibraryMockEnabled } from '../../api/CanvasAssetLibrary';
+import { canvasAssetLibrary as api } from '../../api/CanvasAssetLibrary';
 import { showGlobalToast } from '../../stores/toastStore';
 import useCanvasAssetLibrary from './UseCanvasAssetLibrary';
 import AssetsBatchToolbar from './AssetsBatchToolbar';
@@ -93,7 +93,7 @@ export default function CanvasLibraryContents({ collection, onCollectionUnavaila
       const result = await api.download(item);
       if (!result.url) throw new Error('下载地址暂不可用');
       const url = new URL(result.url, window.location.href);
-      if (!['https:', 'http:', ...(canvasLibraryMockEnabled || result.revoke ? ['blob:'] : [])].includes(url.protocol)) throw new Error('下载地址无效');
+      if (!['https:', 'http:', ...(result.revoke ? ['blob:'] : [])].includes(url.protocol)) throw new Error('下载地址无效');
       const link = document.createElement('a');
       link.href = url.href; link.download = result.name || item.asset?.name || '素材'; link.rel = 'noopener';
       document.body.append(link); link.click(); link.remove();

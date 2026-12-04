@@ -31,6 +31,7 @@
  *   2026-08-05  适配主体候选图上传/资产库登记接口的完整响应字段
  *   2026-08-05  保留资产库复制来源编号，避免同一源图被重复复制到同一主体
  *   2026-08-05  主体资产列表同步透传源资产编号，保证刷新后仍能禁用重复选择
+ *   2026-12-01  从画布、创作或资产库导入的候选图不继承源资产提示词
  */
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import { getSubjectReferenceImageIdentities, getSubjectReferenceImageKeys, isExplicitReferenceMedia } from '../../utils/referenceMediaAdapter';
@@ -152,16 +153,8 @@ export function createSubjectImageItem({ id, rawUrl, settled = false, refImages 
 }
 
 export function mapCandidateImages(images) {
-  return (Array.isArray(images) ? images : []).map((image) => toImageItem({
-    id: image.id,
-    rawUrl: image.image_url || image.imageUrl || image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.thumbnail_url || image.thumbnailUrl,
-    thumbnailUrl: image.thumbnail_url || image.thumbnailUrl,
-    previewUrl: image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.image_url || image.imageUrl,
-    downloadUrl: image.download_url || image.downloadUrl,
-    settled: image.is_primary ?? false,
-    refImages: getReferenceImages(image),
-    assetId: image.asset_id ?? image.assetId,
-    sourceAssetId: image.source_asset_id
+  return (Array.isArray(images) ? images : []).map((image) => {
+    const sourceAssetId = image.source_asset_id
       ?? image.sourceAssetId
       ?? image.derived_from_asset_id
       ?? image.derivedFromAssetId
@@ -170,7 +163,18 @@ export function mapCandidateImages(images) {
       ?? image.metadata_json?.source_asset_id
       ?? image.metadata_json?.sourceAssetId
       ?? image.metadata_json?.derived_from_asset_id
-      ?? image.metadata_json?.derivedFromAssetId,
+      ?? image.metadata_json?.derivedFromAssetId;
+    const importedFromAsset = image.source === 'asset-library' || sourceAssetId != null;
+    return toImageItem({
+    id: image.id,
+    rawUrl: image.image_url || image.imageUrl || image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.thumbnail_url || image.thumbnailUrl,
+    thumbnailUrl: image.thumbnail_url || image.thumbnailUrl,
+    previewUrl: image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.image_url || image.imageUrl,
+    downloadUrl: image.download_url || image.downloadUrl,
+    settled: image.is_primary ?? false,
+    refImages: getReferenceImages(image),
+    assetId: image.asset_id ?? image.assetId,
+    sourceAssetId,
     source: 'subject-image',
     assetSource: image.source,
     taskId: image.task_id ?? image.taskId,
@@ -178,14 +182,15 @@ export function mapCandidateImages(images) {
     resultIndex: image.result_index ?? image.resultIndex,
     contentHash: image.content_hash ?? image.contentHash,
     detailSource: image.source === 'local-upload' ? 'local-upload' : image.source === 'asset-library' ? 'asset-library' : 'ai-generated',
-    prompt: image.prompt,
-    inputPrompt: image.input_prompt ?? image.inputPrompt,
+    prompt: importedFromAsset ? null : image.prompt,
+    inputPrompt: importedFromAsset ? null : (image.input_prompt ?? image.inputPrompt),
     model: image.model,
     size: image.size,
     ratio: image.ratio,
     resolution: image.resolution,
     createdAt: image.created_at ?? image.createdAt,
-  }));
+    });
+  });
 }
 
 /** 将主体候选图写接口响应转换为页面候选图状态。 */
@@ -240,8 +245,9 @@ export function mapSubjectAssets(assets) {
       resultIndex: asset.result_index ?? asset.resultIndex,
       contentHash: asset.content_hash ?? asset.contentHash,
       detailSource,
-      prompt: asset.prompt ?? metadata.prompt,
-      inputPrompt: asset.input_prompt ?? metadata.input_prompt,
+      // 主体资产列表是导入链路的回填，不把源资产创作提示词冒充为主体生图提示词。
+      prompt: null,
+      inputPrompt: null,
       model: asset.model ?? metadata.model,
       ratio: asset.ratio ?? metadata.ratio,
       resolution: asset.resolution ?? metadata.resolution ?? asset.size,

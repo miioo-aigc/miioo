@@ -156,7 +156,7 @@ export default function CanvasToolbar({ activeTool, onToolChange, showMiniMap, o
   return (
     <div ref={toolbarRef} className="canvas-bottom-toolbar absolute bottom-[24px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-[12px] overflow-visible rounded-full border border-stroke-normal bg-[#191919] px-[16px] py-[4px]">
       {TOOL_ITEMS.map(renderTool)}
-      <div className="h-[16px] w-px shrink-0 rounded-full bg-stroke-normal" />
+      <div className="h-[16px] w-[1px] shrink-0 rounded-full bg-stroke-normal" />
       {!rightToolsExpanded && <Tooltip variant="canvas" label="更多工具" placement="top" offset={8}><button type="button" aria-label="展开更多工具" title="展开更多工具" onClick={() => setRightToolsExpanded(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-white-5"><MoreHorizontal size={18} strokeWidth={1.5} color="var(--color-white-80)" /></button></Tooltip>}
       <div className={`canvas-toolbar__right-tools ${rightToolsExpanded ? 'canvas-toolbar__right-tools--expanded' : ''}`} aria-hidden={!rightToolsExpanded} inert={!rightToolsExpanded}>
         <div className="canvas-toolbar__right-tools-content">

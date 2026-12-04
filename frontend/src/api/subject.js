@@ -653,14 +653,7 @@ export function normalizeEpisodeListResponse(payload) {
 
 export async function apiGetEpisodes(projectId) {
   // 分集状态由服务器持久化；editing/edited 解锁当前集剪辑，见分集进度契约。
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    // Mock 数据：返回带状态的剧集列表
-    return [
-      { id: 1, title: '第一集', episode_number: 1, status: 'storyboarded' },
-      { id: 2, title: '第二集', episode_number: 2, status: 'pending' },
-      { id: 3, title: '第三集', episode_number: 3, status: 'pending' },
-    ];
-  }
+
   const payload = await cached(
     K.episodes(projectId),
     async () => {

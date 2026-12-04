@@ -4,6 +4,7 @@ import { createContext, useContext } from 'react';
 import Button from '../ui/Button';
 import CanvasToolbarButton from '../canvas/CanvasToolbarButton';
 import AssetFloatingToolbar from './AssetFloatingToolbar';
+import { EmptyAssetState } from './AssetsEmptyState';
 
 const FloatingActionsContext = createContext(false);
 
@@ -11,16 +12,13 @@ export const panelShell = 'flex min-h-0 flex-1 flex-col bg-[#161616] text-white'
 export const toolbarShell = 'flex min-h-[64px] flex-wrap items-center gap-3 border-b border-white/10 px-6 py-3';
 export const contentShell = 'min-h-0 flex-1 overflow-y-auto px-6 py-5';
 
-export function AssetPanelStatus({ loading, error, empty, emptyText, onRetry, children }) {
+export function AssetReadFailure() {
+  return <div role="alert" className="flex min-h-[140px] flex-1 flex-col items-center justify-center gap-[8px] px-[24px] py-[24px] text-center"><EmptyAssetState /><p className="m-0 text-font-size-14 text-text-hint">获取失败</p></div>;
+}
+
+export function AssetPanelStatus({ loading, error, empty, emptyText, children }) {
   if (loading && empty) return <div className="flex flex-1 items-center justify-center text-sm text-white/55">正在加载…</div>;
-  if (error && empty) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <div className="text-sm text-white/70">{error}</div>
-        <Button variant="secondary" onClick={onRetry}>重新加载</Button>
-      </div>
-    );
-  }
+  if (error && !loading) return <AssetReadFailure />;
   if (empty) return <div className="flex flex-1 items-center justify-center text-sm text-white/45">{emptyText}</div>;
   return children;
 }
@@ -79,28 +77,12 @@ export function AssetBatchActions({ count, busy, onClear, children, anchor }) {
   );
 }
 
-export function ConfirmDialog({ title, description, confirmText = '确认', danger = false, busy, onCancel, onConfirm, children }) {
-  return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 px-5" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-[460px] rounded-2xl border border-white/10 bg-[#202020] p-6 shadow-2xl">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {description && <p className="mt-3 text-sm leading-6 text-white/65">{description}</p>}
-        {children}
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="secondary" disabled={busy} onClick={onCancel}>取消</Button>
-          <Button variant={danger ? 'danger' : 'primary'} loading={busy} onClick={onConfirm}>{confirmText}</Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function LoadMore({ cursor, loading, error, onLoad }) {
+  if (error) return <AssetReadFailure />;
   if (!cursor && !error) return null;
   return (
     <div className="flex items-center justify-center gap-3 py-6">
-      {error && <span className="text-sm text-red-200">{error}</span>}
-      <Button variant="secondary" loading={loading} onClick={onLoad}>{error ? '重试加载' : '加载更多'}</Button>
+      <Button variant="secondary" loading={loading} onClick={onLoad}>加载更多</Button>
     </div>
   );
 }

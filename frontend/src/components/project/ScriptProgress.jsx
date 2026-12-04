@@ -46,7 +46,7 @@ export default function ScriptProgress({ episodes = [], episodeStatuses = {}, on
           display: 'grid',
           gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
           alignContent: 'start',
-          gap: '12px',
+          gap: '8px',
           maxHeight: '172px',
           overflowY: 'auto',
           overflowX: 'hidden',

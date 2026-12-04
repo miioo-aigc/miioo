@@ -143,7 +143,7 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
   const itemCls = isCompact
     ? 'primary-nav-item flex items-center justify-center rounded-full size-[32px]'
     : isVertical
-    ? 'primary-nav-item flex flex-col items-center justify-center gap-[2px] rounded-[16px] size-[48px]'
+    ? 'primary-nav-item flex flex-col items-center justify-center gap-[4px] rounded-[16px] size-[48px]'
     : 'primary-nav-item flex items-center gap-[8px] px-[20px] py-[12px] rounded-full';
 
   return (
@@ -171,6 +171,7 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
               style={{
                 ...(isVertical ? { borderRadius: '16px', flexDirection: 'column' } : undefined),
                 position: 'relative',
+                color: isActive ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
               }}
               onClick={() => onChange?.(item.key)}
               onMouseEnter={() => setHoveredKey(item.key)}
@@ -185,7 +186,7 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
                       ? "font-['AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] font-medium"
                       : "font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif]"
                   }`}
-                  style={isVertical ? { fontSize: '14px', lineHeight: '16px' } : undefined}
+                  style={isVertical ? { fontSize: '13px', lineHeight: '16px' } : undefined}
                 >
                   {item.label}
                 </span>

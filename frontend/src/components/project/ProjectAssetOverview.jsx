@@ -1,59 +1,71 @@
-import { useCallback, useEffect, useState } from 'react';
-import Button from '../ui/Button';
+/** 项目概况：分集切换、每镜头一个定稿位；复用主体卡、音频卡与跳转按钮。 */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import EpisodeTag from '../ui/EpisodeTag';
 import { assetManagementApi } from '../../api/assetManagement';
-import { getErrorMessage } from '../../api/error';
-import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
+import { EmptyAssetState } from '../assets/AssetsEmptyState';
+import { subscribeAssetChanges } from '../../utils/assetManagementEvents';
+import CreationAudioResultCard from '../creation/CreationAudioResultCard';
+import SubjectImageCard from './SubjectImageCard';
+import OverviewNavigateButton from './OverviewNavigateButton';
+import { Clapperboard } from 'lucide-react';
+import { projectOverviewShots } from '../../utils/projectOverviewShots';
 
-const SECTIONS = [['storyboards', '分镜'], ['audio', '音频'], ['exports', '成片']];
-const mediaUrl = (item) => item.media?.preview_url || item.media?.original_url || item.preview_url || item.original_url || item.url;
-const reference = (item, section) => ({ resource_type: item.resource_type || (section === 'exports' ? 'project_export' : section === 'audio' ? 'project_audio' : 'project_storyboard_media'), resource_id: item.resource_id || item.media_id || item.export_id || item.id });
+const sections = [['storyboards', '分镜'], ['audio', '音频'], ['exports', '成片']];
+const list = (value) => Array.isArray(value) ? value : value?.items || [];
+const urlOf = (item) => item?.media?.preview_url || item?.media?.original_url || item?.preview_url || item?.original_url || item?.url;
 
-export default function ProjectAssetOverview({ projectId, onNavigate, showToast }) {
+export default function ProjectAssetOverview({ projectId, episodes = [], onOpenStoryboard }) {
   const [data, setData] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState('');
-
+  const [episodeId, setEpisodeId] = useState(null);
+  const generation = useRef(0);
   const load = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true); setError('');
-    try { setData(await assetManagementApi.projects.assetOverview(projectId) || {}); }
-    catch (requestError) { setError(getErrorMessage(requestError, '项目资产概况加载失败')); }
-    finally { setLoading(false); }
+    if (!projectId) { setData({}); setError(''); setLoading(false); return; }
+    const version = ++generation.current;
+    setLoading(true); setError(''); setData({});
+    try {
+      const next = await assetManagementApi.projects.assetOverview(projectId);
+      if (version === generation.current) setData(next || {});
+    } catch { if (version === generation.current) setError('获取失败'); }
+    finally { if (version === generation.current) setLoading(false); }
   }, [projectId]);
-
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 项目身份变化时立即读取该项目的资产概况。
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 项目切换时读取对应概况，隔离迟到响应。
     load();
+    return () => { generation.current += 1; };
   }, [load]);
   useEffect(() => subscribeAssetChanges(({ domain }) => { if (domain === 'focus') load(); }), [load]);
-
-  async function save(item, section) {
-    const key = `${section}:${item.id || item.media_id || item.export_id}`;
-    setSaving(key);
-    try {
-      await assetManagementApi.library.save([reference(item, section)]);
-      publishAssetChange('library'); showToast?.('已保存到我的资产', 'success');
-    } catch (requestError) { showToast?.(getErrorMessage(requestError, '保存失败'), 'error'); }
-    finally { setSaving(''); }
-  }
-
-  async function download(item, section) {
-    try {
-      const result = await assetManagementApi.downloads.resolve(reference(item, section));
-      const url = result?.download_url || result?.url;
-      if (!url) throw new Error('服务端未返回下载地址');
-      const anchor = document.createElement('a'); anchor.href = url; anchor.download = item.name || item.version_name || ''; anchor.click();
-    } catch (requestError) { showToast?.(getErrorMessage(requestError, '下载失败'), 'error'); }
-  }
-
-  if (loading) return <div className="w-full rounded-xl border border-white/10 p-6 text-sm text-white/50">正在加载项目素材…</div>;
-  if (error) return <div className="flex w-full items-center justify-between rounded-xl border border-red-300/20 p-4 text-sm text-red-200"><span>{error}</span><Button variant="link" onClick={load}>重试</Button></div>;
-  return <div className="w-full space-y-4">{SECTIONS.map(([section, label]) => {
-    const items = data[section]?.items || data[section] || [];
-    return <section key={section} className="rounded-xl border border-white/10 bg-white/[0.02] p-4"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-medium">{label}</h3><span className="text-xs text-white/35">{items.length} 项</span></div>{!items.length ? <div className="py-5 text-center text-sm text-white/35">暂无{label}</div> : <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">{items.map((item) => {
-      const url = mediaUrl(item); const key = `${section}:${item.id || item.media_id || item.export_id}`;
-      return <article key={key} className="overflow-hidden rounded-lg bg-black/20"><div className="flex h-24 items-center justify-center bg-black/25">{url && (item.media_type === 'video' || section === 'exports') ? <video className="h-full w-full object-cover" src={url} muted preload="metadata" /> : url && item.media_type === 'audio' ? <audio className="w-[90%]" src={url} controls preload="none" /> : url ? <img className="h-full w-full object-cover" src={url} alt="" /> : <span className="text-xs text-white/35">暂无预览</span>}</div><div className="space-y-2 p-3"><div className="truncate text-sm">{item.name || item.version_name || item.storyboard_name || '未命名'}</div><div className="flex flex-wrap gap-2"><Button variant="link" onClick={() => download(item, section)}>下载</Button><Button variant="link" disabled={saving === key} onClick={() => save(item, section)}>保存</Button>{item.navigate_target && <Button variant="link" onClick={() => onNavigate?.(item.navigate_target)}>前往位置</Button>}</div></div></article>;
-    })}</div>}</section>;
-  })}</div>;
+  const episodeOptions = episodes.map((episode, index) => ({ value: String(episode.id), label: episode.title || episode.name || '第' + (index + 1) + '集' }));
+  const activeId = episodeOptions.some((entry) => entry.value === episodeId) ? episodeId : episodeOptions[0]?.value;
+  const openEpisode = () => {
+    const index = episodes.findIndex((episode) => String(episode.id) === activeId);
+    if (index >= 0) onOpenStoryboard?.(index, episodes[index]);
+  };
+  return <div className="w-[1000px] shrink-0 space-y-[16px]">
+    {sections.map(([section, label]) => {
+      const items = section === 'storyboards' ? projectOverviewShots(list(data[section])).filter((item) => String(item.episode_id) === activeId) : list(data[section]);
+      return <section key={section} style={{ borderRadius: '8px', padding: '16px', background: '#1D1E1E', display: 'flex', flexDirection: 'column', gap: '12px', boxSizing: 'border-box', flexShrink: 0 }}>
+        <header className="flex items-center justify-between gap-[12px]">
+          <div className="flex min-w-0 items-center gap-[24px]"><h3 className="shrink-0 text-[14px] font-medium text-text-primary">{label}</h3>
+            {section === 'storyboards' && <div className="flex min-w-0 items-center gap-[16px] overflow-x-auto">{episodeOptions.map((episode) => <EpisodeTag key={episode.value} compact active={episode.value === activeId} title={episode.label} onClick={() => setEpisodeId(episode.value)}>{episode.label}</EpisodeTag>)}</div>}
+          </div>
+          {section === 'storyboards' && <OverviewNavigateButton label="打开当前分集分镜页面" disabled={!activeId || !onOpenStoryboard} onClick={openEpisode} />}
+        </header>
+        {loading || error || !items.length ? <div className="flex min-h-[140px] flex-col items-center justify-center gap-[8px] py-[24px]" role={error ? 'alert' : 'status'} aria-live="polite">
+          <EmptyAssetState mediaType={section === 'audio' ? 'audio' : section === 'exports' ? 'video' : 'image'} />
+          <p className="text-[12px] text-text-hint">{loading ? '正在加载…' : error ? '获取失败' : `暂无${label}`}</p>
+        </div> : <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-[8px]">{items.map((item) => {
+          // 概况契约的 finalized_media 是唯一采用结果；普通候选不能冒充定稿。
+          const media = section === 'storyboards' ? item.finalized_media : item;
+          const url = urlOf(media);
+          const type = media?.media_type || media?.media?.content_type?.split('/')[0];
+          if (section === 'audio') return <div key={item.id} className="h-[140px] min-w-0"><CreationAudioResultCard id={item.id} playbackKey={'overview-' + projectId + '-' + item.id} status="done" audioUrl={url} prompt={item.name || ''} showFavorite={false} showSelection={false} actions={null} height="100%" retainUnavailableLayout bordered /></div>;
+          return <SubjectImageCard key={item.id} placeholder={<Clapperboard size={32} className="text-text-hint" />} subject={{ name: item.name || item.version_name || '未命名', imageUrl: type === 'image' ? url : null }}>
+            {url && (type === 'video' || section === 'exports') ? <video className="h-full w-full object-cover" src={url} muted playsInline preload="metadata" /> : null}
+          </SubjectImageCard>;
+        })}</div>}
+      </section>;
+    })}
+  </div>;
 }

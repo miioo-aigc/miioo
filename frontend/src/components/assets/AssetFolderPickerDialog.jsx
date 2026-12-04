@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { FolderDestinationDialog } from './CanvasLibraryDialogs';
+import { readLibrarySubtrees } from '../../utils/libraryDestinationRules';
 
 const ROOT = { id: null, name: '我的资产' };
 
@@ -12,6 +13,16 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
   const [moreLoading, setMoreLoading] = useState(false);
   const [error, setError] = useState('');
   const [retryVersion, setRetryVersion] = useState(0);
+  const [rules, setRules] = useState(null);
+  const [rulesError, setRulesError] = useState('');
+  const excludedKey = JSON.stringify(excludedIds);
+  useEffect(() => {
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 输入目录变化后立即禁用旧目标规则，防止误确认。
+    setRules(null); setRulesError('');
+    readLibrarySubtrees(api, JSON.parse(excludedKey)).then((value) => { if (active) setRules(value); }).catch((failure) => { if (active) setRulesError(getErrorMessage(failure, '目录限制读取失败')); });
+    return () => { active = false; };
+  }, [api, excludedKey, retryVersion]);
   const current = path.at(-1);
 
   useEffect(() => {
@@ -55,10 +66,15 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
       root={ROOT}
       path={path}
       page={page}
-      loading={loading || moreLoading}
-      error={error}
+      loading={loading || moreLoading || !rules}
+      error={error || rulesError}
       busy={busy}
-      forbiddenIds={new Set(excludedIds)}
+      forbiddenIds={rules?.forbidden || new Set(excludedIds)}
+      getDisabledReason={(folder) => {
+        if (rules?.forbidden.has(folder.id)) return '不能选择自身或其子目录';
+        const depth = folder.id === null ? 1 : path.some((entry) => entry.id === folder.id) ? path.findIndex((entry) => entry.id === folder.id) + 1 : path.length + 1;
+        return depth + (rules?.height || 0) > 10 ? '目标将导致目录超过 10 层' : '';
+      }}
       onClose={onCancel}
       onConfirm={onConfirm}
       onRoot={() => setPath([ROOT])}

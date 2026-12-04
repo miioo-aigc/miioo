@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiArchiveCanvasDocument, apiDuplicateCanvasDocument, apiCreateCanvasDocument, apiGetCanvasDocument, apiListCanvasDocuments, apiUpdateCanvasDocument } from '../../api/canvas';
-import { createDevelopmentCanvas, isDevelopmentCanvas, listDevelopmentCanvases } from '../../api/CanvasDevelopment';
 import { showGlobalToast } from '../../stores/toastStore';
 
 // 仅管理同项目画布目录及其动作；节点、历史和视口仍由画布页面管理。
@@ -18,7 +17,7 @@ export function useCanvasList({ canvas, persistCanvas, onSelectCanvas, onRenamed
     if (!id) return;
     let cancelled = false;
     const load = async () => {
-      if (isDevelopmentCanvas(id)) return listDevelopmentCanvases(projectId);
+
       const result = [];
       for (let page = 1; ; page += 1) {
         const data = await apiListCanvasDocuments({ projectId, status: 'active', page, pageSize: 100 });
@@ -56,7 +55,7 @@ export function useCanvasList({ canvas, persistCanvas, onSelectCanvas, onRenamed
     const max = items.reduce((value, item) => Math.max(value, Number(/^画布(\d+)$/.exec(item.title)?.[1] || 0)), 0);
     requestId.current ||= crypto.randomUUID();
     const params = { title: `画布${max + 1}`, projectId, clientRequestId: requestId.current };
-    const created = isDevelopmentCanvas(id) ? createDevelopmentCanvas(params) : await apiCreateCanvasDocument(params);
+    const created = await apiCreateCanvasDocument(params);
     requestId.current = null;
     onSelectCanvas(created.id);
     showGlobalToast('success', `${created.title || params.title}已创建`);

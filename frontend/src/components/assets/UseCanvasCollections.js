@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { canvasAssetLibrary as api, canvasLibraryMockEnabled } from '../../api/CanvasAssetLibrary';
+import { canvasAssetLibrary as api } from '../../api/CanvasAssetLibrary';
 import { apiGetCurrentUser } from '../../api/user';
 import { showGlobalToast } from '../../stores/toastStore';
 import { CANVAS_ASSETS_CHANGED_EVENT } from '../../utils/canvasAssetsEvents';
@@ -56,7 +56,7 @@ export default function useCanvasCollections() {
     (async () => {
       setState((old) => ({ ...old, loading: true, error: '' }));
       try {
-        const user = canvasLibraryMockEnabled ? { id: 'development' } : await apiGetCurrentUser();
+        const user = await apiGetCurrentUser();
         if (!valid()) return;
         if (!user.id) throw new Error('无法确定当前账号，请重新登录');
         const desired = preferred.current === undefined ? readCollectionMemory(user.id) : preferred.current;

@@ -57,6 +57,7 @@ import { apiDownloadAsset } from '../../api/assets';
 import { authFetch } from '../../api/request';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import DotsLoading from '../DotsLoading';
+import { AssetReadFailure } from './AssetManagementShared';
 import { runSeedanceUploadQueue } from './SeedanceUploadQueue';
 
 const SUB_TABS = [
@@ -146,6 +147,7 @@ export default function SeedanceAssetLibraryPanel({
   const [folders, setFolders] = useState([]);
   const [virtualFolders, setVirtualFolders] = useState([]);
   const [foldersLoading, setFoldersLoading] = useState(true);
+  const [foldersReadError, setFoldersReadError] = useState(false);
   const [liveMaterialModalOpen, setLiveMaterialModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [renameTarget, setRenameTarget] = useState(null);
@@ -212,6 +214,7 @@ export default function SeedanceAssetLibraryPanel({
 
   const refreshFolders = useCallback(async () => {
     setFoldersLoading(true);
+    setFoldersReadError(false);
     try {
       const groups = await api.listGroups();
       const realGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() !== 'AIGC');
@@ -224,6 +227,7 @@ export default function SeedanceAssetLibraryPanel({
       setVirtualFolders(nextVirtualFolders);
     } catch (error) {
       console.warn('[SeedanceAssetLibraryPanel] 刷新素材库失败', error);
+      setFoldersReadError(true);
     } finally {
       setFoldersLoading(false);
     }
@@ -263,9 +267,7 @@ export default function SeedanceAssetLibraryPanel({
     } catch (error) {
       if (version !== folderReadVersion.current) return;
       console.warn('[SeedanceAssetLibraryPanel] 获取文件夹素材失败', error);
-      const message = error?.message || '素材读取失败，请重试';
-      setFolderReadError(message);
-      showToast(message);
+      setFolderReadError('获取失败');
     } finally {
       if (version === folderReadVersion.current) setFolderAssetsLoading(false);
     }
@@ -658,7 +660,6 @@ export default function SeedanceAssetLibraryPanel({
             assets={folderAssets}
             loading={folderAssetsLoading}
             error={folderReadError}
-            onRetry={() => handleOpenFolder(activeFolder)}
             uploading={uploading}
             onBack={handleBackToFolders}
             onUpload={handleUploadAssets}
@@ -668,7 +669,7 @@ export default function SeedanceAssetLibraryPanel({
             onReauthenticate={handleReauthenticate}
           />
         </>
-      ) : activeTab === 'real' ? (
+      ) : !foldersLoading && foldersReadError ? <AssetReadFailure /> : activeTab === 'real' ? (
         foldersLoading ? <div role="status" aria-label="真人人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
           <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px]" style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }} />
           {folders.map((folder) => (

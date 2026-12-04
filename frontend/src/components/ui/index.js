@@ -12,6 +12,7 @@ export { default as FileUploadButton } from './FileUploadButton';
 export { default as ReferenceRemoveButton } from './ReferenceRemoveButton';
 export { default as OptionTabs } from './OptionTabs';
 export { default as Tabs } from './Tabs';
+export { default as EpisodeTag } from './EpisodeTag';
 export { default as Tooltip } from './Tooltip';
 export { ModelIcon } from './ModelIcon';
 export { ReferenceModeIcon } from './ReferenceModeIcon';

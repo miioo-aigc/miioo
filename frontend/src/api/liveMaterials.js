@@ -227,7 +227,7 @@ export async function apiUploadLiveMaterialAsset(groupId, file, assetType = 'ima
 
 /**
  * 真人素材 API 对象用于可注入的资产库界面。
- * 默认仍是真实接口；只有资产库开发入口会显式替换成 Mock 实现。
+ * 统一使用真实接口。
  */
 export const liveMaterialsApi = {
   createAuthSession: apiCreateLiveMaterialAuthSession,

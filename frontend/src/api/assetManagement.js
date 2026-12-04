@@ -66,7 +66,7 @@ async function realUploadContent({ uploadId, uploadUrl, method = 'PUT', headers 
 }
 
 /**
- * 创建独立 API 实例。普通业务默认使用真实接口；资产库开发页面可显式注入 Mock 请求器和上传器。
+ * 创建独立 API 实例。默认使用真实接口，保留请求器注入以便独立测试。
  */
 export function createAssetManagementApi({
   request: requestImpl = realRequest,

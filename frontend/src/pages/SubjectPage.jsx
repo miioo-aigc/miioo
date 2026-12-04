@@ -179,17 +179,9 @@ function getSubjectDownloadName(projectName, subject, subjectType) {
 // ── 工具：触发浏览器下载 Blob ──────────────────────────────────────────
 // ── Confirm storyboard modal (二次确认弹窗) ────────────────────────────────
 
-// ── Mock data ──────────────────────────────────────────────────────────────
+// 未提供外部主体数据时保持空列表，不注入示例角色。
 
-const INITIAL_CHARS = [
-  { id: 1, name: '虎大', desc: '森林里最年长的老虎，性格沉稳，是两兄弟中的大哥，负责保护弟弟虎二。', imageUrl: null, voice: '霸气威武' },
-  { id: 1, name: '虎大', desc: '森林里最年长的老虎，性格沉稳，是两兄弟中的大哥，负责保护弟弟虎二。', imageUrl: null, voice: null },
-  { id: 2, name: '虎二', desc: '活泼好动的小老虎，总是惹麻烦，但心地善良，对哥哥虎大十分依赖。', imageUrl: null, voice: null },
-  { id: 3, name: '狐狸阿九', desc: '狡猾却重情义的狐狸，表面上爱耍小聪明，关键时刻总会挺身而出。', imageUrl: null, voice: null },
-  { id: 4, name: '老猫头鹰', desc: '森林里的智者，见过无数风雨，总在两只老虎迷路时给出关键指引。', imageUrl: null, voice: null },
-  { id: 5, name: '小松鼠', desc: '话多又热心的小松鼠，是森林里的消息灵通人士，喜欢收集各种坚果和秘密。', imageUrl: null, voice: null },
-  { id: 6, name: '大灰狼', desc: '看似凶猛的反派，实则只是想找人一起玩，孤独是他最大的秘密。', imageUrl: null, voice: null },
-];
+const INITIAL_CHARS = [];
 
 // Per-model upload limits
 

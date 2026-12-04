@@ -3,7 +3,8 @@ import { Download, Plus, Save, Trash2 } from 'lucide-react';
 import Tabs from '../ui/Tabs';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import ConfirmDialog from '../ConfirmDialog';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
 import AssetFolderGrid from './AssetFolderGrid';
 import AssetDownloadTasks from './AssetDownloadTasks';
@@ -13,6 +14,8 @@ import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import { groupHistoryItemsByCompletedDate } from '../../utils/historyTimeline';
 import { importAssetsToNewCanvas } from '../../utils/assetCanvasImport';
+import { assetBatchResults, batchResultNotice } from '../../utils/assetBatchResults';
+import { waitForAssetOperation } from '../../utils/assetOperations';
 
 const TYPES = [
   { value: 'all', label: '全部' },
@@ -86,8 +89,23 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
   }
 
   async function saveSelected(targetFolderId) {
-    const ok = await run(() => api.library.save(chosen.map(resource), targetFolderId), `已保存 ${chosen.length} 项到我的资产`);
-    if (ok) { setSelected(new Set()); publishAssetChange('library'); }
+    await applyBatch(() => api.library.save(chosen.map(resource), targetFolderId), chosen, '保存', false);
+  }
+
+  async function applyBatch(action, targets, verb, remove) {
+    setBusy(true);
+    try {
+      const started = await action();
+      const value = started?.operation_id ? await waitForAssetOperation(started.operation_id, api.operations.get) : started;
+      const results = assetBatchResults(value, targets.map(resource));
+      const succeeded = new Set(results.filter((entry) => entry.success).map((entry) => entry.input.resource_id));
+      setNotice(batchResultNotice(results, verb));
+      setSelected(new Set(targets.filter((item) => !succeeded.has(item.id)).map(stableKey)));
+      if (remove) setItems((current) => current.filter((item) => !succeeded.has(item.id)));
+      setDialog(null);
+      if (succeeded.size) { publishAssetChange(remove ? 'history' : 'library'); if (remove) publishAssetChange('recycle'); }
+    } catch (actionError) { setNotice(getErrorMessage(actionError, '操作失败，请重试')); }
+    finally { setBusy(false); }
   }
 
   async function importCanvas() {
@@ -135,24 +153,11 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
   }
 
   async function removeSelected() {
-    const ids = chosen.map((item) => item.id);
-    const ok = await run(() => api.history.remove(ids), '所选生成历史已移入回收站');
-    if (ok) { setItems((current) => current.filter((item) => !ids.includes(item.id))); setSelected(new Set()); publishAssetChange('history'); publishAssetChange('recycle'); }
+    await applyBatch(() => api.history.remove(chosen.map((item) => item.id)), chosen, '删除', true);
   }
 
   async function removeItem(item) {
-    const key = stableKey(item);
-    const ok = await run(() => api.history.remove([item.id]), `“${item.name || '生成结果'}”已移入回收站`);
-    if (ok) {
-      setItems((current) => current.filter((currentItem) => currentItem.id !== item.id));
-      setSelected((current) => {
-        const next = new Set(current);
-        next.delete(key);
-        return next;
-      });
-      publishAssetChange('history');
-      publishAssetChange('recycle');
-    }
+    await applyBatch(() => api.history.remove([item.id]), [item], '删除', true);
   }
 
   return (
@@ -197,7 +202,7 @@ export default function GenerationHistoryPanel({ accountKey, api = defaultAssetM
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
-      {dialog?.type === 'delete' && <ConfirmDialog title="删除生成历史" danger busy={busy} confirmText="移入回收站" description="所选生成历史将移入回收站，保留 30 天。角色定稿、分镜已选素材、画布节点和已保存到我的资产的副本不受影响。" onCancel={() => setDialog(null)} onConfirm={removeSelected} />}
+      {dialog?.type === 'delete' && <ConfirmDialog title="删除生成历史" manageFocus busy={busy} confirmText="移入回收站" description="所选生成历史将移入回收站，保留 30 天。角色定稿、分镜已选素材、画布节点和已保存到我的资产的副本不受影响。" onCancel={() => setDialog(null)} onConfirm={removeSelected} />}
       {dialog?.type === 'save' && <AssetFolderPickerDialog title="保存到我的资产" busy={busy} api={api} onCancel={() => setDialog(null)} onConfirm={saveSelected} />}
     </section>
   );

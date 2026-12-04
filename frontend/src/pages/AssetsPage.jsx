@@ -27,10 +27,8 @@
 
 import { useMemo, useState } from 'react';
 import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, RecycleBinPanel, SeedanceAssetLibraryPanel } from '../components/assets';
-import {
-  assetManagementDevelopmentApi,
-  liveMaterialsDevelopmentApi,
-} from '../api/assetManagementDevelopmentApi';
+import { assetManagementApi } from '../api/assetManagement';
+import { liveMaterialsApi } from '../api/liveMaterials';
 
 const MODULE_TABS = [
   { key: 'history', label: '生成历史' },
@@ -68,7 +66,7 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
       paddingBottom: '24px',
       paddingRight: '24px',
     }}>
-      <div style={{
+      <div key={accountKey} style={{
         flex: 1,
         display: 'flex',
         flexDirection: 'column',
@@ -78,10 +76,10 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
         overflow: 'hidden',
       }}>
         <AssetsModuleTabBar tabs={MODULE_TABS} active={activeModule} onChange={switchModule} />
-        {activeModule === 'history' && <GenerationHistoryPanel accountKey={accountKey} api={assetManagementDevelopmentApi} />}
-        {activeModule === 'library' && <PersonalLibraryPanel accountKey={accountKey} api={assetManagementDevelopmentApi} />}
-        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={initialSeedanceTab} api={liveMaterialsDevelopmentApi} assetManagementApi={assetManagementDevelopmentApi} />}
-        {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} api={assetManagementDevelopmentApi} />}
+        {activeModule === 'history' && <GenerationHistoryPanel accountKey={accountKey} api={assetManagementApi} />}
+        {activeModule === 'library' && <PersonalLibraryPanel accountKey={accountKey} api={assetManagementApi} />}
+        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={initialSeedanceTab} api={liveMaterialsApi} assetManagementApi={assetManagementApi} />}
+        {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} api={assetManagementApi} />}
       </div>
     </div>
   );

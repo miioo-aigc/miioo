@@ -17,26 +17,11 @@
 3. 如果后端文档、现有调用方或字段含义存在多个合理解释，必须先向 Suzy 提供选择和推荐方案，等待决定后再改。
 4. 页面只调用 API 函数，不拼接后端 URL；字段转换集中在 API 或明确命名的业务适配工具。
 
-## 3. Mock 规则
+## 3. 真实接口规则
 
-```js
-export async function apiXxx(params) {
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return { /* 与真实响应结构一致的最小数据 */ };
-  }
-
-  return authFetch(`${import.meta.env.VITE_API_BASE_URL}/api/xxx`, {
-    method: 'POST',
-    body: JSON.stringify(params),
-  });
-}
-```
-
-- `VITE_USE_MOCK=true` 才允许返回 mock；mock 只能存在于 API 层或明确的接口适配工具。
-- 2026-10-10 画布开发入口例外：`CanvasDevelopment.js` 仅在 `import.meta.env.DEV` 下默认提供内存模拟，`VITE_CANVAS_DEV_MOCK=false` 可关闭；不影响其他业务、不持久化、不在真实请求失败后降级模拟，正式环境禁止使用。
-- mock 字段必须尽量与真实响应一致，不能为了方便页面渲染创建另一套结构。
+- 2026-12-04：按用户要求移除所有运行时开发模拟，只使用真实接口；不得自动降级到假数据。
+- 单元测试可注入测试替身，但不得作为产品运行入口。
 - 环境变量放在本地环境文件，不提交真实密钥。
-- 业务组件只有在明确属于动作组件、且 API 边界已经记录时才可以直接调用业务 API；基础 UI 禁止调用。
 
 ## 4. 修改 API 后检查
 
@@ -44,7 +29,7 @@ export async function apiXxx(params) {
 2. 检查参数字段及 snake_case/camelCase 转换。
 3. 检查请求体能否重复使用，尤其是 `FormData` 和流式请求。
 4. 检查错误、取消、401 刷新和网络失败行为。
-5. 检查 mock 与真实响应结构的一致性。
+5. 检查真实响应字段适配与错误处理。
 6. 执行定向 ESLint、`npm run build` 和关键调用页面验证。
 
 任何接口迁移都必须避免通过编译但在页面运行时出现 undefined 回调、空响应解构或结果字段缺失。

@@ -3,13 +3,15 @@ import { RotateCcw, Trash2 } from 'lucide-react';
 import Button from '../ui/Button';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetBatchActions, AssetPanelStatus, BatchTextAction, ConfirmDialog, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import ConfirmDialog from '../ConfirmDialog';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import RecycleBinCard from './RecycleBinCard';
 import AssetFolderGrid from './AssetFolderGrid';
 import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
 import { groupAssetsByDate } from '../../utils/historyTimeline';
+import { assetBatchResults, batchResultNotice } from '../../utils/assetBatchResults';
 
 export default function RecycleBinPanel({ accountKey, api = defaultAssetManagementApi }) {
   const selectionAnchor = useAssetSelectionAnchor();
@@ -68,18 +70,28 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   }
 
   async function restore() {
-    const ids = chosen.map((item) => item.id);
-    const result = await run(() => api.recycle.restore(ids), (response) => {
-      const renamed = (response?.items || []).filter((item) => item.renamed).length;
-      return renamed ? '已恢复 ' + ids.length + ' 项，其中 ' + renamed + ' 项因同名自动改名' : '已恢复 ' + ids.length + ' 项';
-    });
-    if (result) { setItems((current) => current.filter((item) => !ids.includes(item.id))); setSelected(new Set()); publishAssetChange('recycle'); publishAssetChange('history'); publishAssetChange('library'); }
+    await applyBatch('restore', '恢复');
   }
 
   async function purge() {
+    await applyBatch('purge', '彻底删除');
+  }
+
+  async function applyBatch(action, verb) {
     const ids = chosen.map((item) => item.id);
-    const result = await run(() => api.recycle.purge(ids), () => '已彻底删除 ' + ids.length + ' 项');
-    if (result) { setItems((current) => current.filter((item) => !ids.includes(item.id))); setSelected(new Set()); publishAssetChange('recycle'); }
+    let results;
+    const result = await run(() => api.recycle[action](ids), (response) => {
+      results = assetBatchResults(response, ids.map((recycle_id) => ({ recycle_id })));
+      const locations = action === 'restore' ? results.filter((entry) => entry.success).map(({ result: item }) => item ? `${item.actual_name || '资产'}：${item.actual_path || '生成历史'}${item.fallback_to_root ? '（原目录不可用，已恢复到根目录）' : ''}${item.renamed ? '（已自动改名）' : ''}` : '').filter(Boolean) : [];
+      return [batchResultNotice(results, verb), ...locations].join('；');
+    });
+    if (result) {
+      const successIds = new Set(results.filter((entry) => entry.success).map((entry) => entry.input.recycle_id));
+      setItems((current) => current.filter((item) => !successIds.has(item.id)));
+      setSelected(new Set(chosen.filter((item) => !successIds.has(item.id)).map(stableKey)));
+      publishAssetChange('recycle');
+      if (action === 'restore') { publishAssetChange('history'); publishAssetChange('library'); }
+    }
   }
 
   async function empty() {
@@ -122,8 +134,8 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
-      {dialog?.type === 'purge' && <ConfirmDialog title="彻底删除" danger busy={busy} confirmText="彻底删除" description="彻底删除后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。" onCancel={() => setDialog(null)} onConfirm={purge} />}
-      {dialog?.type === 'empty' && <ConfirmDialog title="清空回收站" danger busy={busy} confirmText="确认清空" description="清空后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。清空只冻结当前回收批次，新删除内容不会无提示加入本次任务。" onCancel={() => setDialog(null)} onConfirm={empty} />}
+      {dialog?.type === 'purge' && <ConfirmDialog title="彻底删除" manageFocus busy={busy} confirmText="彻底删除" description="彻底删除后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。" onCancel={() => setDialog(null)} onConfirm={purge} />}
+      {dialog?.type === 'empty' && <ConfirmDialog title="清空回收站" manageFocus busy={busy} confirmText="确认清空" description="清空后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。清空只冻结当前回收批次，新删除内容不会无提示加入本次任务。" onCancel={() => setDialog(null)} onConfirm={empty} />}
     </section>
   );
 }

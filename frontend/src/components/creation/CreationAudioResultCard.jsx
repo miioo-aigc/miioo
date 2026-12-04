@@ -21,6 +21,7 @@
  *   只通过 props 接收配音数据和下载/删除/批量选择回调；不读取 CreationPage 闭包变量
  *
  * ─── 更新记录 ──────────────────────────────────────────────────
+ *   2026-12-03  支持可选描边，仅项目总览开启；默认保持其他入口视觉不变
  *   2026-07-16  从 CreationPage.jsx 抽离配音结果卡；页面通过显式 props 注入业务回调
  *   2026-07-16  复用 utils/creationFilename.js；下载副作用仍保留在结果卡
  *   2026-08-07  配音结果卡统一使用 16:9 尺寸，并在左上角展示提示词前 10 个字
@@ -90,6 +91,7 @@ export default function CreationAudioResultCard({
   overlayActions = false,
   fillWaveform = false,
   retainUnavailableLayout = false,
+  bordered = false,
   cardDraggable = false,
   onCardDragStart,
 }) {
@@ -143,7 +145,7 @@ export default function CreationAudioResultCard({
         onPointerDownCapture={cardDraggable ? (event) => {
           suppressCardDrag.current = Boolean(event.target.closest?.('button, a, input, textarea, select, [data-canvas-card-no-drag="true"]'));
         } : undefined}
-        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', overflow: 'hidden', backgroundColor: hovered ? '#242424' : '#1A1A1A', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
+        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? `1px solid ${hovered ? '#FFFFFF26' : '#FFFFFF14'}` : undefined, boxSizing: bordered ? 'border-box' : undefined, overflow: 'hidden', backgroundColor: hovered ? '#242424' : '#1A1A1A', transition: 'background-color 0.15s, border-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {

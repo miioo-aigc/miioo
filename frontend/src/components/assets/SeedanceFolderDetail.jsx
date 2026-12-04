@@ -7,13 +7,14 @@
 import ListLoading from '../feedback/ListLoading';
 import { useEffect, useRef, useState } from 'react';
 import SeedanceAssetCard from './SeedanceAssetCard';
-import { Button, CreateCard } from '../ui';
+import { CreateCard } from '../ui';
+import { AssetReadFailure } from './AssetManagementShared';
 import AssetFolderGrid from './AssetFolderGrid';
 import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
-export default function SeedanceFolderDetail({ folder, assets = [], loading = false, error = '', onRetry, uploading = false, onBack, onUpload, onSelectFromLibrary, onPreview, onDelete, onReauthenticate }) {
+export default function SeedanceFolderDetail({ folder, assets = [], loading = false, error = '', uploading = false, onBack, onUpload, onSelectFromLibrary, onPreview, onDelete, onReauthenticate }) {
   const inputRef = useRef(null);
   const uploadMenuRef = useRef(null);
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
@@ -60,10 +61,10 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
         <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>{folder.name}</span>
       </div>
 
-      {error && !loading && <div role="alert" className="text-text-secondary text-font-size-14">{error} <Button onClick={onRetry}>重试</Button></div>}
-      <div style={{ position: 'relative', flex: '1 1 0%', minHeight: '200px' }}>
+      <div style={{ position: 'relative', flex: '1 1 0%', minHeight: '200px', display: 'flex', flexDirection: 'column' }}>
+        {error && !loading && <AssetReadFailure />}
         {loading && <ListLoading style={{ position: 'absolute', inset: 0, height: '100%' }} />}
-        <AssetFolderGrid className={loading ? 'hidden' : 'content-start'}>
+        <AssetFolderGrid className={loading || error ? 'hidden' : 'content-start'}>
         <input
           ref={inputRef}
           accept=".jpeg,.jpg,.png,.webp,.gif,.heic,.mp4,.mov,.mp3,.wav,image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,audio/mpeg,audio/wav"

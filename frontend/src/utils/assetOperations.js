@@ -1,4 +1,4 @@
-const TERMINAL_SUCCESS = new Set(['succeeded', 'success', 'completed', 'complete']);
+const TERMINAL_SUCCESS = new Set(['succeeded', 'success', 'completed', 'complete', 'partial_success']);
 const TERMINAL_FAILURE = new Set(['failed', 'error', 'cancelled', 'canceled']);
 
 export function operationState(value) {

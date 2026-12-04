@@ -1,4 +1,5 @@
 /**
+ * 2026-12-04 项目列表标题统一为故事板项目、画布项目。
  * 2026-11-23 剪辑独立保存服务器确认的分集列表，避免剧本结构恢复覆盖或阻止进度确认。
  * 2026-11-03 剪辑只依赖当前项目分集读取成功，其他请求错误不再锁住入口；页面保留请求编排。
  * 当前任务定位：项目入口 L270；项目详情读取 L595；导航解锁聚合 L1126；分集剪辑推进 L1134。
@@ -333,7 +334,7 @@ export default function Home({ onGoToAdmin }) {
   const [apiConfigOpen, setApiConfigOpen] = useState(false);
   const [noModelNoticeOpen, setNoModelNoticeOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
-  // mock 模式下也需要检查 token，退出登录后应该显示未登录状态
+  // 检查登录凭证，退出登录后显示未登录状态
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [apiConfigured, setApiConfigured] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -2019,7 +2020,7 @@ export default function Home({ onGoToAdmin }) {
             )}
             {activeKey === 'canvas' && (
               <ProjectList
-                key="canvas" title="自由画布项目"
+                key="canvas" title="画布项目"
                 projects={canvasProjects.items}
                 loading={canvasProjects.loading}
                 error={canvasProjects.error}
@@ -2042,7 +2043,7 @@ export default function Home({ onGoToAdmin }) {
             )}
             {activeKey === 'project' && !activeProject && !isLoadingProject && (
               <ProjectList
-                key="project" title="工作流项目"
+                key="project" title="故事板项目"
                 projects={projects}
                 loading={!projectsLoaded}
                 error={projectsError}

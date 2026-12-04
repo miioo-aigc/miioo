@@ -13,7 +13,6 @@ import LocalImageEditor from '../image-edit/LocalImageEditor';
 import { ImageEditContext } from '../image-edit/ImageEditContext';
 import useLocalImageEdits from '../../hooks/useLocalImageEdits';
 import { downloadLocalImage } from '../../stores/LocalImageEdits';
-import { showGlobalToast } from '../../stores/toastStore';
 import { createPortal } from 'react-dom';
 import StoryboardMediaDetailPanel from './StoryboardMediaDetailPanel';
 import { useModalSize } from '../../utils/useModalSize';
@@ -22,7 +21,7 @@ import { formatReferenceMode } from '../../utils/referenceMode';
 import { mergeStoryboardMediaItems } from './StoryboardMediaItems';
 import { storyboardMediaType } from '../../utils/storyboardMediaDedup';
 
-// 详情弹窗尺寸由 useModalSize 统一计算：基准 1200×800，内部内容整体等比缩放。
+// 2026-12-04：随视口计算尺寸，右侧面板和控件保持实际像素尺寸。
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -510,10 +509,10 @@ function CandidateThumbnail({ media, active, onClick }) {
   );
 }
 
-export default function StoryboardMediaDetailModal({ projectId, shot, candidates = [], media, onClose, onDownload, onDelete, onFavorite, onFrameSaved, visualMedia = true }) {
+export default function StoryboardMediaDetailModal({ projectId, shot, candidates = [], media, onClose, onDownload, onDelete, onSaveToAsset, onFrameSaved, visualMedia = true }) {
   const edits = useLocalImageEdits(`storyboard:${projectId || shot?.project_id}:${shot?.id}`);
   const [editMode, setEditMode] = useState(null);
-  const { width: modalW, height: modalH, scale: modalScale } = useModalSize();
+  const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
   const items = useMemo(() => {
     return mergeStoryboardMediaItems(candidates.length ? candidates : media ? [media] : [], edits.images);
   }, [candidates, media, edits.images]);
@@ -670,6 +669,7 @@ export default function StoryboardMediaDetailModal({ projectId, shot, candidates
             key={activeMedia.id || activeMedia.url}
             video={video}
             media={activeMedia}
+            onSaveToAsset={onSaveToAsset}
             prompt={prompt}
             frameReferenceMode={frameReferenceMode}
             referenceGroups={referenceGroups}
@@ -677,7 +677,6 @@ export default function StoryboardMediaDetailModal({ projectId, shot, candidates
             createdAt={formatDate(activeMedia.created_at || activeMedia.createdAt)}
             onDownload={(item) => item.localEdit ? downloadLocalImage(item) : onDownload?.(item)}
             onDelete={(item) => item.localEdit ? edits.remove(item.id) : onDelete?.(item)}
-            onFavorite={(item, next) => item.localEdit ? showGlobalToast('本地编辑图片暂不支持同步收藏', 'info') : onFavorite?.(item, next)}
           />
           </ImageEditContext.Provider>
           </VideoEditContext.Provider>

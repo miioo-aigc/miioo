@@ -32,3 +32,9 @@
 .trim-steppers { display: flex; flex-direction: column; margin-left: 6px; }
 .trim-steppers button { height: 14px; width: 16px; }
 .trim-zoom { width: 160px; height: 36px; margin-left: auto; display: flex; align-items: center; }
+
+/* Audio trim: compact suffix without changing video controls. */
+.audio-trim-body .trim-duration > label > div { padding-right: 6px; }
+.audio-trim-body .trim-steppers { margin-left: 2px; }
+.audio-trim-body .trim-steppers button { width: 12px; }
+.audio-trim-body .trim-selection { border-radius: 6px; }

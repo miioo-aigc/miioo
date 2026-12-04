@@ -9,8 +9,9 @@ export function ImageEditHeader({ title, onClose, busy }) {
   return <header className="image-edit-header"><span>{title}</span><button type="button" aria-label="关闭" title="关闭" disabled={busy} onClick={onClose}><X size={16} /></button></header>;
 }
 
-export function ImageEditFooter({ onReset, onClose, onSubmit, busy, disabled, label = '保存', allowCloseWhileBusy = false }) {
+export function ImageEditFooter({ onReset, onClose, onSubmit, busy, disabled, label = '保存', allowCloseWhileBusy = false, leading }) {
   return <footer className="image-edit-footer">
+    {leading && <div className="mr-auto text-[14px] text-text-secondary" role="status">{leading}</div>}
     <Button variant="link" size="large" className="image-edit-reset" contentClassName="image-edit-reset-content" icon={<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
       <path d="M2 7C2 4.24 4.24 2 7 2C8.66 2 10.13 2.81 11.06 4.06" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
       <path d="M12 7C12 9.76 9.76 12 7 12C5.34 12 3.87 11.19 2.94 9.94" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
@@ -21,9 +22,12 @@ export function ImageEditFooter({ onReset, onClose, onSubmit, busy, disabled, la
   </footer>;
 }
 
-export default function ImageEditChrome({ title, children, onClose, busy, allowCloseWhileBusy = false, footer, baseWidth = 1200, baseHeight = 800, zIndex }) {
+export default function ImageEditChrome({ title, children, onClose, busy, allowCloseWhileBusy = false, footer, baseWidth = 1200, baseHeight = 800, zIndex, compact = false }) {
   const closeBlocked = busy && !allowCloseWhileBusy;
-  const { width, height, scale } = useModalSize(baseWidth, baseHeight);
+  const modalSize = useModalSize(baseWidth, baseHeight);
+  const width = compact ? Math.min(baseWidth, window.innerWidth * 0.9) : modalSize.width;
+  const height = compact ? Math.min(baseHeight, window.innerHeight * 0.9) : modalSize.height;
+  const scale = compact ? 1 : modalSize.scale;
   const headerHeight = 60;
   const footerHeight = 72;
   const scaledAreaHeight = height - headerHeight - footerHeight;

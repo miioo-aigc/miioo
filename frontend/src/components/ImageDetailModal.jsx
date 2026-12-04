@@ -1,4 +1,7 @@
-import ImageEditIcon from './image-edit/ImageEditIcon';
+import CreationDetailScrollArea from './creation/CreationDetailScrollArea';
+import CreationConversationPromptTags from './creation/CreationConversationPromptTags';
+import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
+import ImageEditIcon from './creation/CreationDetailEditIcon';
 import { SHOW_MULTI_ANGLE_ENTRIES } from '../config/MultiAngleEntryVisibility';
 import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,7 +18,7 @@ import UpscaleModal from './image-edit/UpscaleModal';
 import ImageFlipModal from './image-edit/ImageFlipModal';
 import OutpaintModal from './image-edit/OutpaintModal';
 import CopyPromptButton from './ui/CopyPromptButton';
-import { FavoriteIcon, DeleteIcon, Tooltip } from './ui';
+import { DeleteIcon, Tooltip } from './ui';
 import { AddToCanvasButton } from './actions';
 import { EDIT_MODE_LABELS, mayShowEditPrompt, readEditMetadata } from '../utils/MediaEditPolicy';
 
@@ -37,9 +40,15 @@ function LegacyCopyPromptButton({ text, onCopy }) {
 
 function PanelAction({ icon, label, onClick, active = false }) {
   const [hovered, setHovered] = useState(false);
+  if (label === '保存到资产') return <button type="button" aria-label={label} onClick={onClick}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', height: '34px', flexShrink: 0, boxSizing: 'border-box', padding: '0 12px 0 0', border: 0, borderRadius: '6px', backgroundColor: 'transparent', color: hovered ? '#FFFFFF' : '#FFFFFFCC', cursor: 'pointer', fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', whiteSpace: 'nowrap', transition: 'background-color 0.12s' }}>
+    {icon}<span>{label}</span>
+  </button>;
+
   return (
     <Tooltip label={label}>
-      <button type="button" aria-label={label} aria-pressed={active} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '24px', minWidth: '24px', height: '24px', padding: 0, border: 0, borderRadius: '7px', backgroundColor: hovered ? '#FFFFFF14' : '#161616', cursor: 'pointer', transition: 'background-color 0.12s' }}>{icon}</button>
+      <button type="button" aria-label={label} aria-pressed={active} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '32px', minWidth: '32px', height: '32px', padding: label === '保存到资产' ? '0 10px' : 0, gap: '8px', color: hovered ? '#FFFFFF' : '#FFFFFFCC', border: 0, borderRadius: '7px', backgroundColor: 'transparent', cursor: 'pointer', transition: 'background-color 0.12s' }}>{label === '删除' ? <DeleteIcon size={16} color={hovered ? '#F75F5F' : '#FFFFFFCC'} /> : icon}{label === '保存到资产' && <span style={{ fontSize: '14px', lineHeight: '16px', whiteSpace: 'nowrap' }}>{label}</span>}</button>
     </Tooltip>
   );
 }
@@ -59,7 +68,7 @@ function EditTool({ label, icon, onClick }) {
   const [hovered, setHovered] = useState(false);
   const renderedIcon = icon;
   if (label === '多机位' && !SHOW_MULTI_ANGLE_ENTRIES) return null;
-  return <button type="button" aria-label={label} title={label} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', flex: '1 1 0%', minWidth: 0, height: '64px', padding: '12px 8px', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', border: 0, borderRadius: '6px', backgroundColor: hovered ? '#FFFFFF14' : '#FFFFFF0D', color: '#FFFFFFCC', cursor: 'pointer', transition: 'background-color 0.12s' }}>{renderedIcon}<span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{label}</span></button>;
+  return <button type="button" aria-label={label} title={label} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', flex: '1 1 0%', minWidth: 0, aspectRatio: '1 / 1', height: 'auto', padding: '12px 8px', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', border: 0, borderRadius: '6px', backgroundColor: hovered ? '#FFFFFF14' : '#FFFFFF0D', color: '#FFFFFFCC', cursor: 'pointer', transition: 'background-color 0.12s' }}>{renderedIcon}<span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{label}</span></button>;
 }
 
 function formatCreationDate(isoString) {
@@ -69,7 +78,6 @@ function formatCreationDate(isoString) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-const DETAIL_PANEL_DIVIDER = <div style={{ height: '1px', backgroundColor: '#FFFFFF0A', marginLeft: '20px', marginRight: '20px', flexShrink: 0 }} />;
 
 async function downloadImage(url) {
   if (!url) return;
@@ -77,28 +85,22 @@ async function downloadImage(url) {
 }
 
 function DownloadIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-export default function ImageDetailModal({ visualMedia = false, card, onClose, onDelete, onDownload, favorited = false, onToggleFavorite, onCreateImage, historyMode = false, onAddToCanvas }) {
-  const { width: modalW, height: modalH, scale: modalScale } = useModalSize();
-  const [starAnim, setStarAnim] = useState(false);
+export default function ImageDetailModal({ visualMedia = false, initialEdit = null, card, onClose, onDelete, onDownload, onSaveToAsset, onCreateImage, historyMode = false, onAddToCanvas }) {
+  const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
   const [closeHovered, setCloseHovered] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [cropOpen, setCropOpen] = useState(false);
-  const [multiAngleOpen, setMultiAngleOpen] = useState(false);
-  const [inpaintMode, setInpaintMode] = useState(null);
-  const [upscaleOpen, setUpscaleOpen] = useState(false);
-  const [flipOpen, setFlipOpen] = useState(false);
-  const [outpaintOpen, setOutpaintOpen] = useState(false);
+  const [cropOpen, setCropOpen] = useState(initialEdit === '裁剪');
+  const [multiAngleOpen, setMultiAngleOpen] = useState(initialEdit === '多机位');
+  const [inpaintMode, setInpaintMode] = useState(initialEdit === '局部重绘' ? 'inpaint' : initialEdit === '消除笔' ? 'eraser' : null);
+  const [upscaleOpen, setUpscaleOpen] = useState(initialEdit === '智能超清');
+  const [flipOpen, setFlipOpen] = useState(initialEdit === '翻转');
+  const [outpaintOpen, setOutpaintOpen] = useState(initialEdit === '扩图');
   const editMetadata = readEditMetadata(card);
   const showPrompt = mayShowEditPrompt(card);
 
-  const handleStarClick = () => {
-    setStarAnim(true);
-    setTimeout(() => setStarAnim(false), 300);
-    onToggleFavorite?.();
-  };
   const handleCopyPrompt = () => showGlobalToast('您已复制提示词', 'success');
 
   if (multiAngleOpen) return <MultiAngleModal card={card} onSave={onCreateImage} onComplete={onClose} onClose={onClose} />;
@@ -116,20 +118,20 @@ export default function ImageDetailModal({ visualMedia = false, card, onClose, o
       <div style={{ width: `${modalW}px`, height: `${modalH}px`, boxSizing: 'border-box', transform: `scale(${modalScale})`, transformOrigin: 'center center', borderRadius: '16px', border: '1px solid #FFFFFF14', backgroundColor: '#161616', boxShadow: '#00000099 -10px 24px 64px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(event) => event.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', backgroundColor: '#161616', flexShrink: 0 }}><span style={{ fontFamily: FONT_MEDIUM, fontSize: '16px', fontWeight: 500, lineHeight: '20px', letterSpacing: '0.01em', color: '#FFFFFF' }}>查看详情</span><div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '24px', height: '24px', borderRadius: '6px', background: closeHovered ? '#FFFFFF14' : 'transparent', transition: 'background 120ms' }} onClick={onClose} onMouseEnter={() => setCloseHovered(true)} onMouseLeave={() => setCloseHovered(false)}><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 4L12 12" stroke={closeHovered ? '#FFFFFF' : '#FFFFFF99'} strokeWidth="1.5" strokeLinecap="round" /></svg></div></div>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-          <div style={{ flex: 1, minWidth: 0, minHeight: 0, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0A0A0A', position: 'relative', overflow: 'hidden' }}>{card.imageUrl && <AsyncImagePreview visual={visualMedia} plain src={card.imageUrl} alt={''} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }} imageStyle={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }} />}</div>
-          <div style={{ width: '340px', flexShrink: 0, minHeight: 0, boxSizing: 'border-box', backgroundColor: '#161616', borderLeft: '1px solid #FFFFFF0F', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-            {!historyMode && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', borderBottom: '1px solid #FFFFFF0A', backgroundColor: '#161616' }}><div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><PanelAction label="收藏" active={favorited} onClick={handleStarClick} icon={<div style={{ transform: starAnim ? 'scale(1.25)' : 'scale(1)', transition: 'transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1)', display: 'flex' }}><FavoriteIcon filled={favorited} color="rgba(255,255,255,0.8)" /></div>} /><PanelAction label="下载" onClick={() => (onDownload ? onDownload() : downloadImage(card.imageUrl))} icon={<DownloadIcon />} /></div><PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} /></div>}
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-              {DETAIL_PANEL_DIVIDER}
-              {editMetadata.edit_mode && <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '12px 20px', flexShrink: 0 }}><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFF99' }}>编辑模式</span><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFFCC' }}>{EDIT_MODE_LABELS[editMetadata.edit_mode] || editMetadata.edit_mode}</span></div>}
-              {showPrompt && <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 20px', flexShrink: 0 }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}><div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>提示词</div><CopyPromptButton text={card.prompt} onCopy={handleCopyPrompt} /></div><div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '20px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{card.promptHTML ? <span dangerouslySetInnerHTML={{ __html: card.promptHTML }} /> : (card.prompt || '—')}</div></div>}
-              {card.refImages?.length > 0 && <>{DETAIL_PANEL_DIVIDER}<div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px 20px', flexShrink: 0 }}><div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>参考图</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', width: '100%' }}>{card.refImages.map((img, index) => { const imageUrl = img.url || img.previewUrl || ''; return <AsyncImagePreview retryOnError={false} visual={visualMedia} key={`${index}-${imageUrl}`} src={imageUrl} alt="参考图" resolveSrc={apiGetLiveMaterialPreviewByRef} style={{ width: '100%', height: 'auto', aspectRatio: '1 / 1' }} />; })}</div></div></>}
-              {DETAIL_PANEL_DIVIDER}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px 20px', flexShrink: 0 }}><div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>生成参数</div>{card.model && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFF99' }}>模型</span><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{card.model}</span></div>}{card.ratio && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFF99' }}>画面比例</span><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{card.ratio}</span></div>}{card.resolution && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFF99' }}>分辨率</span><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{card.resolution}</span></div>}</div>
-              {DETAIL_PANEL_DIVIDER}<div style={{ display: 'flex', flexDirection: 'row', gap: '4px', padding: '16px 20px', justifyContent: 'flex-start', alignItems: 'center', flexShrink: 0 }}><span style={{ flex: '1 1 0px', fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>AI 生成时间</span><span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{formatCreationDate(card.createdAt || card.generatedAt)}</span></div>{DETAIL_PANEL_DIVIDER}
-            </div>
-            {historyMode && <div style={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0, padding: '16px 20px', borderTop: '1px solid #FFFFFF0A', backgroundColor: '#161616' }}><AddToCanvasButton onClick={onAddToCanvas} /></div>}
-            {!historyMode && <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0, width: '340px', padding: '16px 20px 16px', boxSizing: 'border-box', borderTop: '1px solid #FFFFFF0D', backgroundColor: '#161616' }}><div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.06em', textTransform: 'uppercase', color: '#FFFFFF99' }}>图片编辑</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', width: '100%' }}><EditTool label="多机位" icon={<ImageEditIcon label="多机位" />} /><EditTool label="局部重绘" icon={<ImageEditIcon label="局部重绘" />} /><EditTool label="智能超清" icon={<ImageEditIcon label="智能超清" />} /><EditTool label="消除笔" icon={<ImageEditIcon label="消除笔" />} /><EditTool label="扩图" icon={<ImageEditIcon label="扩图" />} /><EditTool label="裁剪" onClick={() => setCropOpen(true)} icon={<ImageEditIcon label="裁剪" />} /><EditTool label="翻转" icon={<ImageEditIcon label="翻转" />} /><div style={{ width: '100%', height: '64px', opacity: 0 }} /></div></div>}
+          <div style={{ flex: 1, minWidth: 0, minHeight: 0, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0A0A0A', position: 'relative', overflow: 'hidden' }}>{card.imageUrl && <AsyncImagePreview visual={visualMedia} plain src={card.imageUrl} alt={''} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }} imageStyle={{ width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }} />}</div>
+          <div style={{ width: '360px', flexShrink: 0, minHeight: 0, boxSizing: 'border-box', backgroundColor: '#161616', borderLeft: '1px solid #FFFFFF0F', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+            {!historyMode && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', backgroundColor: '#161616' }}><div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} /></div><div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><PanelAction label="下载" onClick={() => (onDownload ? onDownload() : downloadImage(card.imageUrl))} icon={<DownloadIcon />} /><PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} /></div></div>}
+            <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
+            <CreationDetailScrollArea>
+
+              {editMetadata.edit_mode && <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '12px 20px', flexShrink: 0 }}><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', color: '#FFFFFF99' }}>编辑模式</span><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', color: '#FFFFFFCC' }}>{EDIT_MODE_LABELS[editMetadata.edit_mode] || editMetadata.edit_mode}</span></div>}
+              {card.refImages?.length > 0 && <><div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px 20px 8px', flexShrink: 0 }}><div style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.4)' }}>参考图</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', width: '100%' }}>{card.refImages.map((img, index) => { const imageUrl = img.url || img.previewUrl || ''; return <AsyncImagePreview retryOnError={false} visual={visualMedia} key={`${index}-${imageUrl}`} src={imageUrl} alt="参考图" resolveSrc={apiGetLiveMaterialPreviewByRef} style={{ width: '100%', height: 'auto', aspectRatio: '1 / 1' }} />; })}</div></div></>}
+              {showPrompt && <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 20px 6px', flexShrink: 0 }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%' }}><CopyPromptButton label="提示词" size={32} iconSize={16} text={card.prompt} onCopy={handleCopyPrompt} /></div><div style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '24px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{card.promptHTML ? <span dangerouslySetInnerHTML={{ __html: card.promptHTML }} /> : (card.prompt || '—')}</div></div>}
+
+              <div style={{ padding: '6px 20px 12px' }}><CreationConversationPromptTags detail timestamp={formatCreationDate(card.createdAt || card.generatedAt)} turn={card} /></div>
+            </CreationDetailScrollArea>
+            {historyMode && <div style={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0, padding: '16px 20px', backgroundColor: '#161616' }}><AddToCanvasButton onClick={onAddToCanvas} /></div>}
+            {!historyMode && <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0, width: '360px', padding: '16px 20px 16px', boxSizing: 'border-box', backgroundColor: '#161616' }}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', width: '100%' }}><EditTool label="多机位" icon={<ImageEditIcon label="多机位" />} /><EditTool label="局部重绘" icon={<ImageEditIcon label="局部重绘" />} /><EditTool label="智能超清" icon={<ImageEditIcon label="智能超清" />} /><EditTool label="消除笔" icon={<ImageEditIcon label="消除笔" />} /><EditTool label="扩图" icon={<ImageEditIcon label="扩图" />} /><EditTool label="裁剪" onClick={() => setCropOpen(true)} icon={<ImageEditIcon label="裁剪" />} /><EditTool label="翻转" icon={<ImageEditIcon label="翻转" />} /><div style={{ width: '100%', height: '64px', opacity: 0 }} /></div></div>}
           </div>
         </div>
       </div>

@@ -24,7 +24,7 @@ function VideoPreviewSession({ src, poster, hovered, objectFit = 'cover', timeou
     {poster && <img src={poster} alt="" onLoad={() => setPosterReady(true)} onError={() => setPosterReady(false)}
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit, opacity: posterReady && !showVideo ? 1 : 0, pointerEvents: 'none' }} />}
     <video key={src} ref={ref} src={src} poster={poster || undefined} muted loop playsInline preload="metadata" onLoadedData={() => setFrameReady(true)} style={{ width: '100%', height: '100%', objectFit, display: 'block', position: 'relative', opacity: showVideo ? 1 : 0 }} />
-    {!posterReady && !(frameReady && media.status === 'error') && <MediaLoadStatus showLoading={!frameReady} showRetry={showRetry} visual {...media} requiresClick={false} onPause={media.pause} onRetry={media.retry} onPlay={() => media.play()} />}
+    {!posterReady && !(frameReady && media.status === 'error') && <MediaLoadStatus showLoading={!frameReady} showRetry={showRetry} visual status={media.status} message={media.message} requiresClick={false} onPause={media.pause} onRetry={media.retry} onPlay={() => media.play()} />}
   </>;
 }
 

@@ -14,6 +14,11 @@ function emit() {
 export function getActiveVoicePreviewKey() {
   return playback.status === 'playing' ? activePreviewKey : '';
 }
+/** Read-only playback clock; consumers cannot mutate the shared media element. */
+export function getVoicePreviewClock(key) {
+  if (key !== activePreviewKey || !activeAudio) return null;
+  return { time: activeAudio.currentTime, volume: activeAudio.muted ? 0 : activeAudio.volume, playing: !activeAudio.paused && !activeAudio.ended && activeAudio.readyState >= 3 };
+}
 export function getVoicePreviewState() { return playback; }
 export function subscribeVoicePreview(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 export function subscribeVoicePreviewState(listener) { stateListeners.add(listener); return () => stateListeners.delete(listener); }

@@ -6,11 +6,16 @@
  */
 
 import { useState } from 'react';
+import { Tooltip } from '../ui';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
-export default function CreationCardActionButton({ icon, tooltip, onClick, disabled = false }) {
+export default function CreationCardActionButton({ icon, tooltip, onClick, disabled = false, integrated = false }) {
   const [hovered, setHovered] = useState(false);
+
+  if (integrated) return <Tooltip label={tooltip} className="shrink-0"><button type="button" aria-label={tooltip} onClick={onClick} disabled={disabled}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: hovered ? '#FFFFFF' : 'rgba(255,255,255,0.8)', background: hovered ? 'rgba(255,255,255,0.12)' : 'transparent', cursor: 'pointer', flexShrink: 0 }}>{icon}</button></Tooltip>;
 
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>

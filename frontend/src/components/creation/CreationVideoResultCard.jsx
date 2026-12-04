@@ -1,19 +1,22 @@
+import CreationReEditIcon from './CreationReEditIcon';
 /**
  * @file CreationVideoResultCard.jsx
  * @structure-index
  * 2026-10-23 媒体等待、失败及一次联网重载；恢复后点击播放。
  *
  * ─── 状态层 ─────────────────────────────────────────────────────
- *   hovered / starAnim / confirmDelete                         卡片悬停、收藏动画和删除确认状态
+ *   hovered                         卡片悬停状态
  *   extractingLastFrame                                         尾帧提取中的单卡片加载状态
  *   RecoverableVideoPreview                                     媒体加载与悬停播放
  *
  * ─── 展示层 ────────────────────────────────────────────────────
  *   视频预览、加载/失败状态和批量选择标记
- *   收藏、重新编辑、尾帧转首帧、下载和删除操作
+ *   保存到资产、重新编辑、尾帧转首帧和视频编辑操作
  *
  * ─── 副作用 ────────────────────────────────────────────────────
  *   RecoverableVideoPreview                                     失败恢复后点击播放
+ *
+ *   2026-12-01 会话分组结果支持直角显示，旧版默认圆角保留。
  *
  * ─── 更新记录 ──────────────────────────────────────────────────
  *   2026-07-16  从 CreationPage.jsx 抽离视频结果卡片；页面通过显式 props 注入业务回调
@@ -25,31 +28,25 @@
 
 import RecoverableVideoPreview from './RecoverableVideoPreview';
 import { useState } from 'react';
-import ConfirmDialog from '../ConfirmDialog';
+import CreationCardToolbar from './CreationCardToolbar';
+import VideoEditIcon from './CreationDetailEditIcon';
+import { showGlobalToast } from '../../stores/toastStore';
 import DotsLoading from '../DotsLoading';
 import LoadingAnimation from '../LoadingAnimation';
 import CreationCardActionButton from './CreationCardActionButton';
-import { DeleteIcon, FavoriteIcon } from '../ui';
+
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
-export default function CreationVideoResultCard({ status, videoUrl, posterUrl = '', onReEdit, onUseAsFirstFrame, onDownload, onDelete, onCardClick, batchMode = false, isSelected = false, onToggleSelect, favorited = false, onToggleFavorite }) {
+export default function CreationVideoResultCard({ status, videoUrl, posterUrl = '', displayAspectRatio, grouped = false, onReEdit, onUseAsFirstFrame, onSaveToAsset, onVideoEdit, onDownload, onCardClick, batchMode = false, isSelected = false, onToggleSelect }) {
 
   const [hovered, setHovered] = useState(false);
-  const [starAnim, setStarAnim] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [extractingLastFrame, setExtractingLastFrame] = useState(false);
 
   
 
   const isDone = status === 'done' && videoUrl;
 
-  function handleStarClick(e) {
-    e.stopPropagation();
-    setStarAnim(true);
-    setTimeout(() => setStarAnim(false), 300);
-    onToggleFavorite?.();
-  }
 
   async function handleUseAsFirstFrame() {
     if (extractingLastFrame) return;
@@ -66,8 +63,8 @@ export default function CreationVideoResultCard({ status, videoUrl, posterUrl = 
       <div
         style={{
           width: '100%',
-          aspectRatio: '16/9',
-          borderRadius: '8px',
+          aspectRatio: displayAspectRatio || '16/9',
+          borderRadius: grouped ? '0px' : '8px',
           overflow: 'hidden',
           backgroundColor: hovered ? '#343434' : '#272727',
           transition: 'background-color 0.15s',
@@ -88,10 +85,10 @@ export default function CreationVideoResultCard({ status, videoUrl, posterUrl = 
             <LoadingAnimation width={88} />
           </div>
         ) : isDone ? (
-          <RecoverableVideoPreview src={videoUrl} poster={posterUrl} hovered={hovered} />
+          <RecoverableVideoPreview src={videoUrl} poster={posterUrl} hovered={hovered} objectFit={displayAspectRatio ? 'contain' : 'cover'} />
         ) : (
           <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ color: '#FFFFFF33', fontSize: '12px', fontFamily: FONT }}>生成失败</span>
+            <span style={{ color: '#FFFFFF99', fontSize: '12px', fontFamily: FONT }}>生成失败</span>
           </div>
         )}
 
@@ -112,72 +109,40 @@ export default function CreationVideoResultCard({ status, videoUrl, posterUrl = 
           </div>
         )}
 
-        {/* Hover overlays */}
-        {hovered && isDone && !batchMode && (
-          <>
-            {/* Top-right: favorite */}
-            <button
-              type="button"
-              onClick={handleStarClick}
-              style={{
-                position: 'absolute', top: '8px', right: '8px',
-                width: '24px', height: '24px', borderRadius: '6px',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                backgroundColor: '#00000080', border: 'none', cursor: 'pointer',
-                transform: starAnim ? 'scale(1.4)' : 'scale(1)',
-                transition: 'transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1)',
-              }}
-            >
-              <FavoriteIcon filled={favorited} />
-            </button>
+        {hovered && isDone && !batchMode && <button type="button" aria-label="保存到资产" onClick={(event) => {
+          event.stopPropagation();
+          if (onSaveToAsset) onSaveToAsset();
+          else showGlobalToast('保存到资产接口尚未接入', 'info');
+        }} className="absolute right-[8px] top-[8px] flex h-[32px] cursor-pointer items-center gap-[8px] rounded-[6px] border-0 bg-black/60 px-[10px] text-[12px] text-white/80 hover:bg-black/80 hover:text-white">
+          <svg aria-hidden="true" viewBox="0 0 18 18" width="16" height="16" xmlns="http://www.w3.org/2000/svg">
+  <path transform="matrix(1 0 0 1 1 2)" d="M0.000 2.000C0.000 2.000 0.000 12.000 0.000 12.000C0.000 12.530 0.211 13.039 0.586 13.414C0.961 13.789 1.470 14.000 2.000 14.000C2.000 14.000 14.000 14.000 14.000 14.000C15.105 14.000 16.000 13.105 16.000 12.000C16.000 12.000 16.000 5.289 16.000 5.289C16.000 4.202 15.131 3.314 14.044 3.290C14.044 3.290 9.734 3.194 9.734 3.194C8.978 3.177 8.295 2.735 7.971 2.051C7.971 2.051 7.542 1.144 7.542 1.144C7.211 0.445 6.507 0.000 5.734 0.000C5.734 0.000 2.000 0.000 2.000 0.000C1.470 -0.000 0.961 0.211 0.586 0.586C0.211 0.961 0.000 1.470 0.000 2.000Z" vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  <path transform="matrix(1 0 0 1 5.375 10.625)" d="M0.000 0.000C0.000 0.000 7.250 0.000 7.250 0.000" vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+</svg>
+          保存到资产
+        </button>}
 
+        {/* Hover overlays */}
+        {isDone && !batchMode && (
+          <>
             {/* Bottom-right: action buttons */}
-            <div
-              style={{ position: 'absolute', bottom: '8px', right: '8px', display: 'flex', gap: '4px' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <CreationCardActionButton
+            <CreationCardToolbar visible={hovered}>
+              <CreationCardActionButton integrated
                 tooltip="重新编辑"
                 onClick={() => onReEdit?.()}
-                icon={
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path d="M2.333 14H14.333" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M3.667 8.907V11.333H6.106L13 4.436L10.565 2L3.667 8.907Z" stroke="#FFFFFF" strokeLinejoin="round" />
-                  </svg>
-                }
+                icon={<CreationReEditIcon />}
               />
-             <CreationCardActionButton
+             <CreationCardActionButton integrated
                tooltip="尾帧用作首帧参考"
                onClick={handleUseAsFirstFrame}
                disabled={extractingLastFrame}
-               icon={
-                  <svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style={{ width: '16px', height: '16px', overflow: 'visible' }}>
-                    <path d="M9.446 1.733C9.888 1.733 10.246 2.092 10.246 2.533V21.855C10.246 22.297 9.888 22.655 9.447 22.655C9.005 22.655 8.646 22.297 8.646 21.855V2.533C8.646 2.092 9.005 1.733 9.447 1.733H9.446Z" fill="#FFFFFF" />
-                    <path d="M9.194 3.483V5.083H4.706C4.411 5.083 4.172 5.322 4.172 5.617V18.946C4.172 19.241 4.411 19.479 4.706 19.479H9.194V21.079H4.706C3.527 21.079 2.572 20.124 2.572 18.946V5.617C2.572 4.438 3.527 3.483 4.706 3.483H9.194Z" fill="#FFFFFF" />
-                    <path d="M14.957 3.483V5.083H19.446C19.74 5.083 19.979 5.322 19.979 5.617V18.946C19.979 19.241 19.74 19.479 19.446 19.479H14.957V21.079H19.446C20.624 21.079 21.579 20.124 21.579 18.946V5.617C21.579 4.438 20.624 3.483 19.446 3.483H14.957Z" fill="#FFFFFF66" />
-                    <path d="M20.339 8.787H14.707V7.187H20.339V8.787ZM20.339 17.402H14.707V15.802H20.339V17.402Z" fill="#FFFFFF66" />
-                    <path d="M 3 9.1 L 8.632 9.1 L 8.632 7.5 L 3 7.5 L 3 9.1 Z M 3 17.715 L 8.632 17.715 L 8.632 16.115 L 3 16.115 L 3 17.715 Z" fill="#FFFFFF" />
-                    <path d="M 14.3 22.422 C 14.742 22.422 15.1 22.064 15.1 21.622 L 15.1 2.3 C 15.1 1.859 14.742 1.5 14.3 1.5 C 13.858 1.5 13.5 1.859 13.5 2.3 L 13.5 21.622 C 13.5 22.064 13.858 22.422 14.3 22.422 Z" fill="#FFFFFF66" />
-                  </svg>
-               }
+               icon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="12" height="12" rx="1" /><path d="M5 2v12m6-12v12M2 5h3m6 0h3M2 11h3m6 0h3M7 6l2 2-2 2" /></svg>}
              />
-              <CreationCardActionButton
-                tooltip="下载"
-                onClick={onDownload}
-                icon={
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path d="M8.003 11.3V2" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M4 7.333L8 11.333L12 7.333" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M4 14H12" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                }
-              />
-              <CreationCardActionButton
-                tooltip="删除"
-                onClick={() => setConfirmDelete(true)}
-                icon={<DeleteIcon size={16} color="#FFFFFF" />}
-              />
-            </div>
+              {['智能超清', '去字幕', '选帧', '剪辑'].map((label) => <CreationCardActionButton key={label} integrated tooltip={label} icon={<VideoEditIcon label={label} size={16} />} onClick={() => {
+                if (onVideoEdit) onVideoEdit(label);
+                else showGlobalToast('视频编辑入口尚未接入', 'info');
+              }} />)}
+                          <CreationCardActionButton integrated tooltip="下载" onClick={onDownload} icon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v9M4 7l4 4 4-4M4 14h8" /></svg>} />
+            </CreationCardToolbar>
           </>
         )}
 
@@ -200,16 +165,6 @@ export default function CreationVideoResultCard({ status, videoUrl, posterUrl = 
         )}
       </div>
 
-      {confirmDelete && (
-        <ConfirmDialog
-          title="确认删除"
-          description="删除后无法恢复，确定要删除这张图片吗？"
-          confirmText="删除"
-          onConfirm={() => { setConfirmDelete(false); onDelete?.(); }}
-          onCancel={() => setConfirmDelete(false)}
-          zIndex={1100}
-        />
-      )}
     </>
   );
 }

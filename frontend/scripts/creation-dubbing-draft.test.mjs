@@ -44,7 +44,7 @@ test('实际保存回调在恢复状态提交前不写入，提交后正常保�
   const effects = { toneValues: {}, selectedEffects: [] };
   const pending = { current: { advancedEnabled: true, effects } };
   const writes = [];
-  const run = (enabled, currentEffects, force = false) => new Function('pendingDubbingRestoreRef', 'genType', 'dubbingAdvancedEnabled', 'dubbingEffects', 'hydratedGenTypeRef', 'force', 'saveCreationDraft', 'createDraftSnapshot', body)(pending, 'dubbing', enabled, currentEffects, { current: 'dubbing' }, force, (_type, draft) => writes.push(draft), () => ({ dubbingAdvancedEnabled: enabled }));
+  const run = (enabled, currentEffects, force = false) => new Function('draftStorage', 'pendingDubbingRestoreRef', 'genType', 'dubbingAdvancedEnabled', 'dubbingEffects', 'hydratedGenTypeRef', 'force', 'saveCreationDraft', 'createDraftSnapshot', 'latestDraftRevisionRef', 'readCreationDraftFromMemory', body)(null, pending, 'dubbing', enabled, currentEffects, { current: 'dubbing' }, force, (_type, draft) => writes.push(draft), () => ({ dubbingAdvancedEnabled: enabled }), { current: null }, () => null);
   run(false, effects, true);
   run(true, {}, true);
   assert.equal(writes.length, 0);

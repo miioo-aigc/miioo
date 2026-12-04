@@ -40,3 +40,5 @@ export { useCreationGeneration } from './useCreationGeneration';
 export { useCreationInputFiles } from './useCreationInputFiles';
 export { useCreationPromptInteraction } from './useCreationPromptInteraction';
 export { useCreationParamsState } from './useCreationParamsState';
+
+export { default as CreationConversationWorkspace } from './CreationConversationWorkspace';

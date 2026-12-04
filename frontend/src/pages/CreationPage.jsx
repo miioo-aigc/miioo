@@ -1,11 +1,13 @@
 /**
  * @file CreationPage.jsx
+ *   2026-11-30：DEV会话预览由文件末尾CreationPage分流，旧生命周期在LegacyCreationPage。
+ *   2026-11-30：显式传入历史内容范围标识；后续会话接入时替换为账号＋会话，不混入旧历史。
  *   2026-11-06：视频历史首屏/分页过滤已隐藏记录；清空复用后端持久隐藏，明确成功后清缓存，保留资产。
  *   2026-10-30 跨标签任务恢复监听 storage，迟到编号接续轮询；恢复保留原卡片数量。
  * @structure-index：2026-10-21 历史按账号缓存，页面访问和请求代际保护迟到回写。
  *   2026-10-09：选帧查看导航由 viewSavedImage 副作用承接，保存草稿后切到图片并关闭视频详情。
  *
- * ─── 全局常量与工具函数 ─────────────────────────────── L137–L146
+ * ─── 全局常量与工具函数 ─────────────────────────────── L138–L147
  *   FONT / FONT_MEDIUM、图片下载、动画注入
  *   filenameFromPrompt / audioFilenameFromPrompt              utils/creationFilename.js
  *   生成类型到任务轮询类型的适配                     utils/creationTaskAdapter.js
@@ -14,15 +16,15 @@
  *   刷新任务快照、占位卡片和轮询结果适配                   utils/creationTaskAdapter.js
  *   视频详情与音频详情字段适配                                    utils/creationDetailAdapter.js / creationAudioDetailAdapter.js
  *
- * ─── 页面入口与状态编排 ──────────────────────────────── L148–L859
- *   CreationPage 状态、Store、历史缓存和分页                       L148–L332
- *   Session 初始化、刷新任务恢复和收藏动作                           L333–L494
- *   模型能力、参数加载、Tab、批量操作、正式下载和历史清理               L495–L788
- *   useCreationGeneration 生成请求、占位卡和结果写回                  L789–L806
- *   模型入口检查、输入卡渲染和媒体详情回调                            L808–L859
+ * ─── 页面入口与状态编排 ──────────────────────────────── L149–L860
+ *   LegacyCreationPage 状态、Store、历史缓存和分页                       L149–L333
+ *   Session 初始化、刷新任务恢复和收藏动作                           L334–L495
+ *   模型能力、参数加载、Tab、批量操作、正式下载和历史清理               L496–L789
+ *   useCreationGeneration 生成请求、占位卡和结果写回                  L790–L807
+ *   模型入口检查、输入卡渲染和媒体详情回调                            L809–L860
  *   CreationInputCard 已迁移至 components/creation/，页面通过 renderInputCard 显式接入
  *
- * ─── 页面渲染结构 ────────────────────────────────────── L860–L974
+ * ─── 页面渲染结构 ────────────────────────────────────── L861–L975
  *   CreationPageOverlays（确认弹窗和媒体详情 Portal）         components/creation/CreationPageOverlays.jsx
  *   CreationWorkspace（主体卡片、工具栏和结果/空态组合）       components/creation/CreationWorkspace.jsx
  *   handleBeforeModelOpen / renderInputCard                     页面级显式接线辅助
@@ -31,7 +33,7 @@
  * ─── 页面级副作用边界 ──────────────────────────────────
  *   历史 API、Session、刷新任务恢复、模型/参数加载、轮询、缓存和 Store 写回均保留在 CreationPage；Toast 展示统一由 GlobalToast 承接；
  *   生成 API、占位卡和生成结果写回由 useCreationGeneration 负责，页面通过显式依赖接入。
- *   CreationResultState 负责结果展示、分页触发和结果卡回填；结果卡编辑/尾帧操作所需的详情读取 API 由组件显式调用，页面业务状态和生成编排仍由 CreationPage 持有。
+ *   CreationResultState 负责结果展示与分页触发；CreationResultData 投影卡片，useCreationResultPrefill 持有回填状态、详情读取和尾帧动作，页面保留生成编排。
  *   CreationEmptyState 只负责空态展示和 CreationInputCard 的显式渲染接线，不调用 API、Store 或生成请求。
  *   CreationInputSurface 只负责输入卡片布局、悬浮反馈和子组件接线，不拥有生成状态或业务副作用。
  *   CreationInputCard（components/creation/）负责提示词、参数、素材 Hook、弹窗接线和生成请求参数组装；不调用页面 API、Store 或缓存。
@@ -99,7 +101,7 @@
  *   2026-10-20  按账号恢复全部任务编号；未知/损坏记录保留，取消仅停止等待。
  *   2026-10-21  历史缓存按账号隔离；2026-10-23 配置通知刷新可用模型并切新默认，保留页面级副作用编排。
  */
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { getAuthSessionGeneration } from '../api/request';
 import { creationHistoryPrefix, createCreationHistoryVisit } from '../utils/CreationHistoryScope';
 import { mergeCreationRecoveryResults } from '../utils/CreationRecoveryResults';
@@ -147,7 +149,7 @@ const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-u
 // 会话缓存键前缀；实际缓存按账号隔离，会话引用保留在组件内。
 const SESSION_KEY = 'miioo_creation_session_id';
 
-export default function CreationPage({ ownerId, isLoggedIn, onLoginClick, apiConfigured = true, onShowNoModelNotice }) {  const [activeTab, setActiveTab] = useState('image');
+function LegacyCreationPage({ ownerId, isLoggedIn, onLoginClick, apiConfigured = true, onShowNoModelNotice }) {  const [activeTab, setActiveTab] = useState('image');
   const visitRef = useRef(null);
   const historyRequestsRef = useRef({});
   const clearingHistoryRef = useRef(null);
@@ -960,6 +962,7 @@ export default function CreationPage({ ownerId, isLoggedIn, onLoginClick, apiCon
         onClearHistory={() => setClearHistoryConfirm(true)}
         font={FONT}
         fontMedium={FONT_MEDIUM}
+        contentScopeKey={[ownerId, activeTab].join(":")}
         generations={generations}
         onGenerate={handleGenerate}
         genType={genType}
@@ -992,4 +995,25 @@ export default function CreationPage({ ownerId, isLoggedIn, onLoginClick, apiCon
       />
     </>
   );
+}
+
+
+const CreationConversationPage = lazy(() => import('./CreationConversationPage'));
+const CreationSubmissionPreview = import.meta.env.DEV
+  ? lazy(() => import('./CreationSubmissionPreview')) : null;
+const CreationConversationPreview = import.meta.env.DEV
+  ? lazy(() => import('./CreationConversationPreview')) : null;
+
+// Explicit development preview avoids running legacy history/session effects behind the new layout.
+export default function CreationPage(props) {
+  if (CreationSubmissionPreview && new URLSearchParams(window.location.search).get('view') === 'conversation-submit') {
+    return <Suspense fallback={null}><CreationSubmissionPreview {...props} /></Suspense>;
+  }
+  if (CreationConversationPreview && new URLSearchParams(window.location.search).get('view') === 'conversation') {
+    return <Suspense fallback={null}><CreationConversationPreview {...props} /></Suspense>;
+  }
+  if (new URLSearchParams(window.location.search).get('view') === 'conversation-live') {
+    return <Suspense fallback={null}><CreationConversationPage {...props} /></Suspense>;
+  }
+  return <LegacyCreationPage {...props} />;
 }

@@ -14,6 +14,27 @@ const { normalizeCreationTaskResult } = await server.ssrLoadModule('/src/utils/c
 const preview = '/uploads/derived/assets/preview/example-preview_contain.avif';
 const original = '/uploads/images/example.png';
 
+test('视频重新编辑保留非默认参数、混合参考及首尾帧并清除旧槽位', async () => {
+  const { buildCreationVideoReeditPrefill } = await server.ssrLoadModule('/src/utils/creationDetailAdapter.js');
+  const card = { prompt: '视频正文', ratio: '9:16', resolution: '720P', duration: 8, refMode: 'start_end',
+    firstFrameUrl: original, lastFrameUrl: '/uploads/images/last.png' };
+  const frames = buildCreationVideoReeditPrefill(card, { refImages: [{ url: original }] });
+  assert.equal(frames.refMode, 'frame');
+  assert.deepEqual([frames.ratio, frames.resolution, frames.duration], ['9:16', '720P', 8]);
+  assert.equal(frames.firstFrameFile.url, original);
+  assert.equal(frames.lastFrameFile.url, card.lastFrameUrl);
+  assert.deepEqual(frames.files, []);
+  const mixed = buildCreationVideoReeditPrefill({ ...card, refMode: 'all', firstFrameUrl: null, lastFrameUrl: null }, {
+    refImages: [{ url: preview, originalUrl: original, assetId: 'image' }],
+    refVideos: [{ url: '/uploads/videos/ref.mp4', assetId: 'video' }],
+    refAudios: [{ url: '/uploads/audio/ref.mp3', assetId: 'audio' }],
+  });
+  assert.deepEqual(mixed.files.map((item) => item.assetId), ['image', 'video', 'audio']);
+  assert.equal(mixed.files[0].url, original);
+  assert.equal(mixed.firstFrameFile, null);
+  assert.equal(mixed.lastFrameFile, null);
+});
+
 test('历史卡片提交原图，同时保留预览与资产身份', () => {
   const history = normalizeCreationHistoryItem({
     id: 'image-id', asset_id: 'asset-id', preview_url: preview,

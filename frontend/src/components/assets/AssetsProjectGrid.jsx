@@ -16,6 +16,7 @@ export default function AssetsProjectGrid({
   onDownload,
   onDelete,
   onShowToast,
+  onPrimaryChange,
   onOpenAudioDetail,
   onOpenStoryboardDetail,
 }) {
@@ -56,6 +57,7 @@ export default function AssetsProjectGrid({
           onShowToast={onShowToast}
           asset={asset}
           category={activeCategory}
+          onPrimaryChange={onPrimaryChange}
           onOpenDetail={activeCategory === 'storyboard' ? () => onOpenStoryboardDetail?.(asset) : undefined}
         />
       );

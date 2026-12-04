@@ -13,6 +13,7 @@
  *   2026-07-17  从 CreationPage 抽离主体卡片组合，保持行为和页面级副作用边界不变
  *   2026-08-07  结果态和空态统一透传配音取消回调
  *   2026-08-17  透传结果卡正式下载回调，下载副作用继续保留在页面
+ *   2026-11-30  显式传入 contentScopeKey，结果滚动不再依赖输入类型。
  *   2026-11-27  持有独立配音参数展开状态，空态与结果态连续且不影响编辑及生成能力
  */
 import { useState } from 'react';
@@ -26,7 +27,7 @@ import { CREATION_TABS } from './CreationTabs';
 export default function CreationWorkspace({
   isLoggedIn, onLoginClick, activeTab, onTabChange, batchMode, selectedCount,
   onEnterBatch, onSelectAll, onDownload, onDelete, onCancelBatch, onClearHistory,
-  font, fontMedium, generations, onGenerate, genType, isGenerating,
+  font, fontMedium, contentScopeKey, generations, onGenerate, genType, isGenerating,
   onGenTypeChange, model, onModelChange, modelOptions, creationParams,
   capabilitiesMap, onDeleteCard, selected, onToggleSelect, onSwitchToFrameMode,
   onVideoCardClick, onAudioCardClick, onDownloadCard, favorites, toggleFavorite, showToast, historyLoading,
@@ -46,7 +47,7 @@ export default function CreationWorkspace({
           {isLoggedIn === false ? (
             <CreationLoginEmptyState onLoginClick={onLoginClick} />
           ) : generations.length > 0 || historyLoading || historyError ? (
-            <CreationResultState generations={generations} onGenerate={onGenerate} genType={genType} isGenerating={isGenerating} onGenTypeChange={onGenTypeChange} model={model} onModelChange={onModelChange} modelOptions={modelOptions} creationParams={creationParams} capabilitiesMap={capabilitiesMap} onDeleteCard={onDeleteCard} batchMode={batchMode} selected={selected} onToggleSelect={onToggleSelect} onSwitchToFrameMode={onSwitchToFrameMode} onVideoCardClick={onVideoCardClick} onAudioCardClick={onAudioCardClick} onDownloadCard={onDownloadCard} favorites={favorites} toggleFavorite={toggleFavorite} showToast={showToast} historyLoading={historyLoading} historyHasMore={historyHasMore} onLoadMore={onLoadMore} autoFillLimit={autoFillLimit} activeCount={activeCount} onBeforeModelOpen={onBeforeModelOpen} onCancelGeneration={onCancelGeneration} renderInputCard={renderInputCard} dubbingParamsExpanded={dubbingParamsExpanded} onDubbingParamsExpandedChange={setDubbingParamsExpanded} />
+            <CreationResultState contentScopeKey={contentScopeKey} generations={generations} onGenerate={onGenerate} genType={genType} isGenerating={isGenerating} onGenTypeChange={onGenTypeChange} model={model} onModelChange={onModelChange} modelOptions={modelOptions} creationParams={creationParams} capabilitiesMap={capabilitiesMap} onDeleteCard={onDeleteCard} batchMode={batchMode} selected={selected} onToggleSelect={onToggleSelect} onSwitchToFrameMode={onSwitchToFrameMode} onVideoCardClick={onVideoCardClick} onAudioCardClick={onAudioCardClick} onDownloadCard={onDownloadCard} favorites={favorites} toggleFavorite={toggleFavorite} showToast={showToast} historyLoading={historyLoading} historyHasMore={historyHasMore} onLoadMore={onLoadMore} autoFillLimit={autoFillLimit} activeCount={activeCount} onBeforeModelOpen={onBeforeModelOpen} onCancelGeneration={onCancelGeneration} renderInputCard={renderInputCard} dubbingParamsExpanded={dubbingParamsExpanded} onDubbingParamsExpandedChange={setDubbingParamsExpanded} />
           ) : (
             <CreationEmptyState onGenerate={onGenerate} genType={genType} isGenerating={isGenerating} onCancelGeneration={onCancelGeneration} onGenTypeChange={onGenTypeChange} showToast={showToast} activeCount={activeCount} model={model} onModelChange={onModelChange} modelOptions={modelOptions} creationParams={creationParams} capabilitiesMap={capabilitiesMap} onBeforeModelOpen={onBeforeModelOpen} renderInputCard={renderInputCard} dubbingParamsExpanded={dubbingParamsExpanded} onDubbingParamsExpandedChange={setDubbingParamsExpanded} />
           )}

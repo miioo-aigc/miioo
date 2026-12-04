@@ -459,7 +459,8 @@ export function useCreationPromptInteraction({
     const content = replacementRange.extractContents();
     content.querySelectorAll?.('[data-emotion-label]').forEach((label) => label.remove());
     Array.from(content.querySelectorAll?.('[data-emotion]') || []).forEach(unwrapEmotionElement);
-    replacementRange.insertNode(buildEmotionElement(emotion, content));
+    const emotionElement = buildEmotionElement(emotion, content);
+    replacementRange.insertNode(emotionElement);
     startBoundary.remove();
     endBoundary.remove();
 
@@ -469,6 +470,15 @@ export function useCreationPromptInteraction({
     setHasTextSelection(false);
     editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatSetBlockTextDirection' }));
     editor.focus();
+    // DOM replacement invalidates the original selection. Continue after the entire
+    // selected passage, outside its emotion wrapper, rather than before the label.
+    const afterRange = document.createRange();
+    afterRange.setStartAfter(emotionElement);
+    afterRange.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(afterRange);
+    savedCursorRangeRef.current = afterRange.cloneRange();
   }, [buildEmotionElement, splitEmotionsAtBoundaries]);
 
   const openEmotionMenu = useCallback(() => {

@@ -1,3 +1,6 @@
+import CreationDetailScrollArea from './creation/CreationDetailScrollArea';
+import CreationConversationPromptTags from './creation/CreationConversationPromptTags';
+import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
 /**
  * @file CreationVideoDetailModal.jsx
  * @structure-index
@@ -23,7 +26,7 @@
  */
 import { useMediaPlayback } from '../hooks/useMediaPlayback';
 import MediaLoadStatus from './feedback/MediaLoadStatus';
-import VideoEditIcon from './video-edit/VideoEditIcon';
+import VideoEditIcon from './creation/CreationDetailEditIcon';
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -35,7 +38,7 @@ import { formatReferenceMode } from '../utils/referenceMode';
 import { apiGetLiveMaterialPreviewByRef } from '../api/liveMaterials';
 import { showGlobalToast } from '../stores/toastStore';
 import CopyPromptButton from './ui/CopyPromptButton';
-import { DeleteIcon, FavoriteIcon, Tooltip } from './ui';
+import { DeleteIcon, Tooltip } from './ui';
 import { AddToCanvasButton } from './actions';
 import VideoPlaybackControls from './ui/VideoPlaybackControls';
 import MediaVideoPlayerBar from './ui/MediaVideoPlayerBar';
@@ -46,12 +49,6 @@ import VideoFrameModal from './video-edit/VideoFrameModal';
 import { toVideoMediaUrl } from '../utils/VideoMediaUrl';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
-
-function formatVideoDuration(value) {
-  const text = String(value ?? '').trim();
-  if (!text) return '';
-  return /s$/i.test(text) ? text : `${text}s`;
-}
 
 function formatCreatedAt(value) {
   const text = String(value ?? '').trim();
@@ -180,6 +177,12 @@ function CopyPromptButtonLegacy({ text, onCopy }) {
 
 function PanelAction({ icon, label, onClick, active = false }) {
   const [hovered, setHovered] = useState(false);
+  if (label === '保存到资产') return <button type="button" aria-label={label} onClick={onClick}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', height: '34px', flexShrink: 0, boxSizing: 'border-box', padding: '0 12px 0 0', border: 0, borderRadius: '6px', backgroundColor: 'transparent', color: hovered ? '#FFFFFF' : '#FFFFFFCC', cursor: 'pointer', fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', whiteSpace: 'nowrap', transition: 'background-color 0.12s' }}>
+    {icon}<span>{label}</span>
+  </button>;
+
 
   return (
     <Tooltip label={label}>
@@ -192,13 +195,14 @@ function PanelAction({ icon, label, onClick, active = false }) {
         onMouseLeave={() => setHovered(false)}
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          width: '24px', minWidth: '24px', height: '24px', padding: 0,
+          width: '32px', minWidth: '32px', height: '32px', padding: label === '保存到资产' ? '0 10px' : 0, gap: '8px', color: hovered ? '#FFFFFF' : '#FFFFFFCC',
           border: 0, borderRadius: '7px',
-          backgroundColor: hovered ? '#FFFFFF14' : '#161616',
+          backgroundColor: 'transparent',
           cursor: 'pointer', transition: 'background-color 0.12s',
         }}
       >
-        {icon}
+        {label === '删除' ? <DeleteIcon size={16} color={hovered ? '#F75F5F' : '#FFFFFFCC'} /> : icon}
+        {label === '保存到资产' && <span style={{ fontSize: '14px', lineHeight: '16px', whiteSpace: 'nowrap' }}>{label}</span>}
       </button>
     </Tooltip>
   );
@@ -216,14 +220,14 @@ function EditTool({ label, icon, onClick }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        display: 'flex', flex: '1 1 0%', minWidth: 0, height: '64px', padding: '12px 8px',
+        display: 'flex', flex: '1 1 0%', minWidth: 0, aspectRatio: '1 / 1', height: 'auto', padding: '12px 8px',
         flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px',
         border: 0, borderRadius: '6px', backgroundColor: hovered ? '#FFFFFF14' : '#FFFFFF0D',
         color: '#FFFFFFCC', cursor: 'pointer', transition: 'background-color 0.12s',
       }}
     >
       {icon}
-      <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+      <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
         {label}
       </span>
     </button>
@@ -231,7 +235,7 @@ function EditTool({ label, icon, onClick }) {
 }
 
 function DownloadIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 // ConfirmDeleteModal 已迁移至 ConfirmDialog 共享组件
@@ -262,6 +266,7 @@ function DownloadIcon() {
  */
 export default function CreationVideoDetailModal({
   onClose,
+  initialEdit = null,
   videoUrl,
   originalVideoUrl,
   posterUrl = '',
@@ -281,9 +286,8 @@ export default function CreationVideoDetailModal({
   sound,
   createdAt = '',
   onDownload,
+  onSaveToAsset,
   onDelete,
-  favorited = false,
-  onFavorite,
   sourceAsset,
   frameResultDestination = null,
   historyMode = false,
@@ -295,14 +299,13 @@ export default function CreationVideoDetailModal({
     console.error('CreationVideoDetailModal: videoUrl is missing!');
   }
 
-  const { width: modalW, height: modalH, scale: modalScale } = useModalSize();
+  const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
 
-  const [upscaleOpen, setUpscaleOpen] = useState(false);
-  const [subtitleOpen, setSubtitleOpen] = useState(false);
-  const [trimOpen, setTrimOpen] = useState(false);
-  const [frameOpen, setFrameOpen] = useState(false);
+  const [upscaleOpen, setUpscaleOpen] = useState(initialEdit === '智能超清');
+  const [subtitleOpen, setSubtitleOpen] = useState(initialEdit === '去字幕');
+  const [trimOpen, setTrimOpen] = useState(initialEdit === '剪辑');
+  const [frameOpen, setFrameOpen] = useState(initialEdit === '选帧');
   const [playbackFeedbackVisible, setPlaybackFeedbackVisible] = useState(false);
-  const [starAnim, setStarAnim] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hovClose, setHovClose] = useState(false);
   const [toastVisible] = useState(false);
@@ -397,7 +400,7 @@ export default function CreationVideoDetailModal({
                   </div>
                 )}
                 <div className="absolute inset-0" style={{ backgroundImage: 'linear-gradient(in oklab 180deg, oklab(0% 0 0 / 0%) 40%, oklab(0% 0 0 / 40%) 100%)', pointerEvents: 'none' }} />
-                {videoUrl && <MediaLoadStatus visual loadingVariant="spinner" {...media} onPause={media.pause} onRetry={media.retry} onPlay={() => media.play()} />}
+                {videoUrl && <MediaLoadStatus visual loadingVariant="spinner" status={media.status} message={media.message} requiresClick={media.requiresClick} onPause={media.pause} onRetry={media.retry} onPlay={() => media.play()} />}
                 {videoUrl && <VideoPlaybackControls isPlaying={isPlaying} feedbackVisible={playbackFeedbackVisible} onToggle={togglePlay} bottomInset={0} />}
               </div>
             </div>
@@ -405,54 +408,25 @@ export default function CreationVideoDetailModal({
           </div>
 
           {/* Right: params panel */}
-          <div className="w-[340px] flex flex-col min-h-0 h-full shrink-0 bg-[#161616] border-l border-l-solid border-l-[#FFFFFF0F]">
-            {!historyMode && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] border-b border-b-solid border-b-[#FFFFFF0A]">
+          <div className="w-[360px] flex flex-col min-h-0 h-full shrink-0 bg-[#161616] border-l border-l-solid border-l-[#FFFFFF0F]">
+            {!historyMode && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] ">
               <div className="flex items-center gap-[8px]">
-                <PanelAction
-                  label="收藏"
-                  active={favorited}
-                  onClick={() => {
-                    setStarAnim(true);
-                    setTimeout(() => setStarAnim(false), 300);
-                    onFavorite?.();
-                  }}
-                  icon={(
-                    <div style={{ display: 'flex', transform: starAnim ? 'scale(1.25)' : 'scale(1)', transition: 'transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
-                      <FavoriteIcon filled={favorited} />
-                    </div>
-                  )}
-                />
-                <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />
+                <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />
               </div>
-              <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} /><PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} /></div>
             </div>}
 
             {/* Scrollable content area */}
-            <div className="flex-1 overflow-y-auto min-h-0">
-              <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-            {/* Prompt */}
-            <div className="flex flex-col py-[16px] px-[20px] gap-[10px]">
-              <div className="flex items-center justify-between w-full">
-                <div className="tracking-[0.66px] uppercase font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
-                  提示词
-                </div>
-                <CopyPromptButton text={prompt} onCopy={handleCopyPrompt} />
-              </div>
-              <div className="tracking-[0.12px] font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/5 m-0">
-                {promptHTML
-                  ? <span dangerouslySetInnerHTML={{ __html: promptHTML }} />
-                  : (prompt || '无')
-                }
-              </div>
-            </div>
+            <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
+            <CreationDetailScrollArea>
 
             {/* Reference */}
             {isFrameReference ? (
               <>
-                <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-                <div className="flex py-[16px] px-[20px] gap-[12px]">
+
+                <div className="flex pt-[16px] pb-[8px] px-[20px] gap-[12px]">
                   <div className="flex flex-col items-start gap-[12px] flex-1 h-fit">
-                    <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
+                    <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
                       首帧
                     </div>
                     <div className="rounded-md overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
@@ -464,12 +438,12 @@ export default function CreationVideoDetailModal({
                           style={{ width: '100%', height: '84px', border: 'none', borderRadius: 0 }}
                         />
                       ) : (
-                        <div className="font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF40] text-[12px]">无</div>
+                        <div className="font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF40] text-[14px]">无</div>
                       )}
                     </div>
                   </div>
                   <div className="flex flex-col items-start gap-[12px] flex-1 h-fit">
-                    <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
+                    <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
                       尾帧
                     </div>
                     <div className="rounded-md overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
@@ -481,7 +455,7 @@ export default function CreationVideoDetailModal({
                           style={{ width: '100%', height: '84px', border: 'none', borderRadius: 0 }}
                         />
                       ) : (
-                        <div className="font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF40] text-[12px]">无</div>
+                        <div className="font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF40] text-[14px]">无</div>
                       )}
                     </div>
                   </div>
@@ -491,9 +465,9 @@ export default function CreationVideoDetailModal({
               <>
                 {refImages.length > 0 && (
                   <>
-                    <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-                    <div className="flex flex-col py-[16px] px-[20px] gap-[12px]">
-                      <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
+
+                    <div className="flex flex-col pt-[16px] pb-[8px] px-[20px] gap-[12px]">
+                      <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/40 text-[14px]/[14px]">
                         参考图
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
@@ -515,9 +489,9 @@ export default function CreationVideoDetailModal({
                 )}
                 {refVideos.length > 0 && (
                   <>
-                    <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-                    <div className="flex flex-col py-[16px] px-[20px] gap-[12px]">
-                      <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
+
+                    <div className="flex flex-col pt-[16px] pb-[8px] px-[20px] gap-[12px]">
+                      <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
                         参考视频
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
@@ -531,18 +505,18 @@ export default function CreationVideoDetailModal({
                 )}
                 {refAudios.length > 0 && (
                   <>
-                    <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-                    <div className="flex flex-col py-[16px] px-[20px] gap-[12px]">
-                      <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
+
+                    <div className="flex flex-col pt-[16px] pb-[8px] px-[20px] gap-[12px]">
+                      <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
                         参考音频
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
                         {refAudios.map((audio, i) => (
                           <div key={i} className="flex flex-col items-start gap-[2px] px-[8px] py-[6px] overflow-clip rounded-lg w-full aspect-square justify-between bg-[#1D1E1E] border border-solid border-[#FFFFFF14]">
-                            <div className="text-[12px] leading-[150%] self-stretch flex-1 overflow-hidden font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white">
+                            <div className="text-[14px] leading-[150%] self-stretch flex-1 overflow-hidden font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white">
                               {(typeof audio === 'string' ? 'audio.mp3' : (audio.name || 'audio.mp3'))}
                             </div>
-                            <div className="text-[12px] leading-[150%] self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF66]">
+                            <div className="text-[14px] leading-[150%] self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF66]">
                               {(typeof audio === 'string' ? '' : (audio.size || '2M'))}
                             </div>
                           </div>
@@ -554,96 +528,28 @@ export default function CreationVideoDetailModal({
               </>
             )}
 
-            {/* Generation params */}
-            <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-            <div className="flex flex-col py-[16px] px-[20px] gap-[12px] bg-[#161616]">
-              <div className="tracking-[0.66px] uppercase inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[11px]/[14px]">
-                生成参数
+            {/* Prompt */}
+            <div className="flex flex-col pt-[8px] pb-[8px] px-[20px] gap-[5px]">
+              <div className="flex items-center justify-start w-full">
+                <CopyPromptButton label="提示词" size={32} iconSize={16} text={prompt} onCopy={handleCopyPrompt} />
               </div>
-              {model && (
-                <div className="flex items-center justify-between">
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-xs/4">
-                    模型
-                  </div>
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/4">
-                    {model}
-                  </div>
-                </div>
-              )}
-              {(refModeLabel || refMode) && (
-                <div className="flex items-center justify-between">
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-xs/4">
-                    参考模式
-                  </div>
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/4">
-                    {formatReferenceMode(refMode, refModeLabel)}
-                  </div>
-                </div>
-              )}
-              {ratio && (
-                <div className="flex items-center justify-between">
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-xs/4">
-                    画面比例
-                  </div>
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/4">
-                    {ratio}
-                  </div>
-                </div>
-              )}
-              {resolution && (
-                <div className="flex items-center justify-between">
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-xs/4">
-                    分辨率
-                  </div>
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/4">
-                    {resolution}
-                  </div>
-                </div>
-              )}
-              {duration && (
-                <div className="flex items-center justify-between">
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-xs/4">
-                    时长
-                  </div>
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/4">
-                    {formatVideoDuration(duration)}
-                  </div>
-                </div>
-              )}
-              {sound !== undefined && (
-                <div className="flex items-center justify-between">
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-xs/4">
-                    声音
-                  </div>
-                  <div className="tracking-[0.12px] inline-block font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-xs/4">
-                    {sound ? '有' : '无'}
-                  </div>
-                </div>
-              )}
+              <div className="tracking-[0.12px] font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-[14px]/[24px] m-0">
+                {promptHTML
+                  ? <span dangerouslySetInnerHTML={{ __html: promptHTML }} />
+                  : (prompt || '无')
+                }
+              </div>
             </div>
 
-            {/* AI generation time */}
-            {createdAt && (
-              <>
-                <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-                <div className="flex flex-row items-center justify-start w-[340px] py-[16px] px-[20px] gap-[4px] shrink-0 bg-[#161616]">
-                  <div className="flex-1 tracking-[0.72px] uppercase font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF99] text-[12px]/[14px]">
-                    AI 生成时间
-                  </div>
-                  <div className="tracking-[0.12px] font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-[12px]/[16px]">
-                    {formatCreatedAt(createdAt)}
-                  </div>
-                </div>
-              </>
-            )}
+            {/* Generation params */}
 
-              <div className="h-px shrink-0 bg-[#FFFFFF0A] my-0 mx-[20px]" />
-            </div>
+            <div className="px-[20px] pt-[8px] pb-[16px]"><CreationConversationPromptTags detail timestamp={createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'video', model, ratio, resolution, duration }} extraTags={[(refModeLabel || refMode) && formatReferenceMode(refMode, refModeLabel), sound !== undefined ? (sound ? '有声音' : '无声音') : null]} /></div>
+            </CreationDetailScrollArea>
 
             {historyMode && <div
               style={{
                 display: 'flex', justifyContent: 'flex-end', flexShrink: 0,
-                padding: '16px 20px', borderTop: '1px solid #FFFFFF0A', backgroundColor: '#161616',
+                padding: '16px 20px', backgroundColor: '#161616',
               }}
             >
               <AddToCanvasButton onClick={onAddToCanvas} />
@@ -653,12 +559,10 @@ export default function CreationVideoDetailModal({
               style={{
                 display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0,
                 width: '100%', padding: '16px 20px 16px', boxSizing: 'border-box',
-                borderTop: '1px solid #FFFFFF0D', backgroundColor: '#161616',
+                backgroundColor: '#161616',
               }}
             >
-              <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.06em', textTransform: 'uppercase', color: '#FFFFFF99' }}>
-                视频编辑
-              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', width: '100%' }}>
                 <EditTool
                   label="智能超清"

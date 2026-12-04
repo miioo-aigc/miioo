@@ -38,9 +38,13 @@
  *   2026-10-22 分镜按页追加、失败原页重试与4路候选调度；保留页面分页/动作集中编排。
  */
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { createAssetAudioEditAction } from './AssetAudioEditAction';
+import { enterAcceptedAudioConversation } from '../creation/CreationConversationEntry';
+import { useCreationStore } from '../../stores/creationStore';
+import { getAuthSessionGeneration } from '../../api/request';
 import { createPortal } from 'react-dom';
-import { apiGetProjectAssetsPage, groupByCategory, calcProjectAssetsLimit, apiGetAssetDetail, apiRemoveAssets, apiUpdateAsset, apiDownloadAsset } from '../../api/assets';
+import { apiSetPrimarySubjectAsset, apiGetProjectAssetsPage, groupByCategory, calcProjectAssetsLimit, apiGetAssetDetail, apiRemoveAssets, apiUpdateAsset, apiDownloadAsset } from '../../api/assets';
 import { apiGetCreationAudio } from '../../api/creation';
 import { apiGetSubjects, apiGetSubjectDetail, apiGetEpisodes } from '../../api/subject';
 import { apiGetWorkflowProjects, apiDeleteProject, apiUpdateProject, apiCopyProject, apiDownloadProjectAssets } from '../../api/project';
@@ -183,7 +187,7 @@ function notifyProjectAssetsDeleted(projectId, subjectType, records = []) {
   }));
 }
 
-export default function AssetsProjectPanel({ initialProjectId = null, initialCategory = 'chars' }) {
+export default function AssetsProjectPanel({ initialProjectId = null, initialCategory = 'chars', audioEditTransport }) {
   const [projects, setProjects] = useState([]);
   const [activeProject, setActiveProject] = useState(null);
   const {
@@ -363,6 +367,7 @@ export default function AssetsProjectPanel({ initialProjectId = null, initialCat
     return cards.filter(Boolean);
   }, []);
 
+  const primaryPending = useRef(new Set());
   // 首屏加载：切换项目或 tab 时触发
   const loadFirstPage = useCallback(async (projectId, category) => {
     const generation = ++listGeneration.current;
@@ -534,15 +539,18 @@ export default function AssetsProjectPanel({ initialProjectId = null, initialCat
     ? assetsMap[activeCategory] || [] : [];
   const filtered = filterAssets(categoryAssets);
 
-  function toggleStar(id) {
-    const current = assetsMap[activeCategory]?.find((a) => a.id === id);
-    const newStarred = !current?.starred;
-    apiUpdateAsset(id, { is_starred: newStarred }).catch(console.error);
-    setAssetsMap((prev) => ({
-      ...prev,
-      [activeCategory]: prev[activeCategory].map((a) => a.id === id ? { ...a, starred: newStarred } : a),
-    }));
-  }
+  // Factory stores captureScope; refs are read only when the user saves, never during render.
+  const editAudio = useMemo(() => createAssetAudioEditAction({
+    transport: audioEditTransport,
+    getOwnerId: () => useCreationStore.getState().ownerId,
+    captureScope: () => {
+      const key = visiblePageKey.current;
+      const generation = listGeneration.current;
+      const auth = getAuthSessionGeneration();
+      return () => key === visiblePageKey.current && generation === listGeneration.current && auth === getAuthSessionGeneration();
+    },
+    onAccepted: (receipt) => enterAcceptedAudioConversation(useCreationStore.getState().ownerId, receipt, { storage: window.localStorage }),
+  }), [audioEditTransport]);
 
   function updateAudioDetail(detail, assetId) {
     setAudioDetail((current) => (
@@ -837,7 +845,25 @@ export default function AssetsProjectPanel({ initialProjectId = null, initialCat
             batchMode={batchMode}
             selected={selected}
             onSelect={toggleSelect}
-            onStar={toggleStar}
+            onPrimaryChange={async (asset, image, next) => {
+              const projectId = activeProject;
+              const category = activeCategory;
+              const subjectId = asset.subject_id;
+              const key = getAssetPageKey(projectId, category);
+              if (primaryPending.current.has(subjectId)) return;
+              if (!subjectId || image?.localEdit || !image?.id) {
+                showGlobalToast('该图片尚未关联主体，请先保存后再设置定稿', 'info');
+                return;
+              }
+              primaryPending.current.add(subjectId);
+              try {
+                if (next) await apiSetPrimarySubjectAsset(projectId, subjectId, image.asset_id || image.id, { category });
+                else await apiUpdateAsset(image.asset_id || image.id, { is_primary: false });
+                if (visiblePageKey.current === key) await loadFirstPage(projectId, category);
+              } catch (error) {
+                if (visiblePageKey.current === key) showGlobalToast(error.message || '更新定稿失败，请重试', 'error');
+              } finally { primaryPending.current.delete(subjectId); }
+            }}
             onDownload={downloadAsset}
           onDelete={deleteAsset}
           onShowToast={showToast}
@@ -937,11 +963,8 @@ export default function AssetsProjectPanel({ initialProjectId = null, initialCat
             deleteAsset(audioDetail.assetId);
             setAudioDetail(null);
           }}
-          favorited={audioDetail.favorited}
-          onFavorite={() => {
-            toggleStar(audioDetail.assetId);
-            updateAudioDetail({ favorited: !audioDetail.favorited }, audioDetail.assetId);
-          }}
+          onTrim={(options) => editAudio({ ...audioDetail, id: audioDetail.assetId, project_id: activeProject }, options)}
+          onSpeed={(options) => editAudio({ ...audioDetail, id: audioDetail.assetId, project_id: activeProject }, options)}
         />,
         document.body
       )}

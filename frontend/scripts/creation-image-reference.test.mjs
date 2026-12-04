@@ -10,7 +10,6 @@ const server = await createServer({
 after(() => server.close());
 const { buildCreationImageReferencePrefill } = await server.ssrLoadModule('/src/utils/creationDetailAdapter.js');
 const { normalizeCreationHistoryItem } = await server.ssrLoadModule('/src/utils/creationHistoryAdapter.js');
-const { normalizeCreationTaskResult } = await server.ssrLoadModule('/src/utils/creationTaskAdapter.js');
 const preview = '/uploads/derived/assets/preview/example-preview_contain.avif';
 const original = '/uploads/images/example.png';
 
@@ -78,16 +77,5 @@ test('驼峰原图字段不会被下载地址覆盖', () => {
 test('旧缓存中的受控下载入口不能作为参考素材', () => {
   for (const url of ['/api/media/downloads/test-only', 'https://example.com/api/media/downloads/test-only']) {
     assert.equal(buildCreationImageReferencePrefill({ originalUrl: url, imageUrl: preview }), null);
-  }
-});
-
-test('任务恢复同时存在原图与下载字段时始终选原图', () => {
-  const task = { genType: 'image' };
-  for (const result of [
-    { images: [{ preview_url: preview, original_url: original, download_url: '/api/media/downloads/test-only' }] },
-    { images: [preview], imageOriginalUrls: [original], imageDownloadUrls: ['/api/media/downloads/test-only'] },
-  ]) {
-    const { generation } = normalizeCreationTaskResult(result, task);
-    assert.equal(buildCreationImageReferencePrefill(generation.cards[0]).appendFiles[0].url, original);
   }
 });

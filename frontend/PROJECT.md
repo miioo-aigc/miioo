@@ -1,5 +1,7 @@
 ## 2026-12-04 剩余前端收尾
 
+用户已授权立即退役旧创作页并接受接口接通前不可生成。CreationPage默认只进入会话，删除旧页面生命周期、历史结果布局、工具栏与生成/本地任务恢复编排；保留共享输入、媒体详情、资产历史API。共用Tab和配音插画已抽出。DEV验收入口继续保留。正式transport未绑定不回退旧接口。清理明细见docs/creation/legacy-retirement-2026-12-04.md。
+
 资产音频回调已改为today_recent会话受理，创作/项目来源均请求服务端固定目标并返回session/turn，支持loading、原请求查询及导航；不再乐观追加asset。82项相关测试通过，定向lint/构建/架构通过。后端交接见outputs/创作模块_后端联调交接记录_2026-12-04.md第6节（仓库根目录）。
 
 清理资产收藏入口与写入；主体定稿交由面板防重并刷新权威列表。新增CreationEditJournal及AssetAudioEditAction，补齐会话编辑原请求查询恢复、创作/项目资产音频保存回调边界。正式transport仍需绑定。当前状态和74项测试结果见docs/reviews/2026-12-04/creation-remaining-work.md。

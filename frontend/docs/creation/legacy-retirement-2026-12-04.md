@@ -1,0 +1,13 @@
+# 旧创作页面退役记录
+
+2026-12-04，用户明确接受新接口接通前无法正式生成，授权立即清理。默认/workspace/create现为会话唯一生产入口；conversation-live继续兼容，DEV的conversation/conversation-submit验收入口保留。
+
+删除CreationPage内旧生命周期、旧Session初始化、类型历史分页/清空/收藏、旧提交和本地任务恢复；删除CreationWorkspace、CreationResultState、CreationPageOverlays、CreationToolbar、CreationEmptyState、CreationInputDock、useCreationGeneration及仅供其使用的CreationPendingStore、CreationRecoveryResults、creationTaskAdapter。
+
+资产使用的TabBar抽为CreationTabBar；音色选择使用的配音插画抽为CreationEmptyIcons。保留新旧业务共用输入、上传、参数、结果卡片、详情、媒体编辑、历史读取/下载API及creationStore；不删除数据库记录、不迁移历史为会话、不清除用户存储。
+
+公共选帧旧保存链路的查看入口统一进入资产生成历史，移除旧tab=image创作页导航。新会话视频编辑仍由独立action写入源会话，不依赖该历史查看入口。
+
+移除只检验退役页面的测试及断言；公共API/模型配置/原图引用测试继续保留，新会话任务恢复测试继续运行。新增入口退役与共享消费者保护检查。没有删除公共API服务，也未删除DEV本地验收数据。
+
+正式HTTP绑定、Agent及部署不属于本次清理。未绑定时显示服务未接入，不能提交；不得回退旧生成接口。历史草稿和旧等待记录不主动迁移或删除。

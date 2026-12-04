@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { videoFrameDestination, openVideoFrameDestination } from '../src/utils/VideoFrameDestination.js';
 
 test('选帧查看保留宿主入口且仅进入图片列表', () => {
-  assert.equal(videoFrameDestination('/workspace/create'), '/workspace/create?tab=image');
-  assert.equal(videoFrameDestination('/workspace/assets'), '/workspace/assets?module=creative&tab=image');
+  assert.equal(videoFrameDestination('/workspace/create'), '/workspace/assets?module=history&type=image');
+  assert.equal(videoFrameDestination('/workspace/assets'), '/workspace/assets?module=history&type=image');
   assert.equal(videoFrameDestination('/project/p/storyboard'), null);
   assert.equal(videoFrameDestination(''), null);
 });

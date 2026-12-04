@@ -59,7 +59,7 @@ import newVoiceIcon from '../../assets/new-voice.svg';
 import CreationNewVoiceModal from './CreationNewVoiceModal';
 import { stopVoicePreview } from "../../utils/voicePreviewPlayer";
 import { Button } from "../ui/Button";
-import { CreationEmptyIconDubbing } from "./CreationEmptyState";
+import { CreationEmptyIconDubbing } from "./CreationEmptyIcons";
 import DubbingVoiceCard from "./DubbingVoiceCard";
 import DubbingVoiceFilters from "./DubbingVoiceFilters";
 import { getLanguageDisplayName, getLanguageFilterOptions } from "./DubbingVoiceLanguage";

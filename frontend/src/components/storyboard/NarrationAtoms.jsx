@@ -37,6 +37,7 @@ function AddSlotBtn({ onClick }) {
 
   return (
     <div
+      data-storyboard-row-interactive="true"
       onClick={onClick}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => { setHov(false); setPressed(false); }}

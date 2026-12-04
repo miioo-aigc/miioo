@@ -856,7 +856,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
         </div>
       {/* footer: 生成图片动作区 — 由主体域组件负责布局，页面保留业务生成流程 */}
         <SubjectGenerationAction
-          disabled={modelsLoading || !imageModels.some(item => item.value === selectedModel)}
+          disabled={modelsLoading || !imageModels.some(item => item.value === selectedModel) || !promptText.trim()}
+          disabledReason={!promptText.trim() ? '请输入提示词' : ''}
           onGenerate={async () => {
             if (modelsLoading || !imageModels.some(item => item.value === selectedModel)) {
               showToast('模型不可用，请重试读取或前往首页 API 配置启用模型', 'error');

@@ -24,6 +24,7 @@ function NarrationItem({ item, onEdit, onDelete }) {
 
   return (
     <div
+      data-storyboard-row-interactive="true"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }}

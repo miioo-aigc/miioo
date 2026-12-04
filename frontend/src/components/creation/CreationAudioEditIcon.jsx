@@ -1,0 +1,7 @@
+/** Shared audio edit glyphs supplied by design, normalized to currentColor and 16px. */
+export default function CreationAudioEditIcon({ label, size = 16 }) {
+  return {
+  '截取': <svg width={size} height={size} viewBox="0 0 17.638 17.638" aria-hidden="true" style={{ flexShrink: 0 }}><path d="M4.41 2.205a2.94 2.94 0 0 1 2.704 4.096L9.672 8.133l5.056-3.635a1.47 1.47 0 0 1 1.489-0.138l0.353 0.167-9.456 6.81a2.94 2.94 0 0 1-2.704 4.087 2.94 2.94 0 1 1 2.087-4.998L8.731 8.819 6.497 7.212A2.94 2.94 0 0 1 1.47 5.144a2.94 2.94 0 0 1 2.94-2.939m0 8.456a1.842 1.842 90 1 0 0 3.675 1.842 1.842 90 0 0 0-3.675m12.16 2.45l-0.353 0.157a1.47 1.47 0 0 1-1.489-0.128l-4.116-2.959 0.951-0.686zM4.41 3.302a1.842 1.842 90 1 0 0 3.675 1.842 1.842 90 0 0 0-3.675" fill="currentColor" stroke="currentColor" strokeWidth="0.3" strokeLinejoin="round" /></svg>,
+  '变速': <svg width={size} height={size} viewBox="0 0 14.707 14.707" aria-hidden="true" style={{ flexShrink: 0 }}><path d="M6.354 0.471a0.533 0.533 90 0 1 0 1.066 4.826 4.826 0 1 0 4.587 6.306 4.596 4.596 90 0 0-0.855-4.468L7.806 5.664A1.599 1.599 90 0 1 6.354 7.962a1.609 1.609 0 1 1 0.689-3.061l2.684-2.684 0.037-0.027a0.552 0.552 0 0 1 0.726 0.027 5.699 5.699 90 0 1 1.471 5.957A5.901 5.901 90 1 1 6.354 0.471m0 5.35a0.533 0.533 90 1 0 0.422 0.211l-0.091-0.101A0.552 0.552 0 0 0 6.354 5.821" fill="currentColor" transform="translate(1 1)" stroke="currentColor" strokeWidth="0.3" strokeLinejoin="round" /></svg>
+  }[label] || null;
+}

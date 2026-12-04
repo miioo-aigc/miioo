@@ -994,3 +994,52 @@ body {
 @keyframes tooltip-enter { from { opacity: 0; } to { opacity: 1; } }
 .tooltip-enter { animation: tooltip-enter 120ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .tooltip-enter { animation: none; } }
+
+/* Keep conversation history scrollable without moving the composer/sidebar. */
+.creation-conversation-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+.creation-conversation-scrollbar::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+}
+.creation-conversation-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+}
+.creation-conversation-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.44);
+}
+
+/* Conversation-only glass surface; keep shared/legacy composer appearance intact. */
+.creation-conversation-composer .composer-surface,
+.creation-conversation-composer .composer-surface[data-hovered='true'] {
+  background: rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+}
+.creation-conversation-composer .composer-surface__inner {
+  background: rgba(20, 20, 20, 0.72);
+}
+
+/* Show the session scrollbar only while scrolling; reserve its width to avoid layout shifts. */
+.creation-session-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.creation-session-scrollbar::-webkit-scrollbar {
+  display: block;
+  width: 4px;
+}
+.creation-session-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.creation-session-scrollbar::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 2px;
+}
+.creation-session-scrollbar[data-scrolling='true']::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+}
+.creation-session-scrollbar[data-scrolling='true']::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.44);
+}

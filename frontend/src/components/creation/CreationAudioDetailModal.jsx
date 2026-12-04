@@ -1,6 +1,18 @@
+import DeletedTimeRow from '../DeletedTimeRow';
+import CreationAudioSpeedModal from './CreationAudioSpeedModal';
+import CreationAudioTrimModal from './CreationAudioTrimModal';
+import CreationDetailScrollArea from './CreationDetailScrollArea';
+import CreationConversationPromptTags from './CreationConversationPromptTags';
+import CreationSaveAssetIcon from './CreationSaveAssetIcon';
+import { showGlobalToast } from '../../stores/toastStore';
+import CreationDetailEditIcon from './CreationDetailEditIcon';
+import CreationAudioEditIcon from './CreationAudioEditIcon';
 /**
  * @file CreationAudioDetailModal.jsx
  * @structure-index
+ * 2026-12-04：卡片与详情接入整段音频变速弹窗。
+ * 2026-12-03：音色名称合并到参数标签；变速复用卡片图标。
+ * 2026-12-03：详情波形复用卡片真实音轨组件，并接入详情播放器时钟。
  * 2026-11-03：移除光晕依赖，真实声音柱形动画覆盖左侧区域，保留底部进度跳转。
  * 2026-10-26：音频播放等待不显示像素加载与占位；失败刷新及继续播放保留图标。
  * 2026-10-23 媒体等待、失败及一次联网重载；恢复后点击播放。
@@ -11,32 +23,36 @@
  */
 
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
-import CreationAudioVisualizer from './CreationAudioVisualizer';
-import DeletedTimeRow from '../DeletedTimeRow';
+import CreationAudioTrack from './CreationAudioTrack';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
 import { useEffect, useRef, useState } from 'react';
 import { useModalSize } from '../../utils/useModalSize';
 import ConfirmDialog from '../ConfirmDialog';
 import CreationDubbingPromptPreview from './CreationDubbingPromptPreview';
-import { DeleteIcon, FavoriteIcon, Tooltip } from '../ui';
+import { DeleteIcon, Tooltip } from '../ui';
 import { AddToCanvasButton } from '../actions';
 import { stopVoicePreview } from '../../utils/voicePreviewPlayer';
 import CopyPromptButton from '../ui/CopyPromptButton';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
-const DETAIL_PANEL_DIVIDER = <div style={{ height: '1px', backgroundColor: '#FFFFFF0A', marginLeft: '20px', marginRight: '20px', flexShrink: 0 }} />;
 
 function PanelAction({ icon, label, onClick, active = false }) {
   const [hovered, setHovered] = useState(false);
+  if (label === '保存到资产') return <button type="button" aria-label={label} onClick={onClick}
+    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', height: '34px', flexShrink: 0, boxSizing: 'border-box', padding: '0 12px 0 0', border: 0, borderRadius: '6px', backgroundColor: 'transparent', color: hovered ? '#FFFFFF' : '#FFFFFFCC', cursor: 'pointer', fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', whiteSpace: 'nowrap', transition: 'background-color 0.12s' }}>
+    {icon}<span>{label}</span>
+  </button>;
+
   return (
     <Tooltip label={label}>
-      <button type="button" aria-label={label} aria-pressed={active} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '24px', minWidth: '24px', height: '24px', padding: 0, border: 0, borderRadius: '7px', backgroundColor: hovered ? '#FFFFFF14' : '#161616', cursor: 'pointer', transition: 'background-color 0.12s' }}>{icon}</button>
+      <button type="button" aria-label={label} aria-pressed={active} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '32px', minWidth: '32px', height: '32px', padding: label === '保存到资产' ? '0 10px' : 0, gap: '8px', color: hovered ? '#FFFFFF' : '#FFFFFFCC', border: 0, borderRadius: '7px', backgroundColor: 'transparent', cursor: 'pointer', transition: 'background-color 0.12s' }}>{label === '删除' ? <DeleteIcon size={16} color={hovered ? '#F75F5F' : '#FFFFFFCC'} /> : icon}{label === '保存到资产' && <span style={{ fontSize: '14px', lineHeight: '16px', whiteSpace: 'nowrap' }}>{label}</span>}</button>
     </Tooltip>
   );
 }
 
 function DownloadIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="#FFFFFFCC" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 function formatTime(value) {
@@ -58,15 +74,6 @@ function formatCreatedAt(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-function ValueRow({ label, value }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-      <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFF99' }}>{label}</span>
-      <span style={{ minWidth: 0, fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value || '暂无'}</span>
-    </div>
-  );
-}
-
 export default function CreationAudioDetailModal({
   onClose,
   audioUrl,
@@ -82,21 +89,25 @@ export default function CreationAudioDetailModal({
   createdAt = '',
   deletedAt,
   onDownload,
+  onTrim,
+  onSpeed,
+  edit_type, edit_mode, metadata_json, start_time, end_time,
+  onSaveToAsset,
   onDelete,
-  favorited = false,
-  onFavorite,
   historyMode = false,
+  showEditActions = !historyMode && !deletedAt,
   onAddToCanvas,
-  showFavorite = true,
   showDownload = true,
   showDelete = true,
   deleteTitle = '确认删除',
   deleteDescription = '删除后无法恢复，确定要删除这段配音吗？',
   deleteConfirmText = '确认删除',
 }) {
-  const { width: modalW, height: modalH, scale: modalScale } = useModalSize();
+  const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
   const audioRef = useRef(null);
   const waveformRef = useRef(null);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
   const media = useMediaPlayback(audioRef, audioUrl, { autoPlay: !historyMode });
   const isPlaying = media.status === 'playing';
   const [currentTime, setCurrentTime] = useState(0);
@@ -104,7 +115,6 @@ export default function CreationAudioDetailModal({
   const [playbackVolume, setPlaybackVolume] = useState(0.7);
   const [muted, setMuted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [starAnim, setStarAnim] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const copyPromptTimerRef = useRef(null);
 
@@ -166,26 +176,27 @@ export default function CreationAudioDetailModal({
 
   const progress = audioDuration > 0 ? Math.min(1, currentTime / audioDuration) : 0;
   const voiceDisplayName = voiceName || voiceId || '未命名音色';
-  const voiceOriginDisplayName = voiceOriginLabel || 'MiniMax';
   return (
     <>
+      {speedOpen && <CreationAudioSpeedModal onSave={onSpeed} url={audioUrl} onClose={() => setSpeedOpen(false)} />}
+      {trimOpen && <CreationAudioTrimModal onSave={onTrim} url={audioUrl} onClose={() => setTrimOpen(false)} />}
       <div style={{ position: 'fixed', inset: 0, zIndex: historyMode ? 1000 : 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(12px)' }} onClick={onClose}>
         <div style={{ width: modalW, height: modalH, transform: `scale(${modalScale})`, transformOrigin: 'center', display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: '16px', background: '#161616', border: '1px solid #FFFFFF14', boxShadow: '#00000099 -10px 24px 64px' }} onClick={(event) => event.stopPropagation()}>
           <div style={{ height: '64px', padding: '0 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, fontFamily: FONT, color: '#FFFFFF', fontSize: '16px' }}>
-            查看音频详情
+            查看详情
             <button type="button" aria-label="关闭" onClick={onClose} style={{ width: '28px', height: '28px', padding: 0, border: 0, borderRadius: '6px', background: 'transparent', color: '#FFFFFF99', fontSize: '20px', cursor: 'pointer' }}>×</button>
           </div>
           <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, background: '#0D0D0D' }}>
               <div style={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                <CreationAudioVisualizer audioRef={audioRef} url={audioUrl} playing={isPlaying} />
+                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px' }}><div style={{ display: 'flex', width: '100%', maxWidth: '640px', height: '56px' }}><CreationAudioTrack barWidth={3} key={audioUrl} audioRef={audioRef} url={audioUrl} playing={isPlaying} /></div></div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '14px 16px 16px', background: '#111111', flexShrink: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                   <button type="button" aria-label={isPlaying ? '暂停播放' : '播放'} onClick={togglePlay} style={{ width: '32px', height: '32px', borderRadius: '50%', border: '1px solid #FFFFFF26', background: '#FFFFFF1A', color: '#FFFFFF', cursor: 'pointer', padding: 0 }}>{isPlaying ? 'Ⅱ' : '▶'}</button>
-                  <span style={{ width: '36px', color: '#FFFFFF99', fontFamily: FONT, fontSize: '12px' }}>{formatTime(currentTime)}</span>
+                  <span style={{ width: '36px', color: '#FFFFFF99', fontFamily: FONT, fontSize: '14px' }}>{formatTime(currentTime)}</span>
                   <div ref={waveformRef} role="slider" aria-label="音频进度" aria-valuemin={0} aria-valuemax={audioDuration || 0} aria-valuenow={currentTime} tabIndex={0} onClick={seek} onKeyDown={(event) => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || !audioDuration) return; event.preventDefault(); const time = event.key === 'Home' ? 0 : event.key === 'End' ? audioDuration : Math.max(0, Math.min(audioDuration, currentTime + (event.key === 'ArrowRight' ? 5 : -5))); if (audioRef.current) audioRef.current.currentTime = time; setCurrentTime(time); }} style={{ flex: 1, padding: '8px 0', cursor: 'pointer' }}><div style={{ height: '3px', borderRadius: '2px', background: '#FFFFFF1F', overflow: 'hidden' }}><div style={{ width: `${progress * 100}%`, height: '100%', background: '#FFFFFFB3' }} /></div></div>
-                  <span style={{ width: '36px', color: '#FFFFFF66', fontFamily: FONT, fontSize: '12px', textAlign: 'right' }}>{formatTime(audioDuration)}</span>
+                  <span style={{ width: '36px', color: '#FFFFFF66', fontFamily: FONT, fontSize: '14px', textAlign: 'right' }}>{formatTime(audioDuration)}</span>
                   <button type="button" aria-label={muted ? '取消静音' : '静音'} onClick={() => setMuted((value) => !value)} style={{ padding: 0, border: 0, background: 'transparent', color: '#FFFFFF99', cursor: 'pointer', display: 'flex' }}>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6H1V10H3L7 13V3L3 6Z" fill="currentColor" />{muted ? <path d="M10 6L14 10M14 6L10 10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /> : <path d="M10 5C11.1 6.1 11.1 9.9 10 11M12.5 3C14.7 5.2 14.7 10.8 12.5 13" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />}</svg>
                   </button>
@@ -195,25 +206,20 @@ export default function CreationAudioDetailModal({
               <MediaLoadStatus visual showLoading={false} {...media} overlay={false} onPause={media.pause} onRetry={media.retry} onPlay={() => { stopVoicePreview(); void media.play(); }} />
               <audio key={audioUrl} ref={audioRef} src={audioUrl} preload="metadata" />
             </div>
-            <div style={{ width: '340px', display: 'flex', flexDirection: 'column', minHeight: 0, flexShrink: 0, background: '#161616', borderLeft: '1px solid #FFFFFF0F', color: '#FFFFFF', position: 'relative' }}>
-              {!historyMode && (showFavorite || showDownload || showDelete) && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', borderBottom: '1px solid #FFFFFF0A', backgroundColor: '#161616' }}>
+            <div style={{ width: '360px', display: 'flex', flexDirection: 'column', minHeight: 0, flexShrink: 0, background: '#161616', borderLeft: '1px solid #FFFFFF0F', color: '#FFFFFF', position: 'relative' }}>
+              {!historyMode && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', backgroundColor: '#161616' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {showFavorite && <PanelAction
-                    label="收藏"
-                    active={favorited}
-                    onClick={() => { setStarAnim(true); setTimeout(() => setStarAnim(false), 300); onFavorite?.(); }}
-                    icon={<div style={{ transform: starAnim ? 'scale(1.25)' : 'scale(1)', transition: 'transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1)', display: 'flex' }}><FavoriteIcon filled={favorited} color="rgba(255,255,255,0.8)" /></div>}
-                  />}
-                  {showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}
+                  {!deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
                 </div>
-                {showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
               </div>}
-              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                {DETAIL_PANEL_DIVIDER}
-                <section style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 20px', flexShrink: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                    <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>提示词</div>
-                    <CopyPromptButton
+              <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
+            <CreationDetailScrollArea>
+
+                <section style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 20px 6px', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%' }}>
+
+                    <CopyPromptButton label="提示词" size={32} iconSize={16}
                       text={prompt}
                       disabled={!prompt}
                       title={promptCopied ? '已复制' : '复制提示词'}
@@ -225,33 +231,25 @@ export default function CreationAudioDetailModal({
                       onError={(error) => console.warn('[CreationAudioDetailModal] 复制提示词失败:', error)}
                     />
                   </div>
-                  <CreationDubbingPromptPreview prompt={prompt} advancedEnabled={advancedEnabled} style={{ lineHeight: '20px', letterSpacing: '0.01em' }} />
+                  <CreationDubbingPromptPreview prompt={prompt} advancedEnabled={advancedEnabled} style={{ fontSize: '14px', lineHeight: '24px', letterSpacing: '0.01em' }} />
                 </section>
-                {DETAIL_PANEL_DIVIDER}
-                <section style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px 20px', flexShrink: 0 }}>
-                  <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>音色参考</div>
-                  <ValueRow label="音色名称" value={voiceDisplayName} />
-                  <ValueRow label="音色来源" value={voiceOriginDisplayName} />
-                </section>
-                {DETAIL_PANEL_DIVIDER}
-                <section style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px 20px', flexShrink: 0 }}>
-                  <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>生成参数</div>
-                  <ValueRow label="模型" value={model} />
-                  <ValueRow label="语速" value={speed == null ? '' : `${Number(speed).toFixed(2)}x`} />
-                  <ValueRow label="声调" value={pitch == null ? '' : String(Math.round(pitch))} />
-                  <ValueRow label="音量" value={volume == null ? '' : Number(volume).toFixed(2)} />
-                  <ValueRow label="高级模式" value={advancedEnabled ? '已开启' : '未开启'} />
-                  <ValueRow label="音频时长" value={formatDuration(audioDuration)} />
-                </section>
-                {DETAIL_PANEL_DIVIDER}
-                <section style={{ display: deletedAt ? 'none' : 'flex', flexDirection: 'row', gap: '4px', padding: '16px 20px', justifyContent: 'flex-start', alignItems: 'center', flexShrink: 0 }}>
-                  <span style={{ flex: '1 1 0px', fontFamily: FONT, fontSize: '12px', lineHeight: '14px', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)' }}>创作时间</span>
-                  <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC' }}>{formatCreatedAt(createdAt)}</span>
-                </section>
-                <DeletedTimeRow value={deletedAt} createdLabel="创作时间" createdText={formatCreatedAt(createdAt)} />
-                {DETAIL_PANEL_DIVIDER}
-              </div>
-              {historyMode && <div style={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0, padding: '16px 20px', borderTop: '1px solid #FFFFFF0A', backgroundColor: '#161616' }}>
+
+
+
+                <section style={{ padding: '6px 20px 12px' }}><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'dubbing', model, speed, pitch, volume, edit_type, edit_mode, metadata_json, start_time, end_time }} extraTags={[voiceDisplayName, voiceOriginLabel, audioDuration ? formatDuration(audioDuration) : null]} /></section>
+              <DeletedTimeRow value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
+              {!historyMode && showEditActions && <div className="shrink-0  bg-[#161616] px-[20px] py-[16px]">
+
+                <div className="grid w-full grid-cols-4 gap-[8px]">
+                  {['截取', '变速'].map((label) => <button key={label} type="button" aria-label={label} title={label}
+                    onClick={() => { if (label === '截取') { audioRef.current?.pause(); setTrimOpen(true); } else { audioRef.current?.pause(); setSpeedOpen(true); } }}
+                    className="flex aspect-square min-w-0 cursor-pointer flex-col items-center justify-center gap-[8px] rounded-[6px] border-0 bg-white/5 px-[8px] py-[12px] text-white/80 hover:bg-white/[0.08]">
+                    {label === '变速' ? <CreationAudioEditIcon label={label} /> : <CreationDetailEditIcon label={label} />}
+                    <span className="text-[14px] leading-[16px]">{label}</span>
+                  </button>)}
+                </div>
+              </div>}
+              {historyMode && <div style={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0, padding: '16px 20px', backgroundColor: '#161616' }}>
                 <AddToCanvasButton onClick={onAddToCanvas} />
               </div>}
             </div>

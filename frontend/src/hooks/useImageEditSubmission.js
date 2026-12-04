@@ -25,6 +25,15 @@ export default function useImageEditSubmission({ card, onSave, onComplete, keepO
     let finishHostSubmission;
     try {
       sessionCheck.current();
+      // Conversation host owns submission and result persistence; never enter the legacy destination path.
+      if (onSave?.submitEdit) {
+        const result = await onSave.submitEdit({ card: keepOpen ? originalCard.current : card, options });
+        sessionCheck.current();
+        if (!result) throw new Error('编辑结果尚未确认，请查询原任务');
+        setComparison({ active: true, result, error: '', retrySave: false });
+        if (!keepOpen) onComplete?.();
+        return result;
+      }
       if (!onSave?.scope || !onSave.pending) throw new Error('当前列表未连接云端编辑保存');
       finishHostSubmission = onSave.beginSubmission?.();
       if (!pending.current) {

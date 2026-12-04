@@ -20,6 +20,8 @@ export default function ProjectAssetDetail({
   onShowToast,
   onCreateImage,
   onGenerateImage,
+  onPrimaryChange,
+  onSaveToAsset,
   SubjectAssetDetailModal,
 }) {
   if (!open) return null;
@@ -47,6 +49,8 @@ export default function ProjectAssetDetail({
             onDelete?.(imageId);
           }
         }}
+        onPrimaryChange={onPrimaryChange}
+        onSaveToAsset={onSaveToAsset}
         onCreateImage={onCreateImage}
       />
     );

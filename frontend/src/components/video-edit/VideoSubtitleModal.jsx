@@ -47,7 +47,7 @@ export default function VideoSubtitleModal({ videoUrl, posterUrl = '', sourceAss
     </footer>
   }>
     <div className="subtitle-body">
-      <VideoEditComparison submission={submission} onRetry={() => submission.submit({ mode: 'subtitle_remove' })}>
+      <VideoEditComparison submission={submission} onRetry={submit}>
       <div ref={stageRef} className="subtitle-stage">
         {videoUrl && !failed ? <>
           <video className="subtitle-source-video" ref={videoRef} src={videoUrl} poster={posterUrl || undefined} autoPlay muted controls playsInline preload="auto"

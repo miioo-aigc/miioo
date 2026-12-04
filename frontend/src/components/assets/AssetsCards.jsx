@@ -21,10 +21,9 @@ import { getAssetSubjectType } from '../../utils/assetsBatchAdapter';
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
-export function AssetCard({ name, url = null, starred = false, selected = false, batchMode = false, showStar = false, isFinalVideo = false, videoObjectFit = 'cover', onDownload, onDelete, onStar, onSelect, asset = {}, listedImages = [] }) {
+export function AssetCard({ name, url = null, starred = false, selected = false, batchMode = false, isFinalVideo = false, videoObjectFit = 'cover', onDownload, onDelete, onStar, onSelect, asset = {}, listedImages = [] }) {
   const angleResults = useMultiAngleResults(`asset:${asset.id || asset.backendId || url}`, { project_id: asset.project_id, session_id: asset.session_id });
   const [hov, setHov] = useState(false);
-  const [starAnim, setStarAnim] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [creativeDetailAsset, setCreativeDetailAsset] = useState(null);
   const edits = useLocalImageEdits(creationEditScope(asset));
@@ -56,12 +55,6 @@ export function AssetCard({ name, url = null, starred = false, selected = false,
     }
   }
 
-  function handleStar(e) {
-    e.stopPropagation();
-    setStarAnim(true);
-    setTimeout(() => setStarAnim(false), 300);
-    onStar?.();
-  }
 
   return (
     <>
@@ -85,12 +78,9 @@ export function AssetCard({ name, url = null, starred = false, selected = false,
         starred={starred}
         selected={selected}
         batchMode={batchMode}
-        showStar={showStar}
         asset={asset}
         hovered={hov}
-        starAnim={starAnim}
         onHoverChange={setHov}
-        onStar={handleStar}
         onDownload={onDownload}
         onDelete={onDelete}
         videoObjectFit={videoObjectFit}
@@ -122,7 +112,7 @@ export function AssetCard({ name, url = null, starred = false, selected = false,
   );
 }
 
-export function ProjectAssetCard({ name, desc, url, starred = false, selected, batchMode, onDownload, onDelete, onSelect, onStar, onShowToast, onOpenDetail, asset = {}, category = '' }) {
+export function ProjectAssetCard({ onPrimaryChange, onSaveToAsset, name, desc, url, starred = false, selected, batchMode, onDownload, onDelete, onSelect, onStar, onShowToast, onOpenDetail, asset = {}, category = '' }) {
   const angleResults = useMultiAngleResults(`project:${asset.project_id || ''}:${asset.id || url}`, { project_id: asset.project_id, session_id: asset.session_id });
   const [hov, setHov] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -283,6 +273,8 @@ export function ProjectAssetCard({ name, desc, url, starred = false, selected, b
         }}
         onDelete={(id) => edits.images.some((image) => image.id === id) ? edits.remove(id) : onDelete?.(id)}
         onShowToast={onShowToast}
+        onSaveToAsset={onSaveToAsset}
+        onPrimaryChange={onPrimaryChange ? (image, next) => onPrimaryChange(asset, image, next) : undefined}
         onCreateImage={edits.save}
         SubjectAssetDetailModal={SubjectAssetDetailModal}
       />

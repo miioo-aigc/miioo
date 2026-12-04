@@ -1,7 +1,9 @@
+import { createAssetAudioEditAction } from './AssetAudioEditAction';
+import { enterAcceptedAudioConversation } from '../creation/CreationConversationEntry';
 /**
  * @file AssetsCreativePanel.jsx
  * @structure-index：2026-10-26 账号入口 L58、访问隔离 L63、历史分页 L276、读取反馈 L658。
- *   更新：按账号重建局部状态；分页、音频详情及收藏回执校验账号与认证代际。
+ *   更新：按账号重建局部状态；分页、音频详情回执校验账号与认证代际；2026-12-04 移除收藏筛选及动作。
  *
  * ─── 组件职责 ───────────────────────────────────────
  *   创作资产面板持有筛选、分页、批量选择、详情弹窗和资产 API；
@@ -21,12 +23,12 @@
  */
 
 import ListLoading from '../feedback/ListLoading';
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { getAuthSessionGeneration } from '../../api/request';
 import { createCreationHistoryVisit } from '../../utils/CreationHistoryScope';
 import { readCreationHistoryPage } from '../../api/CreationHistoryRead';
 import { createPortal } from 'react-dom';
-import { apiDeleteCreationImage, apiDeleteCreationVideo, apiDeleteCreationAudio, apiBatchDeleteImages, apiBatchDeleteVideos, apiBatchDeleteAudios, apiToggleImageFavorite, apiToggleVideoFavorite, apiToggleAudioFavorite, apiListCreationImages, apiListCreationVideos, apiListCreationAudios, apiGetCreationAudio, apiDownloadCreationImage, apiDownloadCreationVideo, apiDownloadCreationAudio } from '../../api/creation';
+import { apiDeleteCreationImage, apiDeleteCreationVideo, apiDeleteCreationAudio, apiBatchDeleteImages, apiBatchDeleteVideos, apiBatchDeleteAudios, apiListCreationImages, apiListCreationVideos, apiListCreationAudios, apiGetCreationAudio, apiDownloadCreationImage, apiDownloadCreationVideo, apiDownloadCreationAudio } from '../../api/creation';
 import { useCreationStore } from '../../stores/creationStore';
 import { useVideoEditStore } from '../../stores/videoEditStore';
 import CreationVideoResultCard from '../creation/CreationVideoResultCard';
@@ -56,12 +58,12 @@ const CREATIVE_TYPE_TABS = [
   { key: 'dubbing', label: '配音' },
 ];
 
-export default function AssetsCreativePanel({ isLoggedIn }) {
+export default function AssetsCreativePanel({ isLoggedIn, audioEditTransport }) {
   const ownerId = useCreationStore((state) => state.ownerId);
-  return <AccountCreativePanel key={ownerId ?? 'guest'} isLoggedIn={isLoggedIn} ownerId={ownerId} />;
+  return <AccountCreativePanel key={ownerId ?? 'guest'} isLoggedIn={isLoggedIn} audioEditTransport={audioEditTransport} ownerId={ownerId} />;
 }
 
-function AccountCreativePanel({ isLoggedIn, ownerId }) {
+function AccountCreativePanel({ isLoggedIn, ownerId, audioEditTransport }) {
   const visitRef = useRef(null);
   useLayoutEffect(() => {
     const visit = createCreationHistoryVisit(ownerId, getAuthSessionGeneration(),
@@ -80,7 +82,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
   }, [ownerId]);
   const videoEditTasks = useVideoEditStore((state) => state.tasks);
   const [activeType, setActiveType] = useState('image');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const {
     batchMode,
     selected,
@@ -102,7 +103,7 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
   const [batchDeleteConfirm, setBatchDeleteConfirm] = useState(false);
   // 创作资产历史改为页面内本地 state，与创作页共享 store 解耦：
   // 避免资产库拉取全部创作历史（不带 exclude_hidden）后回灌共享 store，
-  // 否则会把创作页已「清空」的记录重新写回。收藏状态仍复用共享 store。
+  // 否则会把创作页已「清空」的记录重新写回。
   const [creationGenerationsByTab, setCreationGenerationsByTab] = useState({ image: [], video: [], dubbing: [] });
   const [creationHistoryMeta, setCreationHistoryMeta] = useState({
     image:   { page: 0, hasMore: true, loading: false, initialized: false },
@@ -113,9 +114,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
   const creationGenerationsRef = useRef(creationGenerationsByTab);
   const creationHistoryMetaRef = useRef(creationHistoryMeta);
   const historyRequestTabsRef = useRef(new Map());
-  const favorites = useCreationStore((s) => s.favorites);
-  const storeToggleFavorite = useCreationStore((s) => s.toggleFavorite);
-  const storeSyncFavorites = useCreationStore((s) => s.syncFavorites);
 
   // 与 CreationPage 共用同一套历史字段口径；下载命名另由纯适配工具统一处理。
   function normalizeHistoryItem(item, type) {
@@ -223,13 +221,21 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
     return getCreationAssetMediaAliases(card);
   }
 
+  const editAudio = useMemo(() => createAssetAudioEditAction({
+    transport: audioEditTransport,
+    getOwnerId: () => useCreationStore.getState().ownerId,
+    captureScope: () => {
+      const visit = visitRef.current;
+      return () => Boolean(visit?.isCurrent());
+    },
+    onAccepted: (receipt) => enterAcceptedAudioConversation(ownerId, receipt, { storage: window.localStorage }),
+  }), [audioEditTransport, ownerId]);
+
   function openAudioDetail(card) {
     const visit = visitRef.current;
     if (!visit?.isCurrent()) return;
     setAudioDetail({
       ...card,
-      favorited: favorites.has(card.id),
-      favoriteStatusLoaded: false,
     });
     const audioId = card.backendId || card.audioId || card.id;
     if (!audioId) return;
@@ -241,9 +247,7 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
           ? normalizeCreationAudioDetail(detail, current)
           : current;
       });
-      if (Object.prototype.hasOwnProperty.call(detail || {}, 'is_favorite')) {
-        storeSyncFavorites([{ key: card.id, isFavorite: Boolean(detail.is_favorite) }]);
-      }
+
     }).catch((error) => {
       console.warn('[AssetsCreativePanel] 获取创作音频详情失败，保留列表详情:', error);
     });
@@ -366,19 +370,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
         [tab]: mergedGens,
       }));
 
-      // 同步收藏状态
-      const latestGens = mergedGens;
-      const syncItems = [];
-      for (const gen of latestGens) {
-        for (let i = 0; i < gen.cards.length; i++) {
-          const card = gen.cards[i];
-          if (card.isFavorite !== undefined) {
-            syncItems.push({ key: `${gen.id}-${i}`, isFavorite: card.isFavorite });
-          }
-        }
-      }
-      if (syncItems.length > 0) storeSyncFavorites(syncItems);
-
       setCreationHistoryMeta((prev) => ({
         ...prev,
         [tab]: { ...prev[tab], page: nextPage, hasMore, loading: false, initialized: true },
@@ -392,7 +383,7 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
     } finally {
       if (historyRequestTabsRef.current.get(tab) === request) historyRequestTabsRef.current.delete(tab);
     }
-  }, [isLoggedIn, storeSyncFavorites]);
+  }, [isLoggedIn]);
 
   // 登录后 / 切换 tab 时，若当前 tab 未初始化则拉第一页
   useEffect(() => {
@@ -421,10 +412,7 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
   const generations = [...pendingVideos, ...(creationGenerationsByTab[activeType] ?? [])];
   const listedImages = activeType === 'image' ? generations.flatMap((generation) => generation.cards || []) : [];
   const activeHistoryMeta = creationHistoryMeta[activeType];
-  const days = generationsToDays(generations).map((day) => favoritesOnly
-    ? { ...day, cards: day.cards.filter((card) => favorites.has(card.id)) }
-    : day
-  ).filter((day) => day.cards.length > 0);
+  const days = generationsToDays(generations);
 
   // 滚动接近底部时继续请求下一页；以面板自身为 root，避免页面外层 overflow 影响触发。
   useEffect(() => {
@@ -509,40 +497,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
       };
     });
     exitBatch();
-  }
-
-  function toggleStar(cardKey, backendId, cardType) {
-    const visit = visitRef.current;
-    const store = useCreationStore.getState();
-    if (!visit?.isCurrent() || store.pendingFavoriteToggles.has(cardKey)) return;
-    const account = createCreationHistoryVisit(store.ownerId, getAuthSessionGeneration(),
-      () => useCreationStore.getState().ownerId, getAuthSessionGeneration);
-    const isLiked = favorites.has(cardKey);
-    storeToggleFavorite(cardKey);
-    setAudioDetail((current) => current?.id === cardKey
-      ? { ...current, favorited: !isLiked, favoriteStatusLoaded: true }
-      : current);
-    showToast(isLiked ? '取消收藏' : '收藏成功');
-    if (!backendId) {
-      store.confirmFavoriteToggle(cardKey);
-      return;
-    }
-    const type = cardType || activeType;
-    const apiCall = type === 'video'
-      ? apiToggleVideoFavorite(backendId, !isLiked)
-      : type === 'audio'
-        ? apiToggleAudioFavorite(backendId)
-        : apiToggleImageFavorite(backendId, !isLiked);
-    apiCall.then(() => {
-      if (account.isCurrent()) store.confirmFavoriteToggle(cardKey);
-    }).catch(() => {
-      if (!account.isCurrent()) return;
-      store.rollbackFavoriteToggle(cardKey);
-      if (!visit.isCurrent()) return;
-      setAudioDetail((current) => current?.id === cardKey
-        ? { ...current, favorited: isLiked, favoriteStatusLoaded: true }
-        : current);
-    }); // rollback on failure
   }
 
   async function deleteSingle(card) {
@@ -633,8 +587,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
         <AssetsBatchToolbar
           batchMode={batchMode}
           selectedCount={selectedCount}
-          favoritesOnly={favoritesOnly}
-          onToggleFavoritesOnly={() => setFavoritesOnly((v) => !v)}
           onEnterBatch={enterBatch}
           onSelectAll={selectAll}
           onDownload={downloadSelected}
@@ -668,7 +620,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
               {day.cards.map((card) => {
                 if (card.status === 'loading') return <CreationVideoResultCard key={card.id} status="loading" />;
-                const isStarred = favorites.has(card.id);
                 return activeType === 'dubbing' ? (
                   <CreationAudioResultCard
                     key={card.id}
@@ -682,8 +633,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
                     reserveSelectionSpace={false}
                     isSelected={batchMode && selected.has(card.id)}
                     onToggleSelect={() => toggleSelect(card.id)}
-                    favorited={isStarred}
-                    onToggleFavorite={() => toggleStar(card.id, card.backendId, card.type)}
                     onDownload={() => downloadCreativeAsset(card)}
                     onDelete={() => deleteSingle(card)}
                     onCardClick={() => openAudioDetail(card)}
@@ -693,12 +642,9 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
                     key={card.id}
                     name={card.name}
                     url={card.url || null}
-                    starred={isStarred}
                     selected={batchMode && selected.has(card.id)}
                     batchMode={batchMode}
-                    showStar
                     onSelect={() => toggleSelect(card.id)}
-                    onStar={() => toggleStar(card.id, card.backendId, card.type)}
                     onDownload={() => downloadCreativeAsset(card)}
                     onDelete={() => deleteSingle(card)}
                     asset={card}
@@ -733,6 +679,8 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
       {audioDetail && createPortal(
         <CreationAudioDetailModal
           audioUrl={audioDetail.audioUrl}
+          onTrim={(options) => editAudio(audioDetail, options)}
+          onSpeed={(options) => editAudio(audioDetail, options)}
           prompt={audioDetail.prompt}
           model={audioDetail.model}
           speed={audioDetail.speed}
@@ -749,8 +697,6 @@ function AccountCreativePanel({ isLoggedIn, ownerId }) {
             deleteSingle(audioDetail);
             setAudioDetail(null);
           }}
-          favorited={audioDetail.favoriteStatusLoaded ? audioDetail.favorited : favorites.has(audioDetail.id)}
-          onFavorite={() => toggleStar(audioDetail.id, audioDetail.backendId, audioDetail.type)}
         />,
         document.body
       )}

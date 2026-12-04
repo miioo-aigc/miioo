@@ -6,10 +6,33 @@ import {
   isFileOverLimit,
   isImageFile,
 } from './CreationFileUtils';
+import { showGlobalToast } from '../../stores/toastStore';
 import { Tooltip } from '../ui';
 import CreationUploadMenu, { UploadMenuItem } from './CreationUploadMenu';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
+
+// Decode formats supported by browser previews before adding them to a draft.
+// HEIC/TIFF retain the existing server conversion path.
+async function validatePreviewImages(files) {
+  for (const file of files) {
+    if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) continue;
+    const url = URL.createObjectURL(file);
+    try {
+      await new Promise((resolve, reject) => {
+        const image = new Image();
+        const timer = setTimeout(() => reject(new Error('图片读取超时')), 10000);
+        image.onload = () => { clearTimeout(timer); resolve(); };
+        image.onerror = () => { clearTimeout(timer); reject(new Error('图片损坏或无法读取')); };
+        image.src = url;
+      });
+    } catch (error) {
+      showGlobalToast(`${file.name}：${error.message}，请重新选择文件`);
+      return false;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  return true;
+}
 
 export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, tooltip = '', disabled = false, allowedExts = ALLOWED_EXTS, acceptAttr = '.txt,.md,.pdf,.docx' }) {
   const [hovered, setHovered] = useState(false);
@@ -26,19 +49,19 @@ export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, to
     return () => document.removeEventListener('mousedown', handler);
   }, [menuOpen]);
 
-  const defaultBack = { opacity: 0.6, bg: '#FFFFFF14', rotate: '0deg' };
-  const defaultFront = { bg: '#262626', rotate: '345deg', tx: 'calc(-50% - 7.015px)', ty: 'calc(-50% + 6.717px)' };
+  const defaultBack = { opacity: 1, bg: '#272727', rotate: '0deg' };
+  const defaultFront = { bg: '#303030', rotate: '345deg', tx: 'calc(-50% - 7.015px)', ty: 'calc(-50% + 6.717px)' };
   const defaultIcon = { stroke: '#FFFFFF33', tx: 'calc(-50% - 1.349px)', ty: 'calc(-50% + 1.757px)', rotate: '345deg' };
-  const hoverBack = { opacity: 0.6, bg: '#FFFFFF3D', rotate: '5deg' };
-  const hoverFront = { bg: '#3D3D3D', rotate: '351deg', tx: 'calc(-50% - 4.422px)', ty: 'calc(-50% + 3.811px)' };
+  const hoverBack = { opacity: 1, bg: '#2F2F2F', rotate: '5deg' };
+  const hoverFront = { bg: '#373737', rotate: '351deg', tx: 'calc(-50% - 4.422px)', ty: 'calc(-50% + 3.811px)' };
   const hoverIcon = { stroke: '#FFFFFF80', tx: 'calc(-50% - 0.865px)', ty: 'calc(-50% + 1.012px)', rotate: '351deg' };
   const isActive = hovered || menuOpen;
   const back = isActive ? hoverBack : defaultBack;
   const front = isActive ? hoverFront : defaultFront;
   const icon = isActive ? hoverIcon : defaultIcon;
-  const transition = 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)';
+  const transition = 'rotate 0.35s cubic-bezier(0.4, 0, 0.2, 1), translate 0.35s cubic-bezier(0.4, 0, 0.2, 1)';
 
-  const handleChange = (event) => {
+  const handleChange = async (event) => {
     const selected = Array.from(event.target.files || []);
     if (!selected.length) return;
     const invalid = selected.filter((file) => {
@@ -46,18 +69,18 @@ export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, to
       return !allowedExts.includes(ext);
     });
     if (invalid.length) {
-      alert(`仅支持 ${allowedExts.join('、')} 格式的文件`);
+      showGlobalToast(`仅支持 ${allowedExts.join('、')} 格式的文件`);
       event.target.value = '';
       return;
     }
     const oversizedImg = selected.find((file) => isImageFile(file) && isFileOverLimit(file, MAX_CREATION_IMAGE_BYTES));
     if (oversizedImg) {
-      alert('抱歉，平台暂不支持上传20M以上的图片资源！');
+      showGlobalToast('抱歉，平台暂不支持上传20M以上的图片资源！');
       event.target.value = '';
       return;
     }
-    onFileSelect?.(selected);
     event.target.value = '';
+    if (await validatePreviewImages(selected)) onFileSelect?.(selected);
   };
 
   const trigger = (
@@ -70,8 +93,8 @@ export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, to
       style={{ display: 'flex', alignItems: 'center', gap: '0px', position: 'relative', padding: 0, cursor: disabled ? 'not-allowed' : 'pointer', background: 'transparent', border: 'none', opacity: disabled ? 0.45 : 1, outline: 'none', borderRadius: '8px', flexShrink: 0 }}
     >
       <input ref={fileInputRef} type="file" multiple accept={acceptAttr} className="hidden" onChange={handleChange} onClick={(event) => event.stopPropagation()} />
-      <div style={{ width: '44px', height: '60px', borderRadius: '4px', flexShrink: 0, boxShadow: '#FFFFFF14 0px 0px 0px 0.5px inset', opacity: back.opacity, background: back.bg, rotate: back.rotate, transition }} />
-      <div style={{ width: '44px', height: '60px', borderRadius: '4px', position: 'absolute', boxShadow: '#FFFFFF14 0px 0px 0px 0.5px inset', transformOrigin: 'top left', background: front.bg, rotate: front.rotate, left: '50%', top: '50%', translate: `${front.tx} ${front.ty}`, transition }} />
+      <div style={{ width: '44px', height: '60px', borderRadius: '4px', flexShrink: 0, opacity: back.opacity, background: back.bg, rotate: back.rotate, transition }} />
+      <div style={{ width: '44px', height: '60px', borderRadius: '4px', position: 'absolute', transformOrigin: 'top left', background: front.bg, rotate: front.rotate, left: '50%', top: '50%', translate: `${front.tx} ${front.ty}`, transition }} />
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ position: 'absolute', left: '50%', top: '50%', translate: `${icon.tx} ${icon.ty}`, rotate: icon.rotate, transformOrigin: '0% 0%', transition }}>
         <path d="M8 3v10M3 8h10" stroke={icon.stroke} strokeWidth="1.5" strokeLinecap="round" style={{ transition }} />
       </svg>
@@ -113,23 +136,24 @@ function FrameUploader({ firstFile, lastFile, onFirstChange, onLastChange, onSwa
     return () => document.removeEventListener('mousedown', handler);
   }, [firstMenuOpen, lastMenuOpen]);
 
-  const handleFile = (event, isFirst) => {
+  const handleFile = async (event, isFirst) => {
     const file = event.target.files?.[0];
     if (!file) return;
     const ext = '.' + file.name.split('.').pop().toLowerCase();
     if (!ALLOWED_IMAGE_EXTS.includes(ext)) {
-      alert(`仅支持 ${ALLOWED_IMAGE_EXTS.join('、')} 格式的图片`);
+      showGlobalToast(`仅支持 ${ALLOWED_IMAGE_EXTS.join('、')} 格式的图片`);
       event.target.value = '';
       return;
     }
     if (isFileOverLimit(file, MAX_CREATION_IMAGE_BYTES)) {
-      alert('抱歉，平台暂不支持上传20M以上的图片资源！');
+      showGlobalToast('抱歉，平台暂不支持上传20M以上的图片资源！');
       event.target.value = '';
       return;
     }
+    event.target.value = '';
+    if (!await validatePreviewImages([file])) return;
     if (isFirst) onFirstChange(file);
     else onLastChange(file);
-    event.target.value = '';
   };
 
   const renderSlot = ({ label, file, hovered, setHovered, wrapperRef, inputRef, menuOpen, setMenuOpen, onChange, onAssetPick, isFirst }) => {

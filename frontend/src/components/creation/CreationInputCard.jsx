@@ -1,16 +1,17 @@
 /**
  * @file CreationInputCard.jsx
+ *   2026-11-30：会话提交捕获草稿版本，受理后按版本清理正文和素材，保留参数。
  * @description 创作输入区状态、素材接线、参数组装和生成回调适配。
  *
  * 该组件管理本地输入草稿，不调用页面 API 或 Store；生成参数通过 onGenerate 显式交回页面，
  * 页面继续负责生成请求、任务轮询、缓存和全局状态写回。
  *
  * ─── 结构索引 ───────────────────────────────────────────
- *   草稿文件恢复工具                                   L113–L135
- *   InputCard 状态、Hook 与草稿接线                    L139–L471
- *   模式回退、素材选择与参数预填充                     L472–L776
- *   发送、失败/取消恢复与参数组装                      L777–L964
- *   CreationInputSurface 与弹窗组合                     L965–文件末尾
+ *   草稿文件恢复工具                                   L99–L120
+ *   InputCard 状态、Hook 与草稿接线                    L121–L479
+ *   模式回退、素材选择与参数预填充                     L480–L773
+ *   受理同步、发送与参数组装                           L774–L979
+ *   CreationInputSurface 与弹窗组合                     L980–文件末尾
  *
  *   2026-08-18  配音面板改为语速/声调/音量，草稿与失败恢复同步新字段
  *   2026-08-11  图片/视频生成轮询期间保持输入区可用；IndexedDB 临时缓存各类型完整创作草稿
@@ -119,6 +120,7 @@ function restoreDraftFile(file, restoredFiles) {
 // ─── InputCard ────────────────────────────────────────────────────────────────
 function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
+  draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, onRegisterAcceptance,
   dubbingParamsExpanded = false, onDubbingParamsExpandedChange }) {
   // 编辑和提交始终支持富文本；展开状态仅控制展示。
   const dubbingAdvancedEnabled = true;
@@ -158,7 +160,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     dubbingVolume,
     setDubbingVolume,
     resetDubbingParams,
-  } = useCreationParamsState({ creationParams, genType, prefillVersion, prefillData });
+  } = useCreationParamsState({ creationParams, genType, initialDraft, prefillVersion, prefillData });
   const currentModel = useMemo(
     () => modelOptions.find((option) => option.value === model),
     [model, modelOptions],
@@ -276,6 +278,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
   // 切换 Tab 保存草稿时不能再依赖即将销毁的 DOM。
   const promptTextRef = useRef('');
   const hydratedGenTypeRef = useRef(null);
+  const [scopedDraftReady, setScopedDraftReady] = useState(false);
   const pendingDubbingRestoreRef = useRef(null);
   const createDraftSnapshot = useCallback(() => {
     const currentFiles = getCurrentFiles();
@@ -283,6 +286,10 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     return {
       prompt: promptSnapshot.text || promptTextRef.current,
       promptHTML: promptSnapshot.html,
+      model,
+      dubbingSpeed,
+      dubbingPitch,
+      dubbingVolume,
       ...(genType === 'dubbing' ? { dubbingAdvancedEnabled, dubbingEffects } : {}),
       files: currentFiles.files,
       firstFrameFile: currentFiles.firstFrameFile,
@@ -299,8 +306,9 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       selectedVoiceName,
       selectedVoiceSource,
     };
-  }, [count, dubbingAdvancedEnabled, dubbingEffects, genType, getCurrentFiles, getPromptSnapshot, ratio, refMode, resolution, selectedVoiceId, selectedVoiceName, selectedVoiceSource, soundEnabled, videoDuration, videoRatio, videoResolution]);
+  }, [count, model, dubbingSpeed, dubbingPitch, dubbingVolume, dubbingAdvancedEnabled, dubbingEffects, genType, getCurrentFiles, getPromptSnapshot, ratio, refMode, resolution, selectedVoiceId, selectedVoiceName, selectedVoiceSource, soundEnabled, videoDuration, videoRatio, videoResolution]);
 
+  const latestDraftRevisionRef = useRef(null);
   const persistDraft = useCallback((force = false) => {
     // 同步内存恢复与异步磁盘恢复都必须等待效果完成回写，避免旧状态覆盖草稿。
     const pending = pendingDubbingRestoreRef.current;
@@ -308,9 +316,11 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       if (pending.advancedEnabled !== dubbingAdvancedEnabled || pending.effects !== dubbingEffects) return;
       pendingDubbingRestoreRef.current = null;
     }
-    if (!force && hydratedGenTypeRef.current !== genType) return;
-    void saveCreationDraft(genType, createDraftSnapshot());
-  }, [createDraftSnapshot, dubbingAdvancedEnabled, dubbingEffects, genType]);
+    if ((!force || draftStorage) && hydratedGenTypeRef.current !== genType) return;
+    void (draftStorage?.save || saveCreationDraft)(genType, createDraftSnapshot());
+    latestDraftRevisionRef.current = (draftStorage?.readMemory || readCreationDraftFromMemory)(genType)?.draftRevision;
+    return latestDraftRevisionRef.current;
+  }, [createDraftSnapshot, draftStorage, dubbingAdvancedEnabled, dubbingEffects, genType]);
 
   useEffect(() => {
     const handleDraftsCleared = () => {
@@ -349,7 +359,8 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
 
     const restoreDraft = (draft) => {
       if (cancelled) return;
-      hydratedGenTypeRef.current = genType;
+      if (!draftStorage) hydratedGenTypeRef.current = genType;
+      else setScopedDraftReady(true);
       if (prefillVersion && prefillData?.prompt !== undefined) return;
       if (genType === 'dubbing') {
         const restored = resolveDubbingDraftState(draft);
@@ -371,6 +382,9 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         text: prompt,
         restoreFiles: restoredReferenceFiles,
       });
+      if (draft?.dubbingSpeed !== undefined) setDubbingSpeed(draft.dubbingSpeed);
+      if (draft?.dubbingPitch !== undefined) setDubbingPitch(draft.dubbingPitch);
+      if (draft?.dubbingVolume !== undefined) setDubbingVolume(draft.dubbingVolume);
       if (draft?.ratio !== undefined) setRatio(draft.ratio);
       if (draft?.resolution !== undefined) setResolution(draft.resolution);
       if (draft?.count !== undefined) setCount(draft.count);
@@ -384,11 +398,11 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       setSelectedVoiceSource(draft?.selectedVoiceSource ?? '');
     };
 
-    const memoryDraft = readCreationDraftFromMemory(genType);
+    const memoryDraft = (draftStorage?.readMemory || readCreationDraftFromMemory)(genType);
     if (memoryDraft) {
       restoreDraft(memoryDraft);
     } else {
-      void readCreationDraft(genType).then(restoreDraft);
+      void (draftStorage?.read || readCreationDraft)(genType).then(restoreDraft);
     }
 
     return () => {
@@ -397,7 +411,11 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
   // 草稿加载仅由创作类型切换触发，避免每个输入状态变更都重新覆盖编辑器。
   // 卸载清理不能在这里保存：该闭包可能持有上传前的空文件数组，反而覆盖新草稿。
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [genType]);
+  }, [genType, draftStorage]);
+
+  useEffect(() => {
+    if (draftStorage && scopedDraftReady) hydratedGenTypeRef.current = genType;
+  }, [draftStorage, scopedDraftReady, genType]);
 
   // 草稿与发送动作完全解耦：上传/删除参考图、首尾帧或参数变化后立即持久化。
   // 首次挂载等待当前类型草稿恢复完成，避免初始空状态覆盖已有缓存。
@@ -405,6 +423,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     if (hydratedGenTypeRef.current !== genType) return;
     persistDraft();
   }, [
+    scopedDraftReady,
     count,
     files,
     firstFrameFile,
@@ -730,7 +749,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
 
   const concurrentLimit = genType === 'dubbing' ? 5 : 10;
   const atConcurrentLimit = activeCount >= concurrentLimit;
-  const canSend = !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
+  const canSend = !submissionBlockedReason && !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
   const isDubbingGenerating = (genType === 'dubbing' || genType === 'music') && disabled;
   const requiresDubbingVoice = genType === 'dubbing';
 
@@ -754,7 +773,26 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     setSelectedVoiceSource(backup.voiceSource || '');
   };
 
-  const handleSend = async () => {
+  useEffect(() => {
+    onRegisterAcceptance?.((revision) => {
+      if (!revision || latestDraftRevisionRef.current !== revision) return;
+      restoreContent({ html: '', text: '', restoreFiles: [] });
+      promptTextRef.current = '';
+      setPromptCharacterCount(0);
+      replaceFiles([]);
+      setFirstFrameFile(null);
+      setLastFrameFile(null);
+    });
+    return () => onRegisterAcceptance?.(null);
+  }, [onRegisterAcceptance, restoreContent, replaceFiles, setFirstFrameFile, setLastFrameFile, promptTextRef]);
+
+  const sendLockRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const performSend = async () => {
     if (!canSend) return;
     if (requiresDubbingVoice && !selectedVoiceId) {
       showToast?.('warning', '请先选择音色');
@@ -763,6 +801,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     }
     // 提取纯文字 prompt，剔除 @ 标签节点（data-file-ref），避免把 @文件名 混入发给后端的 prompt
     const { text: currentText, requestText, html: savedHTML } = getPromptSnapshot();
+    const submittedRevision = submissionMode ? persistDraft(true) : null;
     const generationText = genType === 'dubbing' && dubbingAdvancedEnabled ? requestText : currentText;
     const savedFiles = files;
     let videoGenerationMode;
@@ -826,6 +865,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         return;
       }
     }
+    if (submissionMode && !mountedRef.current) return;
     savedContentRef.current = {
       html: savedHTML,
       text: currentText,
@@ -841,14 +881,17 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     };
     // @素材标签是通过 DOM 插入的，部分浏览器不会为这类操作触发 input 事件；
     // 发送前显式写入当前快照，避免新输入卡从旧的纯文本草稿恢复。
-    persistDraft(true);
+    if (!submissionMode) persistDraft(true);
     const savedFirstFrameFile = firstFrameFile;
     const savedLastFrameFile = lastFrameFile;
-    resetDubbingParams();
-    setSelectedVoiceId('');
-    setSelectedVoiceName('');
-    setSelectedVoiceSource('');
+    if (!submissionMode) {
+      resetDubbingParams();
+      setSelectedVoiceId('');
+      setSelectedVoiceName('');
+      setSelectedVoiceSource('');
+    }
       await onGenerate?.({
+      ...(submissionMode ? { submittedRevision } : {}),
       prompt: generationText,
       promptHTML: savedHTML,
       genType,
@@ -910,6 +953,16 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       },
       onCancel: (genType === 'dubbing' || genType === 'music') ? restoreSavedInput : undefined,
     });
+  };
+
+  const handleSend = async () => {
+    if (sendLockRef.current) return;
+    sendLockRef.current = true;
+    try { await performSend(); }
+    catch (error) {
+      if (submissionMode) showToast?.('warning', error.message || '提交失败，请重试');
+      else throw error;
+    } finally { sendLockRef.current = false; }
   };
 
   const handleSendOrCancel = () => {
@@ -1055,7 +1108,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         disabled: isDubbingGenerating ? false : !canSend,
         loading: disabled,
         cancelable: isDubbingGenerating,
-        disabledTooltip: atConcurrentLimit ? `当前有${concurrentLimit}个任务进行中，为了保证成功率，请稍等一会儿再发送创作请求` : '',
+        disabledTooltip: submissionBlockedReason || (atConcurrentLimit ? `当前有${concurrentLimit}个任务进行中，为了保证成功率，请稍等一会儿再发送创作请求` : ''),
       }}
       overlays={{
         assetPickerOpen,

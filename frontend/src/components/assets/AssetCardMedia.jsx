@@ -1,7 +1,6 @@
 import AsyncImagePreview from '../AsyncImagePreview';
 import RecoverableVideoPreview from '../creation/RecoverableVideoPreview';
 import AssetsMoreMenu from './AssetsMoreMenu';
-import { FavoriteIcon } from '../ui';
 
 function SelectedMark() {
   return (
@@ -13,21 +12,17 @@ function SelectedMark() {
 
 /**
  * 创作资产卡片的媒体展示层。
- * 只负责媒体、批量选择、更多菜单和收藏按钮的视觉与交互出口，
+ * 只负责媒体、批量选择、更多菜单的视觉与交互出口，
  * 不读取页面状态、不调用 API；详情和业务动作仍由 AssetCard 持有。
  */
 export default function AssetCardMedia({
   name,
   url = null,
-  starred = false,
   selected = false,
   batchMode = false,
-  showStar = false,
   asset = {},
   hovered = false,
-  starAnim = false,
   onHoverChange,
-  onStar,
   onDownload,
   onDelete,
   videoObjectFit = 'cover',
@@ -66,42 +61,13 @@ export default function AssetCardMedia({
         }}>
           {selected && <SelectedMark />}
         </div>
-      ) : hovered && !showStar ? (
+      ) : hovered ? (
         <div style={{ position: 'absolute', top: '8px', right: '8px' }}>
           <AssetsMoreMenu onDownload={onDownload} onDelete={onDelete} />
         </div>
       ) : null}
 
-      {showStar && !batchMode && (
-        <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ opacity: hovered ? 1 : 0, transition: 'opacity 0.15s' }}>
-            <AssetsMoreMenu onDownload={onDownload} onDelete={onDelete} />
-          </div>
-          <button
-            type="button"
-            aria-label="收藏"
-            style={{
-              width: '24px',
-              height: '24px',
-              borderRadius: '6px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: '#00000080',
-              border: 'none',
-              cursor: 'pointer',
-              padding: 0,
-              flexShrink: 0,
-              opacity: hovered || starred ? 1 : 0,
-              transform: starAnim ? 'scale(1.4)' : 'scale(1)',
-              transition: 'transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s',
-            }}
-            onClick={onStar}
-          >
-            <FavoriteIcon size={14} filled={starred} color="rgba(255,255,255,0.6)" />
-          </button>
-        </div>
-      )}
+
     </div>
   );
 }

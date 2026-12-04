@@ -31,6 +31,9 @@ const SUPPORTED_TYPES = new Set(['image', 'video', 'dubbing', 'music']);
 const MEMORY_STORE_KEY = '__miiooCreationDrafts__';
 const PROMPT_STORAGE_PREFIX = 'miioo:creation_draft_prompt:';
 export const CREATION_DRAFTS_CLEARED_EVENT = 'creation:drafts-cleared';
+const scopeAliases = new Map();
+const revokedScopes = new Set();
+
 const memoryDrafts = globalThis[MEMORY_STORE_KEY] ?? new Map();
 let storageEpoch = 0;
 let storageMutationQueue = Promise.resolve();
@@ -69,13 +72,13 @@ function openDatabase() {
 }
 
 async function runTransaction(mode, type, value) {
-  if (!SUPPORTED_TYPES.has(type) || typeof indexedDB === 'undefined') return null;
+  if (typeof indexedDB === 'undefined') return null;
   const database = await openDatabase();
   try {
     return await new Promise((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, mode);
       const store = transaction.objectStore(STORE_NAME);
-      const request = mode === 'readonly' ? store.get(type) : store.put(value, type);
+      const request = mode === 'readonly' ? store.get(type) : value === undefined ? store.delete(type) : store.put(value, type);
       request.onsuccess = () => resolve(request.result ?? null);
       request.onerror = () => reject(request.error);
     });
@@ -105,31 +108,50 @@ function enqueueStorageMutation(operation) {
   return result;
 }
 
-export async function saveCreationDraft(type, draft) {
-  if (!SUPPORTED_TYPES.has(type)) return;
+export function creationDraftKey(type, scope) {
+  if (!SUPPORTED_TYPES.has(type)) return null;
+  if (!scope) return type;
+  if (scope.ownerId == null || String(scope.ownerId) === '' || !scope.sessionKey) return null;
+  let sessionKey = String(scope.sessionKey);
+  const scopeKey = (key) => JSON.stringify([String(scope.ownerId), key]);
+  if (revokedScopes.has(scopeKey(sessionKey))) return null;
+  const visited = new Set();
+  while (scopeAliases.has(scopeKey(sessionKey)) && !visited.has(sessionKey)) {
+    visited.add(sessionKey); sessionKey = scopeAliases.get(scopeKey(sessionKey));
+  }
+  return JSON.stringify(['conversation-v1', String(scope.ownerId), sessionKey, type]);
+}
+
+export async function saveCreationDraft(type, draft, scope) {
+  const key = creationDraftKey(type, scope);
+  if (!key) return;
+  const writeEpoch = storageEpoch;
   const nextDraft = {
     ...draft,
     updatedAt: Date.now(),
+    draftRevision: globalThis.crypto.randomUUID(),
   };
-  memoryDrafts.set(type, nextDraft);
-  savePromptFallback(type, nextDraft.prompt);
+  memoryDrafts.set(key, nextDraft);
+  savePromptFallback(key, nextDraft.prompt);
   try {
-    await enqueueStorageMutation(() => runTransaction('readwrite', type, nextDraft));
+    await enqueueStorageMutation(() => writeEpoch === storageEpoch ? runTransaction('readwrite', key, nextDraft) : null);
   } catch {
     // 浏览器不支持或存储空间不足时，不阻断当前创作流程。
   }
 }
 
-export function readCreationDraftFromMemory(type) {
-  if (!SUPPORTED_TYPES.has(type)) return null;
-  return memoryDrafts.get(type) ?? null;
+export function readCreationDraftFromMemory(type, scope) {
+  const key = creationDraftKey(type, scope);
+  if (!key) return null;
+  return memoryDrafts.get(key) ?? null;
 }
 
-export async function readCreationDraft(type) {
-  if (!SUPPORTED_TYPES.has(type)) return null;
+export async function readCreationDraft(type, scope) {
+  const key = creationDraftKey(type, scope);
+  if (!key) return null;
 
   // 提示词兜底只用于 IndexedDB 没有完整草稿的情况，不能提前返回并遮蔽其中的 File/Blob。
-  const memoryDraft = memoryDrafts.get(type);
+  const memoryDraft = memoryDrafts.get(key);
   if (memoryDraft) return memoryDraft;
 
   const readEpoch = storageEpoch;
@@ -137,22 +159,23 @@ export async function readCreationDraft(type) {
     // 退出清理与草稿写入串行执行；新账号读取前必须等待旧账号草稿彻底删除。
     await storageMutationQueue;
     if (readEpoch !== storageEpoch) return null;
-    const storedDraft = await runTransaction('readonly', type);
+    const storedDraft = await runTransaction('readonly', key);
     if (readEpoch !== storageEpoch) return null;
     // IndexedDB 读取期间用户可能已写入了更新的草稿，优先保留内存中的新版本。
-    const latestDraft = memoryDrafts.get(type);
+    const latestDraft = memoryDrafts.get(key);
     if (latestDraft) return latestDraft;
     if (storedDraft) {
-      memoryDrafts.set(type, storedDraft);
-      savePromptFallback(type, storedDraft.prompt);
+      memoryDrafts.set(key, storedDraft);
+      savePromptFallback(key, storedDraft.prompt);
       return storedDraft;
     }
 
-    const prompt = readPromptFallback(type);
+    const prompt = readPromptFallback(key);
     return prompt ? { prompt } : null;
   } catch {
+    if (readEpoch !== storageEpoch) return null;
     // IndexedDB 不可用时仍保留提示词兜底，但不伪造素材草稿。
-    const prompt = readPromptFallback(type);
+    const prompt = readPromptFallback(key);
     return prompt ? { prompt } : null;
   }
 }
@@ -160,13 +183,16 @@ export async function readCreationDraft(type) {
 export async function clearCreationDrafts() {
   storageEpoch += 1;
   memoryDrafts.clear();
-  SUPPORTED_TYPES.forEach((type) => {
-    try {
-      sessionStorage.removeItem(`${PROMPT_STORAGE_PREFIX}${type}`);
-    } catch {
-      // sessionStorage 不可用时继续清理其它存储层。
+  scopeAliases.clear();
+  revokedScopes.clear();
+  try {
+    for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(PROMPT_STORAGE_PREFIX)) sessionStorage.removeItem(key);
     }
-  });
+  } catch {
+    // sessionStorage 不可用时继续清理内存和 IndexedDB。
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(CREATION_DRAFTS_CLEARED_EVENT));
@@ -177,4 +203,74 @@ export async function clearCreationDrafts() {
   } catch {
     // IndexedDB 不可用或清理失败时，内存与提示词兜底仍已清空。
   }
+}
+
+
+/** A mounted composer's lease: clearing/logout/disposal prevents late callbacks from saving. */
+export function createScopedCreationDraftStorage(scope, isCurrent = () => true) {
+  const epoch = storageEpoch;
+  let disposed = false;
+  const active = () => !disposed && epoch === storageEpoch && isCurrent();
+  return {
+    save: (type, draft) => active() ? saveCreationDraft(type, draft, scope) : Promise.resolve(),
+    readMemory: (type) => active() ? readCreationDraftFromMemory(type, scope) : null,
+    read: async (type) => {
+      if (!active()) return null;
+      const draft = await readCreationDraft(type, scope);
+      return active() ? draft : null;
+    },
+    dispose: () => { disposed = true; },
+  };
+}
+
+/** Expiring a temporary scope also revokes late writes from its mounted editor. */
+export async function expireCreationDraftScope(scope) {
+  const rawScope = JSON.stringify([String(scope.ownerId), String(scope.sessionKey)]);
+  // Expiring an old temporary alias must never delete its formal destination.
+  const keys = scopeAliases.has(rawScope) ? [] : ['image', 'video', 'dubbing'].map((type) => creationDraftKey(type, scope)).filter(Boolean);
+  revokedScopes.add(JSON.stringify([String(scope.ownerId), String(scope.sessionKey)]));
+  for (const key of keys) {
+    memoryDrafts.delete(key);
+    try { sessionStorage.removeItem(PROMPT_STORAGE_PREFIX + key); } catch { /* unavailable storage */ }
+    try { await enqueueStorageMutation(() => runTransaction('readwrite', key, undefined)); } catch { /* best effort cleanup */ }
+  }
+}
+
+/** Move all media drafts after acceptance; old mounted saves redirect to the formal scope.
+ * Clear content only when the stored revision still equals the submitted snapshot.
+ * isCurrent protects logout/account changes across asynchronous storage reads. */
+export async function acceptCreationDraftScope({ ownerId, fromKey, toKey, mediaType, submittedRevision, isCurrent = () => true }) {
+  const epoch = storageEpoch;
+  const current = () => epoch === storageEpoch && isCurrent();
+  const aliasKey = JSON.stringify([String(ownerId), String(fromKey)]);
+  if (fromKey !== toKey && scopeAliases.get(aliasKey) === String(toKey)) return true;
+  const from = { ownerId, sessionKey: fromKey };
+  const to = { ownerId, sessionKey: toKey };
+  const types = ['image', 'video', 'dubbing'];
+  const drafts = await Promise.all(types.map((type) => readCreationDraft(type, from)));
+  if (!current()) return false;
+  const targets = await Promise.all(types.map((type) => readCreationDraft(type, to)));
+  if (!current()) return false;
+  // Refresh from memory after reads: an editor may have saved newer content meanwhile.
+  for (let index = 0; index < types.length; index++) {
+    const type = types[index];
+    const source = readCreationDraftFromMemory(type, from) || drafts[index];
+    const target = readCreationDraftFromMemory(type, to) || targets[index];
+    if (fromKey !== toKey && target) continue;
+    if (!source) continue;
+    const next = type === mediaType && submittedRevision != null && source.draftRevision === submittedRevision
+      ? { ...source, prompt: '', promptHTML: '', files: [], firstFrameFile: null, lastFrameFile: null } : source;
+    // save updates memory synchronously; do not yield between the final read and write.
+    void saveCreationDraft(type, next, to);
+  }
+  if (fromKey !== toKey) {
+    const oldKeys = types.map((type) => creationDraftKey(type, from));
+    scopeAliases.set(JSON.stringify([String(ownerId), String(fromKey)]), String(toKey));
+    for (const key of oldKeys) {
+      memoryDrafts.delete(key);
+      try { sessionStorage.removeItem(PROMPT_STORAGE_PREFIX + key); } catch { /* unavailable storage */ }
+      void enqueueStorageMutation(() => runTransaction('readwrite', key, undefined)).catch(() => {});
+    }
+  }
+  return true;
 }

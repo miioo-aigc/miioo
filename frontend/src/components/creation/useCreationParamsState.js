@@ -104,21 +104,25 @@ function resolveVideoDefaults(creationParams, currentRefMode) {
 export function useCreationParamsState({
   creationParams,
   genType,
+  initialDraft = null,
   prefillVersion = 0,
   prefillData = null,
 }) {
-  const [ratio, setRatio] = useState('');
-  const [resolution, setResolution] = useState('');
-  const [count, setCount] = useState('');
-  const [refMode, setRefMode] = useState('');
-  const [videoRatio, setVideoRatio] = useState('');
-  const [videoResolution, setVideoResolution] = useState('');
-  const [videoDuration, setVideoDuration] = useState('');
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [dubbingSpeed, setDubbingSpeed] = useState(DEFAULT_DUBBING_PARAMS.speed);
-  const [dubbingPitch, setDubbingPitch] = useState(DEFAULT_DUBBING_PARAMS.pitch);
-  const [dubbingVolume, setDubbingVolume] = useState(DEFAULT_DUBBING_PARAMS.volume);
+  const [ratio, setRatio] = useState(initialDraft?.ratio ?? resolveImageDefaults(creationParams || {}).ratio);
+  const [resolution, setResolution] = useState(initialDraft?.resolution ?? resolveImageDefaults(creationParams || {}).resolution);
+  const [count, setCount] = useState(initialDraft?.count ?? resolveImageDefaults(creationParams || {}).count);
+  // A historical prefill is already known when the scoped composer mounts. Start in
+  // its mode so the file hook cannot schedule cleanup using the previous draft mode.
+  const [refMode, setRefMode] = useState((prefillVersion && prefillData?.refMode) || initialDraft?.refMode || resolveVideoDefaults(creationParams || {}, '').refMode);
+  const [videoRatio, setVideoRatio] = useState(initialDraft?.videoRatio ?? resolveVideoDefaults(creationParams || {}, '').videoRatio);
+  const [videoResolution, setVideoResolution] = useState(initialDraft?.videoResolution ?? resolveVideoDefaults(creationParams || {}, '').videoResolution);
+  const [videoDuration, setVideoDuration] = useState(initialDraft?.videoDuration ?? resolveVideoDefaults(creationParams || {}, '').videoDuration);
+  const [soundEnabled, setSoundEnabled] = useState(initialDraft?.soundEnabled ?? true);
+  const [dubbingSpeed, setDubbingSpeed] = useState(initialDraft?.dubbingSpeed ?? DEFAULT_DUBBING_PARAMS.speed);
+  const [dubbingPitch, setDubbingPitch] = useState(initialDraft?.dubbingPitch ?? DEFAULT_DUBBING_PARAMS.pitch);
+  const [dubbingVolume, setDubbingVolume] = useState(initialDraft?.dubbingVolume ?? DEFAULT_DUBBING_PARAMS.volume);
   const currentRefModeRef = useRef('');
+  const initialParamsRef = useRef(creationParams);
 
   useEffect(() => {
     currentRefModeRef.current = refMode;
@@ -138,6 +142,11 @@ export function useCreationParamsState({
 
   useEffect(() => {
     if (!creationParams) return;
+    // A scoped composer mounts only after its model and draft are loaded. Its restore effect
+    // owns the first parameter values; model changes after mount still apply normal defaults.
+    if (initialDraft && initialParamsRef.current === creationParams) {
+      return;
+    }
 
     const timer = setTimeout(() => {
       if (genType === 'image') {
@@ -156,7 +165,7 @@ export function useCreationParamsState({
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [creationParams, genType]);
+  }, [creationParams, genType, initialDraft]);
 
   // prefillVersion 是外部约定的唯一触发信号，避免对象重建时覆盖用户正在编辑的参数。
   useEffect(() => {

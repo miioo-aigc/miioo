@@ -1,17 +1,21 @@
+import CreationAudioPlayButton from './CreationAudioPlayButton';
+import CreationAudioSpeedModal from './CreationAudioSpeedModal';
+import CreationAudioTrimModal from './CreationAudioTrimModal';
 /**
  * @file CreationAudioResultCard.jsx
  * @structure-index
+ * 2026-12-04：卡片与详情接入整段音频变速弹窗。
  * 2026-11-02：资产库可关闭左侧选择框的内容留白，仅移动选择框。
  * 2026-11-02：画布资产复用展示与播放，支持管理操作插槽及隐藏收藏和内置选择框。
  * 2026-10-26：音频播放等待不显示像素加载与占位；失败刷新及继续播放保留图标。
  * 2026-10-23 媒体等待、失败及一次联网重载；恢复后点击播放。
  *
  * ─── 状态层 ─────────────────────────────────────────────────────
- *   hovered / playing / starAnim / confirmDelete                 悬停、播放、收藏动画和删除确认状态
+ *   hovered / playing                 悬停和共享播放状态
  *   playback                                                     共享播放器状态与当前归属
  *
  * ─── 展示层 ────────────────────────────────────────────────────
- *   CreationAudioResultCard                                      配音结果卡、波形、收藏、批量选择和媒体操作
+ *   CreationAudioResultCard                                      配音结果卡、真实波形、批量选择和统一工具栏
  *   CreationCardActionButton                                    下载/删除悬浮操作及提示
  *
  * ─── 副作用 ────────────────────────────────────────────────────
@@ -42,11 +46,13 @@
 import { useEffect, useRef, useState } from 'react';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
 import Checkbox from '../Checkbox';
-import ConfirmDialog from '../ConfirmDialog';
+import CreationAudioEditIcon from './CreationAudioEditIcon';
+import CreationCardToolbar from './CreationCardToolbar';
+import { showGlobalToast } from '../../stores/toastStore';
 import LoadingAnimation from '../LoadingAnimation';
 import CreationCardActionButton from './CreationCardActionButton';
-import CreationDubbingPromptPreview from './CreationDubbingPromptPreview';
-import { DeleteIcon, FavoriteIcon } from '../ui';
+import CreationAudioTrack from './CreationAudioTrack';
+
 import {
   getVoicePreviewState,
   retryVoicePreview,
@@ -56,12 +62,7 @@ import {
 } from '../../utils/voicePreviewPlayer';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
-const WAVEFORM_HEIGHTS = [
-  14, 20, 11, 18, 24, 16, 22, 10, 19, 15,
-  23, 12, 17, 21, 13, 18, 11, 20, 15, 22,
-  13, 18, 10, 21, 16, 23, 12, 19, 14, 20,
-  11, 22, 17, 15, 24, 13, 18, 10, 21, 16,
-];
+
 
 export default function CreationAudioResultCard({
   id = '',
@@ -70,9 +71,10 @@ export default function CreationAudioResultCard({
   status,
   audioUrl,
   prompt,
-  advancedEnabled = false,
   onDownload,
-  onDelete,
+  onTrim,
+  onSpeed,
+  onSaveToAsset,
   onCardClick,
   batchMode = false,
   isSelected = false,
@@ -80,25 +82,21 @@ export default function CreationAudioResultCard({
   selectionDisabled = false,
   selectionCheckboxPosition = 'right',
   reserveSelectionSpace = true,
-  favorited = false,
-  onToggleFavorite,
-  showFavorite = true,
   showSelection = true,
   actions,
   actionsWidth = 56,
   height,
   aspectRatio = '16/9',
   overlayActions = false,
-  fillWaveform = false,
   retainUnavailableLayout = false,
   bordered = false,
   cardDraggable = false,
   onCardDragStart,
 }) {
   const [hovered, setHovered] = useState(false);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [speedOpen, setSpeedOpen] = useState(false);
   const [playback, setPlayback] = useState(() => getVoicePreviewState());
-  const [starAnim, setStarAnim] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const suppressCardDrag = useRef(false);
   const isDone = status === 'done' && audioUrl;
   const showAudioLayout = isDone || (retainUnavailableLayout && status === 'done');
@@ -106,12 +104,6 @@ export default function CreationAudioResultCard({
   const media = playback.key === audioKey ? playback : { status: 'idle' };
   const playing = media.status === 'playing';
 
-  function handleStarClick(e) {
-    e.stopPropagation();
-    setStarAnim(true);
-    setTimeout(() => setStarAnim(false), 300);
-    onToggleFavorite?.();
-  }
 
   useEffect(() => subscribeVoicePreviewState(setPlayback), []);
 
@@ -138,6 +130,8 @@ export default function CreationAudioResultCard({
 
   return (
     <>
+      {speedOpen && <CreationAudioSpeedModal onSave={onSpeed} url={audioUrl} onClose={() => setSpeedOpen(false)} />}
+      {trimOpen && <CreationAudioTrimModal onSave={onTrim} url={audioUrl} onClose={() => setTrimOpen(false)} />}
       <div
         data-canvas-audio-drag-handle={cardDraggable ? 'true' : undefined}
         draggable={cardDraggable || undefined}
@@ -145,7 +139,7 @@ export default function CreationAudioResultCard({
         onPointerDownCapture={cardDraggable ? (event) => {
           suppressCardDrag.current = Boolean(event.target.closest?.('button, a, input, textarea, select, [data-canvas-card-no-drag="true"]'));
         } : undefined}
-        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? `1px solid ${hovered ? '#FFFFFF26' : '#FFFFFF14'}` : undefined, boxSizing: bordered ? 'border-box' : undefined, overflow: 'hidden', backgroundColor: hovered ? '#242424' : '#1A1A1A', transition: 'background-color 0.15s, border-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
+        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? '1px solid #FFFFFF14' : undefined, boxSizing: 'border-box', overflow: 'hidden', background: showAudioLayout ? 'radial-gradient(ellipse at 75% 20%, rgba(45,195,225,0.18), transparent 65%), linear-gradient(135deg, #18242c, #15191f 65%, #1b202d)' : '#1A1A1A', boxShadow: showAudioLayout ? 'inset 0 0 0 1px rgba(103,211,229,0.12)' : 'none', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {
@@ -158,61 +152,31 @@ export default function CreationAudioResultCard({
             <LoadingAnimation width={88} />
           </div>
         ) : showAudioLayout ? (
-          <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px', padding: batchMode && selectionCheckboxPosition === 'left' && reserveSelectionSpace ? '36px 16px 16px' : '16px', boxSizing: 'border-box' }}>
+          <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: '12px', padding: batchMode && selectionCheckboxPosition === 'left' && reserveSelectionSpace ? '36px 16px 16px' : '16px', boxSizing: 'border-box' }}>
             <MediaLoadStatus visual showLoading={false} {...media} overlay={false} onPause={handlePlayClick} onRetry={() => retryVoicePreview(audioKey)} onPlay={handlePlayClick} />
-            <CreationDubbingPromptPreview
-              prompt={prompt}
-              advancedEnabled={advancedEnabled}
-              title={prompt || ''}
-              style={{ width: '100%', minHeight: 0, flex: 1, overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, fontSize: '14px', lineHeight: '150%', color: '#FFFFFF99' }}
-            />
             {!isDone && <span style={{ fontSize: '12px', color: '#FFFFFF66' }}>音频暂不可播放</span>}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', paddingRight: !overlayActions && !batchMode && (actions !== null || (actions === undefined && hovered)) ? `${actionsWidth}px` : 0, boxSizing: 'border-box', flexShrink: 0 }}>
-              <button
-                type="button"
-                disabled={!isDone}
-                title={!isDone ? '音频暂不可播放' : undefined}
-                aria-label={!isDone ? '音频暂不可播放' : media.status === 'loading' ? '取消加载' : playing ? '暂停播放' : '播放配音'}
-                onClick={handlePlayClick}
-                style={{ width: '32px', height: '32px', borderRadius: '50%', border: 'none', opacity: isDone ? 1 : 0.4, backgroundColor: '#2DC3E1', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isDone ? 'pointer' : 'not-allowed', padding: 0, flexShrink: 0 }}
-              >
-                {playing ? (
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="6" y="4" width="3" height="12" rx="1" fill="#FFFFFF" /><rect x="11" y="4" width="3" height="12" rx="1" fill="#FFFFFF" /></svg>
-                ) : (
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 4L16 10L7 16V4Z" fill="#FFFFFF" /></svg>
-                )}
-              </button>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '2px', height: '24px', flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                {isDone && WAVEFORM_HEIGHTS.map((height, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      width: '3px',
-                      flexShrink: fillWaveform ? 1 : 0,
-                      flexGrow: fillWaveform ? 1 : 0,
-                      minWidth: fillWaveform ? 0 : undefined,
-                      borderRadius: '2px',
-                      backgroundColor: '#2DC3E180',
-                      opacity: 0.4,
-                      height: `${height}px`,
-                      transformOrigin: 'center',
-                      animationName: playing ? 'creation-audio-waveform' : 'none',
-                      animationDuration: '0.8s',
-                      animationTimingFunction: 'ease-in-out',
-                      animationIterationCount: 'infinite',
-                      animationDelay: playing ? `${(i % 6) * 0.08}s` : '0s',
-                      transition: 'opacity 0.2s',
-                    }}
-                  />
-                ))}
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', height: '56px', paddingRight: actions && !overlayActions && !batchMode ? `${actionsWidth}px` : 0, boxSizing: 'border-box', flexShrink: 0 }}>
+              <CreationAudioPlayButton playing={playing} disabled={!isDone} onClick={handlePlayClick} />
+              {isDone && <CreationAudioTrack key={audioUrl} url={audioUrl} playing={playing} playbackKey={audioKey} />}
             </div>
           </div>
         ) : (
           <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ color: '#FFFFFF33', fontSize: '12px', fontFamily: FONT }}>生成失败</span>
+            <span style={{ color: '#FFFFFF99', fontSize: '12px', fontFamily: FONT }}>生成失败</span>
           </div>
         )}
+
+        {hovered && isDone && !batchMode && <button type="button" aria-label="保存到资产" onClick={(event) => {
+          event.stopPropagation();
+          if (onSaveToAsset) onSaveToAsset();
+          else showGlobalToast('保存到资产接口尚未接入', 'info');
+        }} className="absolute right-[8px] top-[8px] flex h-[32px] cursor-pointer items-center gap-[8px] rounded-[6px] border-0 bg-black/60 px-[10px] text-[12px] text-white/80 hover:bg-black/80 hover:text-white">
+          <svg aria-hidden="true" viewBox="0 0 18 18" width="16" height="16" xmlns="http://www.w3.org/2000/svg">
+  <path transform="matrix(1 0 0 1 1 2)" d="M0.000 2.000C0.000 2.000 0.000 12.000 0.000 12.000C0.000 12.530 0.211 13.039 0.586 13.414C0.961 13.789 1.470 14.000 2.000 14.000C2.000 14.000 14.000 14.000 14.000 14.000C15.105 14.000 16.000 13.105 16.000 12.000C16.000 12.000 16.000 5.289 16.000 5.289C16.000 4.202 15.131 3.314 14.044 3.290C14.044 3.290 9.734 3.194 9.734 3.194C8.978 3.177 8.295 2.735 7.971 2.051C7.971 2.051 7.542 1.144 7.542 1.144C7.211 0.445 6.507 0.000 5.734 0.000C5.734 0.000 2.000 0.000 2.000 0.000C1.470 -0.000 0.961 0.211 0.586 0.586C0.211 0.961 0.000 1.470 0.000 2.000Z" vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  <path transform="matrix(1 0 0 1 5.375 10.625)" d="M0.000 0.000C0.000 0.000 7.250 0.000 7.250 0.000" vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+</svg>
+          保存到资产
+        </button>}
 
         {showSelection && batchMode && showAudioLayout && (
           <div style={{ position: 'absolute', top: '8px', [selectionCheckboxPosition === 'left' ? 'left' : 'right']: '8px', zIndex: 1 }}>
@@ -220,45 +184,15 @@ export default function CreationAudioResultCard({
           </div>
         )}
 
-        {showFavorite && isDone && !batchMode && (hovered || favorited) && (
-          <button
-            type="button"
-            onClick={handleStarClick}
-            aria-label={favorited ? '取消收藏' : '收藏配音'}
-            style={{ position: 'absolute', top: '8px', right: '8px', width: '24px', height: '24px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000080', border: 'none', cursor: 'pointer', transform: starAnim ? 'scale(1.4)' : 'scale(1)', transition: 'transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1)', zIndex: 1 }}
-          >
-            <FavoriteIcon filled={favorited} />
-          </button>
-        )}
 
-        {actions !== undefined ? (!batchMode && actions) : hovered && isDone && !batchMode && (
-          <>
-            <div style={{ position: 'absolute', bottom: '20px', right: '8px', display: 'flex', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
-              <CreationCardActionButton
-                tooltip="下载"
-                onClick={onDownload}
-                icon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8.003 11.3V2" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" /><path d="M4 7.333L8 11.333L12 7.333" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" /><path d="M4 14H12" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-              />
-              <CreationCardActionButton
-                tooltip="删除"
-                onClick={() => setConfirmDelete(true)}
-                icon={<DeleteIcon size={16} color="#FFFFFF" />}
-              />
-            </div>
-          </>
-        )}
+        {actions !== undefined ? (!batchMode && actions) : isDone && !batchMode && <CreationCardToolbar visible={hovered}>
+          {['截取', '变速'].map((label) => <CreationCardActionButton key={label} integrated tooltip={label} icon={<CreationAudioEditIcon label={label} />} onClick={() => { if (label === '截取') { stopVoicePreview(); setTrimOpen(true); } else { stopVoicePreview(); setSpeedOpen(true); } }} />)}
+          <CreationCardActionButton integrated tooltip="下载" onClick={onDownload} icon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v9M4 7l4 4 4-4M4 14h8" /></svg>} />
+        </CreationCardToolbar>}
+
       </div>
 
-      {confirmDelete && (
-        <ConfirmDialog
-          title="确认删除"
-          description="删除后无法恢复，确定要删除这段配音吗？"
-          confirmText="删除"
-          onConfirm={() => { setConfirmDelete(false); onDelete?.(); }}
-          onCancel={() => setConfirmDelete(false)}
-          zIndex={1100}
-        />
-      )}
+
     </>
   );
 }

@@ -29,7 +29,7 @@ export default function VideoEditComparison({ children, submission, onRetry }) {
       <span className="edit-comparison-label">生成结果</span>
       {busy && <div className="edit-comparison-message is-overlay" role="status" aria-label="生成处理中"><LoadingAnimation width={88} /></div>}
       {!busy && error && <div className="edit-comparison-message is-overlay" role="alert"><span>{error}</span>
-        {pending?.accepted && <Button size="small" onClick={onRetry}>继续读取结果</Button>}
+        {pending && <Button size="small" onClick={onRetry}>{pending.accepted ? '继续读取结果' : '重试原请求'}</Button>}
       </div>}
     </div>
   </div>;

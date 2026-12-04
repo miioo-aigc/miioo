@@ -1,7 +1,7 @@
 export const EDIT_MODE_LABELS = Object.freeze({
   multi_angle: '多机位', inpaint: '局部重绘', erase: '消除笔', upscale: '智能超清',
   outpaint: '扩图', crop: '裁剪', flip: '翻转', subtitle_remove: '去字幕',
-  frame_extract: '选帧', trim: '剪辑',
+  frame_extract: '选帧', trim: '剪辑', audio_trim: '截取', audio_speed: '变速',
 });
 
 export function validateExpansion(options) {

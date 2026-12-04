@@ -19,9 +19,7 @@
  *   2026-08-14  非批量模式下新增可选的「仅显示收藏」过滤开关，仅创作资产传入
  */
 
-import { useState } from 'react';
 import { Move } from 'lucide-react';
-import Checkbox from '../Checkbox';
 import { Button, DeleteIcon } from '../ui';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -75,30 +73,6 @@ function ToolbarLabel({ children }) {
   return <span style={{ fontFamily: FONT, fontSize: '14px', whiteSpace: 'nowrap' }}>{children}</span>;
 }
 
-function FavoriteFilterToggle({ checked, onToggle }) {
-  const [hovered, setHovered] = useState(false);
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onToggle}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onToggle();
-        }
-      }}
-      style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', flexShrink: 0, height: '36px', paddingLeft: '8px', paddingRight: '8px', borderRadius: '8px' }}
-    >
-      <Checkbox checked={checked} hovered={hovered} />
-      <span style={{ fontFamily: FONT, fontSize: '13px', lineHeight: '18px', color: '#FFFFFF', whiteSpace: 'nowrap' }}>仅显示收藏</span>
-    </div>
-  );
-}
-
 export default function AssetsBatchToolbar({
   batchMode,
   selectedCount = 0,
@@ -117,15 +91,10 @@ export default function AssetsBatchToolbar({
   moveTitle,
   allSelected = false,
   embedded = false,
-  favoritesOnly = false,
-  onToggleFavoritesOnly,
 }) {
   if (!batchMode) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: embedded ? 0 : 24, paddingRight: embedded ? 0 : 24, height: embedded ? 36 : 48, flexShrink: 0 }}>
-        {typeof onToggleFavoritesOnly === 'function' && (
-          <FavoriteFilterToggle checked={favoritesOnly} onToggle={onToggleFavoritesOnly} />
-        )}
         <Button variant="secondary" size="large" icon={<BatchModeIcon />} disabled={disabled} onClick={onEnterBatch} style={{ fontFamily: FONT }}>
           批量操作
         </Button>

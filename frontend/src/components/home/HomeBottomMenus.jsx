@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import wechatQR from '../../assets/wechat.jpg';
+import customerServiceQR from '../../assets/customer-service-qr.svg';
 import bizQrCodeImg from '../../assets/biz-qr-code.png';
 
 function MenuPopupItem({ label, onClick, showExternalIcon = false }) {
@@ -47,12 +48,31 @@ const BIZ_QR_CODE_URL = bizQrCodeImg;
 
 const CREATION_MANUAL_URL = 'https://gcn0je6sgrhe.feishu.cn/wiki/QaKLwOx0ii2qWakn4cXcybbMnrf?from=from_copylink';
 
-function QRCodePopup({ anchorLeft }) {
+function QRCodePopup({ anchorLeft, anchorTop }) {
+  const popupRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const popup = popupRef.current;
+    if (!popup || anchorTop == null) return;
+    const height = popup.offsetHeight;
+    const top = Math.min(anchorTop - height / 2, window.innerHeight - 24 - height);
+    popup.style.top = String(top) + 'px';
+    popup.style.bottom = 'auto';
+  }, [anchorTop]);
+
   return (
-    <div className="qr-popup" style={{ left: anchorLeft ?? 40, bottom: 24, translate: '0 -50%' }} role="dialog" aria-label="官方社群二维码">
+    <div ref={popupRef} className="qr-popup" style={{ left: anchorLeft ?? 40, bottom: 24 }} role="dialog" aria-label="官方社群二维码">
+      <div className="flex items-start gap-[16px]">
+        <div className="flex flex-col items-center gap-[9px]">
       <div className="qr-popup-code" style={{ backgroundImage: `url(${COMMUNITY_QR_CODE_URL})` }} />
       <div className="qr-popup-caption font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif]">
         扫码加入用户交流群
+      </div>
+        </div>
+        <div className="flex flex-col items-center gap-[9px]">
+          <img src={customerServiceQR} width="120" height="120" alt="客服二维码" className="shrink-0 object-contain bg-white" />
+          <div className="qr-popup-caption">扫码添加客服</div>
+        </div>
       </div>
     </div>
   );

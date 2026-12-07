@@ -14,6 +14,27 @@ function media() {
 }
 const window = { start: 0, end: 10, seg: { type: 'audio', sourceUrl: 'test.mp3', offset: 0, speed: 1 } };
 
+test('预加载视频定位裁切起点，缓冲未就绪也不阻塞当前片段或偷跑', () => {
+  const clock = new PreviewMediaClock();
+  const current = media();
+  const upcoming = media();
+  upcoming.readyState = 1;
+  const nextWindow = { start: 10, end: 20, seg: { type: 'video', sourceUrl: 'test.mp3', offset: 4, speed: 1 } };
+  clock.register('current', current, window, true, true, () => 0);
+  const release = clock.register('next', upcoming, nextWindow, false, false, () => 10);
+  assert.equal(upcoming.currentTime, 4);
+  assert.equal(upcoming.plays, 0);
+  clock.require(['current']);
+  clock.tick(0, 0.1, 100, 10);
+  assert.equal(clock.blocked, false);
+  assert.equal(upcoming.paused, true);
+  release();
+  upcoming.readyState = 4;
+  clock.register('next', upcoming, nextWindow, false, true, () => 10);
+  assert.equal(upcoming.currentTime, 4);
+  assert.equal(upcoming.plays, 1);
+});
+
 test('尚未注册的预览和外部加载门控冻结指针与声音，取消播放后不会自动续播', async () => {
   const clock = new PreviewMediaClock();
   const audio = media();

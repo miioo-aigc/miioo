@@ -3,13 +3,12 @@ import { useCompositionMediaSource } from './UseCompositionMediaSource';
 import { useVideoPreview } from './UseVideoPreview';
 import { useCompositionEditorStore } from '../../stores/compositionEditorStore';
 
-/** 单个时间线上活跃的图片/视频层，源尺寸决定真实素材外框。 */
-export default function CompositionVisualItem({ window, quality, original, refreshOriginal, rect, clipBounds, playing, clock, seekEpoch, settings, outputVolume, onStatus, onImageStatus }) {
+/** 活跃或预加载的图片/视频层；非活跃层隐藏、静音并定位到裁切起点。 */
+export default function CompositionVisualItem({ window, active = true, quality, original, refreshOriginal, rect, clipBounds, playing, clock, seekEpoch, settings, outputVolume, onStatus, onImageStatus }) {
   const { seg } = window;
   const { start, end } = window;
   const { offset, duration, speed } = seg;
-  const active = true;
-  const compressed = useVideoPreview(seg.type === 'video' && active && quality !== 'original' ? seg.assetId : null);
+  const compressed = useVideoPreview(seg.type === 'video' && quality !== 'original' ? seg.assetId : null);
   const [originalError, setOriginalError] = useState(null);
   const [originalRetry, setOriginalRetry] = useState(0);
   const originalMedia = useCompositionMediaSource(quality === 'original' ? original?.url : null, originalRetry);
@@ -37,16 +36,15 @@ export default function CompositionVisualItem({ window, quality, original, refre
   useEffect(() => {
     const ratio = video.data?.source?.display_aspect_ratio;
     if (ratio) useCompositionEditorStore.getState().reportSourceRatio(seg.id, ratio.num / ratio.den);
-    if (seg.type === 'video' && active) onStatus(seg.id, { status: video.status, playable: video.status === 'ready' && (videoRef.current?.ended || videoRef.current?.readyState >= 3) && !videoRef.current?.seeking, data: video.data, retry: video.retry, error: video.error });
-    else if (seg.type === 'video') onStatus(seg.id, null);
+    if (seg.type === 'video') onStatus(seg.id, { status: video.status, playable: video.status === 'ready' && (videoRef.current?.ended || videoRef.current?.readyState >= 3) && !videoRef.current?.seeking, data: video.data, retry: video.retry, error: video.error });
   }, [seg.id, seg.type, active, video.status, video.data, video.error, video.retry, onStatus]);
   useEffect(() => {
     const el = videoRef.current;
     if (!el || seg.type !== 'video' || video.status !== 'ready') return;
     const mediaWindow = { start, end, seg: { type: 'video', offset, duration, speed, sourceUrl: video.data.preview.url } };
-    return clock.register('video-' + seg.id, el, mediaWindow, false, playing,
-      () => useCompositionEditorStore.getState().cursor, video.mediaError);
-  }, [seg.id, seg.type, start, end, video.status, video.data, video.mediaError, offset, duration, speed, clock, playing, seekEpoch]);
+    return clock.register('video-' + seg.id, el, mediaWindow, false, playing && active,
+      () => active ? useCompositionEditorStore.getState().cursor : start, video.mediaError);
+  }, [seg.id, seg.type, start, end, video.status, video.data, video.mediaError, offset, duration, speed, clock, playing, active, seekEpoch]);
   useEffect(() => {
     if (videoRef.current) videoRef.current.volume = Math.max(0, Math.min(1, (settings?.volume ?? 1) * outputVolume));
   }, [settings?.volume, outputVolume, video.status]);
@@ -58,14 +56,14 @@ export default function CompositionVisualItem({ window, quality, original, refre
     }, 60000);
     return () => clearTimeout(bufferTimer.current);
   }, [video.status, reportMediaError]);
-  const style = { position: 'absolute', left: rect?.x ?? 0, top: rect?.y ?? 0, width: rect?.width ?? '100%', height: rect?.height ?? '100%', zIndex: rect?.zIndex ?? 1, pointerEvents: 'none', overflow: 'hidden' };
+  const style = { position: 'absolute', visibility: active ? 'visible' : 'hidden', left: rect?.x ?? 0, top: rect?.y ?? 0, width: rect?.width ?? '100%', height: rect?.height ?? '100%', zIndex: rect?.zIndex ?? 1, pointerEvents: 'none', overflow: 'hidden' };
   if (rect && clipBounds) style.clipPath = `inset(${Math.max(0, -rect.y)}px ${Math.max(0, rect.x + rect.width - clipBounds.width)}px ${Math.max(0, rect.y + rect.height - clipBounds.height)}px ${Math.max(0, -rect.x)}px)`;
-  if (seg.type === 'video' && active) {
+  if (seg.type === 'video') {
     const poster = seg.posterUrl || seg.thumbnailUrl;
     return <div style={style}>
       {poster && <img src={poster} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }} />}
       {video.status === 'ready' && <video ref={videoRef} src={video.data.preview.url} poster={poster || undefined} preload="auto" playsInline
-        muted={settings?.hidden || (settings?.volume ?? 1) <= 0 || outputVolume <= 0 || seg.hasAudio === false}
+        muted={!active || settings?.hidden || (settings?.volume ?? 1) <= 0 || outputVolume <= 0 || seg.hasAudio === false}
         onLoadedMetadata={event => {
           if (quality === 'original' && event.currentTarget.videoWidth > 0) setOriginalRatio({ num: event.currentTarget.videoWidth, den: event.currentTarget.videoHeight });
         }}

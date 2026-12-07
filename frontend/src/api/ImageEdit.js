@@ -57,7 +57,7 @@ export async function apiSubmitImageEdit(source, options = {}) {
     if (!['2K', '3K', '4K'].includes(options.target_resolution)) throw new Error('请选择有效的超清画质');
     return request(`${path}/upscale`, {
       resolution: options.target_resolution,
-      model: 'doubao-seedream-5.0-lite',
+      model: 'gpt-image-2',
       ...(options.canvas_id ? { canvas_id: options.canvas_id } : {}),
     });
   }

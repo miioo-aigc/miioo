@@ -22,7 +22,7 @@
  *   BG_VIDEOS                                                   components/home/HomeNavigationConfig.jsx
  *
  * ─── 原子 UI 组件 ────────────────────────────────────────────────
- *   HomeSloganText / StartCreationButton / HomeLogo / HomeBackground / HomeHeader components/home
+ *   HomeSloganText / HomeLogo / HomeBackground / HomeHeader components/home
  *   QRCodePopup / MoreOptionsMenu                                components/home/HomeBottomMenus.jsx
  *   CreationManualButton / LoginButton                          components/home/HomeHeaderActions.jsx
  *   WorkflowHeadbar / ApiConfigBubble / HomeNavigationRail      components/home/
@@ -144,7 +144,6 @@ import { clearCreationDrafts } from '../components/creation/CreationDraftStorage
 import { BG_VIDEOS, NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../components/home/HomeNavigationConfig';
 import {
   HomeSloganText,
-  StartCreationButton,
   MoreOptionsMenu,
   WorkflowHeadbar,
   ApiConfigBubble,
@@ -2010,13 +2009,7 @@ export default function Home({ onGoToAdmin }) {
               if (activeProject?.id) loadProjectDetails(activeProject.id);
             }}>
             {activeKey === 'home' && (
-              <>
-                <HomeSloganText />
-                <StartCreationButton onClick={() => {
-                  if (!isLoggedIn) { setLoginOpen(true); return; }
-                  setNewProjectOpen(true);
-                }} />
-              </>
+              <HomeSloganText />
             )}
             {activeKey === 'canvas' && (
               <ProjectList

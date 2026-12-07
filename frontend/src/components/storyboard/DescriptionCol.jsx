@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EditableText as StoryboardEditableText } from './TextEditCol';
+import { getParamMenuScrollStyle } from './StoryboardParamMenu';
 
 // ─── 参数下拉选择器 ───────────────────────────────────────────────────────────
 
@@ -23,6 +24,8 @@ const PARAM_LABELS = {
 function ParamSelect({ field, value, options, onChange, onClose, triggerRef, onPointerEnter, onPointerLeave }) {
   const ref = useRef(null);
   const [pos, setPos] = useState({ top: 0, left: 0, visibility: 'hidden' });
+  const resolvedOptions = options?.length ? options : PARAM_OPTIONS[field] || [];
+  const scrollStyle = getParamMenuScrollStyle(resolvedOptions.length);
 
   // 依赖触发器变化重新测量弹层位置；ref.current 的高度在首次渲染后可读取。
   useEffect(() => {
@@ -63,9 +66,11 @@ function ParamSelect({ field, value, options, onChange, onClose, triggerRef, onP
         padding: '4px',
         boxShadow: '0px 4px 16px rgba(0,0,0,0.40)',
         minWidth: '100px',
+        boxSizing: 'border-box',
+        ...scrollStyle,
       }}
     >
-      {(options?.length ? options : PARAM_OPTIONS[field] || []).map((opt) => (
+      {resolvedOptions.map((opt) => (
         <div
           key={opt}
           onMouseDown={(e) => { e.preventDefault(); onChange(opt); }}
@@ -101,6 +106,7 @@ function ParamTrigger({ field, label, value, options, isActive, triggerRef, onTo
   return (
     <div
       ref={(element) => { triggerRef.current = element; }}
+      data-storyboard-row-interactive="true"
       onClick={onToggle}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => { setHov(false); setPressed(false); }}

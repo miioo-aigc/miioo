@@ -50,15 +50,15 @@ for (const quality of ['2K', '3K', '4K']) {
   responses = [{ data: { task_id: 'upscale' } }];
   await api.apiSubmitImageEdit(source, { mode: 'upscale', target_resolution: quality, canvas_id: canvasId });
   assert.equal(calls.at(-1).body.resolution, quality);
-  assert.equal(calls.at(-1).body.model, 'doubao-seedream-5.0-lite');
+  assert.equal(calls.at(-1).body.model, 'gpt-image-2');
   assert.equal(calls.at(-1).body.canvas_id, canvasId);
 }
 responses = [{ data: { task_id: 'expand' } }];
 await api.apiSubmitImageEdit(source, { mode: 'outpaint', ratio: 'original', resolution: '4K', expandOptions: {
   up_expansion_ratio: 0, down_expansion_ratio: 0, left_expansion_ratio: 0.5, right_expansion_ratio: 0.5,
 }, canvas_id: canvasId });
+assert.equal(calls.at(-1).body.model, 'image-kling-v3');
 assert.equal(calls.at(-1).body.generation_mode, 'outpainting');
-assert.equal(calls.at(-1).body.model, 'gpt-image-2');
 assert.equal(Object.keys(calls.at(-1).body.expand_options).length, 4);
 assert.equal(calls.at(-1).body.resolution, undefined);
 assert.equal(calls.at(-1).body.aspect_ratio, undefined);

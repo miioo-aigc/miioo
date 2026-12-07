@@ -57,7 +57,7 @@ export async function apiSubmitImageEdit(source, options = {}) {
     if (!['2K', '3K', '4K'].includes(options.target_resolution)) throw new Error('请选择有效的超清画质');
     return request(`${path}/upscale`, {
       resolution: options.target_resolution,
-      model: 'doubao-seedream-5.0-lite',
+      model: 'gpt-image-2',
       ...(options.canvas_id ? { canvas_id: options.canvas_id } : {}),
     });
   }
@@ -67,7 +67,7 @@ export async function apiSubmitImageEdit(source, options = {}) {
     if (!source.url) throw new Error('未找到可用原图');
     const context = options.business_context || {};
     return request('/api/creation/images/generate', {
-      prompt: options.prompt?.trim() || '', model: 'gpt-image-2', count: 1,
+      prompt: options.prompt?.trim() || '', model: 'image-kling-v3', count: 1,
       generation_mode: 'outpainting',
       expand_options: Object.fromEntries(['up', 'down', 'left', 'right'].map((side) => [`${side}_expansion_ratio`, expansion[`${side}_expansion_ratio`]])),
       reference_images: [source.url],

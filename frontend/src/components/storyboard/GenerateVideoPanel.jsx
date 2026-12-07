@@ -82,6 +82,7 @@ import { GenerationModelField, GenerationOptionFields, GenerationReferenceModeFi
 import { VideoSoundToggle } from './VideoGenerationControls';
 import GenerationSubmitButton from './GenerationSubmitButton';
 import { buildVideoPromptMentions } from '../../utils/storyboardPromptBindingRepair';
+import { isManualBlankPromptProtected } from '../../utils/storyboardManualBlank';
 import {
   VIDEO_REFERENCE_MODES,
   getAvailableVideoReferenceModes,
@@ -213,10 +214,14 @@ export default function GenerateVideoPanel({
   // 关闭面板时组件卸载、本地态丢弃，下次打开按 shot 当前字段重新生成初始内容。
   // 手动新增的空白分镜保持空提示词，不代入后端返回的默认内容。
   // 点击「生成分镜视频」时才把当前模式提示词随 onGenerate 传回后端。
-  const initialPrompt = isManualBlank ? '' : (formState?.prompt ?? buildStoryboardPrompt(shot));
+  const initialPrompt = isManualBlankPromptProtected(isManualBlank, formState)
+    ? ''
+    : (formState?.prompt ?? buildStoryboardPrompt(shot));
   const [fullPrompt, setFullPrompt] = useState(initialPrompt);
   const [framePrompt, setFramePrompt] = useState(() => (
-    isManualBlank ? '' : (formState?.frame_prompt ?? stripPromptMentions(initialPrompt))
+    isManualBlankPromptProtected(isManualBlank, formState, 'frame_prompt')
+      ? ''
+      : (formState?.frame_prompt ?? stripPromptMentions(initialPrompt))
   ));
   const promptRef = useRef(null);
   const previousValidatedModelRef = useRef(formState?.model || '');
@@ -238,7 +243,7 @@ export default function GenerateVideoPanel({
   // 页面加载阶段可能会在弹窗挂载后补全主体标签。弹窗不能只读取一次初始值，
   // 否则父级 formState 已经更新，编辑器仍会继续显示打开时的旧提示词。
   useEffect(() => {
-    if (isManualBlank) return;
+    if (isManualBlankPromptProtected(isManualBlank, formState)) return;
     if (fullPromptEditedRef.current) return;
     if (typeof formState?.prompt !== 'string' || formState.prompt === fullPrompt) return;
     const syncTimer = setTimeout(() => setFullPrompt(formState.prompt), 0);
@@ -247,7 +252,7 @@ export default function GenerateVideoPanel({
 
   // 首尾帧提示词来自后端 frame_prompt；旧数据无该字段时沿用初始化回退值。
   useEffect(() => {
-    if (isManualBlank) return;
+    if (isManualBlankPromptProtected(isManualBlank, formState, 'frame_prompt')) return;
     if (framePromptEditedRef.current) return;
     if (typeof formState?.frame_prompt !== 'string' || formState.frame_prompt === framePrompt) return;
     const syncTimer = setTimeout(() => setFramePrompt(formState.frame_prompt), 0);
@@ -300,10 +305,10 @@ export default function GenerateVideoPanel({
       setResolution(formState.resolution || '');
       setDuration(normalizeDurationValue(formState.duration ?? null));
       setSound(formState.sound ?? true);
-      if (!isManualBlank && !fullPromptEditedRef.current && typeof formState.prompt === 'string') {
+      if (!isManualBlankPromptProtected(isManualBlank, formState) && !fullPromptEditedRef.current && typeof formState.prompt === 'string') {
         setFullPrompt(formState.prompt);
       }
-      if (!isManualBlank && !framePromptEditedRef.current && typeof formState.frame_prompt === 'string') {
+      if (!isManualBlankPromptProtected(isManualBlank, formState, 'frame_prompt') && !framePromptEditedRef.current && typeof formState.frame_prompt === 'string') {
         setFramePrompt(formState.frame_prompt);
       }
       // 表单快照只恢复参数和普通参考素材；主体集合始终从当前镜头 mainRefs 获取，
@@ -332,7 +337,9 @@ export default function GenerateVideoPanel({
       duration,
       sound,
       prompt: fullPrompt,
+      prompt_user_edited: fullPromptEditedRef.current || formState?.prompt_user_edited === true,
       frame_prompt: framePrompt,
+      frame_prompt_user_edited: framePromptEditedRef.current || formState?.frame_prompt_user_edited === true,
       video_prompt_mentions: videoPromptMentions,
       refSubjects,
       refImages,
@@ -661,6 +668,10 @@ export default function GenerateVideoPanel({
     if (loading || modelsLoading || !videoModels.some(item => item.value === model)) return;
     const isFrameReference = referenceMode === VIDEO_REFERENCE_MODES.FRAME;
     const activePrompt = isFrameReference ? framePrompt : fullPrompt;
+    if (!activePrompt.trim()) {
+      onShowToast?.('请输入提示词', 'warning');
+      return;
+    }
     const routeImages = [...refSubjects, ...refImages];
     const routeVideos = isFrameReference ? [] : refVideos;
     const routeAudios = isFrameReference ? [] : refAudios;
@@ -950,7 +961,8 @@ export default function GenerateVideoPanel({
         >
           <GenerationSubmitButton
             loading={false}
-            disabled={loading || modelsLoading || !videoModels.some(item => item.value === model)}
+            disabled={loading || modelsLoading || !videoModels.some(item => item.value === model) || !(referenceMode === VIDEO_REFERENCE_MODES.FRAME ? framePrompt : fullPrompt).trim()}
+            disabledReason={!(referenceMode === VIDEO_REFERENCE_MODES.FRAME ? framePrompt : fullPrompt).trim() ? '请输入提示词' : ''}
             label="生成分镜视频"
             type="video"
             onClick={handleGenerate}

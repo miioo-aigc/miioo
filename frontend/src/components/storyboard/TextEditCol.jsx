@@ -67,6 +67,7 @@ function EditableText({ value, onChange, placeholder = '点击编辑…', style 
 
   return (
     <div
+      data-storyboard-row-interactive="true"
       onClick={activate}
       style={{
         flex: 1,

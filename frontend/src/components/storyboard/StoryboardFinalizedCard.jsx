@@ -5,7 +5,7 @@ import { normalizeImageUrl } from '../../utils/imageUrl';
 import StoryboardTimelinePreview from './StoryboardTimelinePreview';
 
 // 2026-11-24：时间轴封面和悬停视频共用持续恢复会话，无刷新按钮。
-export default function StoryboardFinalizedCard({ shot, media, loading = false, cardSize = { width: 240, height: 135 }, selected = false, onSelect, onCreate, onPreview, onDownload }) {
+export default function StoryboardFinalizedCard({ shot, media, loading = false, cardSize = { width: 240, height: 135 }, selected = false, cardRef, onSelect, onCreate, onPreview, onDownload }) {
   const [hovered, setHovered] = useState(false);
   const isVideo = media?.media_type === 'video' || media?.type?.startsWith('video');
   const mediaUrl = media?.url || media?.image_url || media?.imageUrl;
@@ -15,7 +15,7 @@ export default function StoryboardFinalizedCard({ shot, media, loading = false, 
   const hasPreview = Boolean(src);
   const hasMedia = Boolean(mediaUrl || hasPreview || media?.preview_video_url || media?.previewVideoUrl);
   return (
-    <div data-storyboard-finalized-card="true" onClick={onSelect} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ width: `${cardSize.width}px`, height: `${cardSize.height}px`, position: 'relative', flexShrink: 0, overflow: 'hidden', borderRadius: '8px', border: 0, boxShadow: `0 0 0 1px ${selected ? '#2DC3E1' : 'rgba(255,255,255,0.10)'}`, background: hasMedia ? '#101111' : '#242424', cursor: 'pointer', transition: 'border-color 150ms, box-shadow 150ms' }}>
+    <div ref={cardRef} data-storyboard-finalized-card="true" onClick={onSelect} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ width: `${cardSize.width}px`, height: `${cardSize.height}px`, position: 'relative', flexShrink: 0, overflow: 'hidden', borderRadius: '8px', border: 0, boxShadow: `0 0 0 1px ${selected ? '#2DC3E1' : 'rgba(255,255,255,0.10)'}`, background: hasMedia ? '#101111' : '#242424', cursor: 'pointer', transition: 'border-color 150ms, box-shadow 150ms' }}>
       {hasMedia && <StoryboardTimelinePreview media={media} hovered={hovered} />}
       <span style={{ position: 'absolute', top: '6px', left: '12px', padding: '0 8px', borderRadius: '3px', background: '#000000CC', color: '#FFFFFFCC', fontSize: '12px', lineHeight: '20px' }}>{String(shot.number).padStart(2, '0')}</span>
       {hasMedia && <span style={{ position: 'absolute', top: 0, right: 0, padding: '0 10px', background: '#00000080', color: '#FFFFFFCC', fontSize: '12px', lineHeight: '22px' }}>{isVideo ? '视频' : '图片'}</span>}

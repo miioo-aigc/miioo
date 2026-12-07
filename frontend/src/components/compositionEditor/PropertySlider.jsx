@@ -9,7 +9,7 @@ function timeText(value) {
 }
 
 export default function PropertySlider({ label, value, min, max, step = 0.1, sliderStep = step,
-  unit = '秒', disabled = false, hint, onCommit, onChange, sliderProps = {}, inputOnly = false, integer = false, unitInside = true, hideLabel = false, leftAligned = false, inlineSlider = false, compact = false, precision, middleValue }) {
+  sliderMin = min, unit = '秒', disabled = false, hint, onCommit, onChange, sliderProps = {}, inputOnly = false, integer = false, unitInside = true, hideLabel = false, leftAligned = false, inlineSlider = false, compact = false, precision, middleValue }) {
   const id = useId();
   const [draft, setDraft] = useState(null);
   const middleTick = middleValue ?? (min + max) / 2;
@@ -31,6 +31,7 @@ export default function PropertySlider({ label, value, min, max, step = 0.1, sli
     }
     setDraft(null);
   };
+  const changeFromSlider = (next) => onChange(Math.min(max, Math.max(min, next)));
   const move = (direction) => {
     const parsed = draft === null ? value : parse(draft);
     const base = Number.isFinite(parsed) ? parsed : value;
@@ -50,7 +51,7 @@ export default function PropertySlider({ label, value, min, max, step = 0.1, sli
     <div className="flex min-w-0 shrink-0 flex-col gap-[8px]">
       <div className={`flex items-center ${leftAligned ? 'gap-[12px]' : 'justify-between gap-[8px]'}`}>
         <label htmlFor={id} className={hideLabel ? 'sr-only' : `${leftAligned ? 'w-[64px] shrink-0 ' : ''}text-font-size-14 text-text-secondary`}>{label}</label>
-        {inlineSlider && <Slider {...sliderProps} aria-label={`${label}滑轨`} className="min-w-0 flex-1" min={min} max={max} step={sliderStep} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />}
+        {inlineSlider && <Slider {...sliderProps} aria-label={`${label}滑轨`} className="min-w-0 flex-1" min={sliderMin} max={max} step={sliderStep} value={value} disabled={disabled} onChange={(event) => changeFromSlider(Number(event.target.value))} />}
         <div className="flex shrink-0 items-center gap-[8px]">
           <div className={`flex h-[28px] ${compact ? 'w-[112px]' : 'w-[128px]'} items-center overflow-hidden rounded-small border border-stroke-normal bg-neutral-100 focus-within:outline focus-within:outline-brand-main`}>
             {stepButton(-1)}
@@ -74,12 +75,12 @@ export default function PropertySlider({ label, value, min, max, step = 0.1, sli
         </div>
       </div>
       {!inputOnly && <div className="flex flex-col gap-[16px] rounded-medium border border-stroke-normal bg-neutral-100 px-[12px] pb-[10px] pt-[18px]">
-        <Slider {...sliderProps} aria-label={label} min={min} max={max} step={sliderStep}
+        <Slider {...sliderProps} aria-label={label} min={sliderMin} max={max} step={sliderStep}
           value={Math.min(max, Math.max(min, value))} disabled={disabled}
-          onChange={(event) => onChange(Number(event.target.value))} />
+          onChange={(event) => changeFromSlider(Number(event.target.value))} />
         <div className="relative flex justify-between text-font-size-12 text-text-secondary tabular-nums" aria-hidden="true">
-          <span>{format(min)}{unit !== '秒' ? unit : ''}</span>
-          {showMiddleTick && <span className="absolute -translate-x-1/2" style={{ left: ((middleTick - min) / (max - min) * 100) + '%' }}>
+          <span>{format(sliderMin)}{unit !== '秒' ? unit : ''}</span>
+          {showMiddleTick && <span className="absolute left-1/2 -translate-x-1/2">
             {format(middleTick)}{unit !== '秒' ? unit : ''}
           </span>}
           <span>{format(max)}{unit !== '秒' ? unit : ''}</span>

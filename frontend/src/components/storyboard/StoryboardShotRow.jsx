@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import ConfirmDialog from '../ConfirmDialog';
 import { StoryboardShotRowContext } from './StoryboardShotRowContext';
+import { isStoryboardRowInteractiveTarget } from './StoryboardShotRowInteraction';
 
 /**
  * 分镜列表中的单行组合容器。
@@ -43,7 +44,7 @@ export default function StoryboardShotRow({
       <div
         data-storyboard-shot-row="true"
         onClick={(event) => {
-          if (event.target.closest('button, input, textarea, select, [role="button"], [contenteditable="true"]')) return;
+          if (isStoryboardRowInteractiveTarget(event.target)) return;
           onSelect?.();
         }}
         draggable={!isSelectMode}

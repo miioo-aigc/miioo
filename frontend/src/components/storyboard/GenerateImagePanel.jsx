@@ -43,6 +43,7 @@ import { downloadUrlWithFeedback } from '../../utils/downloadFeedback';
 import { getReferenceImagePathKey, normalizeStoryboardImageReferences, normalizeStoryboardReferenceGroups } from '../../utils/referenceMediaAdapter';
 import { getUploadedImageId, getUploadedImageUrl } from '../../utils/storyboardReferenceAdapter';
 import { normalizeStoryboardModelList } from '../../utils/storyboardModelAdapter';
+import { isManualBlankPromptProtected } from '../../utils/storyboardManualBlank';
 import { GenerationModelField, GenerationOptionFields } from './GenerationParamsFields';
 import GenerationSubmitButton from './GenerationSubmitButton';
 import ReferenceImageField from './ReferenceImageField';
@@ -118,8 +119,9 @@ export default function GenerateImagePanel({
   // 手动新增的空白分镜保持空提示词，不代入后端返回的默认内容。
   // 点击「生成分镜图」时才把 prompt 随 onGenerate 传回后端。
   const [prompt, setPrompt] = useState(() => (
-    isManualBlank ? '' : (formState?.prompt ?? buildStoryboardPrompt(shot))
+    isManualBlankPromptProtected(isManualBlank, formState) ? '' : (formState?.prompt ?? buildStoryboardPrompt(shot))
   ));
+  const [promptUserEdited, setPromptUserEdited] = useState(() => formState?.prompt_user_edited === true);
   const [refImages, setRefImages] = useState(() => {
     const shotReferences = [];
     // 添加主体参考图——为项目主体补全 url/name（否则标签丢失 type 会变紫色）
@@ -155,7 +157,8 @@ export default function GenerateImagePanel({
     const restoreTimer = setTimeout(() => {
       setModel(restoredFormState.model || '');
       setResolution(restoredFormState.resolution || '');
-      if (!isManualBlank && typeof restoredFormState.prompt === 'string') setPrompt(restoredFormState.prompt);
+      if (!isManualBlankPromptProtected(isManualBlank, restoredFormState) && typeof restoredFormState.prompt === 'string') setPrompt(restoredFormState.prompt);
+      setPromptUserEdited(restoredFormState.prompt_user_edited === true);
       setRefImages(normalizeStoryboardImageReferences({
         subjects: mainRefs,
         images: restoredFormState.refImages,
@@ -167,8 +170,8 @@ export default function GenerateImagePanel({
 
   useEffect(() => {
     if (!formStateHydratedRef.current) return;
-    onFormStateChange?.({ model, resolution, prompt, refImages });
-  }, [model, resolution, prompt, refImages, onFormStateChange]);
+    onFormStateChange?.({ model, resolution, prompt, prompt_user_edited: promptUserEdited, refImages });
+  }, [model, resolution, prompt, promptUserEdited, refImages, onFormStateChange]);
 
   // 获取当前模型支持的分辨率（从后端 capabilities 派生）
   const currentModel = useMemo(() => modelList.find(m => m.value === model), [model, modelList]);
@@ -280,6 +283,10 @@ export default function GenerateImagePanel({
 
   async function handleGenerate() {
     if (loading || modelsLoading || !modelList.some(item => item.value === model)) return;
+    if (!prompt.trim()) {
+      onShowToast?.('请输入提示词', 'warning');
+      return;
+    }
     setLoading(true);
     const placeholder = `pending-${Date.now()}`;
     const refImagesSnapshot = refImages.map(r => ({ url: r.url, fileUrl: r.url }));
@@ -355,7 +362,7 @@ export default function GenerateImagePanel({
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           {/* 左侧表单 */}
           <div style={{ display: 'flex', flexDirection: 'column', width: embedded ? '457px' : '419px', flexShrink: 0, padding: embedded ? '16px 16px 80px 24px' : '8px 12px 80px 24px', gap: '20px', overflowY: 'auto', boxSizing: 'border-box' }}>
-            <PanelPromptInput value={prompt} onChange={setPrompt} referenceItems={imageReferenceItems} />
+            <PanelPromptInput value={prompt} onChange={(value) => { setPromptUserEdited(true); setPrompt(value); }} referenceItems={imageReferenceItems} />
             <ModelReadStatus loading={modelsLoading} error={modelsError} empty={!modelList.length} onRetry={retryModels} />
             <GenerationModelField
               value={modelsLoading ? '加载中...' : (modelList.find(m => m.value === model)?.label || '请选择')}
@@ -451,7 +458,8 @@ export default function GenerateImagePanel({
         >
           <GenerationSubmitButton
             loading={false}
-            disabled={loading || modelsLoading || !modelList.some(item => item.value === model)}
+            disabled={loading || modelsLoading || !modelList.some(item => item.value === model) || !prompt.trim()}
+            disabledReason={!prompt.trim() ? '请输入提示词' : ''}
             label="生成分镜图"
             type="image"
             onClick={handleGenerate}

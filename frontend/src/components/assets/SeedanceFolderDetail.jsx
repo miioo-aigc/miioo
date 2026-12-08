@@ -1,5 +1,6 @@
 /**
  * Seedance 素材库文件夹详情。
+ * 2026-12-08：组内素材支持多选下载和删除；未选中时点击查看详情。
  * 负责图片/视频展示和上传入口，数据请求与页面状态由父面板编排。
  * 2026-11-06 本地上传支持多选，onUpload 接收文件数组；保留 CreateCard 242×160px 尺寸及上传菜单。
  */
@@ -7,14 +8,56 @@
 import ListLoading from '../feedback/ListLoading';
 import { useEffect, useRef, useState } from 'react';
 import SeedanceAssetCard from './SeedanceAssetCard';
-import { CreateCard } from '../ui';
+import { CreateCard, DeleteIcon } from '../ui';
+import { Download, RefreshCw } from 'lucide-react';
+import ConfirmDialog from '../ConfirmDialog';
+import { AssetBatchActions, BatchTextAction } from './AssetManagementShared';
+import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
+import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
 import { AssetReadFailure } from './AssetManagementShared';
 import AssetFolderGrid from './AssetFolderGrid';
 import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
-export default function SeedanceFolderDetail({ folder, assets = [], loading = false, error = '', uploading = false, onBack, onUpload, onSelectFromLibrary, onPreview, onDelete, onReauthenticate }) {
+export default function SeedanceFolderDetail({ folder, assets = [], loading = false, error = '', uploading = false, onBack, onUpload, onSelectFromLibrary, onPreview, onDownload, onDelete, onDeleteMany, onReauthenticate, onReauthenticateMany, reauthenticating = false }) {
+  const captureAction = useAssetAsyncScope(folder.id);
+  const [selected, setSelected] = useState(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const selectionAnchor = useAssetSelectionAnchor();
+  const chosen = assets.filter(asset => selected.has(asset.id) && asset.uploadState !== 'uploading');
+  const busy = batchBusy || reauthenticating;
+  const canReauthenticate = chosen.length > 0 && chosen.every(asset =>
+    ['expired', 'revoked', 'invalid'].includes(String(asset.status || '').trim().toLowerCase()));
+  const reauthenticateSelected = async () => {
+    if (busy || !canReauthenticate) return;
+    const ticket = captureAction();
+    setBatchBusy(true);
+    try { await onReauthenticateMany?.(chosen); }
+    finally { if (ticket.isCurrent()) setBatchBusy(false); ticket.release(); }
+  };
+  const toggle = asset => setSelected(previous => {
+    const next = new Set(previous);
+    if (next.has(asset.id)) next.delete(asset.id); else next.add(asset.id);
+    return next;
+  });
+  const downloadSelected = async () => {
+    if (batchBusy) return;
+    setBatchBusy(true);
+    const ticket = captureAction();
+    try { for (const asset of chosen) { if (!ticket.isCurrent()) break; await onDownload?.(asset); } }
+    finally { if (ticket.isCurrent()) setBatchBusy(false); ticket.release(); }
+  };
+  const deleteSelected = async () => {
+    if (batchBusy) return;
+    setBatchBusy(true);
+    try {
+      await onDeleteMany?.(chosen);
+      setSelected(new Set());
+      setConfirmDelete(false);
+    } finally { setBatchBusy(false); }
+  };
   const inputRef = useRef(null);
   const uploadMenuRef = useRef(null);
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
@@ -39,6 +82,8 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
 
   return (
     <div
+      onClickCapture={selectionAnchor.onClickCapture}
+      onKeyDownCapture={selectionAnchor.onKeyDownCapture}
       style={{
         flex: '1 1 0%',
         minHeight: 0,
@@ -126,9 +171,18 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
             </div>
           ) : null}
         </div>
-        {assets.map((asset) => <SeedanceAssetCard key={asset.id} asset={asset} width="100%" aspectRatio={ASSET_CARD_ASPECT_RATIO} onPreview={onPreview} onDelete={onDelete} onReauthenticate={onReauthenticate} />)}
+        {assets.map((asset) => <SeedanceAssetCard key={asset.id} asset={asset} width="100%" aspectRatio={ASSET_CARD_ASPECT_RATIO}
+          showSelection selected={selected.has(asset.id)} disabled={busy || asset.uploadState === 'uploading'}
+          onToggleSelect={toggle} onClick={chosen.length ? toggle : onPreview}
+          onPreview={onPreview} onDownload={onDownload} onDelete={onDelete} onReauthenticate={onReauthenticate} />)}
         </AssetFolderGrid>
       </div>
+      <AssetBatchActions count={chosen.length} busy={busy} anchor={selectionAnchor.anchor} onClear={() => setSelected(new Set())}>
+        <BatchTextAction icon={<RefreshCw size={16} />} disabled={busy || !canReauthenticate} onClick={reauthenticateSelected}>重新认证</BatchTextAction>
+        <BatchTextAction iconOnly icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
+        <BatchTextAction iconOnly dangerOnHover icon={<DeleteIcon size={16} color="currentColor" />} disabled={busy} onClick={() => setConfirmDelete(true)}>删除</BatchTextAction>
+      </AssetBatchActions>
+      {confirmDelete && <ConfirmDialog title="确认删除" description={`所选${chosen.length}项素材将被永久删除，无法恢复。`} busy={batchBusy} manageFocus confirmText="删除" onCancel={() => setConfirmDelete(false)} onConfirm={deleteSelected} />}
     </div>
   );
 }

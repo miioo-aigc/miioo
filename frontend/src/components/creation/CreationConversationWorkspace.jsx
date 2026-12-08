@@ -14,7 +14,7 @@ export default function CreationConversationWorkspace({
   sessionsLoading = false, sessionsError, sessionsHasMore = false,
   onSessionsRetry, onSessionsLoadMore, onSessionSelect, onNewSession, onSessionRename, onSessionDelete,
   turns = [], turnsLoading = false, turnsError, turnsHasMore = false, onTurnsLoadMore,
-  renderTurnResults, renderInputCard, inputProps = {}, notice, submissionStatus, acceptanceControls,
+  renderTurnResults, renderInputCard, inputProps = {}, notice, submissionStatus, acceptanceControls, resolveTurnReferences, newSessionBlockedReason,
 }) {
   const [dubbingParamsExpanded, setDubbingParamsExpanded] = useState(false);
   const footerRef = useRef(null);
@@ -30,13 +30,13 @@ export default function CreationConversationWorkspace({
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[16px] border border-stroke-normal bg-surface-content-area">
         <CreationSessionSidebar sessions={sessions} activeSessionId={activeSessionId} loading={sessionsLoading}
           error={sessionsError} hasMore={sessionsHasMore} onRetry={onSessionsRetry}
-          onLoadMore={onSessionsLoadMore} onSelect={onSessionSelect} onNew={onNewSession} onRename={onSessionRename} onDelete={onSessionDelete} />
+          onLoadMore={onSessionsLoadMore} onSelect={onSessionSelect} onNew={onNewSession} onRename={onSessionRename} onDelete={onSessionDelete} newSessionBlockedReason={newSessionBlockedReason} />
         <section aria-label="会话内容" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {isLoggedIn === false ? <CreationLoginEmptyState onLoginClick={onLoginClick} /> : <>
             {acceptanceControls}
             {notice && <p role="status" className="shrink-0 px-[24px] pt-[16px] pb-[12px] text-font-size-12 text-text-alert">{notice}</p>}
             <CreationConversationTurns key={activeSessionId || 'new'} turns={turns} loading={turnsLoading}
-              error={turnsError} hasMore={turnsHasMore} onLoadMore={onTurnsLoadMore} renderResults={renderTurnResults} bottomInset={footerHeight} />
+              error={turnsError} hasMore={turnsHasMore} onLoadMore={onTurnsLoadMore} renderResults={renderTurnResults} bottomInset={footerHeight} resolveTurnReferences={resolveTurnReferences} />
             <footer ref={footerRef} className="creation-conversation-composer pointer-events-none absolute inset-x-0 bottom-0 z-[20] px-[24px] pb-[16px] pt-[12px]" style={{ background: 'linear-gradient(to bottom, transparent, #161616)' }}>
               <div className="pointer-events-auto">
               {submissionStatus}

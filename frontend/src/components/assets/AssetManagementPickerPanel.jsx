@@ -63,7 +63,6 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
     const type = typeOf(item);
     if (accept === 'media' && !['image', 'video'].includes(type)) return false;
     if (!['all', 'media'].includes(accept) && type !== accept) return false;
-    if (source === 'history' && search && !item.name.includes(search)) return false;
     return !assetFilter || assetFilter(item);
   });
 

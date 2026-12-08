@@ -5,21 +5,17 @@ import { showGlobalToast } from '../../stores/toastStore';
 
 function ExportRow({ task }) {
   const dismiss = useCompositionExportStore((state) => state.dismiss);
+  const download = useCompositionExportStore((state) => state.download);
   const active = task.status === 'exporting';
   const completed = task.status === 'completed';
   const Icon = active ? LoaderCircle : completed ? Check : TriangleAlert;
-  function viewResult() {
-    const query = new URLSearchParams({ module: 'project', project_id: task.projectId, category: 'final' });
-    window.history.pushState({}, '', `/workspace/assets?${query}`);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }
   return (
     <div className="flex min-h-[24px] min-w-0 items-center gap-[8px] text-[14px] leading-[20px] text-white-80" role="status">
       <Icon size={16} className={`shrink-0 ${active ? 'animate-spin text-brand-main' : completed ? 'text-brand-main' : 'text-text-danger'}`} />
       <span className="min-w-0 flex-1 truncate" title={task.name}>{task.name || '未命名成片'} · {active ? '正在导出' : completed ? '导出完成' : '导出失败'}</span>
       {!active && <div className="ml-[8px] flex shrink-0 items-center gap-[2px]">
         {completed
-          ? <button type="button" onClick={viewResult} className="flex h-[24px] items-center cursor-pointer text-brand-main hover:text-text-primary">查看</button>
+          ? <button type="button" disabled={task.downloading} title={task.downloadError || ''} onClick={() => download(task.taskId)} className="flex h-[24px] items-center cursor-pointer text-brand-main hover:text-text-primary">{task.downloading ? '正在下载' : task.downloadError ? '重试下载' : '下载'}</button>
           : <button type="button" onClick={() => showGlobalToast(task.error || '导出失败，请检查任务', 'error')} className="flex h-[24px] items-center cursor-pointer text-brand-main">查看原因</button>}
         <button type="button" aria-label="关闭导出提示" title="关闭导出提示" onClick={() => dismiss(task.taskId)} className="flex h-[24px] w-[24px] items-center justify-center cursor-pointer hover:text-text-primary"><X size={16} /></button>
       </div>}

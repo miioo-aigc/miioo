@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import DeletedTimeRow from '../DeletedTimeRow';
 import CreationAudioSpeedModal from './CreationAudioSpeedModal';
 import CreationAudioTrimModal from './CreationAudioTrimModal';
@@ -51,9 +52,7 @@ function PanelAction({ icon, label, onClick, active = false }) {
   );
 }
 
-function DownloadIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
+
 
 function formatTime(value) {
   if (!Number.isFinite(value) || value < 0) return '0:00';
@@ -88,11 +87,14 @@ export default function CreationAudioDetailModal({
   voiceOriginLabel = '',
   createdAt = '',
   deletedAt,
+  detailActions,
+  originalPath,
   onDownload,
   onTrim,
   onSpeed,
   edit_type, edit_mode, metadata_json, start_time, end_time,
   onSaveToAsset,
+  showSaveToAsset = true,
   onDelete,
   historyMode = false,
   showEditActions = !historyMode && !deletedAt,
@@ -207,13 +209,14 @@ export default function CreationAudioDetailModal({
               <audio key={audioUrl} ref={audioRef} src={audioUrl} preload="metadata" />
             </div>
             <div style={{ width: '360px', display: 'flex', flexDirection: 'column', minHeight: 0, flexShrink: 0, background: '#161616', borderLeft: '1px solid #FFFFFF0F', color: '#FFFFFF', position: 'relative' }}>
-              {!historyMode && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', backgroundColor: '#161616' }}>
+              {!historyMode && !detailActions && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, padding: '12px 20px', backgroundColor: '#161616' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {!deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
+                  {showSaveToAsset && !deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<Download size={16} />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
               </div>}
-              <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
+              {detailActions}
+            {!detailActions && <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />}
             <CreationDetailScrollArea>
 
                 <section style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 20px 6px', flexShrink: 0 }}>
@@ -237,7 +240,7 @@ export default function CreationAudioDetailModal({
 
 
                 <section style={{ padding: '6px 20px 12px' }}><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'dubbing', model, speed, pitch, volume, edit_type, edit_mode, metadata_json, start_time, end_time }} extraTags={[voiceDisplayName, voiceOriginLabel, audioDuration ? formatDuration(audioDuration) : null]} /></section>
-              <DeletedTimeRow value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
+              <DeletedTimeRow originalPath={originalPath} value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
               {!historyMode && showEditActions && <div className="shrink-0  bg-[#161616] px-[20px] py-[16px]">
 
                 <div className="grid w-full grid-cols-4 gap-[8px]">

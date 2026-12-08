@@ -946,6 +946,8 @@ export default function AssetsProjectPanel({ initialProjectId = null, initialCat
       )}
       {audioDetail && createPortal(
         <CreationAudioDetailModal
+          showEditActions={false}
+          showFavorite={false}
           audioUrl={audioDetail.audioUrl}
           prompt={audioDetail.prompt}
           model={audioDetail.model}

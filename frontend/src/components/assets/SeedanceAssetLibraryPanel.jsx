@@ -1,9 +1,9 @@
 /**
  * @file SeedanceAssetLibraryPanel.jsx
  * @structure-index
- *   2026-11-06：folderReadVersion L167；handleOpenFolder L246 / handleBackToFolders L617 隔离读取、批量上传与轮询；两种来源共用三个并发名额，逐项失败汇总。
+ *   2026-11-06：folderReadVersion L176；handleOpenFolder L271 / handleBackToFolders L697 隔离读取、批量上传与轮询；两种来源共用三个并发名额，逐项失败汇总。
  * ─── 页面区块 ───────────────────────────────────────
- *   SeedanceAssetLibraryPanel：seedance认证素材库子 Tab 和文件夹网格
+ *   SeedanceAssetLibraryPanel：Seedance素材库子 Tab 和文件夹网格
  *   真人素材组：从真人素材接口读取，空数据时仅展示录入入口
  *   SeedanceFolderDetail：打开文件夹后的图片/视频列表与上传入口
  *   AddVirtualGroupCard：虚拟人像素材库的新建素材组入口
@@ -11,7 +11,9 @@
  *   CreationLiveMaterialModal：复用创作模块的真人素材录入流程
  *
  *   2026-10-29 新建入口复用 CreateCard，尺寸与业务行为不变。
+ *   批量认证：当前素材组失效素材，三个并发，逐项结果汇总后统一刷新。
  * ─── 更新记录 ───────────────────────────────────────
+ *   2026-12-07  认证尝试、上传和素材组读取隔离账号／面板／文件夹迟到结果；停止本地等待不撤销后台任务。
  *   2026-11-03  真人/虚拟人像素材组列表读取期间使用品牌青色 DotsLoading，并保持内容区居中。
  *   2026-07-24  按 Paper 设计稿新增真人人像素材库 UI，抽离文件夹卡片
  *   2026-07-24  按 Paper 设计稿校准「录入新的真人」卡片的渐变、描边和文字颜色
@@ -34,11 +36,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange } from '../../utils/assetManagementEvents';
 import Tabs from '../ui/Tabs';
-import { CreateCard } from '../ui';
+import { Button, CreateCard } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 import CreationLiveMaterialModal from '../creation/CreationLiveMaterialModal';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -56,13 +59,15 @@ import AssetPickerModal from '../AssetPickerModal';
 import { apiDownloadAsset } from '../../api/assets';
 import { authFetch } from '../../api/request';
 import { normalizeImageUrl } from '../../utils/imageUrl';
+import { downloadBlob } from '../../utils/downloadBlob';
+import { startDownloadFeedback } from '../../utils/downloadFeedback';
 import DotsLoading from '../DotsLoading';
 import { AssetReadFailure } from './AssetManagementShared';
 import { runSeedanceUploadQueue } from './SeedanceUploadQueue';
 
 const SUB_TABS = [
-  { value: 'real', label: '真人人像' },
   { value: 'virtual', label: '虚拟人像' },
+  { value: 'real', label: '真人人像' },
 ];
 const VIDEO_POSTER_STORAGE_KEY = 'seedance-video-posters';
 
@@ -139,11 +144,12 @@ function isLiveAssetPending(asset) {
 }
 
 export default function SeedanceAssetLibraryPanel({
-  initialTab = 'real',
+  initialTab = 'virtual',
   api = defaultLiveMaterialsApi,
   assetManagementApi = defaultAssetManagementApi,
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
+  const capturePanel = useAssetAsyncScope(api);
   const [folders, setFolders] = useState([]);
   const [virtualFolders, setVirtualFolders] = useState([]);
   const [foldersLoading, setFoldersLoading] = useState(true);
@@ -155,6 +161,7 @@ export default function SeedanceAssetLibraryPanel({
   const [createVirtualGroupOpen, setCreateVirtualGroupOpen] = useState(false);
   const [creatingVirtualGroup, setCreatingVirtualGroup] = useState(false);
   const [activeFolder, setActiveFolder] = useState(null);
+  const captureFolderAction = useAssetAsyncScope(JSON.stringify([activeTab, activeFolder?.id]));
   const [folderAssets, setFolderAssets] = useState([]);
   const [folderAssetsLoading, setFolderAssetsLoading] = useState(false);
   const [folderReadError, setFolderReadError] = useState('');
@@ -172,6 +179,10 @@ export default function SeedanceAssetLibraryPanel({
   const assetPollRequestRef = useRef(false);
   const uploadedAssetNamesRef = useRef(new Map());
   const uploadedAssetPostersRef = useRef(new Map());
+  const folderListVersion = useRef(0);
+  const authenticationAttempts = useRef(new Map());
+  const batchAuthentication = useRef(null);
+  const [batchAuthenticationFolder, setBatchAuthenticationFolder] = useState(null);
 
   const showToast = useCallback((message, type = 'error', duration) => {
     showGlobalToast(message, type, duration);
@@ -213,25 +224,31 @@ export default function SeedanceAssetLibraryPanel({
   }, [api]);
 
   const refreshFolders = useCallback(async () => {
+    const ticket = capturePanel();
+    const version = ++folderListVersion.current;
     setFoldersLoading(true);
     setFoldersReadError(false);
     try {
       const groups = await api.listGroups();
+      if (!ticket.isCurrent() || version !== folderListVersion.current) return;
       const realGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() !== 'AIGC');
       const aigcGroups = groups.filter((group) => String(group.group_type || '').toUpperCase() === 'AIGC');
       const [nextFolders, nextVirtualFolders] = await Promise.all([
         Promise.all(realGroups.map(mapGroupToFolder)),
         Promise.all(aigcGroups.map(mapGroupToFolder)),
       ]);
+      if (!ticket.isCurrent() || version !== folderListVersion.current) return;
       setFolders(nextFolders);
       setVirtualFolders(nextVirtualFolders);
     } catch (error) {
+      if (!ticket.isCurrent() || version !== folderListVersion.current) return;
       console.warn('[SeedanceAssetLibraryPanel] 刷新素材库失败', error);
       setFoldersReadError(true);
     } finally {
-      setFoldersLoading(false);
+      if (ticket.isCurrent() && version === folderListVersion.current) setFoldersLoading(false);
+      ticket.release();
     }
-  }, [api, mapGroupToFolder]);
+  }, [api, mapGroupToFolder, capturePanel]);
 
   useEffect(() => {
     const refreshTimer = setTimeout(() => refreshFolders(), 0);
@@ -243,11 +260,16 @@ export default function SeedanceAssetLibraryPanel({
   const stopAssetStatusPolling = useCallback(() => {
     clearInterval(assetPollRef.current);
     assetPollRef.current = null;
+    assetPollTargetRef.current?.ticket?.cancel();
+    assetPollTargetRef.current?.ticket?.release();
     assetPollTargetRef.current = null;
+    authenticationAttempts.current.forEach((ticket) => { ticket.cancel(); ticket.release(); });
+    authenticationAttempts.current.clear();
     assetPollRequestRef.current = false;
   }, []);
 
   const handleOpenFolder = async (folder) => {
+    const ticket = capturePanel();
     const version = ++folderReadVersion.current;
     stopAssetStatusPolling();
     setFolderReadError('');
@@ -258,18 +280,19 @@ export default function SeedanceAssetLibraryPanel({
     setFolderAssetsLoading(true);
     try {
       const assets = await api.listAssets(folder.id, { refresh: true });
-      if (version !== folderReadVersion.current) return;
+      if (!ticket.isCurrent() || version !== folderReadVersion.current) return;
       setFolderAssets(assets.map((asset) => ({
         ...asset,
         name: uploadedAssetNamesRef.current.get(asset.id) || asset.name,
         posterUrl: uploadedAssetPostersRef.current.get(asset.id) || getStoredVideoPoster(asset.id) || getLiveAssetPoster(asset),
       })));
     } catch (error) {
-      if (version !== folderReadVersion.current) return;
+      if (!ticket.isCurrent() || version !== folderReadVersion.current) return;
       console.warn('[SeedanceAssetLibraryPanel] 获取文件夹素材失败', error);
       setFolderReadError('获取失败');
     } finally {
-      if (version === folderReadVersion.current) setFolderAssetsLoading(false);
+      if (ticket.isCurrent() && version === folderReadVersion.current) setFolderAssetsLoading(false);
+      ticket.release();
     }
   };
 
@@ -328,10 +351,12 @@ export default function SeedanceAssetLibraryPanel({
     assetPollTargetRef.current = { groupId, assetIds: new Set(targetAssetId ? [targetAssetId] : []) };
     const target = assetPollTargetRef.current;
     const version = folderReadVersion.current;
-    const isCurrent = () => assetPollTargetRef.current === target && version === folderReadVersion.current;
+    const ticket = capturePanel();
+    target.ticket = ticket;
+    const isCurrent = () => ticket.isCurrent() && assetPollTargetRef.current === target && version === folderReadVersion.current;
 
     const refreshStatus = async () => {
-      if (!isCurrent()) return;
+      if (!isCurrent()) { stopAssetStatusPolling(); return; }
       if (assetPollRequestRef.current) return;
       assetPollRequestRef.current = true;
       try {
@@ -424,6 +449,24 @@ export default function SeedanceAssetLibraryPanel({
     return { success: true };
   };
 
+  const handleDownloadAsset = async (asset) => {
+    const feedback = startDownloadFeedback();
+    try {
+      const payload = await api.getAsset(asset.id);
+      const current = payload?.asset || payload?.data || payload?.result || payload;
+      const url = normalizeImageUrl(current.download_url || current.downloadUrl || current.original_url || current.source_url || current.file_url || current.url || current.preview_url);
+      if (!url || url.startsWith("asset://")) throw new Error("素材暂不可下载");
+      const response = await authFetch(url);
+      if (!response.ok) throw new Error("下载失败，请重试");
+      const blob = await response.blob();
+      if (!blob.size || blob.type.includes("application/json") || blob.type.startsWith("text/")) throw new Error("未获取到有效素材文件");
+      downloadBlob(blob, current.name || asset.name || "素材");
+      await feedback.complete();
+    } catch (error) {
+      await feedback.fail(error.message || "下载失败，请重试");
+    }
+  };
+
   const assetToFile = async (asset) => {
     const assetId = asset?.assetId || asset?.asset_id || asset?.id;
     let blob;
@@ -472,7 +515,8 @@ export default function SeedanceAssetLibraryPanel({
     setUploading(true);
     const version = folderReadVersion.current;
     const groupId = activeFolder.id;
-    const isCurrent = () => version === folderReadVersion.current;
+    const ticket = capturePanel();
+    const isCurrent = () => ticket.isCurrent() && version === folderReadVersion.current;
     const batchId = crypto.randomUUID();
     try {
       const results = await runSeedanceUploadQueue(items, async (item, index) => {
@@ -496,6 +540,7 @@ export default function SeedanceAssetLibraryPanel({
         uploadPending.current = false;
         setUploading(false);
       }
+      ticket.release();
     }
   };
 
@@ -505,21 +550,44 @@ export default function SeedanceAssetLibraryPanel({
     return uploadBatch(selectedAssets, true);
   };
 
+  const handleDeleteManyAssets = async (assets) => {
+    const ticket = captureFolderAction();
+    try {
+      const results = await runSeedanceUploadQueue(assets, async asset => {
+        await api.deleteAsset(asset.id);
+        if (ticket.isCurrent()) {
+          setFolderAssets(current => current.filter(item => item.id !== asset.id));
+          setPreviewAsset(current => current?.id === asset.id ? null : current);
+        }
+        return { success: true };
+      }, ticket.isCurrent);
+      if (!ticket.isCurrent()) return;
+      const failed = results.filter(result => result?.error).length;
+      const succeeded = results.filter(result => result?.success).length;
+      showToast(failed ? `已删除${succeeded}项，${failed}项删除失败，请重试` : `已删除${succeeded}项素材`, failed ? 'error' : 'success');
+      void refreshFolders();
+    } finally { ticket.release(); }
+  };
+
   const handleConfirmDeleteAsset = async () => {
     if (!assetDeleteTarget || deletingAsset) return;
     setDeletingAsset(true);
+    const ticket = captureFolderAction();
     try {
       await api.deleteAsset(assetDeleteTarget.id);
+      if (!ticket.isCurrent()) return;
       setFolderAssets((current) => current.filter((asset) => asset.id !== assetDeleteTarget.id));
       setPreviewAsset((current) => current?.id === assetDeleteTarget.id ? null : current);
       setAssetDeleteTarget(null);
       await refreshFolders();
+      if (!ticket.isCurrent()) return;
       showToast('素材已删除', 'success');
     } catch (error) {
+      if (!ticket.isCurrent()) return;
       console.warn('[SeedanceAssetLibraryPanel] 删除素材失败', error);
       showToast('删除失败，请重试');
     } finally {
-      setDeletingAsset(false);
+      if (ticket.isCurrent()) setDeletingAsset(false); ticket.release();
     }
   };
 
@@ -532,8 +600,10 @@ export default function SeedanceAssetLibraryPanel({
     const nextName = renameValue.trim();
     if (!renameTarget || !nextName) return;
 
+    const ticket = capturePanel();
     try {
       const updated = await api.updateGroup(renameTarget.id, { name: nextName });
+      if (!ticket.isCurrent()) return;
       const updateFolderName = (current) => current.map((folder) => (
         folder.id === renameTarget.id ? { ...folder, name: updated.name || nextName } : folder
       ));
@@ -545,6 +615,7 @@ export default function SeedanceAssetLibraryPanel({
       setRenameTarget(null);
       setRenameValue('');
     } catch (error) {
+      if (!ticket.isCurrent()) return;
       console.warn('[SeedanceAssetLibraryPanel] 保存真人素材库名称失败', error);
       const detail = getBadRequestDetail(error);
       if (detail) {
@@ -554,18 +625,21 @@ export default function SeedanceAssetLibraryPanel({
       } else {
         showToast('重命名素材组失败，请重试');
       }
-    }
+    } finally { ticket.release(); }
   };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    const ticket = capturePanel();
     try {
       await api.deleteGroup(deleteTarget.id);
+      if (!ticket.isCurrent()) return;
       const removeFolder = (current) => current.filter((folder) => folder.id !== deleteTarget.id);
       setFolders(removeFolder);
       setVirtualFolders(removeFolder);
       setDeleteTarget(null);
     } catch (error) {
+      if (!ticket.isCurrent()) return;
       console.warn('[SeedanceAssetLibraryPanel] 删除真人素材库失败', error);
       const detail = getBadRequestDetail(error);
       if (detail) {
@@ -574,7 +648,7 @@ export default function SeedanceAssetLibraryPanel({
       } else {
         showToast('删除素材组失败，请重试');
       }
-    }
+    } finally { ticket.release(); }
   };
 
   const handleOpenLiveMaterialModal = () => {
@@ -597,13 +671,17 @@ export default function SeedanceAssetLibraryPanel({
     const nextName = renameValue.trim();
     if (!nextName || creatingVirtualGroup) return;
     setCreatingVirtualGroup(true);
+    const ticket = capturePanel();
     try {
       const group = await api.createAigcGroup({ name: nextName });
+      if (!ticket.isCurrent()) return;
       const folder = await mapGroupToFolder(group);
+      if (!ticket.isCurrent()) return;
       setVirtualFolders((current) => [folder, ...current]);
       setCreateVirtualGroupOpen(false);
       setRenameValue('');
     } catch (error) {
+      if (!ticket.isCurrent()) return;
       console.warn('[SeedanceAssetLibraryPanel] 创建AIGC素材组失败', error);
       const detail = getBadRequestDetail(error);
       if (detail) {
@@ -612,7 +690,7 @@ export default function SeedanceAssetLibraryPanel({
         showToast('新建素材组失败，请重试');
       }
     } finally {
-      setCreatingVirtualGroup(false);
+      if (ticket.isCurrent()) setCreatingVirtualGroup(false); ticket.release();
     }
   };
 
@@ -624,20 +702,68 @@ export default function SeedanceAssetLibraryPanel({
     refreshFolders();
   };
 
-  const handleReauthenticate = async (asset) => {
-    if (!asset?.id) return;
+  const handleReauthenticate = async (asset, { batch = false } = {}) => {
+    if (!asset?.id || !activeFolder || authenticationAttempts.current.has(asset.id)) return;
+    if (!batch && batchAuthentication.current?.isCurrent()) return;
+    const ticket = capturePanel();
+    const folder = activeFolder;
+    const version = folderReadVersion.current;
+    const isCurrent = () => ticket.isCurrent() && version === folderReadVersion.current
+      && authenticationAttempts.current.get(asset.id) === ticket;
+    authenticationAttempts.current.set(asset.id, ticket);
     try {
       setFolderAssets((current) => current.map((item) => item.id === asset.id ? { ...item, status: 'pending' } : item));
       const started = await assetManagementApi.certification.reauthenticate(asset.id);
+      if (!isCurrent()) return;
       const attemptId = started?.attempt_id || started?.id;
       if (started?.next_action?.url) window.open(started.next_action.url, '_blank', 'noopener,noreferrer');
-      if (attemptId) await waitForAssetOperation(attemptId, assetManagementApi.certification.getAttempt, { interval: 2000, attempts: 150 });
-      await handleOpenFolder(activeFolder);
+      if (attemptId) await waitForAssetOperation(attemptId, assetManagementApi.certification.getAttempt, { signal: ticket.signal, interval: 2000, attempts: 150 });
+      if (!isCurrent()) return;
       publishAssetChange('certification');
-      showToast('重新认证已完成', 'success');
+      if (!batch) {
+        showToast('重新认证已完成', 'success');
+        void handleOpenFolder(folder);
+      }
+      return { success: true };
     } catch (error) {
-      await handleOpenFolder(activeFolder);
-      showToast(error?.message || '重新认证失败，请重试');
+      if (!isCurrent()) return;
+      if (!batch) {
+        showToast(error?.message || '重新认证失败，请重试');
+        void handleOpenFolder(folder);
+      }
+      return { error: error?.message || '重新认证失败' };
+    } finally {
+      if (authenticationAttempts.current.get(asset.id) === ticket) authenticationAttempts.current.delete(asset.id);
+      ticket.release();
+    }
+  };
+
+  const expiredAssets = folderAssets.filter(asset =>
+    ['expired', 'revoked', 'invalid'].includes(String(asset.status || '').trim().toLowerCase()));
+  const batchAuthenticating = batchAuthenticationFolder === activeFolder?.id;
+
+  const handleBatchReauthenticate = async (targets = expiredAssets) => {
+    if (!Array.isArray(targets)) targets = expiredAssets;
+    if (!activeFolder || folderAssetsLoading || folderReadError || !targets.length || batchAuthentication.current?.isCurrent()) return;
+    const currentTargets = targets.map(asset => folderAssets.find(item => item.id === asset.id));
+    if (!currentTargets.every(asset => asset && ['expired', 'revoked', 'invalid'].includes(String(asset.status || '').trim().toLowerCase()))) return;
+    const ticket = captureFolderAction();
+    const folder = activeFolder;
+    batchAuthentication.current = ticket;
+    setBatchAuthenticationFolder(folder.id);
+    try {
+      const results = await runSeedanceUploadQueue(currentTargets, asset => handleReauthenticate(asset, { batch: true }), ticket.isCurrent);
+      if (!ticket.isCurrent()) return;
+      const succeeded = results.filter(result => result?.success).length;
+      const failed = results.filter(result => result?.error).length;
+      showToast(failed ? `已完成${succeeded}项，${failed}项认证失败，请重试` : `已完成${succeeded}项素材认证`, failed ? 'error' : 'success');
+      void handleOpenFolder(folder);
+    } finally {
+      if (batchAuthentication.current === ticket) {
+        batchAuthentication.current = null;
+        setBatchAuthenticationFolder(null);
+      }
+      ticket.release();
     }
   };
 
@@ -649,13 +775,20 @@ export default function SeedanceAssetLibraryPanel({
   }, [stopAssetStatusPolling]);
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="seedance认证素材库">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label="Seedance素材库">
       <div className="flex h-[48px] shrink-0 items-start justify-between px-[24px]">
         <Tabs options={SUB_TABS} value={activeTab} onChange={handleTabChange} variant="plain-ghost" gap="24px" />
+        {activeFolder && <Button variant="secondary" loading={batchAuthenticating} style={{ marginTop: '6px', cursor: 'pointer' }}
+          contentClassName="group-disabled:!text-white/30"
+          disabled={folderAssetsLoading || Boolean(folderReadError) || !expiredAssets.length}
+          onClick={handleBatchReauthenticate}>
+          {batchAuthenticating ? '正在批量认证' : '批量认证失效素材'}
+        </Button>}
       </div>
       {activeFolder ? (
         <>
           <SeedanceFolderDetail
+            key={activeFolder.id}
             folder={activeFolder}
             assets={folderAssets}
             loading={folderAssetsLoading}
@@ -665,13 +798,17 @@ export default function SeedanceAssetLibraryPanel({
             onUpload={handleUploadAssets}
             onSelectFromLibrary={() => setAssetPickerOpen(true)}
             onPreview={setPreviewAsset}
+            onDownload={handleDownloadAsset}
             onDelete={setAssetDeleteTarget}
+            onDeleteMany={handleDeleteManyAssets}
             onReauthenticate={handleReauthenticate}
+            onReauthenticateMany={handleBatchReauthenticate}
+            reauthenticating={batchAuthenticating}
           />
         </>
       ) : !foldersLoading && foldersReadError ? <AssetReadFailure /> : activeTab === 'real' ? (
         foldersLoading ? <div role="status" aria-label="真人人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
-          <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px]" style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }} />
+          <CreateCard label="录入新的真人" onClick={handleOpenLiveMaterialModal} className="max-w-[270px] [&:enabled:hover>span:last-child]:!text-white" style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }} />
           {folders.map((folder) => (
             <SeedanceFolderCard
               key={folder.id}
@@ -686,7 +823,7 @@ export default function SeedanceAssetLibraryPanel({
         </AssetFolderGrid>
       ) : (
         foldersLoading ? <div role="status" aria-label="虚拟人像列表加载中" className="flex min-h-0 flex-1 items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div> : <AssetFolderGrid className="min-h-0 flex-1 content-start overflow-y-auto px-[24px] py-[6px]">
-          <AddVirtualGroupCard onClick={handleOpenCreateVirtualGroup} maxWidth="none" aspectRatio={ASSET_CARD_ASPECT_RATIO} />
+          <AddVirtualGroupCard className="[&:enabled:hover>span:last-child]:!text-white" onClick={handleOpenCreateVirtualGroup} maxWidth="none" aspectRatio={ASSET_CARD_ASPECT_RATIO} />
           {virtualFolders.map((folder) => (
             <SeedanceFolderCard
               key={folder.id}
@@ -706,7 +843,7 @@ export default function SeedanceAssetLibraryPanel({
           value={renameValue}
           onChange={setRenameValue}
           title={createVirtualGroupOpen ? '新建素材组' : '重命名'}
-          nameLabel={createVirtualGroupOpen ? '素材组名称' : '项目名称'}
+          nameLabel="素材组名称"
           confirming={createVirtualGroupOpen && creatingVirtualGroup}
           onConfirm={createVirtualGroupOpen ? handleCreateVirtualGroup : handleRename}
           onClose={() => {

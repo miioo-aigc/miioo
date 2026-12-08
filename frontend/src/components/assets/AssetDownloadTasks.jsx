@@ -1,58 +1,64 @@
-import { useEffect, useState } from 'react';
-import Button from '../ui/Button';
-import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
-import { getErrorMessage } from '../../api/error';
-import { readDownloadTasks, rememberDownloadTask, writeDownloadTasks } from '../../utils/assetDownloadTasks';
+import { useEffect } from 'react';
+import { downloadResolvedAsset } from '../../api/assetDownload';
+import { assetManagementApi as defaultApi } from '../../api/assetManagement';
+import { getAuthSessionGeneration } from '../../api/request';
+import { readDownloadTasks, writeDownloadTasks, resolveDownloadTask, downloadTaskReady, downloadTaskFailed } from '../../utils/assetDownloadTasks';
+import { startGlobalDownloadToast, hideGlobalDownloadToast, showGlobalToast } from '../../stores/toastStore';
 
-async function resolveTask(reference, api) {
-  let jobId = reference.jobId;
-  if (!jobId && reference.operationId) {
-    const operation = await api.operations.get(reference.operationId);
-    const state = String(operation?.state || operation?.status || '').toLowerCase();
-    if (['failed', 'error', 'cancelled', 'canceled'].includes(state)) return { id: reference.operationId, state: 'failed', error: operation.error };
-    jobId = operation?.result?.download_job_id || operation?.result?.job_id || operation?.download_job_id;
-    if (!jobId) return { id: reference.operationId, state: state || 'pending', operationReference: reference };
-  }
-  const task = await api.downloads.get(jobId);
-  return { ...task, id: task?.id || jobId, jobId, operationReference: reference };
-}
-
-export default function AssetDownloadTasks({ accountKey, api = defaultAssetManagementApi }) {
-  const [tasks, setTasks] = useState([]);
-  const [error, setError] = useState('');
-
+/** Persistent toast replaces the page panel; a ready archive downloads automatically. */
+export default function AssetDownloadTasks({ accountKey, api = defaultApi }) {
   useEffect(() => {
     let active = true;
+    let reading = false;
     let timer;
+    let failures = 0;
+    const generation = getAuthSessionGeneration();
+    const controller = new AbortController();
+    const toasts = new Map();
+    const current = () => active && generation === getAuthSessionGeneration();
+    const identity = ref => ref.jobId ? 'job:' + ref.jobId : 'operation:' + ref.operationId;
+    const remove = ref => writeDownloadTasks(accountKey, readDownloadTasks(accountKey).filter(item => identity(item) !== identity(ref)));
     const read = async () => {
-      const references = readDownloadTasks(accountKey);
-      if (!references.length) { if (active) setTasks([]); return; }
+      if (reading || !current()) return;
+      reading = true;
+      clearTimeout(timer);
       try {
-        const results = await Promise.all(references.map((reference) => resolveTask(reference, api).catch((requestError) => ({ id: reference.jobId || reference.operationId, state: 'failed', error: { message: getErrorMessage(requestError) } }))));
-        if (!active) return;
-        setTasks(results); setError('');
-        const normalized = results.map((item, index) => item.jobId ? { jobId: item.jobId } : item.operationReference || references[index]);
-        writeDownloadTasks(accountKey, normalized);
-        if (results.some((item) => ['queued', 'running', 'pending', 'processing'].includes(String(item.state || item.status).toLowerCase()))) timer = setTimeout(read, 1500);
-      } catch (requestError) { if (active) setError(getErrorMessage(requestError, '下载任务读取失败')); }
+        for (const reference of readDownloadTasks(accountKey)) {
+          if (!current()) break;
+          const key = identity(reference);
+          const toastId = toasts.get(key) || startGlobalDownloadToast('正在打包···', { id: reference.toastId });
+          toasts.set(key, toastId);
+          const task = await resolveDownloadTask(reference, api);
+          if (!current()) break;
+          if (task.queryError) { failures++; continue; }
+          if (downloadTaskFailed(task)) {
+            remove(reference); hideGlobalDownloadToast(toastId); toasts.delete(key);
+            showGlobalToast(task.error?.message || '打包失败或任务已失效，请重新下载', 'error');
+          } else if (downloadTaskReady(task)) {
+            startGlobalDownloadToast('正在下载···', { id: toastId });
+            try {
+              await downloadResolvedAsset(() => api.downloads.link(task.jobId), { signal: controller.signal, filename: task.result?.archive_name || task.name || '资产下载.zip' });
+              if (current()) { remove(reference); showGlobalToast('已启动下载', 'success'); }
+            } catch (error) {
+              if (current()) { remove(reference); showGlobalToast(error.message || '下载失败，请重新点击下载', 'error'); }
+            } finally { hideGlobalDownloadToast(toastId); toasts.delete(key); }
+          }
+        }
+      } finally {
+        reading = false;
+        if (current() && readDownloadTasks(accountKey).length) timer = setTimeout(read, Math.min(30000, 1500 * 2 ** Math.min(failures, 4)));
+        if (!current()) { for (const id of toasts.values()) hideGlobalDownloadToast(id); toasts.clear(); }
+      }
     };
-    const changed = (event) => { if (event.detail?.accountKey === accountKey) read(); };
-    window.addEventListener('asset-download-task:changed', changed); read();
-    return () => { active = false; clearTimeout(timer); window.removeEventListener('asset-download-task:changed', changed); };
+    const changed = event => { if (event.detail?.accountKey === accountKey) void read(); };
+    window.addEventListener('asset-download-task:changed', changed);
+    window.addEventListener('online', read);
+    void read();
+    return () => {
+      active = false; controller.abort(); clearTimeout(timer);
+      window.removeEventListener('asset-download-task:changed', changed); window.removeEventListener('online', read);
+      for (const id of toasts.values()) hideGlobalDownloadToast(id);
+    };
   }, [accountKey, api]);
-
-  async function openDownload(task) {
-    const result = task.result?.download_url ? task.result : await api.downloads.link(task.jobId || task.id);
-    const url = result?.download_url || result?.url;
-    if (!url) { setError('服务端未返回有效下载地址'); return; }
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = result.archive_name || ''; anchor.click();
-  }
-
-  async function retry(task) {
-    try { const next = await api.downloads.retry(task.jobId || task.id); rememberDownloadTask(accountKey, next); }
-    catch (requestError) { setError(getErrorMessage(requestError, '重试失败')); }
-  }
-
-  if (!tasks.length && !error) return null;
-  return <div className="border-b border-white/10 px-6 py-3"><div className="mb-2 text-sm text-white/65">下载任务</div>{error && <div className="mb-2 text-xs text-red-200">{error}</div>}<div className="space-y-2">{tasks.map((task) => { const state = String(task.state || task.status || '').toLowerCase(); return <div key={task.id} className="flex items-center gap-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm"><span className="min-w-0 flex-1 truncate">{task.result?.archive_name || task.name || '资产下载任务'}</span><span className="text-white/45">{['succeeded', 'completed'].includes(state) ? '准备完成' : ['failed', 'error'].includes(state) ? task.error?.message || '失败' : '正在打包'}</span>{['succeeded', 'completed'].includes(state) && <Button variant="link" onClick={() => openDownload(task)}>下载</Button>}{['failed', 'error'].includes(state) && task.retryable !== false && <Button variant="link" onClick={() => retry(task)}>重试</Button>}</div>; })}</div></div>;
+  return null;
 }

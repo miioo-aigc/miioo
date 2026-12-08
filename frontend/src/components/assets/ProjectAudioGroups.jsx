@@ -20,6 +20,7 @@ export default function ProjectAudioGroups({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
         {group.assets.map((asset) => (
           <CreationAudioResultCard
+            showFavorite={false}
             key={asset.id}
             id={asset.id}
             playbackKey={`project-asset-${asset.id}`}

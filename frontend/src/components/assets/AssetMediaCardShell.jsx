@@ -53,7 +53,6 @@ export default function AssetMediaCardShell({
     <div
       data-asset-card=""
       {...interactionProps}
-      title={itemLabel}
       style={{
         width: width || '100%',
         height: aspectRatio ? undefined : height,
@@ -84,6 +83,7 @@ export default function AssetMediaCardShell({
         >
           <Checkbox
             checked={selected}
+            style={{ width: '18px', height: '18px', outlineWidth: '1.5px' }}
             onChange={() => onToggleSelect()}
             aria-label={selected ? `取消选择${itemLabel}` : `选择${itemLabel}`}
           />

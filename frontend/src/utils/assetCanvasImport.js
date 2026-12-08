@@ -12,7 +12,7 @@ export function getImportedCanvasPath(result) {
   return `/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}`;
 }
 
-export async function importAssetsToNewCanvas({ api, resources, openTab }) {
+export async function importAssetsToNewCanvas({ api, resources, openTab, signal, isCurrent = () => true }) {
   const newTab = openTab?.();
   if (!newTab?.location) {
     throw new Error('浏览器阻止了新标签页，请允许弹出窗口后重试');
@@ -22,11 +22,13 @@ export async function importAssetsToNewCanvas({ api, resources, openTab }) {
     const started = await api.canvas.importProject({
       projectName: NEW_CANVAS_PROJECT_NAME,
       items: resources,
-    });
+    }, { signal });
+    if (!isCurrent() || signal?.aborted) throw new DOMException('页面已离开', 'AbortError');
     const completed = started?.operation_id
-      ? await waitForAssetOperation(started.operation_id, api.operations.get)
+      ? await waitForAssetOperation(started.operation_id, api.operations.get, { signal })
       : started;
     const path = getImportedCanvasPath(completed);
+    if (!isCurrent() || signal?.aborted) throw new DOMException('页面已离开', 'AbortError');
     newTab.location.replace(path);
     return { path, result: completed };
   } catch (error) {

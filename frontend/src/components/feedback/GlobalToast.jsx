@@ -45,7 +45,7 @@ export default function GlobalToast() {
   if (visibleToasts.length === 0) return null;
 
   return createPortal(
-    <div style={{ position: 'fixed', top: '25vh', left: '50%', transform: 'translateX(-50%)', zIndex: 99999, maxWidth: '600px', pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+    <div style={{ position: 'fixed', top: '80px', left: '50%', transform: 'translateX(-50%)', zIndex: 99999, maxWidth: '600px', pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
       {visibleToasts.map((item) => {
         const message = item.kind === 'download' && item.progress !== null
           ? `${item.message} ${item.progress}%`

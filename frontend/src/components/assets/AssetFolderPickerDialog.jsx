@@ -3,10 +3,13 @@ import { assetManagementApi as defaultAssetManagementApi } from '../../api/asset
 import { getErrorMessage } from '../../api/error';
 import { FolderDestinationDialog } from './CanvasLibraryDialogs';
 import { readLibrarySubtrees } from '../../utils/libraryDestinationRules';
+import { AssetsProjectRenameModal } from './AssetsProjectModals';
+import { showGlobalToast } from '../../stores/toastStore';
+import { publishAssetChange } from '../../utils/assetManagementEvents';
 
 const ROOT = { id: null, name: '我的资产' };
 
-export default function AssetFolderPickerDialog({ title, busy, excludedIds = [], api = defaultAssetManagementApi, onCancel, onConfirm }) {
+export default function AssetFolderPickerDialog({ title, busy, originalFolderIds = [], excludedIds = [], api = defaultAssetManagementApi, onCancel, onConfirm }) {
   const [path, setPath] = useState([ROOT]);
   const [page, setPage] = useState({ items: [], next_cursor: null });
   const [loading, setLoading] = useState(true);
@@ -15,6 +18,9 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
   const [retryVersion, setRetryVersion] = useState(0);
   const [rules, setRules] = useState(null);
   const [rulesError, setRulesError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [creatingBusy, setCreatingBusy] = useState(false);
   const excludedKey = JSON.stringify(excludedIds);
   useEffect(() => {
     let active = true;
@@ -60,7 +66,24 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
     }
   }
 
+  async function createFolder() {
+    if (!folderName.trim() || creatingBusy) return;
+    setCreatingBusy(true);
+    try {
+      await api.library.createFolder({ name: folderName.trim(), parentId: current.id });
+      setCreating(false);
+      setFolderName('');
+      setRetryVersion((value) => value + 1);
+      publishAssetChange('library');
+      showGlobalToast('文件夹已创建', 'success');
+    } catch (failure) {
+      showGlobalToast(getErrorMessage(failure, '新建文件夹失败'), 'error');
+    } finally { setCreatingBusy(false); }
+  }
+
   return (
+    <>
+    {!creating &&
     <FolderDestinationDialog
       title={title}
       root={ROOT}
@@ -71,6 +94,7 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
       busy={busy}
       forbiddenIds={rules?.forbidden || new Set(excludedIds)}
       getDisabledReason={(folder) => {
+        if (originalFolderIds.includes(folder.id)) return '不能移动到原位置';
         if (rules?.forbidden.has(folder.id)) return '不能选择自身或其子目录';
         const depth = folder.id === null ? 1 : path.some((entry) => entry.id === folder.id) ? path.findIndex((entry) => entry.id === folder.id) + 1 : path.length + 1;
         return depth + (rules?.height || 0) > 10 ? '目标将导致目录超过 10 层' : '';
@@ -79,11 +103,15 @@ export default function AssetFolderPickerDialog({ title, busy, excludedIds = [],
       onConfirm={onConfirm}
       onRoot={() => setPath([ROOT])}
       onBack={() => setPath((old) => old.length > 1 ? old.slice(0, -1) : old)}
+      onNavigate={(index) => setPath((old) => old.slice(0, index + 1))}
+      onCreateFolder={() => setCreating(true)}
+      rootHint="根目录"
       onEnter={(folder) => setPath((old) => [...old, folder])}
       onRetry={() => setRetryVersion((value) => value + 1)}
       onMore={loadMore}
-      targetLabel="保存位置"
-      emptyText="此位置没有子文件夹"
-    />
+      emptyText="暂无资产"
+    />}
+    {creating && <AssetsProjectRenameModal title="新建文件夹" nameLabel="文件夹名称" value={folderName} onChange={setFolderName} confirming={creatingBusy} confirmingText="创建中…" onClose={() => !creatingBusy && setCreating(false)} onConfirm={createFolder} />}
+    </>
   );
 }

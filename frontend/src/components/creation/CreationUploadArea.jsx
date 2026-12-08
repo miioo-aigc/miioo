@@ -8,6 +8,7 @@ import {
 } from './CreationFileUtils';
 import { showGlobalToast } from '../../stores/toastStore';
 import { Tooltip } from '../ui';
+import { referenceUnavailable } from './CreationReferenceAvailability';
 import CreationUploadMenu, { UploadMenuItem } from './CreationUploadMenu';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
@@ -157,6 +158,9 @@ function FrameUploader({ firstFile, lastFile, onFirstChange, onLastChange, onSwa
   };
 
   const renderSlot = ({ label, file, hovered, setHovered, wrapperRef, inputRef, menuOpen, setMenuOpen, onChange, onAssetPick, isFirst }) => {
+    if (referenceUnavailable(file)) return <div className="flex flex-col text-font-size-12 text-text-alert" role="status">
+      <span>{label}已不可用</span><button type="button" disabled={disabled} onClick={() => onChange(null)}>移除并替换</button>
+    </div>;
     const preview = file ? (file.previewUrl || file.url || null) : null;
     const hasImg = !!preview;
     return (

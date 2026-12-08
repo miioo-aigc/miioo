@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import CreationSaveAssetIcon from './CreationSaveAssetIcon';
 import { showGlobalToast } from '../../stores/toastStore';
 import { useContext } from 'react';
@@ -21,7 +22,7 @@ export default function ProjectMediaDetailPanel({ children, references, prompt, 
     <div className="flex shrink-0 items-center justify-end gap-[8px] border-b border-white/[0.04] px-[20px] py-[12px]">
       <button type="button" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} className="mr-auto flex h-[34px] cursor-pointer items-center gap-[8px] border-0 bg-transparent p-0 text-white/80 hover:text-white" style={{ fontSize: '14px' }}><CreationSaveAssetIcon /><span>添加到资产</span></button>
       <div className="-mr-[8px] flex shrink-0 items-center gap-[8px]">
-      {onDownload && <Tooltip label="下载"><button type="button" aria-label="下载" onClick={onDownload} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-white/80 hover:text-white"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v9m-3-3 3 3 3-3M2 11v3h12v-3" /></svg></button></Tooltip>}
+      {onDownload && <Tooltip label="下载"><button type="button" aria-label="下载" onClick={onDownload} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-white/80 hover:text-white"><Download size={16} /></button></Tooltip>}
       {onDelete && <Tooltip label="删除"><button type="button" aria-label="删除" onClick={onDelete} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-white/80 hover:text-[#FF6B6B]"><DeleteIcon size={16} color="currentColor" /></button></Tooltip>}
       </div>
     </div>

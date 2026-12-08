@@ -214,6 +214,7 @@ export function toCreationRefMode(value) {
 
 function toPrefillAsset(item, type, defaults) {
   return {
+    ...item,
     name: item.name || defaults.name,
     url: item.originalUrl ?? item.url ?? '',
     previewUrl: item.previewUrl || item.url || '',
@@ -255,12 +256,12 @@ export function buildCreationVideoReeditPrefill(card, media) {
     resolution: card.resolution,
     duration: card.duration,
     refMode,
-    firstFrameFile: card.firstFrameUrl
+    firstFrameFile: card.firstFrameFile || (card.firstFrameUrl
       ? { url: card.firstFrameUrl, previewUrl: card.firstFrameUrl, name: 'first-frame.png', size: 0 }
-      : null,
-    lastFrameFile: card.lastFrameUrl
+      : null),
+    lastFrameFile: card.lastFrameFile || (card.lastFrameUrl
       ? { url: card.lastFrameUrl, previewUrl: card.lastFrameUrl, name: 'last-frame.png', size: 0 }
-      : null,
+      : null),
   };
 }
 

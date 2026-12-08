@@ -22,20 +22,11 @@ export default function ExportModal() {
   const hideExport = useCompositionEditorStore((s) => s.closeExport);
   const retryExport = useCompositionEditorStore((s) => s.retryExport);
   const downloadExport = useCompositionEditorStore((s) => s.downloadExport);
-  const projectId = useCompositionEditorStore((s) => s.projectId);
 
   const total = computeTotalDuration(segments);
   const { status, error } = exportState;
   const closeExport = () => {
     hideExport();
-  };
-  const viewResult = () => {
-    const targetProjectId = exportState.projectId || projectId;
-    if (!targetProjectId) return;
-    hideExport();
-    const query = new URLSearchParams({ module: 'project', project_id: targetProjectId, category: 'final' });
-    window.history.pushState({}, '', `/workspace/assets?${query}`);
-    window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
   const renderBody = () => {
@@ -47,7 +38,7 @@ export default function ExportModal() {
             <span>正在导出</span>
           </div>
           <p className="text-font-size-12 text-text-secondary text-center" style={{ fontFamily: FONT }}>
-            关闭弹窗，导出将在后台继续进行
+            关闭弹窗后继续处理，完成后自动启动下载；请保持页面打开
           </p>
         </>
       );
@@ -65,7 +56,7 @@ export default function ExportModal() {
             </span>
           </div>
           <p className="text-font-size-12 text-text-secondary text-center" style={{ fontFamily: FONT }}>
-            成片已同步到素材库
+            {exportState.downloadError || (exportState.downloading ? '正在准备本地下载' : exportState.downloadStarted ? '已启动下载，请在浏览器下载列表中查看' : '导出完成，正在启动下载')}
           </p>
         </>
       );
@@ -100,8 +91,8 @@ export default function ExportModal() {
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-[16px] overflow-y-auto px-[24px] py-[8px]">{renderBody()}</div>
         <div className="flex shrink-0 items-center justify-end gap-[16px] px-[24px] py-[16px]">
           {status === 'completed' ? <>
-            <Button variant="secondary" onClick={() => { void downloadExport(); hideExport(); }}>下载</Button>
-            <Button variant="primary" onClick={viewResult}>查看</Button>
+            <Button variant="secondary" disabled={exportState.downloading} onClick={() => { void downloadExport(); }}>{exportState.downloading ? '正在下载' : exportState.downloadError ? '重试下载' : '再次下载'}</Button>
+            <Button variant="primary" onClick={closeExport}>关闭</Button>
           </> : <Button variant="secondary" onClick={closeExport}>关闭</Button>}
           {status === 'failed' && <Button variant="primary" onClick={retryExport}>重试</Button>}
         </div>

@@ -58,6 +58,8 @@ export default function ProjectAssetDetail({
 
   return (
     <ImageDetailModal visualMedia
+      showEditActions={false}
+      showFavorite={false}
       onGenerateImage={onGenerateImage}
       card={{
         imageUrl: asset.fileUrl || asset.url || url,

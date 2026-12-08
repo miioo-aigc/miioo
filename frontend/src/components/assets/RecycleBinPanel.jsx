@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import Button from '../ui/Button';
+import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetBatchActions, AssetPanelStatus, BatchTextAction, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import ConfirmDialog from '../ConfirmDialog';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
@@ -15,6 +16,7 @@ import { assetBatchResults, batchResultNotice } from '../../utils/assetBatchResu
 
 export default function RecycleBinPanel({ accountKey, api = defaultAssetManagementApi }) {
   const selectionAnchor = useAssetSelectionAnchor();
+  const captureAction = useAssetAsyncScope(accountKey);
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [selected, setSelected] = useState(new Set());
@@ -22,7 +24,6 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   const [moreLoading, setMoreLoading] = useState(false);
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
   const requestId = useRef(0);
@@ -50,7 +51,7 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 账号变化时不能保留旧账号的回收站结果。
-    setItems([]); setCursor(null); setSelected(new Set()); setNotice(''); load();
+    setItems([]); setCursor(null); setSelected(new Set()); notifyAssetNotice(''); load();
     return () => { requestId.current += 1; };
   }, [accountKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -59,38 +60,47 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   }), [load]);
 
   async function run(action, success) {
-    setBusy(true); setNotice('');
+    const ticket = captureAction();
+    setBusy(true); notifyAssetNotice('');
     try {
       const response = await action();
-      const result = response?.operation_id ? await waitForAssetOperation(response.operation_id, api.operations.get) : response;
-      setNotice(success(result)); setDialog(null); return result;
+      if (!ticket.isCurrent()) return null;
+      const result = response?.operation_id ? await waitForAssetOperation(response.operation_id, api.operations.get, { signal: ticket.signal }) : response;
+      if (!ticket.isCurrent()) return null;
+      notifyAssetNotice(success(result)); setDialog(null); return result;
     } catch (actionError) {
-      setNotice(getErrorMessage(actionError, '操作失败，请重试')); return null;
-    } finally { setBusy(false); }
+      if (ticket.isCurrent()) notifyAssetNotice(getErrorMessage(actionError, '操作失败，请重试')); return null;
+    } finally { if (ticket.isCurrent()) setBusy(false); ticket.release(); }
   }
 
-  async function restore() {
-    await applyBatch('restore', '恢复');
+  async function restore(targets = chosen) {
+    await applyBatch('restore', '恢复', targets);
   }
 
   async function purge() {
-    await applyBatch('purge', '彻底删除');
+    await applyBatch('purge', '彻底删除', dialog?.items || chosen);
   }
 
-  async function applyBatch(action, verb) {
-    const ids = chosen.map((item) => item.id);
+  async function applyBatch(action, verb, targets) {
+    const ids = targets.map((item) => item.id);
     let results;
     const result = await run(() => api.recycle[action](ids), (response) => {
       results = assetBatchResults(response, ids.map((recycle_id) => ({ recycle_id })));
-      const locations = action === 'restore' ? results.filter((entry) => entry.success).map(({ result: item }) => item ? `${item.actual_name || '资产'}：${item.actual_path || '生成历史'}${item.fallback_to_root ? '（原目录不可用，已恢复到根目录）' : ''}${item.renamed ? '（已自动改名）' : ''}` : '').filter(Boolean) : [];
-      return [batchResultNotice(results, verb), ...locations].join('；');
+      if (action !== 'restore') return batchResultNotice(results, verb);
+      const succeeded = results.filter((entry) => entry.success);
+      if (succeeded.length !== targets.length) return batchResultNotice(results, verb);
+      if (targets.length === 1) {
+        const location = succeeded[0]?.result?.actual_path;
+        return location ? `已恢复至：${location}` : '已恢复至原位置';
+      }
+      return `已成功恢复${succeeded.length}项至原位置`;
     });
     if (result) {
       const successIds = new Set(results.filter((entry) => entry.success).map((entry) => entry.input.recycle_id));
       setItems((current) => current.filter((item) => !successIds.has(item.id)));
-      setSelected(new Set(chosen.filter((item) => !successIds.has(item.id)).map(stableKey)));
+      setSelected((current) => new Set([...current].filter((key) => !targets.some((item) => successIds.has(item.id) && stableKey(item) === key))));
       publishAssetChange('recycle');
-      if (action === 'restore') { publishAssetChange('history'); publishAssetChange('library'); }
+      if (action === 'restore') { publishAssetChange('history', { action: 'restore' }); publishAssetChange('library'); }
     }
   }
 
@@ -102,19 +112,24 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   return (
     <section className={panelShell} aria-label="回收站" onClickCapture={selectionAnchor.onClickCapture} onKeyDownCapture={selectionAnchor.onKeyDownCapture}>
       <div className="flex min-h-[48px] shrink-0 flex-wrap items-center gap-[24px] px-[24px] py-[8px]">
-        <p className="text-[14px] leading-[24px] text-text-secondary">回收站为您保存最多近30天的已删除资产，超出时间范围的将自动清除，您可以现在直接<Button variant="link" disabled={!items.length || busy} onClick={() => setDialog({ type: 'empty' })} className="!inline-flex !h-auto align-baseline">清空回收站</Button>，来节省磁盘资源。</p>
+        <p className="text-[14px] leading-[24px] text-text-secondary">保存30天，超出将自动清理，<Button variant="link" disabled={!items.length || busy} onClick={() => setDialog({ type: 'empty' })} className="!inline-flex !h-auto align-baseline">立即清空</Button></p>
           <AssetBatchActions anchor={selectionAnchor.anchor} count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
-            <BatchTextAction icon={<RotateCcw size={16} />} disabled={busy} onClick={restore}>恢复</BatchTextAction>
+            <BatchTextAction icon={<RotateCcw size={16} />} disabled={busy} onClick={() => restore()}>恢复到原位置</BatchTextAction>
             <BatchTextAction icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'purge' })}>彻底删除</BatchTextAction>
           </AssetBatchActions>
       </div>
-      {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
       <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText="回收站为空" onRetry={() => load()}>
         <div className={contentShell} style={{ paddingTop: 8 }}>
           <div className="flex flex-col gap-[16px]">
             {timeline.map((group) => (
               <section key={group.date} aria-label={group.date}>
-                <h2 className="mb-[8px] text-[14px] font-normal leading-[20px] text-white/60">{group.date}</h2>
+                <h2 className="mb-[8px] flex items-center gap-[12px] text-[14px] font-normal leading-[20px] text-white/60">
+                  {group.date}
+                  {(() => {
+                    const days = Math.min(...group.items.map((item) => Number.isFinite(item.remaining_days) ? item.remaining_days : Infinity));
+                    return days >= 1 && days <= 3 ? <span className="text-text-danger">{days}天后自动清理</span> : null;
+                  })()}
+                </h2>
                 <AssetFolderGrid>
             {group.items.map((item) => {
               const key = stableKey(item);
@@ -122,7 +137,11 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
                 <RecycleBinCard
                   key={key}
                   item={item}
+                  busy={busy}
+                  onRestore={() => restore([item])}
+                  onPurge={() => setDialog({ type: 'purge', items: [item] })}
                   selected={selected.has(key)}
+                  selectionMode={selected.size > 0}
                   onToggleSelect={() => setSelected((value) => toggleSelected(value, key))}
                 />
               );
@@ -135,7 +154,7 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
         </div>
       </AssetPanelStatus>
       {dialog?.type === 'purge' && <ConfirmDialog title="彻底删除" manageFocus busy={busy} confirmText="彻底删除" description="彻底删除后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。" onCancel={() => setDialog(null)} onConfirm={purge} />}
-      {dialog?.type === 'empty' && <ConfirmDialog title="清空回收站" manageFocus busy={busy} confirmText="确认清空" description="清空后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。清空只冻结当前回收批次，新删除内容不会无提示加入本次任务。" onCancel={() => setDialog(null)} onConfirm={empty} />}
+      {dialog?.type === 'empty' && <ConfirmDialog title="清空回收站" manageFocus busy={busy} confirmText="确认清空" description="清空后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。" onCancel={() => setDialog(null)} onConfirm={empty} />}
     </section>
   );
 }

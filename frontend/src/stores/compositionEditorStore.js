@@ -1215,6 +1215,12 @@ export const useCompositionEditorStore = create((rawSet, get) => {
 
   downloadExport: async () => {
     const st = get();
+    if (st.exportState.taskId) {
+      await useCompositionExportStore.getState().download(st.exportState.taskId);
+      const task = useCompositionExportStore.getState().tasks.find((item) => item.taskId === st.exportState.taskId);
+      if (task && get().exportState.taskId === task.taskId) set({ exportState: task });
+      return;
+    }
     const { assetId, outputUrl } = st.exportState;
     const feedback = startDownloadFeedback();
     try {

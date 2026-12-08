@@ -678,6 +678,8 @@ function AccountCreativePanel({ isLoggedIn, ownerId, audioEditTransport }) {
       )}
       {audioDetail && createPortal(
         <CreationAudioDetailModal
+          showEditActions={false}
+          showFavorite={false}
           audioUrl={audioDetail.audioUrl}
           onTrim={(options) => editAudio(audioDetail, options)}
           onSpeed={(options) => editAudio(audioDetail, options)}

@@ -75,9 +75,11 @@ export default function CreationAudioResultCard({
   onTrim,
   onSpeed,
   onSaveToAsset,
+  showSaveToAsset = true,
   onCardClick,
   batchMode = false,
   isSelected = false,
+  showSelectionOutline = true,
   onToggleSelect,
   selectionDisabled = false,
   selectionCheckboxPosition = 'right',
@@ -139,7 +141,7 @@ export default function CreationAudioResultCard({
         onPointerDownCapture={cardDraggable ? (event) => {
           suppressCardDrag.current = Boolean(event.target.closest?.('button, a, input, textarea, select, [data-canvas-card-no-drag="true"]'));
         } : undefined}
-        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? '1px solid #FFFFFF14' : undefined, boxSizing: 'border-box', overflow: 'hidden', background: showAudioLayout ? 'radial-gradient(ellipse at 75% 20%, rgba(45,195,225,0.18), transparent 65%), linear-gradient(135deg, #18242c, #15191f 65%, #1b202d)' : '#1A1A1A', boxShadow: showAudioLayout ? 'inset 0 0 0 1px rgba(103,211,229,0.12)' : 'none', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
+        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? '1px solid #FFFFFF14' : undefined, boxSizing: 'border-box', overflow: 'hidden', background: showAudioLayout ? 'radial-gradient(ellipse at 75% 20%, rgba(45,195,225,0.18), transparent 65%), linear-gradient(135deg, #18242c, #15191f 65%, #1b202d)' : '#1A1A1A', boxShadow: showAudioLayout ? 'inset 0 0 0 1px rgba(103,211,229,0.12)' : 'none', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected && showSelectionOutline ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {
@@ -166,7 +168,7 @@ export default function CreationAudioResultCard({
           </div>
         )}
 
-        {hovered && isDone && !batchMode && <button type="button" aria-label="保存到资产" onClick={(event) => {
+        {showSaveToAsset && hovered && isDone && !batchMode && <button type="button" aria-label="保存到资产" onClick={(event) => {
           event.stopPropagation();
           if (onSaveToAsset) onSaveToAsset();
           else showGlobalToast('保存到资产接口尚未接入', 'info');

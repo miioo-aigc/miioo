@@ -1,4 +1,8 @@
 import { useCreationConversationMedia } from '../components/creation/useCreationConversationMedia';
+import { withDeletedSessionHandling } from '../components/creation/CreationConversationDeleted';
+import { conversationCapacityReason } from '../components/creation/CreationConversationCapacity';
+import { resolveDraftReferenceInput, resolveSubmittedReferences } from '../components/creation/CreationReferenceAvailability';
+import { subscribeAssetChanges } from '../utils/assetManagementEvents';
 import { createSubmissionJournal } from '../components/creation/CreationSubmissionJournal';
 import CreationConversationMediaDetail from '../components/creation/CreationConversationMediaDetail';
 import { useEffect, useRef, useState } from 'react';
@@ -19,7 +23,7 @@ import { applySubmissionAcceptance, conversationSubmission } from '../components
 /** Formal shell: no example data, legacy history requests or inferred backend endpoints.
  * Transport is deliberately absent until the new HTTP contract has been verified.
  * Submission is enabled only with an explicitly injected conversation transport. */
-function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, acceptanceControls, manualRecovery = false, homeCreationRequest, onHomeCreationConsumed }) {
+function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTransport, acceptanceControls, manualRecovery = false, homeCreationRequest, onHomeCreationConsumed }) {
   const { entry, remember, saveRef, fresh } = useCreationConversationNavigation(ownerId);
   const [store] = useState(() => {
     const next = createCreationConversationStore(ownerId);
@@ -27,13 +31,22 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
     return next;
   });
   const editorAcceptanceRef = useRef(null);
+  const [deletedHandlers] = useState(() => {
+    let handlers = {};
+    return { set: (next) => { handlers = next; }, exit: (...args) => handlers.onExit?.(...args), refresh: () => handlers.refresh?.() };
+  });
+  const [transport] = useState(() => withDeletedSessionHandling(store, rawTransport, {
+    onExit: deletedHandlers.exit,
+    notify: (message) => showGlobalToast(message, 'warning'),
+    refresh: () => deletedHandlers.refresh?.(),
+  }));
   const [controller] = useState(() => createCreationConversationController(store, transport, { journal: createSubmissionJournal(ownerId) }));
   const [recovery] = useState(() => createConversationRecovery(store, transport));
   const [readError, setReadError] = useState('');
   const state = useStore(store);
   const invalidateRef = useRef(null);
   const [action, setAction] = useState(null);
-  const [management] = useState(() => createConversationManagement(store, transport, { notify: (message) => showGlobalToast(message, 'warning'), refresh: () => window.location.reload() }));
+  const [management] = useState(() => createConversationManagement(store, transport));
   const load = () => controller.loadSessions().catch((error) => setReadError(error.message));
   useEffect(() => {
     if (!isLoggedIn || !transport) return;
@@ -58,9 +71,27 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
     // This account-scoped shell mounts once; navigation does not restart recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller, recovery, store, ownerId, isLoggedIn, transport, manualRecovery]);
+  useEffect(() => {
+    if (!isLoggedIn || !transport) return;
+    return subscribeAssetChanges(({ domain }) => {
+      if (domain !== 'history' && domain !== 'focus') return;
+      for (const id of Object.keys(store.getState().turns)) {
+        void controller.refreshLoadedTurns(id).catch((error) => setReadError(error.message));
+      }
+    });
+  }, [controller, store, isLoggedIn, transport]);
   const media = useCreationConversationMedia({ store, transport, saveRef, changeType: (genType) => remember({ genType }), onChanged: (id) => invalidateRef.current?.publish(id) });
   const { leaveInput, prefill } = media;
+  useEffect(() => {
+    deletedHandlers.set({ onExit: (_id, active) => {
+      setAction(null);
+      if (active) { leaveInput(); fresh(); }
+    }, refresh: () => controller.loadSessions() });
+    return () => deletedHandlers.set({});
+  }, [controller, leaveInput, fresh, deletedHandlers]);
   const activeId = state.activeSessionId;
+  const newSessionBlockedReason = conversationCapacityReason(state.sessionPage.total, null);
+  const capacityReason = conversationCapacityReason(state.sessionPage.total, activeId);
   const sessionKey = activeId || entry.temporaryKey;
   useEffect(() => {
     controller.setOnAccepted((ticket, receipt) => {
@@ -76,10 +107,18 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
   }, [controller, sessionKey, entry.genType, store, remember, prefill]);
   const submission = Object.values(state.submissions).find((item) => item.sessionKey === sessionKey && ['submitting', 'unknown'].includes(item.state));
   const submit = async (payload) => {
+    const origin = store.getState();
+    try {
+    const capacity = conversationCapacityReason(origin.sessionPage.total, origin.activeSessionId);
+    if (capacity) throw new Error(capacity);
+    payload = await resolveDraftReferenceInput(payload, transport?.resolveDraftReferences);
+    const current = store.getState();
+    if (current.activeSessionId !== origin.activeSessionId || current.ownerId !== origin.ownerId || current.epoch !== origin.epoch) return;
     const request = conversationSubmission(payload, { sessionKey, sessionId: activeId, submissions: store.getState().submissions, requestId: crypto.randomUUID() });
     await controller.submit(request);
     const result = store.getState().submissions[request.requestId];
     if (result?.state === 'rejected') showGlobalToast(result.error || '提交未受理，输入已保留，请重试', 'warning');
+    } catch (error) { showGlobalToast(error.message || '参考素材校验失败，请重试', 'error'); }
   };
   const homeRequestRef = useRef(null);
   useEffect(() => {
@@ -105,11 +144,12 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
     sessions={state.sessionPage.ids.map((id) => state.sessions[id])} activeSessionId={activeId}
     sessionsLoading={state.sessionPage.loading} sessionsError={state.sessionPage.error || readError}
     sessionsHasMore={Boolean(state.sessionPage.cursor)} onSessionsRetry={load}
+    newSessionBlockedReason={newSessionBlockedReason}
     onSessionsLoadMore={() => controller.loadSessions({ append: true })}
     onSessionRename={(session) => setAction({ kind: 'rename', session })}
     onSessionDelete={(session) => setAction({ kind: 'delete', session })}
     onSessionSelect={(id) => { leaveInput(); store.selectSession(id); remember({ sessionId: id }); void controller.loadTurns(id); }}
-    onNewSession={() => { leaveInput(); store.selectSession(null); fresh(); }}
+    onNewSession={() => { if (newSessionBlockedReason) { showGlobalToast(newSessionBlockedReason, 'warning'); return; } leaveInput(); store.selectSession(null); fresh(); }}
     turns={(state.turnPages[activeId]?.ids || []).map((id) => state.turns[activeId][id])}
     turnsLoading={state.turnPages[activeId]?.loading} turnsError={state.turnPages[activeId]?.error}
     turnsHasMore={Boolean(state.turnPages[activeId]?.cursor)}
@@ -122,10 +162,11 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
       return receipt;
     }} />}
     renderTurnResults={(turn) => <CreationConversationResults turn={turn} actions={media.actions} />}
+    resolveTurnReferences={transport ? (turn) => resolveSubmittedReferences(transport, { sessionId: turn.sessionId, turnId: turn.id }) : undefined}
     inputProps={{ genType: entry.genType, prefillVersion: prefill.prefillVersion, prefillData: prefill.prefillData,
       onGenTypeChange: (genType) => { leaveInput(); remember({ genType }); },
-      showToast: showGlobalToast, submissionMode: true, onGenerate: submit,
-      submissionBlockedReason: !transport ? '会话服务尚未接入' : submission ? '此对话有待确认的提交，请先确认受理结果' : '',
+      showToast: showGlobalToast, submissionMode: true, onGenerate: submit, resolveDraftReferences: transport?.resolveDraftReferences,
+      submissionBlockedReason: !transport ? '会话服务尚未接入' : capacityReason || (submission ? '此对话有待确认的提交，请先确认受理结果' : ''),
       onRegisterAcceptance: (accept) => { editorAcceptanceRef.current = accept; },
       onRegisterSaveDraft: (save) => { saveRef.current = save; } }}
     renderInputCard={(props) => <CreationScopedComposer key={JSON.stringify([ownerId, activeId || entry.temporaryKey])}
@@ -134,7 +175,7 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
     {action && <CreationConversationSessionDialog key={JSON.stringify([action.kind, action.session.id])} action={action} management={management}
       onClose={() => setAction(null)} onComplete={({ kind, session }) => {
         invalidateRef.current?.publish(session.id);
-        if (kind === 'delete' && entry.sessionId === session.id) { leaveInput(); fresh(); }
+        if (kind === 'delete') { void controller.loadSessions(); if (entry.sessionId === session.id) { leaveInput(); fresh(); } }
       }} />}
   </>;
 }

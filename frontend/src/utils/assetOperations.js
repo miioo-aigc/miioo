@@ -10,9 +10,10 @@ export async function waitForAssetOperation(operationId, read, { signal, interva
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (signal?.aborted) throw new DOMException('操作已取消', 'AbortError');
     const operation = await read(operationId, { signal });
+    if (signal?.aborted) throw new DOMException('操作已取消', 'AbortError');
     const state = operationState(operation);
     if (TERMINAL_SUCCESS.has(state)) return operation.result ?? operation;
-    if (TERMINAL_FAILURE.has(state)) throw new Error(operation.error?.message || operation.message || '后台操作失败');
+    if (TERMINAL_FAILURE.has(state)) throw Object.assign(new Error(operation.error?.message || operation.message || '后台操作失败'), { assetOperationTerminal: true });
     await new Promise((resolve, reject) => {
       const onAbort = () => { clearTimeout(timer); reject(new DOMException('操作已取消', 'AbortError')); };
       const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, interval);

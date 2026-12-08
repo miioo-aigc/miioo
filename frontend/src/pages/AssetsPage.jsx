@@ -16,6 +16,7 @@
  *   页面入口不直接调用资产 API；业务面板继续持有各自 API、Store、副作用和回调。
  *   新资产入口按稳定身份和新契约工作，不复用旧资产删除副作用。
  *
+ *   2026-12-07 用户授权恢复开发假数据，仅四个资产面板注入，生产保持真实接口。
  * ─── 更新记录 ─────────────────────────────────────
  *   2026-10-20  接入画布资产 Tab（位于项目与创作之间）和 module=canvas 深链；集合左右布局由独立面板承载
  *   2026-10-15  接收 project_id/category 查询参数，支持导出结果定位项目成片
@@ -25,20 +26,26 @@
  *   2026-11-30  按资产模块交接切换四个正式模块，旧深链映射到新结构
  */
 
+import { createAssetAcceptanceApi } from "../api/assetManagementDevelopmentApi";
 import { useMemo, useState } from 'react';
 import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, RecycleBinPanel, SeedanceAssetLibraryPanel } from '../components/assets';
-import { assetManagementApi } from '../api/assetManagement';
-import { liveMaterialsApi } from '../api/liveMaterials';
+import { assetManagementApi as realAssetManagementApi } from '../api/assetManagement';
+import { liveMaterialsApi as realLiveMaterialsApi } from '../api/liveMaterials';
+
+import { assetManagementDevelopmentApi, liveMaterialsDevelopmentApi } from "../api/assetManagementDevelopmentApi";
+
+const assetManagementApi = import.meta.env.DEV ? assetManagementDevelopmentApi : realAssetManagementApi;
+const liveMaterialsApi = import.meta.env.DEV ? liveMaterialsDevelopmentApi : realLiveMaterialsApi;
 
 const MODULE_TABS = [
   { key: 'history', label: '生成历史' },
   { key: 'library', label: '我的资产' },
-  { key: 'seedance', label: 'seedance认证素材库' },
+  { key: 'seedance', label: 'Seedance素材库' },
   { key: 'recycle', label: '回收站' },
 ];
 const LEGACY_MODULE_MAP = { creative: 'history', project: 'library', canvas: 'library' };
 
-export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'history', initialSeedanceTab = 'real' }) {
+export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'history', initialSeedanceTab = 'virtual' }) {
   const entry = useMemo(() => {
     const query = new URLSearchParams(window.location.search);
     const requested = query.get('module') || initialModule;
@@ -46,6 +53,7 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
   }, [initialModule]);
   const [activeModule, setActiveModule] = useState(MODULE_TABS.some((tab) => tab.key === entry) ? entry : 'history');
   const accountKey = isLoggedIn ? 'authenticated-' + String(ownerId || '') : 'anonymous';
+  const panelApi = useMemo(() => import.meta.env.DEV ? createAssetAcceptanceApi(assetManagementApi, ownerId) : assetManagementApi, [ownerId]);
 
   function switchModule(module) {
     setActiveModule(module);
@@ -76,9 +84,9 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
         overflow: 'hidden',
       }}>
         <AssetsModuleTabBar tabs={MODULE_TABS} active={activeModule} onChange={switchModule} />
-        {activeModule === 'history' && <GenerationHistoryPanel accountKey={accountKey} api={assetManagementApi} />}
-        {activeModule === 'library' && <PersonalLibraryPanel accountKey={accountKey} api={assetManagementApi} />}
-        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={initialSeedanceTab} api={liveMaterialsApi} assetManagementApi={assetManagementApi} />}
+        {activeModule === 'history' && <GenerationHistoryPanel ownerId={ownerId} accountKey={accountKey} api={panelApi} />}
+        {activeModule === 'library' && <PersonalLibraryPanel ownerId={ownerId} accountKey={accountKey} api={panelApi} />}
+        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={activeModule === entry ? initialSeedanceTab : 'virtual'} api={liveMaterialsApi} assetManagementApi={assetManagementApi} />}
         {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} api={assetManagementApi} />}
       </div>
     </div>

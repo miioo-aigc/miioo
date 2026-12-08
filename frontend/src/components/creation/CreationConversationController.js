@@ -17,6 +17,7 @@ export function createCreationConversationController(store, transport, { journal
     return state.ownerId === ticket.ownerId && state.epoch === ticket.epoch;
   };
   const loads = new Map();
+  const refreshes = new Map();
   const submissions = new Map();
   const lookups = new Map();
 
@@ -63,7 +64,9 @@ export function createCreationConversationController(store, transport, { journal
         if (!receipt) return null;
         return await accepted(ticket, receipt);
       } catch (error) {
-        store.settleSubmission(ticket, 'unknown', error);
+        const deleted = error.code === 'SESSION_DELETED';
+        store.settleSubmission(ticket, deleted ? 'rejected' : 'unknown', error);
+        if (deleted && current(ticket)) journal?.remove(ticket.requestId);
         return null;
       } finally { lookups.delete(ticket.requestId); }
     })();
@@ -75,6 +78,33 @@ export function createCreationConversationController(store, transport, { journal
     setOnAccepted(callback) { onAccepted = callback; },
     loadSessions: ({ append = false } = {}) => load(null, append),
     loadTurns: (sessionId, { append = false } = {}) => load(sessionId, append),
+    refreshLoadedTurns(sessionId) {
+      if (refreshes.has(sessionId)) return refreshes.get(sessionId);
+      const { ownerId, epoch, turns } = store.getState();
+      const remaining = new Set(Object.keys(turns[sessionId] || {}));
+      if (!remaining.size) return Promise.resolve(false);
+      const ticket = { ownerId, epoch, sessionId };
+      const abort = new AbortController();
+      loads.set(ticket, abort);
+      const promise = (async () => {
+        let cursor = null;
+        const visited = new Set();
+        do {
+          const result = await method('listTurns')({ sessionId, cursor, limit: 50, signal: abort.signal });
+          if (!current(ticket) || abort.signal.aborted || store.getState().deletedSessions[sessionId]) return false;
+          for (const turn of result.items) {
+            if (remaining.has(turn.id)) store.applyTurnSnapshot(turn, ticket);
+            remaining.delete(turn.id);
+          }
+          cursor = result.nextCursor;
+          if (cursor && visited.has(cursor)) throw new Error('会话刷新游标重复');
+          visited.add(cursor);
+        } while (cursor && remaining.size);
+        return true;
+      })().finally(() => { loads.delete(ticket); refreshes.delete(sessionId); });
+      refreshes.set(sessionId, promise);
+      return promise;
+    },
     async resumePendingSubmissions() {
       const identity = store.getState();
       const results = [];
@@ -112,8 +142,13 @@ export function createCreationConversationController(store, transport, { journal
         return await accepted(ticket, receipt);
       } catch (error) {
         // Only an explicit server rejection is definitive. A lost response might be billed.
-        store.settleSubmission(ticket, error.definitiveRejection === true ? 'rejected' : 'unknown', error);
-        if (current(ticket) && error.definitiveRejection === true) journal?.remove(ticket.requestId);
+        const rejected = error.definitiveRejection === true || ['SESSION_DELETED', 'SESSION_LIMIT_REACHED'].includes(error.code);
+        if (current(ticket) && error.code === 'SESSION_LIMIT_REACHED') {
+          store.setState({ sessionPage: { ...store.getState().sessionPage, total: 100 } });
+          error.message = '会话已达100个上限，请删除不需要的会话，或选择已有会话继续创作';
+        }
+        store.settleSubmission(ticket, rejected ? 'rejected' : 'unknown', error);
+        if (current(ticket) && rejected) journal?.remove(ticket.requestId);
         return null;
       }
     },

@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Download, FolderPlus, Move, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
+import { Copy, Download, FolderPlus, Move, Pencil, Trash2, Upload, X } from 'lucide-react';
 import Checkbox from '../Checkbox';
-import Button from '../ui/Button';
+import { CanvasTabIcon } from '../ui/AssetShortcutIcons';
 import { CreateCard, DropdownMenu, TextField } from '../ui';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { AssetBatchActions, AssetPanelStatus, BatchTextAction, InlineNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
+import { downloadResolvedAsset } from '../../api/assetDownload';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
 import ConfirmDialog from '../ConfirmDialog';
 import AssetFolderGrid from './AssetFolderGrid';
+import AssetUploadCard from './AssetUploadCard';
+import { readLibraryFolderPreviews } from '../../utils/libraryFolderPreviews';
 import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
 import { AssetsProjectRenameModal } from './AssetsProjectModals';
@@ -17,10 +21,13 @@ import HistoryResultCard from './HistoryResultCard';
 import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
 import { waitForAssetOperation } from '../../utils/assetOperations';
 import AssetDownloadTasks from './AssetDownloadTasks';
-import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
+import { createAssetZipDownload } from './AssetZipDownload';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import { importAssetsToNewCanvas } from '../../utils/assetCanvasImport';
 import { assetBatchResults, batchResultNotice } from '../../utils/assetBatchResults';
+
+const FILE_EXTENSION = /\.(?:jpe?g|png|webp|gif|avif|bmp|tiff?|svg|mp4|mov|webm|mkv|avi|m4v|mp3|wav|m4a|aac|ogg|flac|aiff?)$/i;
+const renameValue = (item) => item.node_type === 'folder' ? item.name : item.name.replace(FILE_EXTENSION, '');
 
 const ACCEPTED = '.jpg,.jpeg,.png,.webp,.mp4,.mov,.mp3,.wav';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -35,27 +42,7 @@ function uploadValidationError(file) {
 }
 const resource = (item) => ({ resource_type: item.node_type === 'folder' ? 'library_folder' : 'library_item', resource_id: item.id, version: item.version });
 
-function UploadQueue({ uploads, onCancel, onRemove }) {
-  if (!uploads.length) return null;
-  return (
-    <div className="border-b border-white/10 px-6 py-3">
-      <div className="mb-2 text-sm text-white/65">上传任务</div>
-      <div className="space-y-2">
-        {uploads.map((upload) => <div key={upload.clientId} className="flex items-center gap-3 rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1 truncate">{upload.name}</span>
-          <div className="w-36 shrink-0">
-            <div className={upload.status === 'failed' ? 'truncate text-red-200' : 'text-white/45'}>{upload.status === 'uploading' ? `正在上传 ${upload.progress || 0}%` : upload.status === 'failed' ? upload.error : '等待上传'}</div>
-            {upload.status === 'uploading' && <div className="mt-1 h-1 overflow-hidden rounded bg-white/10"><div className="h-full bg-[#24E0C0] transition-[width]" style={{ width: `${upload.progress || 0}%` }} /></div>}
-          </div>
-          {upload.status === 'uploading' && <Button variant="link" onClick={() => onCancel(upload)}>取消</Button>}
-          {upload.status === 'failed' && <Button variant="link" onClick={() => onRemove(upload.clientId)}>移除</Button>}
-        </div>)}
-      </div>
-    </div>
-  );
-}
-
-export default function PersonalLibraryPanel({ accountKey, api = defaultAssetManagementApi }) {
+export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaultAssetManagementApi }) {
   const selectionAnchor = useAssetSelectionAnchor();
   const [folderId, setFolderId] = useState(null);
   const [breadcrumb, setBreadcrumb] = useState([]);
@@ -68,7 +55,6 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   const [moreLoading, setMoreLoading] = useState(false);
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [uploads, setUploads] = useState([]);
@@ -79,6 +65,8 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   const uploadInputRef = useRef(null);
   const uploadControllers = useRef(new Map());
   const uploadLifetime = useRef(0);
+  const captureAction = useAssetAsyncScope(JSON.stringify([accountKey, folderId, searchTerm]));
+  const captureUpload = useAssetAsyncScope(accountKey);
   const chosen = useMemo(() => selectedItems(items, selected), [items, selected]);
   const showUploadCard = !searchTerm;
 
@@ -99,6 +87,17 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
       const next = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...next] : next);
       setCursor(page?.next_cursor ?? null);
+      // 预览独立补齐，不阻塞列表；目录或账号变化后丢弃旧请求结果。
+      void (async () => {
+        for (const folder of next.filter((item) => item.node_type === 'folder' && (item.images || []).length < 2)) {
+          if (id !== requestId.current) return;
+          try {
+            const images = await readLibraryFolderPreviews(api, folder, () => id === requestId.current);
+            if (id !== requestId.current) return;
+            setItems((current) => current.map((item) => item.node_type === 'folder' && item.id === folder.id ? { ...item, images } : item));
+          } catch { /* 预览失败保留原卡片，列表和文件夹操作仍可使用。 */ }
+        }
+      })();
       if (!searchTerm && focusTarget.current && !next.some((item) => item.id === focusTarget.current) && page?.next_cursor) {
         await loadPage({ append: true, pageCursor: page.next_cursor });
       }
@@ -111,7 +110,7 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   }, [api, breadcrumb, folderId, searchTerm]);
 
   useEffect(() => {
-    setItems([]); setCursor(null); setSelected(new Set()); setNotice('');
+    setItems([]); setCursor(null); setSelected(new Set()); notifyAssetNotice(''); setBusy(false);
     load();
     return () => { requestId.current += 1; };
   }, [folderId, searchTerm, accountKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -127,26 +126,41 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   }), [load]);
 
   async function run(action, success) {
-    setBusy(true); setNotice('');
-    try { await action(); setNotice(success); setDialog(null); return true; }
-    catch (actionError) { setNotice(getErrorMessage(actionError, '操作失败，请重试')); return false; }
-    finally { setBusy(false); }
+    const ticket = captureAction();
+    setBusy(true); notifyAssetNotice('');
+    try { await action(ticket); if (!ticket.isCurrent()) return false; notifyAssetNotice(success); setDialog(null); return true; }
+    catch (actionError) { if (ticket.isCurrent()) notifyAssetNotice(getErrorMessage(actionError, '操作失败，请重试')); return false; }
+    finally { if (ticket.isCurrent()) setBusy(false); ticket.release(); }
   }
 
-  async function createFolder(name) {
-    const ok = await run(() => api.library.createFolder({ name: name.trim(), parentId: folderId }), '文件夹已创建');
-    if (ok) { load(); publishAssetChange('library'); }
+  async function createFolder(name, parentId = folderId) {
+    let createdFolder;
+    const ok = await run(async (ticket) => {
+      createdFolder = await api.library.createFolder({ name: name.trim(), parentId }, { signal: ticket.signal });
+    }, '文件夹已创建');
+    if (ok) {
+      if (dialog?.parentId && createdFolder?.id) {
+        setSearch('');
+        setSearchTerm('');
+        setFolderId(createdFolder.id);
+      } else {
+        load();
+      }
+      publishAssetChange('library');
+    }
   }
 
   async function renameSelected(item, name) {
     const action = item.node_type === 'folder' ? api.library.renameFolder : api.library.renameItem;
-    const ok = await run(() => action({ id: item.id, name: name.trim(), version: item.version }), '名称已更新');
+    const extension = item.node_type === 'folder' ? '' : item.name.match(FILE_EXTENSION)?.[0] || '';
+    const nextName = name.trim() + extension;
+    const ok = await run(() => action({ id: item.id, name: nextName, version: item.version }), '名称已更新');
     if (ok) { setSelected(new Set()); load(); publishAssetChange('library'); }
   }
 
   async function transferSelected(mode, targetFolderId, targets) {
     const action = mode === 'move' ? api.library.move : api.library.copy;
-    await applyBatch(() => action(targets.map(resource), targetFolderId), targets, mode === 'move' ? '移动' : '复制');
+    await applyBatch((ticket) => action(targets.map(resource), targetFolderId, { signal: ticket.signal }), targets, mode === 'move' ? '移动' : '复制');
   }
 
   async function removeSelected(targets) {
@@ -154,56 +168,59 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   }
 
   async function applyBatch(action, targets, verb) {
+    const ticket = captureAction();
     setBusy(true);
     try {
-      const started = await action();
-      const value = started?.operation_id ? await waitForAssetOperation(started.operation_id, api.operations.get) : started;
+      const started = await action(ticket);
+      if (!ticket.isCurrent()) return;
+      const value = started?.operation_id ? await waitForAssetOperation(started.operation_id, api.operations.get, { signal: ticket.signal }) : started;
+      if (!ticket.isCurrent()) return;
       const results = assetBatchResults(value, targets.map(resource));
       const successful = new Set(results.filter((entry) => entry.success).map((entry) => `${entry.input.resource_type}:${entry.input.resource_id}`));
       setSelected(new Set(targets.filter((item) => !successful.has(`${resource(item).resource_type}:${item.id}`)).map(stableKey)));
-      setNotice(batchResultNotice(results, verb));
+      notifyAssetNotice(batchResultNotice(results, verb));
       setDialog(null);
       load(); publishAssetChange('library');
       if (verb === '删除') publishAssetChange('recycle');
-    } catch (actionError) { setNotice(getErrorMessage(actionError, '操作失败，请重试')); }
-    finally { setBusy(false); }
+    } catch (actionError) { if (ticket.isCurrent()) notifyAssetNotice(getErrorMessage(actionError, '操作失败，请重试')); }
+    finally { if (ticket.isCurrent()) setBusy(false); ticket.release(); }
   }
 
   async function downloadItems(targets) {
     if (targets.length === 1 && targets[0].node_type === 'file') {
-      await run(async () => {
-        const result = await api.downloads.resolve(resource(targets[0]));
-        const url = result?.download_url || result?.url;
-        if (!url) throw new Error('服务端未返回下载地址');
-        const anchor = document.createElement('a'); anchor.href = url; anchor.download = targets[0].name || ''; anchor.click();
+      await run(async (ticket) => {
+        await downloadResolvedAsset(() => api.downloads.resolve(resource(targets[0])), { filename: targets[0].name || '资产文件', signal: ticket.signal });
       }, '下载已开始');
       return;
     }
-    await run(async () => {
-      const task = await api.downloads.create(targets.map(resource));
-      rememberDownloadTask(accountKey, task);
-    }, 'ZIP 打包任务已创建');
+    await run(async (ticket) => {
+      await createAssetZipDownload(api, targets.map(resource), accountKey, ticket);
+    }, '');
   }
 
   function downloadSelected() {
     return downloadItems(chosen);
   }
 
-  async function importCanvas() {
+  async function importCanvas(targets = chosen, clearSelection = true) {
+    if (busy) return;
+    const ticket = captureAction();
     setBusy(true);
-    setNotice('');
+    notifyAssetNotice('');
     try {
       await importAssetsToNewCanvas({
         api,
-        resources: chosen.map(resource),
+        signal: ticket.signal, isCurrent: ticket.isCurrent,
+        resources: targets.map(resource),
         openTab: () => window.open('about:blank', '_blank'),
       });
-      setSelected(new Set());
-      setNotice('已创建未命名项目，并在新标签页打开画布1');
+      if (!ticket.isCurrent()) return;
+      if (clearSelection) setSelected(new Set());
+      notifyAssetNotice('已创建未命名项目，并在新标签页打开画布1');
     } catch (importError) {
-      setNotice(`添加到新画布失败：${getErrorMessage(importError, '请重试')}`);
+      if (ticket.isCurrent()) notifyAssetNotice(`添加到新画布失败：${getErrorMessage(importError, '请重试')}`);
     } finally {
-      setBusy(false);
+      if (ticket.isCurrent()) setBusy(false); ticket.release();
     }
   }
 
@@ -212,28 +229,30 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
   }
 
   async function uploadFiles(fileList) {
+    const ticket = captureUpload();
+    const isCurrent = () => ticket.isCurrent() && lifetime === uploadLifetime.current;
     const lifetime = uploadLifetime.current;
     const targetFolderId = folderId;
-    const candidates = Array.from(fileList).map((file) => ({ file, clientId: crypto.randomUUID(), name: file.name, status: 'queued' }));
+    const candidates = Array.from(fileList).map((file) => ({ file, clientId: crypto.randomUUID(), name: file.name, targetFolderId, status: 'queued' }));
     const validated = candidates.map((item) => ({ ...item, error: uploadValidationError(item.file) }));
     const accepted = validated.filter((item) => !item.error);
     const rejected = validated.filter((item) => item.error).map((item) => ({ ...item, status: 'failed' }));
     setUploads((current) => [...current, ...accepted, ...rejected]);
-    if (!accepted.length) return;
+    if (!accepted.length) { ticket.release(); return; }
     try {
       const initialized = await api.library.initializeUploads(accepted.map(({ file, clientId }) => ({ client_file_id: clientId, name: file.name, extension: file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '', declared_content_type: file.type || null, size_bytes: file.size, target_folder_id: targetFolderId })));
-      if (lifetime !== uploadLifetime.current) return;
+      if (!isCurrent()) return;
       const results = initialized?.items || [];
       const uploadOne = async (candidate) => {
-        if (lifetime !== uploadLifetime.current) return;
+        if (!isCurrent()) return;
         const session = results.find((item) => item.client_file_id === candidate.clientId);
         if (!session?.upload_id || session.error) { updateUpload(candidate.clientId, { status: 'failed', error: session?.error?.message || '服务端未创建上传会话' }); return; }
         const controller = new AbortController(); uploadControllers.current.set(candidate.clientId, controller); updateUpload(candidate.clientId, { status: 'uploading', uploadId: session.upload_id, progress: 0 });
         try {
-          await api.library.uploadContent({ uploadId: session.upload_id, uploadUrl: session.upload_url, method: session.method, headers: session.headers, file: candidate.file, signal: controller.signal, onProgress: ({ percent }) => updateUpload(candidate.clientId, { progress: percent }) });
-          setUploads((current) => current.filter((item) => item.clientId !== candidate.clientId));
+          await api.library.uploadContent({ uploadId: session.upload_id, uploadUrl: session.upload_url, method: session.method, headers: session.headers, file: candidate.file, signal: controller.signal, onProgress: ({ percent }) => { if (isCurrent()) updateUpload(candidate.clientId, { progress: percent }); } });
+          if (isCurrent()) setUploads((current) => current.filter((item) => item.clientId !== candidate.clientId));
         }
-        catch (uploadError) { if (uploadError.name !== 'AbortError') updateUpload(candidate.clientId, { status: 'failed', error: getErrorMessage(uploadError, '上传失败') }); }
+        catch (uploadError) { if (isCurrent() && uploadError.name !== 'AbortError') updateUpload(candidate.clientId, { status: 'failed', error: getErrorMessage(uploadError, '上传失败') }); }
         finally { uploadControllers.current.delete(candidate.clientId); }
       };
       const queue = [...accepted];
@@ -241,19 +260,23 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
         while (queue.length) await uploadOne(queue.shift());
       });
       await Promise.all(workers);
-      if (lifetime !== uploadLifetime.current) return;
-      if (folderId === targetFolderId && !searchTerm) load();
+      if (!isCurrent()) return;
       publishAssetChange('library');
     } catch (initializationError) {
+      if (!isCurrent()) return;
       const message = getErrorMessage(initializationError, '上传初始化失败');
       accepted.forEach((item) => updateUpload(item.clientId, { status: 'failed', error: message }));
-    }
+    } finally { ticket.release(); }
   }
 
   async function cancelUpload(upload) {
+    const ticket = captureUpload();
     uploadControllers.current.get(upload.clientId)?.abort();
-    if (upload.uploadId) { try { await api.library.cancelUpload(upload.uploadId); } catch (error) { updateUpload(upload.clientId, { status: 'failed', error: getErrorMessage(error, '取消失败，请刷新确认文件状态') }); return; } }
-    setUploads((current) => current.filter((item) => item.clientId !== upload.clientId));
+    try {
+      if (upload.uploadId) await api.library.cancelUpload(upload.uploadId);
+      if (ticket.isCurrent()) setUploads((current) => current.filter((item) => item.clientId !== upload.clientId));
+    } catch (error) { if (ticket.isCurrent()) updateUpload(upload.clientId, { status: 'failed', error: getErrorMessage(error, '取消失败，请刷新确认文件状态') }); }
+    finally { ticket.release(); }
   }
 
   function openFolder(item) {
@@ -323,7 +346,7 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-[8px]">
           <button
-            className={breadcrumb.length === 0 ? 'text-white' : 'text-white/70 hover:text-white'}
+            className={breadcrumb.length === 0 ? 'cursor-pointer text-white' : 'cursor-pointer text-white/70 hover:text-white'}
             aria-current={breadcrumb.length === 0 ? 'page' : undefined}
             onClick={() => setFolderId(null)}
           >
@@ -335,7 +358,7 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
               <span key={folder.id} className="contents">
                 <span className="text-white/25">/</span>
                 <button
-                  className={`max-w-[180px] truncate ${isCurrent ? 'text-white' : 'text-white/70 hover:text-white'}`}
+                  className={`cursor-pointer max-w-[180px] truncate ${isCurrent ? 'text-white' : 'text-white/70 hover:text-white'}`}
                   aria-current={isCurrent ? 'page' : undefined}
                   onClick={() => setFolderId(folder.id)}
                 >
@@ -346,27 +369,33 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
           })}
         </div>
         <TextField
-          aria-label="搜索我的资产文件名"
+          aria-label="搜索文件或文件夹名称"
           wrapperClassName="ml-auto min-w-[180px]"
           wrapperStyle={{ width: '240px', maxWidth: '100%' }}
           value={search}
-          placeholder="搜索我的资产文件名"
+          placeholder="搜索文件或文件夹名称"
           onChange={(event) => setSearch(event.target.value)}
+          suffix={search || searchTerm ? (
+            <button
+              type="button"
+              aria-label="取消搜索"
+              className="ml-[8px] flex h-[24px] w-[24px] shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-[0px] text-white/60 hover:text-white"
+              onClick={() => { setSearch(''); setSearchTerm(''); }}
+            >
+              <X size={16} />
+            </button>
+          ) : undefined}
         />
       </nav>
           <AssetBatchActions anchor={selectionAnchor.anchor} count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
-            {chosen.length === 1 && <BatchTextAction icon={<Pencil size={16} />} disabled={busy} onClick={() => setDialog({ type: 'rename', target: chosen[0], name: chosen[0].name })}>重命名</BatchTextAction>}
-            <BatchTextAction icon={<Move size={16} />} disabled={busy} onClick={() => setDialog({ type: 'move', items: [...chosen] })}>移动</BatchTextAction>
-            <BatchTextAction icon={<Copy size={16} />} disabled={busy} onClick={() => setDialog({ type: 'copy', items: [...chosen] })}>复制</BatchTextAction>
-            <BatchTextAction icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
-            {chosen.every((item) => item.node_type === 'file') && <BatchTextAction icon={<Plus size={16} />} disabled={busy} onClick={importCanvas}>添加到新画布</BatchTextAction>}
-            <BatchTextAction icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete', items: [...chosen] })}>删除</BatchTextAction>
+            <BatchTextAction icon={<Move size={16} />} disabled={busy} onClick={() => setDialog({ type: 'move', items: [...chosen] })}>移动到</BatchTextAction>
+            <BatchTextAction icon={<Copy size={16} />} disabled={busy} onClick={() => setDialog({ type: 'copy', items: [...chosen] })}>复制到</BatchTextAction>
+            <BatchTextAction icon={<CanvasTabIcon />} disabled={busy || chosen.some((item) => item.node_type !== 'file')} onClick={() => importCanvas()}>添加到画布</BatchTextAction>
+            <BatchTextAction iconOnly icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
+            <BatchTextAction iconOnly icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete', items: [...chosen] })}>删除</BatchTextAction>
           </AssetBatchActions>
-      {searchTerm && <InlineNotice>正在全库搜索文件名“{searchTerm}”，结果不包含文件夹、历史、认证素材和回收站内容。</InlineNotice>}
-      <UploadQueue uploads={uploads} onCancel={cancelUpload} onRemove={(id) => setUploads((current) => current.filter((item) => item.clientId !== id))} />
-      {notice && <InlineNotice tone={notice.includes('失败') ? 'error' : 'neutral'}>{notice}</InlineNotice>}
       <AssetDownloadTasks accountKey={accountKey} api={api} />
-      <AssetPanelStatus loading={loading} error={error} empty={!items.length && (!showUploadCard || loading || Boolean(error))} emptyText="没有匹配的文件" onRetry={() => load()}>
+      <AssetPanelStatus loading={loading} error={error} empty={!items.length && (!showUploadCard || loading || Boolean(error))} emptyText="没有匹配的文件或文件夹" onRetry={() => load()}>
         <div ref={contentRef} className={contentShell} style={{ paddingTop: 12 }}>
           <AssetFolderGrid className="content-start">
             {showUploadCard && <CreateCard
@@ -377,6 +406,9 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
               onClick={toggleUploadMenu}
               style={{ aspectRatio: ASSET_CARD_ASPECT_RATIO }}
             />}
+            {uploads.filter((upload) => upload.targetFolderId === folderId && (!searchTerm || upload.name.includes(searchTerm))).map((upload) => (
+              <AssetUploadCard key={upload.clientId} upload={upload} onCancel={() => cancelUpload(upload)} onRemove={() => setUploads((current) => current.filter((item) => item.clientId !== upload.clientId))} />
+            ))}
             {items.map((item) => {
               const key = stableKey(item);
               const isSelected = selected.has(key);
@@ -394,10 +426,15 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
                       disabled={busy}
                       maxWidth="none"
                       aspectRatio={ASSET_CARD_ASPECT_RATIO}
-                      onOpen={() => openFolder(item)}
-                      onEdit={() => setDialog({ type: 'rename', target: item, name: item.name })}
-                      onMove={() => setDialog({ type: 'move', items: [item] })}
-                      onDelete={() => setDialog({ type: 'delete', items: [item] })}
+                      onOpen={() => selected.size > 0 ? setSelected((value) => toggleSelected(value, key)) : openFolder(item)}
+                      menuActions={[
+                        { label: '重命名', icon: <Pencil size={16} />, onSelect: () => setDialog({ type: 'rename', target: item, name: renameValue(item) }) },
+                        { label: '移动到', icon: <Move size={16} />, onSelect: () => setDialog({ type: 'move', items: [item] }) },
+                        { label: '复制到', icon: <Copy size={16} />, onSelect: () => setDialog({ type: 'copy', items: [item] }) },
+                        { label: '新建子文件夹', icon: <FolderPlus size={16} />, onSelect: () => setDialog({ type: 'folder', name: '', parentId: item.id }) },
+                      ]}
+                      onDownload={() => downloadItems([item])}
+                      onDelete={() => removeSelected([item])}
                     />
                     <span
                       className={`absolute left-[24px] top-[12px] z-[4] transition-opacity ${isSelected ? 'opacity-100' : 'opacity-0'} group-hover/library-folder:opacity-100 group-focus-within/library-folder:opacity-100`}
@@ -422,21 +459,25 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
                 <HistoryResultCard
                   key={key}
                   item={item}
+                  enableEditing
+                  resourceType="library_item"
+                  ownerId={ownerId}
+                  api={api}
                   selected={isSelected}
+                  selectionMode={selected.size > 0}
                   onToggleSelect={() => setSelected((value) => toggleSelected(value, key))}
                   onDownload={() => downloadItems([item])}
                   onDelete={() => removeSelected([item])}
                   extraMenuActions={[
-                    ...(searchTerm ? [{ label: '打开所在文件夹', icon: <Move size={16} />, onSelect: () => { focusTarget.current = item.id; setFolderId(item.parent_id ?? item.folder_id ?? null); setSearch(''); setSearchTerm(''); } }] : []),
-                    { label: '重命名', icon: <Pencil size={16} />, onSelect: () => setDialog({ type: 'rename', target: item, name: item.name }) },
+                    { label: '重命名', icon: <Pencil size={16} />, onSelect: () => setDialog({ type: 'rename', target: item, name: renameValue(item) }) },
                     { label: '移动到', icon: <Move size={16} />, onSelect: () => setDialog({ type: 'move', items: [item] }) },
                     { label: '复制到', icon: <Copy size={16} />, onSelect: () => setDialog({ type: 'copy', items: [item] }) },
+                    { label: '添加到画布', icon: <CanvasTabIcon />, onSelect: () => importCanvas([item], false) },
                   ]}
                   deleteTitle="确认删除文件"
                   deleteDescription="删除后，该文件将移入回收站并保留 30 天；生成历史和作品中的既有媒体引用不受影响。"
                   deleteConfirmText="移入回收站"
                 />
-                {searchTerm && <div className="mt-[4px] truncate text-[12px] text-text-secondary" title={item.parent_path || item.folder_path || item.path}>所在位置：{item.parent_path || item.folder_path || item.path || '我的资产'}</div>}
                 </div>
               );
             })}
@@ -444,7 +485,7 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
-      {dialog?.type === 'folder' && <AssetsProjectRenameModal title="新建文件夹" nameLabel="文件夹名称" value={dialog.name} onChange={(name) => setDialog({ ...dialog, name })} confirming={busy} confirmingText="创建中…" onClose={() => setDialog(null)} onConfirm={() => createFolder(dialog.name)} />}
+      {dialog?.type === 'folder' && <AssetsProjectRenameModal title={dialog.parentId ? '新建子文件夹' : '新建文件夹'} nameLabel="文件夹名称" value={dialog.name} onChange={(name) => setDialog({ ...dialog, name })} confirming={busy} confirmingText="创建中…" onClose={() => setDialog(null)} onConfirm={() => createFolder(dialog.name, dialog.parentId)} />}
       {dialog?.type === 'rename' && <AssetsProjectRenameModal
         title="重命名"
         nameLabel="名称"
@@ -455,7 +496,7 @@ export default function PersonalLibraryPanel({ accountKey, api = defaultAssetMan
         onClose={() => setDialog(null)}
         onConfirm={() => renameSelected(dialog.target, dialog.name)}
       />}
-      {['move', 'copy'].includes(dialog?.type) && <AssetFolderPickerDialog title={dialog.type === 'move' ? '移动到' : '复制到'} busy={busy} api={api} excludedIds={dialog.items.filter((item) => item.node_type === 'folder').map((item) => item.id)} onCancel={() => setDialog(null)} onConfirm={(targetId) => transferSelected(dialog.type, targetId, dialog.items)} />}
+      {['move', 'copy'].includes(dialog?.type) && <AssetFolderPickerDialog title={dialog.type === 'move' ? '移动到' : '复制到'} busy={busy} api={api} originalFolderIds={dialog.type === 'move' ? [...new Set(dialog.items.map((item) => item.node_type === 'folder' ? ('parent_id' in item ? item.parent_id : folderId) : ('folder_id' in item ? item.folder_id : folderId)))] : []} excludedIds={dialog.items.filter((item) => item.node_type === 'folder').map((item) => item.id)} onCancel={() => setDialog(null)} onConfirm={(targetId) => transferSelected(dialog.type, targetId, dialog.items)} />}
       {dialog?.type === 'delete' && <ConfirmDialog title="删除所选内容" manageFocus busy={busy} confirmText="移入回收站" description="所选文件或文件夹将作为独立逻辑条目移入回收站；生成历史和作品中的既有媒体引用不受影响。" onCancel={() => setDialog(null)} onConfirm={() => removeSelected(dialog.items)} />}
     </section>
   );

@@ -60,7 +60,7 @@ export default function CanvasLibraryDetail({ entry, onClose, onDownload, onDele
     createdAt: asset.created_at || asset.createdAt,
     refImages: asset.refImages || metadata.refImages,
   };
-  const shared = { onClose, onDownload, onDelete, onFavorite: favorite };
+  const shared = { onClose, onDownload, onDelete, onFavorite: favorite, showFavorite: false, showEditActions: false };
   const starred = Boolean(asset.is_starred ?? asset.is_favorite);
   return createPortal(unavailable ? (
     <div role="dialog" aria-modal="true" aria-label="素材不可用" className="fixed inset-0 z-[2200] flex items-center justify-center bg-black/70"><div className="rounded-[12px] bg-[#1A1A1A] p-[24px] text-text-primary"><p>素材不可用或没有访问权限</p><button className="mt-[16px] underline" onClick={onClose}>关闭</button></div></div>

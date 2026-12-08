@@ -4,7 +4,7 @@ import { Button } from '../ui';
 import RemoteReadStatus from '../feedback/RemoteReadStatus';
 
 /** Controlled session navigation. Pagination and persistence belong to the page. */
-export default function CreationSessionSidebar({ sessions, activeSessionId, loading, error, hasMore, onRetry, onLoadMore, onSelect, onNew, onRename, onDelete }) {
+export default function CreationSessionSidebar({ sessions, activeSessionId, loading, error, hasMore, onRetry, onLoadMore, onSelect, onNew, onRename, onDelete, newSessionBlockedReason }) {
   const [scrolling, setScrolling] = useState(false);
   const scrollTimer = useRef(null);
   useEffect(() => () => clearTimeout(scrollTimer.current), []);
@@ -25,7 +25,8 @@ export default function CreationSessionSidebar({ sessions, activeSessionId, load
         </nav>
         {hasMore && <button type="button" onClick={onLoadMore} disabled={loading} className="self-start border-0 bg-transparent px-[12px] py-[4px] text-left text-font-size-14 text-white/40 hover:text-white disabled:opacity-50">更多</button>}
       </div>
-      <Button variant="secondary" onClick={onNew} style={{ height: '36px', width: '100%', border: 'none', outline: 'none', backgroundColor: 'rgba(255, 255, 255, 0.05)', boxShadow: 'none' }}>＋ 新建对话</Button>
+      {newSessionBlockedReason && <p role="status" className="text-font-size-12 text-text-hint">{newSessionBlockedReason}</p>}
+      <Button variant="secondary" disabled={Boolean(newSessionBlockedReason)} onClick={onNew} style={{ height: '36px', width: '100%', border: 'none', outline: 'none', backgroundColor: 'rgba(255, 255, 255, 0.05)', boxShadow: 'none' }}>＋ 新建对话</Button>
     </aside>
   );
 }

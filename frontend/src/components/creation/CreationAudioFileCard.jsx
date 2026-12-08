@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatFileSize, truncateFileName } from './CreationFileUtils';
+import { referenceUnavailable } from './CreationReferenceAvailability';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
@@ -31,6 +32,11 @@ export default function CreationAudioFileCard({ file, onRemove, disabled = false
     event.stopPropagation();
     if (!disabled && audioUrl) setPlaying((current) => !current);
   };
+
+  if (referenceUnavailable(file)) return <div role="status" className="flex h-[100px] w-[100px] shrink-0 flex-col justify-center rounded-[8px] border border-stroke-normal bg-surface-card p-[8px] text-font-size-12 text-text-alert">
+    <span>{truncateFileName(file.name || '音频素材')}</span><span>已不可用，请替换</span>
+    <button type="button" disabled={disabled} onClick={onRemove}>移除音频</button>
+  </div>;
 
   return (
     <div

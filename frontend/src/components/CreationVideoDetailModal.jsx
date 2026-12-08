@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import CreationDetailScrollArea from './creation/CreationDetailScrollArea';
 import CreationConversationPromptTags from './creation/CreationConversationPromptTags';
 import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
@@ -235,9 +236,7 @@ function EditTool({ label, icon, onClick }) {
   );
 }
 
-function DownloadIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}><path d="M13.506 11.439C14.601 10.668 15.071 9.277 14.667 8C14.262 6.723 13.024 6.024 11.684 6.025H10.911C10.405 4.054 8.736 2.599 6.715 2.366C4.693 2.133 2.737 3.171 1.796 4.975C0.856 6.78 1.125 8.977 2.474 10.501" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M8.003 13.667L8 7.667" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.121 11.545L8 13.667L5.879 11.545" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
+
 
 // ConfirmDeleteModal 已迁移至 ConfirmDialog 共享组件
 
@@ -287,8 +286,11 @@ export default function CreationVideoDetailModal({
   sound,
   createdAt = '',
   deletedAt,
+  detailActions,
+  originalPath,
   onDownload,
   onSaveToAsset,
+  showSaveToAsset = true,
   onDelete,
   sourceAsset,
   frameResultDestination = null,
@@ -417,15 +419,16 @@ export default function CreationVideoDetailModal({
 
           {/* Right: params panel */}
           <div className="w-[360px] flex flex-col min-h-0 h-full shrink-0 bg-[#161616] border-l border-l-solid border-l-[#FFFFFF0F]">
-            {!historyMode && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] ">
+            {!historyMode && !detailActions && <div className="flex items-center justify-between shrink-0 py-[12px] px-[20px] bg-[#161616] ">
               <div className="flex items-center gap-[8px]">
-                {!deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
+                {showSaveToAsset && !deletedAt && <PanelAction label="保存到资产" onClick={() => onSaveToAsset ? onSaveToAsset() : showGlobalToast('保存到资产接口尚未接入', 'info')} icon={<CreationSaveAssetIcon />} />}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<DownloadIcon />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>{showDownload && <PanelAction label="下载" onClick={onDownload} icon={<Download size={16} />} />}{showDelete && <PanelAction label="删除" onClick={() => setConfirmDelete(true)} icon={<DeleteIcon size={14} />} />}</div>
             </div>}
 
             {/* Scrollable content area */}
-            <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />
+            {detailActions}
+            {!detailActions && <div aria-hidden="true" style={{ height: 1, flexShrink: 0, margin: '0 20px', backgroundColor: 'rgba(255,255,255,0.08)' }} />}
             <CreationDetailScrollArea>
 
             {/* Reference */}
@@ -552,7 +555,7 @@ export default function CreationVideoDetailModal({
             {/* Generation params */}
 
             <div className="px-[20px] pt-[8px] pb-[16px]"><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'video', model, ratio, resolution, duration }} extraTags={[(refModeLabel || refMode) && formatReferenceMode(refMode, refModeLabel), sound !== undefined ? (sound ? '有声音' : '无声音') : null]} /></div>
-            <DeletedTimeRow value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
+            <DeletedTimeRow originalPath={originalPath} value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
 
             {historyMode && <div
               style={{

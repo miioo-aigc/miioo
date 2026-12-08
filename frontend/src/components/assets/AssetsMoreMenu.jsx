@@ -15,9 +15,9 @@ function DownloadIcon() {
 function MoreIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0 }}>
-      <circle cx="8" cy="4" r="1" fill="#fff" />
-      <circle cx="8" cy="8" r="1" fill="#fff" />
-      <circle cx="8" cy="12" r="1" fill="#fff" />
+      <circle cx="8" cy="4" r="1" fill="currentColor" />
+      <circle cx="8" cy="8" r="1" fill="currentColor" />
+      <circle cx="8" cy="12" r="1" fill="currentColor" />
     </svg>
   );
 }
@@ -29,6 +29,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
  * 下载由调用方执行；删除只负责发出确认后的回调，不接触资产 API 或页面状态。
  */
 export default function AssetsMoreMenu({
+  cardShortcut = false,
   onDownload,
   onDelete,
   extraActions = [],
@@ -74,23 +75,26 @@ export default function AssetsMoreMenu({
     <div ref={menuRef} style={{ position: 'relative' }}>
       <button
         type="button"
+        className={cardShortcut ? 'text-white/80 hover:text-white' : 'text-white'}
         style={{
-          width: '24px',
-          height: '24px',
+          width: cardShortcut ? '32px' : '24px',
+          height: cardShortcut ? '32px' : '24px',
           borderRadius: '6px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: open ? 'rgba(0,0,0,0.75)' : '#00000080',
+          backgroundColor: open ? (cardShortcut ? 'rgba(0,0,0,0.70)' : 'rgba(0,0,0,0.75)') : '#00000080',
           border: 'none',
           cursor: 'pointer',
           transition: 'background-color 0.12s',
           flexShrink: 0,
         }}
-        onMouseEnter={(event) => { if (!open) event.currentTarget.style.backgroundColor = 'rgba(0,0,0,0.65)'; }}
+        onMouseEnter={(event) => { if (!open) event.currentTarget.style.backgroundColor = cardShortcut ? 'rgba(0,0,0,0.70)' : 'rgba(0,0,0,0.65)'; }}
         onMouseLeave={(event) => { if (!open) event.currentTarget.style.backgroundColor = '#00000080'; }}
         onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}
         aria-label="更多操作"
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
         <MoreIcon />
       </button>
@@ -103,6 +107,7 @@ export default function AssetsMoreMenu({
             right: 0,
             zIndex: 50,
             minWidth: '100px',
+            width: 'max-content',
             padding: '4px',
             borderRadius: '8px',
             backgroundColor: '#1C1C1C',
@@ -119,6 +124,7 @@ export default function AssetsMoreMenu({
                 alignItems: 'center',
                 gap: '8px',
                 width: '100%',
+                whiteSpace: 'nowrap',
                 padding: '8px 10px',
                 borderRadius: '6px',
                 border: 'none',

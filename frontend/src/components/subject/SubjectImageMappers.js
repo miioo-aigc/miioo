@@ -16,6 +16,7 @@
  *   仅依赖图片地址和参考素材适配工具；不引用 React、页面、API、Store 或 Toast
  *
  * ─── 更新记录 ───────────────────────────────────────────────────────
+ *   2026-12-07  透传独立 historyId，不以资产编号或地址代替历史身份。
  *   2026-10-19  详情合并只保留本面板上传，不整体保留旧候选列表
  *   2026-07-15  从 SubjectPage 抽离主体详情图片的纯数据转换逻辑
  *   2026-07-22  参考图与候选图彻底分流，主体右侧列表只展示候选结果
@@ -115,9 +116,10 @@ function isReferenceImage(image, referenceKeys) {
     || identities.urls.some((url) => referenceKeys.urls.has(normalizeImageUrl(url) || String(url)));
 }
 
-function toImageItem({ id, rawUrl, thumbnailUrl = null, previewUrl = null, downloadUrl = null, settled = false, isReference = false, refImages = [], assetId = null, sourceAssetId = null, source = null, assetSource = null, taskId = null, generationId = null, resultIndex = null, contentHash = null, detailSource = null, prompt = null, inputPrompt = null, model = null, size = null, ratio = null, resolution = null, createdAt = null }) {
+function toImageItem({ id, historyId = null, rawUrl, thumbnailUrl = null, previewUrl = null, downloadUrl = null, settled = false, isReference = false, refImages = [], assetId = null, sourceAssetId = null, source = null, assetSource = null, taskId = null, generationId = null, resultIndex = null, contentHash = null, detailSource = null, prompt = null, inputPrompt = null, model = null, size = null, ratio = null, resolution = null, createdAt = null }) {
   return {
     id,
+    ...(historyId ? { historyId } : {}),
     rawUrl,
     thumbnailUrl: normalizeImageUrl(thumbnailUrl || rawUrl),
     previewUrl: normalizeImageUrl(previewUrl || rawUrl),
@@ -167,6 +169,7 @@ export function mapCandidateImages(images) {
     const importedFromAsset = image.source === 'asset-library' || sourceAssetId != null;
     return toImageItem({
     id: image.id,
+    historyId: image.history_id ?? image.historyId,
     rawUrl: image.image_url || image.imageUrl || image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.thumbnail_url || image.thumbnailUrl,
     thumbnailUrl: image.thumbnail_url || image.thumbnailUrl,
     previewUrl: image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.image_url || image.imageUrl,
@@ -224,6 +227,7 @@ export function mapSubjectAssets(assets) {
     const detailSource = getAssetDetailSource(asset);
     return toImageItem({
       id: asset.id || asset.asset_id || asset.assetId,
+      historyId: asset.history_id ?? asset.historyId,
       rawUrl: asset.file_url || asset.original_url || asset.originalUrl || asset.url || asset.thumbnail_url || asset.thumbnailUrl,
       settled: asset.is_primary ?? false,
       refImages: detailSource === 'local-upload' ? [] : (asset.refImages?.length > 0 ? asset.refImages : getReferenceImages(metadata)),

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import useHistoryMediaEdits from "../../hooks/useHistoryMediaEdits";
+import { VideoEditSubmissionContext } from "../video-edit/VideoEditSubmissionContext";
+import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AsyncImagePreview from '../AsyncImagePreview';
 import CreationAudioDetailModal from '../creation/CreationAudioDetailModal';
@@ -7,6 +9,7 @@ import RecoverableVideoPreview from '../creation/RecoverableVideoPreview';
 import AssetCardCreativeDetail from './AssetCardCreativeDetail';
 import AssetMediaCardShell from './AssetMediaCardShell';
 import AssetsMoreMenu from './AssetsMoreMenu';
+import HistoryCardActions from './HistoryCardActions';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const DEFAULT_DELETE_COPY = {
@@ -29,9 +32,16 @@ function MediaFallback() {
  */
 export default function HistoryResultCard({
   item,
+  enableEditing = false,
+  ownerId,
+  api,
+  resourceType = 'generation_history',
   selected = false,
+  selectionMode = false,
   onToggleSelect,
   onDownload,
+  onSaveToAsset,
+  onAddToCanvas,
   onDelete,
   extraMenuActions = [],
   deleteActionLabel = '删除',
@@ -41,14 +51,19 @@ export default function HistoryResultCard({
 }) {
   const [menuActive, setMenuActive] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const editItem = useMemo(() => ({ ...item, media_type: item.media_type || item.media?.content_type?.split('/')[0], resource: { resource_type: resourceType, resource_id: item.id } }), [item, resourceType]);
+  const edits = useHistoryMediaEdits({ enabled: enableEditing && detailOpen, item: editItem, api, ownerId });
   const media = item.media || {};
   const mediaType = String(item.media_type || media.content_type?.split('/')?.[0] || '').toLowerCase();
   const previewUrl = media.preview_url || media.original_url || null;
   const posterUrl = media.thumbnail_url || '';
-  const cardLabel = item.name || '未命名生成结果';
+  const originalName = item.name || '未命名生成结果';
+  const cardLabel = resourceType === 'library_item'
+    ? originalName.replace(/\.(?:jpe?g|png|webp|gif|avif|bmp|tiff?|svg|mp4|mov|webm|mkv|avi|m4v|mp3|wav|m4a|aac|ogg|flac|aiff?)$/i, '') || originalName
+    : originalName;
   const detailAsset = {
     id: media.id || item.media_id || item.id,
-    backendId: media.id || item.media_id,
+    backendId: item.asset_id || item.creation_asset_id || media.asset_id,
     type: mediaType,
     imageUrl: previewUrl,
     videoUrl: mediaType === 'video' ? previewUrl : undefined,
@@ -69,6 +84,7 @@ export default function HistoryResultCard({
   };
 
   function handleOpenDetail() {
+    if (selectionMode) { onToggleSelect?.(); return; }
     setDetailOpen(true);
   }
 
@@ -82,9 +98,11 @@ export default function HistoryResultCard({
       prompt={cardLabel}
       retainUnavailableLayout
       showFavorite={false}
+      showSaveToAsset={false}
       showSelection={false}
       actions={null}
       isSelected={selected}
+      showSelectionOutline={false}
       height="100%"
     />
   ) : (
@@ -123,18 +141,30 @@ export default function HistoryResultCard({
     <>
       <AssetMediaCardShell
         itemLabel={cardLabel}
+        style={mediaType === "audio" ? { outline: "none" } : undefined}
         selected={selected}
         onToggleSelect={onToggleSelect}
         onActivate={handleOpenDetail}
         activateLabel={`查看详情：${cardLabel}`}
         activateHasPopup="dialog"
-        renderOverlay={({ hovered }) => (hovered || menuActive) && (
+        renderOverlay={({ hovered }) => onSaveToAsset ? (
+          <HistoryCardActions visible={hovered} onSave={onSaveToAsset} onAddToCanvas={onAddToCanvas} onDownload={onDownload} onDelete={onDelete}
+            deleteTitle={deleteTitle} deleteDescription={deleteDescription} deleteConfirmText={deleteConfirmText} />
+        ) : (
           <div
-            style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 3 }}
+            className="pointer-events-none flex items-center gap-[8px] opacity-0 focus-within:opacity-100 focus-within:pointer-events-auto"
+            style={{ position: 'absolute', ...(resourceType === 'library_item' ? { bottom: '8px', left: '8px' } : { top: '8px' }), right: '8px', zIndex: menuActive ? 5 : 3, opacity: hovered || menuActive ? 1 : undefined, pointerEvents: hovered || menuActive ? 'auto' : undefined }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
+            {resourceType === 'library_item' && (
+              <>
+                <span aria-hidden="true" style={{ position: 'absolute', left: '-8px', right: '-8px', bottom: '-8px', height: '72px', borderRadius: '0 0 8px 8px', background: 'linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.45) 45%, transparent 100%)', pointerEvents: 'none' }} />
+                <span className="relative ml-[4px] min-w-0 flex-1 truncate text-[14px] leading-[20px] text-white">{cardLabel}</span>
+              </>
+            )}
             <AssetsMoreMenu
+              cardShortcut={resourceType === 'library_item'}
               onDownload={onDownload}
               onDelete={onDelete}
               extraActions={extraMenuActions}
@@ -149,10 +179,13 @@ export default function HistoryResultCard({
       >
         {renderCard}
       </AssetMediaCardShell>
-      {detailOpen && createPortal(
+      {detailOpen && createPortal(<VideoEditSubmissionContext.Provider value={edits.video || null}>{
         mediaType === 'audio' ? (
           <CreationAudioDetailModal
             audioUrl={previewUrl}
+            showEditActions={enableEditing}
+            onTrim={edits.audio}
+            onSpeed={edits.audio}
             prompt={detailAsset.prompt}
             model={detailAsset.model}
             voiceName={item.voice_name || media.voice_name || ''}
@@ -165,6 +198,8 @@ export default function HistoryResultCard({
             createdAt={detailAsset.createdAt}
             onClose={closeDetail}
             onDownload={onDownload}
+            onSaveToAsset={onSaveToAsset}
+            showSaveToAsset={Boolean(onSaveToAsset)}
             onDelete={closeAndDelete}
             showFavorite={false}
             deleteTitle={deleteTitle}
@@ -177,14 +212,18 @@ export default function HistoryResultCard({
             url={detailAsset.imageUrl}
             onClose={closeDetail}
             onDownload={onDownload}
+            onSaveToAsset={onSaveToAsset}
+            showSaveToAsset={Boolean(onSaveToAsset)}
             onDelete={closeAndDelete}
             showFavorite={false}
-            showEditActions={false}
+            showEditActions={enableEditing}
+            onCreateImage={edits.image}
             deleteTitle={deleteTitle}
             deleteDescription={deleteDescription}
             deleteConfirmText={deleteConfirmText}
           />
-        ),
+        )
+        }</VideoEditSubmissionContext.Provider>,
         document.body,
       )}
     </>

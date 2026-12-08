@@ -1,4 +1,6 @@
 import { createEditJournal, withEditRecovery } from './CreationEditJournal';
+import { hasSubmittedReferences, resolveSubmittedReferences } from './CreationReferenceAvailability';
+import { publishAssetChange } from '../../utils/assetManagementEvents';
 import { createVideoEditAction } from './CreationVideoEditAction';
 import { createAudioEditAction } from './CreationAudioEditAction';
 import { applyConversationEditReceipt } from './CreationConversationEditReceipt';
@@ -32,7 +34,12 @@ export function useCreationConversationMedia({ store, transport, saveRef, change
       const success = await outputs[name](card, destination);
       if (success && name === 'saveToAsset') showGlobalToast('已保存到资产', 'success');
       if (success && name !== 'download') onChanged?.(destination.sessionId);
-      if (success && name === 'delete') setDetail((old) => old?.destination.outputId === destination.outputId ? null : old);
+      if (success && name === 'delete') {
+        publishAssetChange('history', { action: 'delete' });
+        publishAssetChange('recycle');
+        setDetail((old) => old?.destination.outputId === destination.outputId ? null : old);
+      }
+      if (success && name === 'saveToAsset') publishAssetChange('library');
       return success;
     } catch (error) { showGlobalToast(error.message, 'error'); return false; }
   };
@@ -66,8 +73,21 @@ export function useCreationConversationMedia({ store, transport, saveRef, change
       reedit: (card, destination) => {
         if (!currentInput(destination)) return;
         leaveInput(); changeType(card.type === 'video' ? 'video' : 'image');
-        if (card.type === 'video') return prefill.reeditVideo(card);
-        prefill.reeditImage(card);
+        const current = guard.ticket();
+        return (async () => {
+          try {
+            const turn = store.getState().turns[destination.sessionId]?.[destination.turnId];
+            const data = { ...turn, ...turn?.generation, ...turn?.input };
+            let next = card;
+            if (hasSubmittedReferences(data) || hasSubmittedReferences(card) || card._needsDetail) {
+              const references = await resolveSubmittedReferences(transport, destination);
+              if (!current() || !currentInput(destination)) return;
+              next = { ...card, ...references, _needsDetail: false };
+            }
+            if (card.type === 'video') return await prefill.reeditVideo(next);
+            prefill.reeditImage(next);
+          } catch (error) { if (current()) showGlobalToast(error.message, 'error'); }
+        })();
       },
       reference: (card, destination) => { if (currentInput(destination)) { leaveInput(); changeType('image'); prefill.applyReference(card); } },
       firstFrame: (card, destination) => { if (currentInput(destination)) { leaveInput(); changeType('video'); return prefill.applyFirstFrame(card); } },

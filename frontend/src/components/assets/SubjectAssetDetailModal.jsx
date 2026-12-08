@@ -159,6 +159,7 @@ export default function SubjectAssetDetailModal({ onClose, onDownload, onDeleteI
           </div>
 
           <ProjectMediaDetailPanel
+            showTools={false}
             prompt={currentImg?.input_prompt || currentImg?.prompt}
             turn={currentImg || {}}
             timestamp={currentImg?.created_at ? formatEastEightDateTime(currentImg.created_at) : ''}

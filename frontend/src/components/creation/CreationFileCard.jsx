@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import FilePreviewTooltip from '../FilePreviewTooltip';
 import { formatFileSize, isImageFile, isVideoFile, truncateFileName } from './CreationFileUtils';
 import { normalizeImageUrl } from '../../utils/imageUrl';
+import { referenceUnavailable } from './CreationReferenceAvailability';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
@@ -86,6 +87,10 @@ export default function CreationFileCard({ file, onRemove, disabled = false, onI
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M5 5L11 11M11 5L5 11" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" /></svg>
     </button>
   );
+
+  if (referenceUnavailable(file)) return <div role="status" className="relative flex h-[100px] w-[100px] shrink-0 flex-col justify-center rounded-[8px] border border-stroke-normal bg-surface-card p-[8px] text-font-size-12 text-text-alert">
+    <span>{truncateFileName(file.name || '参考素材')}</span><span>已不可用，请替换</span>{removeButton}
+  </div>;
 
   if (isImage || isVideo) {
     return <>

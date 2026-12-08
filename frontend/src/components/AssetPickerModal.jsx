@@ -1,6 +1,7 @@
 /**
  * @file AssetPickerModal.jsx
- * @description 项目资产、画布资产、创作资产与 Seedance 素材的统一选择弹窗。
+ * @description 生成历史、我的资产与 Seedance 素材的统一选择弹窗。
+ * 2026-12-07：生成历史隐藏名称搜索，其他来源保留原搜索。
  *
  * ─── 结构索引 ───────────────────────────────────────────
  *   当前：AssetCard L113、悬浮预览 L450、弹窗入口 L506、账号会话 L511。
@@ -1522,8 +1523,8 @@ function AccountAssetPickerModal({
           })}
           {/* 右侧搜索框 */}
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '16px', height: '48px' }}>
-            {/* 搜索框 */}
-            <div style={{
+            {/* 生成历史不提供名称搜索。 */}
+            {activeTab !== 'history' && <div style={{
               display: 'flex', alignItems: 'center', height: '36px', width: '232px',
               paddingLeft: '12px', paddingRight: '6px', borderRadius: '8px',
               justifyContent: 'space-between', flexShrink: 0,
@@ -1547,7 +1548,7 @@ function AccountAssetPickerModal({
                   <path d="M11.074 11.074L13.902 13.902" stroke={searchFocused ? '#FFFFFF' : '#FFFFFF99'} strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -1677,7 +1678,7 @@ function AccountAssetPickerModal({
         <div onScroll={handleContentScroll} style={{ flex: 1, minHeight: 0, overflowY: activeTab === 'canvas' ? 'hidden' : 'auto', padding: '8px 24px', display: 'flex', flexDirection: 'column' }}>
           {confirmError && <RemoteReadStatus error={confirmError} />}
           {['history', 'library'].includes(activeTab) ? (
-            <AssetManagementPickerPanel source={activeTab} accept={accept} search={search} selected={selected} onToggle={toggle} onAssetsLoaded={rememberManagedAssets} assetFilter={assetFilter} />
+            <AssetManagementPickerPanel source={activeTab} accept={accept} search={activeTab === 'library' ? search : ''} selected={selected} onToggle={toggle} onAssetsLoaded={rememberManagedAssets} assetFilter={assetFilter} />
           ) : activeTab === 'canvas' ? (
             <CanvasAssetPickerPanel
               selected={selected} onToggle={toggle} onAssetsLoaded={rememberCanvasAssets}

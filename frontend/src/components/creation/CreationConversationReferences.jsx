@@ -2,9 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import AsyncImagePreview from '../AsyncImagePreview';
+import { hasSubmittedReferences } from './CreationReferenceAvailability';
 
 /** Read-only submitted references; never reads the current composer's files. */
-export default function CreationConversationReferences({ turn }) {
+export default function CreationConversationReferences({ turn, resolveReferences }) {
+  const [resolved, setResolved] = useState(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const resolveRef = useRef(resolveReferences);
+  useEffect(() => { resolveRef.current = resolveReferences; }, [resolveReferences]);
+  const submittedData = { ...turn, ...(turn.generation || {}), ...(turn.input || {}) };
+  const hasReferences = hasSubmittedReferences(submittedData);
+  useEffect(() => {
+    if (!resolveRef.current || !hasReferences) return;
+    let active = true;
+    resolveRef.current({ id: turn.id, sessionId: turn.sessionId }).then(value => { if (active) { setResolved(value); setError(''); } })
+      .catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, [turn.id, turn.sessionId, turn.revision, attempt, hasReferences]);
   const [preview, setPreview] = useState(null);
   const timerRef = useRef(null);
   const positionRef = useRef({ x: 0, y: 0 });
@@ -25,7 +40,7 @@ export default function CreationConversationReferences({ turn }) {
     if (file.asset_type === 'audio' || !file.url) return;
     timerRef.current = setTimeout(() => setPreview({ file, ...positionRef.current }), 300);
   };
-  const data = { ...turn, ...(turn.generation || {}), ...(turn.input || {}) };
+  const data = resolveReferences ? resolved || {} : submittedData;
   const refs = [];
   const append = (items, type, label) => (items || []).forEach((item, index) => {
     const file = typeof item === 'string' ? { url: item } : item;
@@ -39,8 +54,12 @@ export default function CreationConversationReferences({ turn }) {
   append(data.refVideos, 'video', '视频');
   append(data.refAudios, 'audio', '音频');
   for (const [key, label] of [['firstFrameUrl', '首帧'], ['lastFrameUrl', '尾帧']]) {
-    if (data[key]) refs.push({ asset_type: 'image', url: data[key], name: label, label });
+    const file = data[key === 'firstFrameUrl' ? 'firstFrameFile' : 'lastFrameFile'];
+    if (file || data[key]) refs.push({ ...file, asset_type: 'image', url: file?.url || data[key], name: label, label });
   }
+  if (resolveReferences && hasReferences && (!resolved || error)) return <div role="status" className="pt-[12px] text-font-size-12 text-text-alert">
+    {error || '正在解析本轮参考素材…'}{error && <button type="button" onClick={() => setAttempt(value => value + 1)}>重试</button>}
+  </div>;
   if (!refs.length) return null;
   return <>
     <div aria-label="本轮参考素材" className="flex min-w-0 gap-[8px] overflow-x-auto pt-[12px]">

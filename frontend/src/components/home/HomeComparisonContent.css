@@ -1,0 +1,45 @@
+/* 两版共用输入框居中定位，文字底边距输入框顶边 100px。 */
+.home-comparison { position: relative; height: 100%; min-height: 800px; box-sizing: border-box; }
+.home-comparison__main { position: absolute; inset: 0; }
+.home-comparison__composer { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); z-index: 2; }
+.home-comparison__slogan { position: absolute; bottom: calc(100% + 100px); left: 50%; transform: translateX(-50%); }
+.home-comparison__cards { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: 100%; box-sizing: border-box; padding: 0 24px; display: grid; grid-template-columns: repeat(4, 300px); justify-content: center; gap: 16px; }
+.home-comparison__card { height: 200px !important; width: 300px; border-radius: 12px; }
+.home-comparison__example { display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-stroke-normal); background: var(--color-surface-card); color: var(--color-text-secondary); font-size: 14px; box-sizing: border-box; }
+
+@media (max-width: 1360px) {
+  .home-comparison__cards { position: relative; left: auto; bottom: auto; transform: none; margin-top: 0; padding-bottom: 24px; grid-template-columns: repeat(2, 300px); }
+}
+@media (max-width: 760px) {
+  .home-comparison__cards { grid-template-columns: 300px; }
+}
+
+@media (max-width: 1360px) {
+  .home-comparison { display: flex; flex-direction: column; min-height: 100%; }
+  .home-comparison__main { position: relative; flex: 1 0 800px; }
+}
+
+/* 两版共用材质变量仅在本页作用域内继承，展开面板沿用同一填充。 */
+.home-comparison { --creation-upload-front-bg: rgba(12, 12, 12, 0.20); --creation-upload-back-bg: rgba(12, 12, 12, 0.10); --creation-upload-front-blur: blur(12px); --creation-selector-bg: rgba(29, 30, 30, 0.64); --creation-selector-blur: blur(12px); }
+
+/* 背景模糊放在独立兄弟层，避免父级 backdrop-filter 截断下拉菜单采样。 */
+.home-comparison .composer-surface,
+.home-comparison .composer-surface[data-hovered='true'] {
+  position: relative;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.home-comparison .composer-surface__backdrop {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+}
+.home-comparison .composer-surface__inner { position: relative; }
+
+.home-comparison { --creation-upload-card-stroke: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }

@@ -41,7 +41,7 @@ function ensureThinkingStyle() {
   document.head.appendChild(style);
 }
 
-export default function CreationSendButton({ onClick, disabled = false, loading = false, cancelable = false, disabledTooltip = '' }) {
+export default function CreationSendButton({ alwaysBright = false, onClick, disabled = false, loading = false, cancelable = false, disabledTooltip = '' }) {
   const isDisabled = disabled && !cancelable;
   const isCancelable = cancelable && loading;
   const [hovered, setHovered] = useState(false);
@@ -113,7 +113,7 @@ export default function CreationSendButton({ onClick, disabled = false, loading 
           cursor: isDisabled ? 'not-allowed' : 'pointer',
           transform: isDisabled ? 'scale(1)' : scale,
           transition: 'transform 0.15s cubic-bezier(0.4,0,0.2,1), opacity 0.15s',
-          opacity: isDisabled ? 0.45 : isCancelable ? 0.82 : 1,
+          opacity: alwaysBright ? 1 : isDisabled ? 0.45 : isCancelable ? 0.82 : 1,
           background: 'transparent',
           backgroundImage: 'none',
           border: 'none',

@@ -6,7 +6,7 @@ const SOFT_BLUR_DURATION = 900;
 const SOFT_BLUR_STAGGER = 25;
 const SOFT_BLUR_LINE_DELAY = 400;
 
-function HomeSloganText() {
+function HomeSloganText({ inFlow = false }) {
   const ref0 = useRef(null);
   const ref1 = useRef(null);
 
@@ -88,10 +88,10 @@ function HomeSloganText() {
   return (
     <div
       style={{
-        position: 'fixed',
-        left: '50%',
-        top: '33.333%',
-        transform: 'translate(-50%, -50%)',
+        position: inFlow ? 'relative' : 'absolute',
+        left: inFlow ? undefined : '50%',
+        top: inFlow ? undefined : '33.333vh',
+        transform: inFlow ? undefined : 'translate(-50%, -50%)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -109,7 +109,7 @@ function HomeSloganText() {
           </span>
         ))}
       </div>
-      <div ref={ref1} style={{ ...lineStyles[1], marginLeft: '-38px' }}>
+      <div ref={ref1} style={lineStyles[1]}>
         {Array.from(SLOGAN_LINES[1]).map((char, i) => (
           <span key={i} data-char style={outerCharStyle}>
             <span style={innerCharStyles[1]}>{char}</span>

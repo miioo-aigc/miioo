@@ -118,7 +118,7 @@ function restoreDraftFile(file, restoredFiles) {
 }
 
 // ─── InputCard ────────────────────────────────────────────────────────────────
-function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
+function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend = false, onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
   draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, onRegisterAcceptance,
   dubbingParamsExpanded = false, onDubbingParamsExpandedChange }) {
@@ -749,7 +749,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
 
   const concurrentLimit = genType === 'dubbing' ? 5 : 10;
   const atConcurrentLimit = activeCount >= concurrentLimit;
-  const canSend = !submissionBlockedReason && !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
+  const canSend = (!requirePrompt || hasContent) && !submissionBlockedReason && !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
   const isDubbingGenerating = (genType === 'dubbing' || genType === 'music') && disabled;
   const requiresDubbingVoice = genType === 'dubbing';
 
@@ -794,6 +794,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
   }, []);
   const performSend = async () => {
     if (!canSend) return;
+    if (onBeforeGenerate) { persistDraft(true); if (await onBeforeGenerate() === false) return; }
     if (requiresDubbingVoice && !selectedVoiceId) {
       showToast?.('warning', '请先选择音色');
       setVoiceModalOpen(true);
@@ -801,6 +802,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     }
     // 提取纯文字 prompt，剔除 @ 标签节点（data-file-ref），避免把 @文件名 混入发给后端的 prompt
     const { text: currentText, requestText, html: savedHTML } = getPromptSnapshot();
+    if (requirePrompt && !currentText.trim()) { showToast?.('warning', '请输入提示词'); return; }
     const submittedRevision = submissionMode ? persistDraft(true) : null;
     const generationText = genType === 'dubbing' && dubbingAdvancedEnabled ? requestText : currentText;
     const savedFiles = files;
@@ -1105,10 +1107,11 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       }}
       send={{
         onClick: handleSendOrCancel,
+        alwaysBright: alwaysBrightSend,
         disabled: isDubbingGenerating ? false : !canSend,
         loading: disabled,
         cancelable: isDubbingGenerating,
-        disabledTooltip: submissionBlockedReason || (atConcurrentLimit ? `当前有${concurrentLimit}个任务进行中，为了保证成功率，请稍等一会儿再发送创作请求` : ''),
+        disabledTooltip: (requirePrompt && !hasContent ? '请输入提示词' : '') || submissionBlockedReason || (atConcurrentLimit ? `当前有${concurrentLimit}个任务进行中，为了保证成功率，请稍等一会儿再发送创作请求` : ''),
       }}
       overlays={{
         assetPickerOpen,

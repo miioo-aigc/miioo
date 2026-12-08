@@ -93,8 +93,8 @@ export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, to
       style={{ display: 'flex', alignItems: 'center', gap: '0px', position: 'relative', padding: 0, cursor: disabled ? 'not-allowed' : 'pointer', background: 'transparent', border: 'none', opacity: disabled ? 0.45 : 1, outline: 'none', borderRadius: '8px', flexShrink: 0 }}
     >
       <input ref={fileInputRef} type="file" multiple accept={acceptAttr} className="hidden" onChange={handleChange} onClick={(event) => event.stopPropagation()} />
-      <div style={{ width: '44px', height: '60px', borderRadius: '4px', flexShrink: 0, opacity: back.opacity, background: back.bg, rotate: back.rotate, transition }} />
-      <div style={{ width: '44px', height: '60px', borderRadius: '4px', position: 'absolute', transformOrigin: 'top left', background: front.bg, rotate: front.rotate, left: '50%', top: '50%', translate: `${front.tx} ${front.ty}`, transition }} />
+      <div style={{ width: '44px', height: '60px', borderRadius: '4px', flexShrink: 0, opacity: back.opacity, background: 'var(--creation-upload-back-bg, ' + back.bg + ')', boxShadow: 'var(--creation-upload-card-stroke, none)', rotate: back.rotate, transition }} />
+      <div style={{ width: '44px', height: '60px', borderRadius: '4px', position: 'absolute', transformOrigin: 'top left', background: 'var(--creation-upload-front-bg, ' + front.bg + ')', boxShadow: 'var(--creation-upload-card-stroke, none)', backdropFilter: 'var(--creation-upload-front-blur, none)', WebkitBackdropFilter: 'var(--creation-upload-front-blur, none)', rotate: front.rotate, left: '50%', top: '50%', translate: `${front.tx} ${front.ty}`, transition }} />
       <svg width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ position: 'absolute', left: '50%', top: '50%', translate: `${icon.tx} ${icon.ty}`, rotate: icon.rotate, transformOrigin: '0% 0%', transition }}>
         <path d="M8 3v10M3 8h10" stroke={icon.stroke} strokeWidth="1.5" strokeLinecap="round" style={{ transition }} />
       </svg>

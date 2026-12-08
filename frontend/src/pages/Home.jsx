@@ -143,7 +143,6 @@ import { showGlobalToast } from '../stores/toastStore';
 import { clearCreationDrafts } from '../components/creation/CreationDraftStorage';
 import { BG_VIDEOS, NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../components/home/HomeNavigationConfig';
 import {
-  HomeSloganText,
   MoreOptionsMenu,
   WorkflowHeadbar,
   ApiConfigBubble,
@@ -160,6 +159,7 @@ const SubjectPage = lazy(() => import('./SubjectPage'));
 const StoryboardPage = lazy(() => import('./StoryboardPage'));
 const EditPage = lazy(() => import('./EditPage'));
 const AssetsPage = lazy(() => import('./AssetsPage'));
+const HomeComparisonContent = lazy(() => import('../components/home/HomeComparisonContent'));
 const CreationPage = lazy(() => import('./CreationPage'));
 
 const SUBJECT_EXTRACTION_TASK_KEY_PREFIX = 'miioo:pending_subject_extraction:';
@@ -182,6 +182,7 @@ const PATH_STEPS = Object.fromEntries(Object.entries(STEP_PATHS).map(([step, pat
 function readWorkspaceRoute() {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   if (pathname === '/') return { key: 'home' };
+  if (pathname === '/workspace/home-b') return { key: 'home-b' };
   if (pathname === '/workspace/project') return { key: 'project' };
   if (pathname === '/workspace/canvas') return { key: 'canvas' };
   const canvasMatch = pathname.match(/^\/workspace\/canvas\/([^/]+)$/);
@@ -206,6 +207,7 @@ function workspacePath({ key, projectId, canvasId, step }) {
   if (key === 'project' && projectId) {
     return `/project/${encodeURIComponent(projectId)}/${STEP_PATHS[step] || STEP_PATHS.script}`;
   }
+  if (key === 'home-b') return '/workspace/home-b';
   if (key === 'project') return '/workspace/project';
   if (key === 'canvas') return '/workspace/canvas';
   if (key === 'canvas-detail' && canvasId) return `/workspace/canvas/${encodeURIComponent(canvasId)}`;
@@ -308,11 +310,12 @@ export default function Home({ onGoToAdmin }) {
     projectDetailVersion.current++;
     projectDetailOwner.current = null;
   }, []);
+  const [homeCreationRequest, setHomeCreationRequest] = useState(null);
   const [activeKey, setActiveKeyState] = useState(() => {
     if (initialRoute.key !== 'home') return initialRoute.key;
     // 只有明确保存了非 home 的 activeKey 才恢复，否则默认 home
     const savedKey = localStorage.getItem('miioo_active_key');
-    return ['project', 'canvas', 'create', 'assets'].includes(savedKey) ? savedKey : 'home';
+    return ['home-b', 'project', 'canvas', 'create', 'assets'].includes(savedKey) ? savedKey : 'home';
   });
   const setActiveKey = useCallback((key) => {
     projectRouteRestore.cancel();
@@ -1937,7 +1940,7 @@ export default function Home({ onGoToAdmin }) {
   return (
     <div className="[font-synthesis:none] overflow-clip w-screen h-screen relative bg-neutral-400 antialiased">
       <HomeBackground
-        isHome={activeKey === 'home'}
+        isHome={activeKey === 'home' || activeKey === 'home-b'}
         videoRef={bgVideoRef}
         videoSrc={BG_VIDEOS[0]}
         onVideoEnded={handleVideoEnded}
@@ -2008,8 +2011,18 @@ export default function Home({ onGoToAdmin }) {
             <PageErrorBoundary key={`${activeKey}:${activeProject?.id || 'list'}:${activeStep}`} onRetry={() => {
               if (activeProject?.id) loadProjectDetails(activeProject.id);
             }}>
-            {activeKey === 'home' && (
-              <HomeSloganText />
+            {(activeKey === 'home' || activeKey === 'home-b') && (
+              <HomeComparisonContent variant={activeKey === 'home-b' ? 'b' : 'a'}
+                apiConfigured={apiConfigured} onConfigureApi={() => setApiConfigOpen(true)}
+                ownerId={isLoggedIn ? currentUser.id : null} isLoggedIn={isLoggedIn}
+                onLoginClick={() => setLoginOpen(true)}
+                onSubmit={(request) => { setHomeCreationRequest(request); handleNavChange('create'); }}
+                onCreateCanvas={handleCreateCanvas}
+                onCreateStoryboard={() => {
+                  if (!isLoggedIn) { setLoginOpen(true); return; }
+                  if (!apiConfigured) { setNoModelNoticeOpen(true); return; }
+                  setNewProjectOpen(true);
+                }} />
             )}
             {activeKey === 'canvas' && (
               <ProjectList
@@ -2264,6 +2277,8 @@ export default function Home({ onGoToAdmin }) {
             )}
             <div style={{ display: activeKey === 'create' ? 'flex' : 'none', flexDirection: 'column', position: 'absolute', inset: 0 }}>
               <CreationPage
+                homeCreationRequest={homeCreationRequest}
+                onHomeCreationConsumed={() => setHomeCreationRequest(null)}
                 key={isLoggedIn ? currentUser.id : 'guest'}
                 ownerId={isLoggedIn ? currentUser.id : null}
                 isLoggedIn={isLoggedIn}

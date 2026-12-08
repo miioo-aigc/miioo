@@ -19,7 +19,7 @@ import { applySubmissionAcceptance, conversationSubmission } from '../components
 /** Formal shell: no example data, legacy history requests or inferred backend endpoints.
  * Transport is deliberately absent until the new HTTP contract has been verified.
  * Submission is enabled only with an explicitly injected conversation transport. */
-function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, acceptanceControls, manualRecovery = false }) {
+function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, acceptanceControls, manualRecovery = false, homeCreationRequest, onHomeCreationConsumed }) {
   const { entry, remember, saveRef, fresh } = useCreationConversationNavigation(ownerId);
   const [store] = useState(() => {
     const next = createCreationConversationStore(ownerId);
@@ -81,6 +81,26 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport, accept
     const result = store.getState().submissions[request.requestId];
     if (result?.state === 'rejected') showGlobalToast(result.error || '提交未受理，输入已保留，请重试', 'warning');
   };
+  const homeRequestRef = useRef(null);
+  useEffect(() => {
+    const request = homeCreationRequest;
+    if (!request || request.ownerId !== ownerId || homeRequestRef.current === request.id) return;
+    if (sessionKey !== request.sessionKey || activeId || entry.genType !== request.payload.genType) {
+      leaveInput();
+      store.selectSession(null);
+      remember({ sessionId: null, temporaryKey: request.sessionKey, genType: request.payload.genType });
+      return;
+    }
+    homeRequestRef.current = request.id;
+    onHomeCreationConsumed?.();
+    if (!transport) {
+      showGlobalToast('warning', '会话服务尚未接入，输入已保留，暂时无法生成');
+      return;
+    }
+    void submit(request.payload).catch((error) => showGlobalToast('warning', error.message || '提交失败，输入已保留'));
+    // 每个首页请求只交接一次；沿用同一草稿作用域，保留素材和参数。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeCreationRequest, ownerId, sessionKey, activeId, entry.genType, transport]);
   return <><CreationConversationWorkspace isLoggedIn={isLoggedIn} onLoginClick={onLoginClick}
     sessions={state.sessionPage.ids.map((id) => state.sessions[id])} activeSessionId={activeId}
     sessionsLoading={state.sessionPage.loading} sessionsError={state.sessionPage.error || readError}

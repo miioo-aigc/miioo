@@ -14,7 +14,7 @@ export default function useHistoryMediaEdits({ enabled, item, api, ownerId }) {
     const createAction = () => { const ticket = capture(); return createAssetConversationEditAction({ ownerId, transport,
       isCurrent: () => ticket.isCurrent() && generation === getAuthSessionGeneration(),
       onAccepted: (receipt, type) => enterAcceptedAssetConversation(ownerId, receipt, { storage: window.localStorage,
-        genType: type === "audio" ? "dubbing" : type, preview: Boolean(transport?.developmentPreview) }),
+        genType: type === "audio" ? "dubbing" : type }),
     }); };
     const submit = (options) => { action ||= createAction(); return action(item, options); };
     return { image: Object.assign(() => {}, { submitEdit: ({ options }) => submit(options) }),

@@ -1,5 +1,5 @@
 /** 仅首页未登录/未配置时展示，不代表真实可调用能力。 */
-const names = ['豆包·Seedance 2.0 Mini', '豆包·Seedance 2.0 Fast', '豆包·Seedance 2.0', '豆包·Seedance 2.5', 'doubao-seedance-2-5-flash-261115', 'Kling V3', 'Kling V3 视频 Omni', 'HappyHorse 1.0', 'HappyHorse 1.1', 'Vidu Q3 Pro 生视频', 'Vidu Q2 生视频', 'Vega 1.5 Pro', 'Vega 1.0 Pro', 'wan3.0-video', 'wan3.0-video-prime'];
+const names = ['豆包·Seedance 2.0 Mini', '豆包·Seedance 2.0 Fast', '豆包·Seedance 2.0', '豆包·Seedance 2.5', null, 'Kling V3', 'Kling V3 视频 Omni', 'HappyHorse 1.0', 'HappyHorse 1.1', 'Vidu Q3 Pro 生视频', 'Vidu Q2 生视频', 'Vega 1.5 Pro', 'Vega 1.0 Pro', 'wan3.0-video', 'wan3.0-video-prime'];
 export const HOME_PREVIEW_MODELS = names.map((name, index) => ({
   model_id: 'home-preview-video-' + index, name, category: 'video', is_enabled: true, is_default: index === 2,
   capabilities: {
@@ -9,4 +9,4 @@ export const HOME_PREVIEW_MODELS = names.map((name, index) => ({
     max_reference_images: 9, max_reference_videos: 3, max_reference_audios: 3, supports_reference_audio: true,
     defaults: { ratio: '16:9', resolution: '480P', duration: '4s' },
   },
-}));
+})).filter((model) => model.model_id !== 'home-preview-video-4');

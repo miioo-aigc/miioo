@@ -11,6 +11,7 @@ test('顶栏承接画布管理，底部仅保留编辑工具与分享', () => {
   const toolbar = read('../src/components/canvas/CanvasToolbar.jsx');
   const header = read('../src/components/canvas/CanvasProjectHeader.jsx');
   const menu = read('../src/components/canvas/CanvasListMenu.jsx');
+  const navigator = read('../src/components/canvas/CanvasNodeNavigator.css');
   const page = read('../src/pages/CanvasPage.jsx');
   for (const label of ['复制画布链接', '导出画布']) assert.ok(toolbar.includes(label));
   for (const label of ['新建项目', '复制项目', '返回全部项目', '删除项目']) assert.ok(!header.includes(label));
@@ -18,6 +19,7 @@ test('顶栏承接画布管理，底部仅保留编辑工具与分享', () => {
   assert.ok(header.includes('label="项目名称"') && header.includes('label="画布名称"'));
   assert.ok(header.includes('<CanvasListMenu'));
   assert.ok(!toolbar.includes('<CanvasListMenu') && !toolbar.includes("key: 'canvases'"));
+  assert.ok(Number(header.match(/top-0 z-(\d+)/)?.[1]) > Number(navigator.match(/z-index:\s*(\d+)/)?.[1]));
   for (const label of ['新增画布', '导入画布文件', '重命名', '复制', '删除']) assert.ok(menu.includes(label));
   assert.ok(page.includes('onRename={renameProject}'));
   assert.ok(page.includes('onShare={canvasFiles.share}'));

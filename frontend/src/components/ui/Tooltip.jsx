@@ -19,13 +19,14 @@
  *   2026-11-12  全站统一文字提示样式，默认延迟 300ms
  *   2026-09-29  支持可选显示延迟，移开及卸载时清理定时器
  *   2026-11-25  支持为触发容器追加类名，便于在弹性布局中保持占位
+ *   2026-12-08  支持上报展示状态及关闭按下即隐藏，供宿主延迟启用高风险操作
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
-export default function Tooltip({ label, children, offset, color, borderColor, multiline = false, placement = 'top', fontSize = 12, lineHeight = 16, maxWidth, followCursor = false, delay, className = '' }) {
+export default function Tooltip({ label, children, offset, color, borderColor, multiline = false, placement = 'top', fontSize = 12, lineHeight = 16, maxWidth, followCursor = false, delay, className = '', onVisibleChange, hideOnPointerDown = true }) {
   offset ??= 8;
   delay ??= 300;
   color ??= 'rgba(255,255,255,0.90)';
@@ -36,6 +37,9 @@ export default function Tooltip({ label, children, offset, color, borderColor, m
     if (element) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 120, easing: 'ease-out' });
   }, []);
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
+  useEffect(() => {
+    onVisibleChange?.(visible);
+  }, [onVisibleChange, visible]);
 
   function handleMouseEnter(event) {
     window.clearTimeout(timerRef.current);
@@ -67,7 +71,7 @@ export default function Tooltip({ label, children, offset, color, borderColor, m
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      onPointerDownCapture={handleMouseLeave}
+      onPointerDownCapture={hideOnPointerDown ? handleMouseLeave : undefined}
       onClickCapture={handleMouseLeave}
     >
       {children}

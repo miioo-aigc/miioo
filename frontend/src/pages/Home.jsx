@@ -1940,7 +1940,7 @@ export default function Home({ onGoToAdmin }) {
   return (
     <div className="[font-synthesis:none] overflow-clip w-screen h-screen relative bg-neutral-400 antialiased">
       <HomeBackground
-        isHome={activeKey === 'home' || activeKey === 'home-b'}
+        isHome={activeKey === 'home'}
         videoRef={bgVideoRef}
         videoSrc={BG_VIDEOS[0]}
         onVideoEnded={handleVideoEnded}

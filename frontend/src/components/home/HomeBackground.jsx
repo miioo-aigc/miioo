@@ -3,7 +3,7 @@
  * @structure-index
  *
  * ─── 展示层 ─────────────────────────────────────────────────────
- *   HomeBackground                                               首页背景视频、遮罩和非首页底色
+ *   HomeBackground                                               首页A视频、遮罩和其他页面底色
  *
  * ─── 依赖边界 ──────────────────────────────────────────────────
  *   仅通过 isHome、videoRef、videoSrc 和 onVideoEnded 接收页面状态与事件；
@@ -15,6 +15,7 @@
  */
 
 import { useEffect } from 'react';
+
 
 export default function HomeBackground({ isHome, videoRef, videoSrc, onVideoEnded }) {
   useEffect(() => {

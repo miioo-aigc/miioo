@@ -31,3 +31,5 @@ export { default as MediaVideoPlayerBar } from './MediaVideoPlayerBar';
 export { default as ModalCloseButton } from './ModalCloseButton';
 
 export { default as Radio } from './Radio';
+
+export { default as SpecularButton } from './SpecularButton';

@@ -4,8 +4,14 @@
 .home-comparison__composer { position: absolute; top: 50%; left: 0; right: 0; transform: translateY(-50%); z-index: 2; }
 .home-comparison__slogan { position: absolute; bottom: calc(100% + 100px); left: 50%; transform: translateX(-50%); }
 .home-comparison__cards { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: 100%; box-sizing: border-box; padding: 0 24px; display: grid; grid-template-columns: repeat(4, 300px); justify-content: center; gap: 16px; }
-.home-comparison__card { height: 200px !important; width: 300px; border-radius: 12px; }
-.home-comparison__example { display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-stroke-normal); background: var(--color-surface-card); color: var(--color-text-secondary); font-size: 14px; box-sizing: border-box; }
+/* 外层 300×225，内部封面保持 16:9，标题位于封面下方。 */
+.home-comparison__card { height: auto !important; width: 300px; aspect-ratio: 4 / 3; border-radius: 12px; box-sizing: border-box; padding: 12px; }
+.home-comparison__card .home-comparison__card-content,
+.home-comparison__example { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; }
+.home-comparison__card .home-comparison__card-content { width: 100%; }
+.home-comparison__cover { display: block; width: 100%; aspect-ratio: 16 / 9; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--color-stroke-normal); background: var(--color-surface-content-area); box-sizing: border-box; overflow: hidden; }
+.home-comparison__card-title { display: block; width: 100%; text-align: left; line-height: 20px; }
+.home-comparison__example { border: 1px solid var(--color-stroke-normal); background: var(--color-surface-card); color: var(--color-text-secondary); font-size: 14px; }
 
 @media (max-width: 1360px) {
   .home-comparison__cards { position: relative; left: auto; bottom: auto; transform: none; margin-top: 0; padding-bottom: 24px; grid-template-columns: repeat(2, 300px); }

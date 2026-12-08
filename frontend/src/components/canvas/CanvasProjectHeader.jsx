@@ -3,6 +3,7 @@
  * @structure-index
  *   CanvasProjectHeader 左上角返回、双名称编辑和项目内画布管理。
  *   2026-11-04：画布菜单由底部迁至名称右侧，复用现有画布动作与保存保护。
+ *   2026-12-08：顶部栏层级高于节点导航侧栏，确保画布切换菜单完整展示。
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -31,7 +32,7 @@ export default function CanvasProjectHeader({ saveStatus, projectName, canvasNam
   const closeAfter = (action) => async (...args) => {
     if (await action(...args)) setMenuOpen(false);
   };
-  return <div ref={headerRef} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false); }} className="canvas-project-header absolute left-0 right-0 top-0 z-20 flex h-[60px] items-end gap-[16px] px-[24px] py-[18px] antialiased">
+  return <div ref={headerRef} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false); }} className="canvas-project-header absolute left-0 right-0 top-0 z-50 flex h-[60px] items-end gap-[16px] px-[24px] py-[18px] antialiased">
     <HomeLogo clickable onClick={onBackHome} />
     <div className="h-[16px] w-[1px] shrink-0 bg-stroke-accent" />
     <div className="flex items-center gap-[8px]">

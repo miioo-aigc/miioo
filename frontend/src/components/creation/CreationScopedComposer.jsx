@@ -9,7 +9,6 @@ import RemoteReadStatus from '../feedback/RemoteReadStatus';
 /** Key by owner/session at the caller. Keep the current editor visible while the next type loads. */
 export default function CreationScopedComposer({ ownerId, sessionKey, genType, onRegisterSaveDraft, previewModels = null, preserveGuestDraft = false, onBeforeGenerate, ...props }) {
   const previousScope = useRef({ ownerId, sessionKey });
-  const { showToast } = props;
   const reeditModel = props.prefillData?.model;
   const [loaded, setLoaded] = useState(null);
   const [error, setError] = useState('');
@@ -36,14 +35,13 @@ export default function CreationScopedComposer({ ownerId, sessionKey, genType, o
       setModel(selectedModel);
       setError('');
       // If a saved model is no longer available, preserve content/files, use the valid model's defaults.
-      if (draft?.model?.startsWith('home-preview-') && !previewModels) showToast?.('warning', '已加载真实模型，请确认模型和参数后再次发送');
       const initialDraft = savedOption ? draft : draft && Object.fromEntries(Object.entries(draft).filter(([key]) => !['ratio', 'resolution', 'count', 'videoRatio', 'videoResolution', 'videoDuration', 'refMode'].includes(key)));
       if (initialDraft) void storage.save(genType, { ...initialDraft, model: selectedModel });
       adopted = true;
       setLoaded({ genType, reeditModel, draft: initialDraft, previewModels, ownerId, modelOptions, capabilitiesMap, storage });
     }).catch(() => { if (!cancelled) setError('模型或草稿读取失败，请重试'); });
     return () => { cancelled = true; if (!adopted) storage.dispose(); };
-  }, [ownerId, sessionKey, genType, reeditModel, attempt, previewModels, preserveGuestDraft, showToast]);
+  }, [ownerId, sessionKey, genType, reeditModel, attempt, previewModels, preserveGuestDraft]);
   useEffect(() => () => loaded?.storage.dispose(), [loaded]);
   const params = useMemo(() => loaded ? getModelParams(loaded.genType, model, loaded.capabilitiesMap) : null, [loaded, model]);
   if (!loaded) return <RemoteReadStatus loading={!error} error={error} onRetry={() => setAttempt((value) => value + 1)} />;

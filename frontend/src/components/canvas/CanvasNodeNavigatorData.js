@@ -1,9 +1,14 @@
 import { canvasSearchName } from './CanvasSearch.js';
 
-function createNodeMatcher(query, type) {
+function createNodeMatcher(query, type, includeGroupChildren = false) {
   const keyword = query.trim().toLowerCase();
-  return (node) => (type === 'all' || node.type === type)
+  return (node) => (includeGroupChildren || type === 'all' || node.type === type)
     && canvasSearchName(node).toLowerCase().includes(keyword);
+}
+
+function countGroupNodes(group) {
+  return group.childNodes.length
+    + group.childGroups.reduce((count, childGroup) => count + countGroupNodes(childGroup), 0);
 }
 
 /**
@@ -12,6 +17,7 @@ function createNodeMatcher(query, type) {
  */
 export function getCanvasNodeNavigator(nodes, query = '', type = 'all') {
   const matches = createNodeMatcher(query, type);
+  const matchesGroupChild = createNodeMatcher(query, type, type === 'canvasGroup');
   const groupIds = new Set(nodes.filter((node) => node.type === 'canvasGroup').map((node) => node.id));
   const childrenByParent = new Map();
 
@@ -28,7 +34,7 @@ export function getCanvasNodeNavigator(nodes, query = '', type = 'all') {
     const nextAncestors = new Set(ancestors).add(group.id);
     const directChildren = childrenByParent.get(group.id) || [];
     const childNodes = directChildren
-      .filter((node) => node.type !== 'canvasGroup' && matches(node))
+      .filter((node) => node.type !== 'canvasGroup' && matchesGroupChild(node))
       .map((node) => ({ node, matching: true }));
     const childGroups = directChildren
       .filter((node) => node.type === 'canvasGroup')
@@ -53,11 +59,15 @@ export function getCanvasNodeNavigator(nodes, query = '', type = 'all') {
   const ungrouped = nodes
     .filter((node) => node.type !== 'canvasGroup' && !(node.parentId && groupIds.has(node.parentId)) && matches(node))
     .map((node) => ({ node, matching: true }));
+  const nodeCount = groups.reduce((count, group) => count + countGroupNodes(group), 0) + ungrouped.length;
+  const totalNodeCount = nodes.filter((node) => node.type !== 'canvasGroup').length;
 
   return {
     groups,
     ungrouped,
     count,
+    nodeCount,
+    totalNodeCount,
     total: nodes.length,
   };
 }

@@ -11,12 +11,14 @@
   gap: 0;
   border-radius: 20px;
   padding: 1px;
-  background: var(--color-input-border-normal);
+  background: rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(var(--composer-backdrop-blur, 20px)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--composer-backdrop-blur, 20px)) saturate(135%);
   overflow: visible;
 }
 
 .composer-surface[data-hovered='true'] {
-  background: var(--color-input-border-hover);
+  background: rgba(255, 255, 255, 0.10);
 }
 
 /* 暂停而不关闭 Beam，失焦后从当前动画进度继续。 */
@@ -39,7 +41,7 @@
   padding: 16px 16px 12px;
   flex: 1;
   align-self: stretch;
-  background: var(--color-surface-card);
+  background: rgba(20, 20, 20, 0.72);
   overflow: visible;
 }
 
@@ -81,3 +83,5 @@
 }
 
 .composer-surface__editor::placeholder { color: var(--composer-placeholder-color); }
+
+.composer-surface__backdrop { display: none; }

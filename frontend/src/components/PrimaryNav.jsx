@@ -50,6 +50,7 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
 
   const [hoveredKey, setHoveredKey] = useState(null);
   const [popupAnchorLeft, setPopupAnchorLeft] = useState(null);
+  const [popupAnchorTop, setPopupAnchorTop] = useState(null);
 
   const isCompact = variant === 'compact';
   const isVertical = variant === 'vertical';
@@ -59,7 +60,9 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
 
     if (isCompact) {
       const activeItem = items.find((item) => item.key === activeKey);
-      setPopupAnchorLeft(target && activeItem?.popup ? target.getBoundingClientRect().right + 8 : null);
+      const popupRect = target && activeItem?.popup ? target.getBoundingClientRect() : null;
+      setPopupAnchorLeft(popupRect ? popupRect.right + 8 : null);
+      setPopupAnchorTop(popupRect ? popupRect.top + popupRect.height / 2 : null);
     }
 
     const container = containerRef.current;
@@ -67,12 +70,12 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
     if (!container || !indicator || !target) return;
     const c = container.getBoundingClientRect();
     const t = target.getBoundingClientRect();
-    indicator.style.top = `${t.top - c.top}px`;
+    indicator.style.top = `${t.top - c.top - (isVertical ? 1 : 0)}px`;
     indicator.style.left = `${t.left - c.left}px`;
     indicator.style.width = `${t.width}px`;
-    indicator.style.height = `${t.height}px`;
+    indicator.style.height = `${t.height + (isVertical ? 2 : 0)}px`;
     indicator.style.opacity = '1';
-  }, [activeKey, isCompact, items]);
+  }, [activeKey, isCompact, isVertical, items]);
 
   useLayoutEffect(() => {
     measure();
@@ -160,7 +163,7 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
         const showTooltip = isCompact && item.tooltip && isHovered && !isActive && !hasOpenPopup;
         const showPopup = isCompact && item.popup && isActive;
         const popupContent = typeof item.popup === 'function'
-          ? item.popup({ close: () => onChange?.(item.key), anchorLeft: popupAnchorLeft })
+          ? item.popup({ close: () => onChange?.(item.key), anchorLeft: popupAnchorLeft, anchorTop: popupAnchorTop })
           : item.popup;
         return (
           <div key={item.key} style={{ position: 'relative' }}>
@@ -171,7 +174,7 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
               style={{
                 ...(isVertical ? { borderRadius: '16px', flexDirection: 'column' } : undefined),
                 position: 'relative',
-                color: isActive ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                color: isActive || isHovered ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
               }}
               onClick={() => onChange?.(item.key)}
               onMouseEnter={() => setHoveredKey(item.key)}

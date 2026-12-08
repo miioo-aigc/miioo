@@ -2,7 +2,7 @@ export { default as HomeSloganText } from './HomeSloganText';
 export { default as StartCreationButton } from './StartCreationButton';
 export { QRCodePopup, MoreOptionsMenu } from './HomeBottomMenus';
 
-export { CreationManualButton, LoginButton } from './HomeHeaderActions';
+export { LoginButton } from './HomeHeaderActions';
 export { WorkflowStepTabs } from './WorkflowStepTabs';
 export { WorkflowHeadbar } from './WorkflowHeadbar';
 export { default as ApiConfigBubble } from './ApiConfigBubble';

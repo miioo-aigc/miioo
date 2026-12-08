@@ -127,6 +127,7 @@ import { apiGetLiveMaterialPreview } from '../api/liveMaterials';
 import DotsLoading from '../components/DotsLoading';
 import { normalizeImageUrl, toAbsoluteUrl } from '../utils/imageUrl';
 import { normalizeStoryboardModelList, normalizeStoryboardDurationOptions } from '../utils/storyboardModelAdapter';
+import { summarizeStoryboardStats } from '../utils/storyboardStats';
 import {
   VIDEO_REFERENCE_MODES,
   getSeedance20AudioReferenceErrorMessage,
@@ -396,6 +397,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '两�
   const deletedAssetIdsRef = useRef(new Set());
   const [hasMoreShots, setHasMoreShots] = useState(true);
   const [isLoadingMoreShots, setIsLoadingMoreShots] = useState(false);
+  const [storyboardStats, setStoryboardStats] = useState(null);
   const generatingEpisodeRef = useRef(null);
   const generatedEpisodeIdsRef = useRef(new Set());
   const loadedEpisodeRef = useRef(null);
@@ -427,6 +429,40 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '两�
     document.addEventListener('mousedown', handleOutsideStoryboardClick);
     return () => document.removeEventListener('mousedown', handleOutsideStoryboardClick);
   }, []);
+
+  // 后端分页接口暂不返回整集 total/total_duration。统计请求只读取基础 JSON，
+  // 不读取生成参数、媒体候选，也不把结果加入可见列表；后续有聚合字段后替换这里。
+  useEffect(() => {
+    const episodeId = getEpisodeId(episode);
+    if (!episodeId || isGenerating || homeIsGenerating) return undefined;
+    let cancelled = false;
+    setStoryboardStats(null);
+
+    (async () => {
+      const all = [];
+      const limit = 200;
+      let offset = 0;
+      while (!cancelled) {
+        const page = await apiGetStoryboards(projectId, {
+          episode_id: episodeId,
+          limit,
+          offset,
+          include_gen_params: false,
+          skipCache: true,
+        });
+        all.push(...page);
+        if (page.length < limit) break;
+        offset += page.length;
+      }
+      if (!cancelled && getEpisodeId(episode) === episodeId) {
+        setStoryboardStats({ episodeId, ...summarizeStoryboardStats(all) });
+      }
+    })().catch((error) => {
+      if (!cancelled) console.warn('[StoryboardPage] 获取分镜统计失败，暂用已加载列表统计:', error);
+    });
+
+    return () => { cancelled = true; };
+  }, [projectId, episode, isGenerating, homeIsGenerating]);
 
   // 用户是否手动操作过（添加/删除分镜），如果操作过就不再展示智能分镜失败的错误态
   const [hasManuallyInteracted, setHasManuallyInteracted] = useState(false);
@@ -2470,7 +2506,7 @@ function hasStoryboardMediaHint(shot = {}) {
     orderingPending.current = true;
     const scope = orderingScope.current;
     const idx = shots.findIndex((s) => s.id === id);
-    const newShot = makeStoryboardShot(idx + 2);
+    const newShot = makeStoryboardShot(idx + 2, { isManualBlank: true });
 
     apiCreateStoryboard(projectId, { ...toBackendStoryboard(newShot), episode_id: getEpisodeId(episode) })
       .then(async (created) => {
@@ -2551,7 +2587,7 @@ function hasStoryboardMediaHint(shot = {}) {
     orderingPending.current = true;
     const scope = orderingScope.current;
     const newNumber = shots.length + 1;
-    const newShot = makeStoryboardShot(newNumber);
+    const newShot = makeStoryboardShot(newNumber, { isManualBlank: true });
 
     apiCreateStoryboard(projectId, { ...toBackendStoryboard(newShot), episode_id: getEpisodeId(episode) })
       .then((created) => {
@@ -2592,10 +2628,14 @@ function hasStoryboardMediaHint(shot = {}) {
   const showStoryboardLoadError = episodeDataReady && storyboardLoadError && !showGeneratingLoading && shots.length === 0 && !hasManuallyInteracted;
   const showEpisodeStart = episodeDataReady && !storyboardLoadError && !isLoadingEpisode && !showGeneratingLoading && shots.length === 0 && !hasManuallyInteracted;
   const displayLoadingText = statusMessage || loadingTexts[loadingTextIndex];
-  const totalDuration = shots.reduce((sum, shot) => {
+  const loadedDuration = shots.reduce((sum, shot) => {
     const value = Number.parseFloat(shot.params?.duration ?? shot.duration ?? 0);
     return Number.isFinite(value) ? sum + value : sum;
   }, 0);
+  const currentEpisodeId = getEpisodeId(episode);
+  const hasCurrentStoryboardStats = storyboardStats?.episodeId === currentEpisodeId;
+  const totalDuration = hasCurrentStoryboardStats ? storyboardStats.totalDuration : loadedDuration;
+  const totalShotCount = hasCurrentStoryboardStats ? storyboardStats.count : shots.length;
   const isMediaLoading = (shot) => {
     if (!isBackendStoryboardId(shot?.backendId || shot?.id)) return false;
     // 已有候选媒体时，后续请求只是后台刷新，不能覆盖卡片显示成加载动画。
@@ -2640,7 +2680,7 @@ function hasStoryboardMediaHint(shot = {}) {
       episode={episode}
       onEpisodeChange={setEpisode}
       homeIsGenerating={homeIsGenerating && shots.length > 0}
-      shotsCount={shots.length}
+      shotsCount={totalShotCount}
       totalDuration={totalDuration}
       completedEpisodesCount={completedEpisodesCount}
       downloadMode={downloadMode}

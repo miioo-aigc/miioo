@@ -7,10 +7,12 @@
  *   AdminConsolePage / 分区导航、刷新信号和业务面板编排                 L51
  *
  * ─── 更新记录 ───────────────────────────────────────────────────────
+ *   2026-12-08  新增新用户福利分区
  *   2026-10-13  接入系统公告与操作日志子页，保留控制台分区编排边界
  *   2026-07-16  字体常量改从管理员工具函数模块导入，避免组件模块导出非组件能力
  */
 import { useMemo, useState } from 'react';
+import AdminNewUserBenefitsPage from '../components/admin/AdminNewUserBenefitsPage';
 import AdminAnnouncementPage from '../components/admin/AdminAnnouncementPage';
 import AdminOperationLogPage from '../components/admin/AdminOperationLogPage';
 import AdminAccountManagementPage from '../components/admin/AdminAccountManagementPage';
@@ -27,6 +29,7 @@ const SECTIONS = [
   { key: 'display', label: '展示配置', description: '维护推荐图区、社群二维码和 API 卡片显示。' },
   { key: 'models', label: '模型开放', description: '分页控制普通用户可见模型与开放状态。' },
   { key: 'voices', label: '音色库', description: '分页维护 miioo 系统音色、试听与编辑。' },
+  { key: 'new-user-benefits', label: '新用户福利', description: '按手机号核对账号，确认试用福利领取。' },
   { key: 'accounts', label: '账号管理', description: '沿用现有表格分页处理账号资料和权限。' },
   { key: 'announcements', label: '系统公告', description: '管理全员公告和登录弹窗提醒。' },
   { key: 'operation-logs', label: '操作日志', description: '查看用户操作、模型使用及执行结果。' },
@@ -70,6 +73,8 @@ export default function AdminConsolePage({
     };
 
     switch (activeSection) {
+      case 'new-user-benefits':
+        return <AdminNewUserBenefitsPage key={currentUser?.id} {...sharedProps} />;
       case 'operation-logs':
         return <AdminOperationLogPage key={currentUser?.id} {...sharedProps} />;
       case 'announcements':

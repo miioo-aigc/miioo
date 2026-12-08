@@ -7,6 +7,7 @@ import PreviewAudioLayer from './PreviewAudioLayer';
 import SubtitlePreview from './SubtitlePreview';
 import { PreviewMediaClock } from './PreviewMediaClock';
 import CompositionVisualItem from './CompositionVisualItem';
+import { previewWindowPool } from './PreviewWindowPool';
 import LoadingAnimation from '../LoadingAnimation';
 import { pointInRect, transformRect, rectTransform, resizeRect, canvasRatio } from '../../utils/CompositionTransform';
 
@@ -79,6 +80,7 @@ export default function PreviewCanvas() {
   const activeSubtitles = computeSubtitleWindows(segments).windows.filter((item) => cursor >= item.start && cursor < item.end && !trackSettings[item.seg.track || 'S1']?.hidden)
     .sort((a, b) => Number((b.seg.track || 'S1').slice(1)) - Number((a.seg.track || 'S1').slice(1)));
   const activeWindows = useMemo(() => windows.filter((item) => cursor >= item.start && cursor < item.end), [windows, cursor]);
+  const retainedWindows = useMemo(() => previewWindowPool(windows, cursor), [windows, cursor]);
 
   // A1 音轨窗口与 cursor 所在的活跃音频段（含分离自视频的音频段）
   const allAudioWindows = useMemo(() => computeAudioWindows(segments).windows, [segments]);
@@ -205,7 +207,7 @@ export default function PreviewCanvas() {
               从左侧添加素材开始剪辑
             </span>
           ) : null}
-          {activeWindows.map((item) => <CompositionVisualItem key={item.seg.id + quality} window={item} quality={quality} original={originals.sources[item.seg.assetId]} refreshOriginal={originals.refresh}
+          {retainedWindows.map((item) => <CompositionVisualItem key={item.seg.id + quality} window={item} active={cursor >= item.start && cursor < item.end} quality={quality} original={originals.sources[item.seg.assetId]} refreshOriginal={originals.refresh}
             clipBounds={editing && topSelected?.seg.id === item.seg.id ? null : { width: canvasWidth * view.scale, height: canvasHeight * view.scale }}
             rect={activeRect(item)} playing={playing} clock={clock} seekEpoch={seekEpoch}
             settings={trackSettings[item.seg.track || 'V1']} outputVolume={outputVolume}

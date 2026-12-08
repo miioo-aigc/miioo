@@ -488,6 +488,7 @@ export function normalizeStoryboard(be, fallbackContext = {}) {
     // id 可能是前端为了渲染生成的稳定兜底值；backendId 才是可以传给后端接口的真实 ID。
     backendId: hasBackendId ? storyboardId : null,
     isSyntheticId: !hasBackendId,
+    isManualBlank: Boolean(be.is_manual_blank ?? be.isManualBlank ?? genParams.manual_blank ?? genParams.manualBlank),
     number: shotNumber,
     description: be.content ?? be.description ?? '',
     params: {
@@ -690,6 +691,7 @@ export function toBackendStoryboard(shot) {
     video_frame_prompt: creationForm?.video?.frame_prompt ?? null,
     gen_params: {
       ...genParams,
+      ...(shot.isManualBlank ? { manual_blank: true } : {}),
       ...subjectFields,
       narration_segments: narrationSegments,
       ...(creationForm ? { creation_form: creationForm } : {}),

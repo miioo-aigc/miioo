@@ -16,7 +16,7 @@
  * 2026-10-23：模型目录仅采用服务器可用项，失败/空目录暂停提交并保留草稿。
  * 当前定义定位：GenerateImageIcon L21；SubjectGenerationAction L32。
  */
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 function GenerateImageIcon() {
   return (
@@ -29,7 +29,24 @@ function GenerateImageIcon() {
   );
 }
 
-export default function SubjectGenerationAction({ onGenerate, disabled = false }) {
+export default function SubjectGenerationAction({ onGenerate, disabled = false, disabledReason = '' }) {
+  const button = (
+    <Button
+      type="button"
+      variant="accent"
+      size="large"
+      icon={<GenerateImageIcon />}
+      className="!gap-[4px]"
+      contentClassName="!text-[14px] !leading-[18px] !text-[#090909] !whitespace-nowrap"
+      style={{
+        backgroundImage: 'linear-gradient(in oklab 107.51deg, oklab(84.6% -0.114 0.031 / 30%) 8.14%, oklab(84.6% -0.114 0.031 / 0%) 54.48%)',
+      }}
+      onClick={onGenerate}
+      disabled={disabled}
+    >
+      生成图片
+    </Button>
+  );
   return (
     <div
       style={{
@@ -45,21 +62,9 @@ export default function SubjectGenerationAction({ onGenerate, disabled = false }
         alignItems: 'center',
       }}
     >
-      <Button
-        type="button"
-        variant="accent"
-        size="large"
-        icon={<GenerateImageIcon />}
-        className="!gap-[4px]"
-        contentClassName="!text-[14px] !leading-[18px] !text-[#090909] !whitespace-nowrap"
-        style={{
-          backgroundImage: 'linear-gradient(in oklab 107.51deg, oklab(84.6% -0.114 0.031 / 30%) 8.14%, oklab(84.6% -0.114 0.031 / 0%) 54.48%)',
-        }}
-        onClick={onGenerate}
-        disabled={disabled}
-      >
-        生成图片
-      </Button>
+      {disabled && disabledReason
+        ? <Tooltip label={disabledReason}><span style={{ display: 'inline-flex' }}>{button}</span></Tooltip>
+        : button}
     </div>
   );
 }

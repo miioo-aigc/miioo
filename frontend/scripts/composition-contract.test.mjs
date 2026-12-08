@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { after, test } from 'node:test';
 import { createTestViteServer as createServer } from './lib/create-test-vite-server.mjs';
 
@@ -11,6 +14,35 @@ const { buildInitialStoryboardTimeline } = await server.ssrLoadModule('/src/util
 const { exportProgress } = await server.ssrLoadModule('/src/stores/CompositionExportStore.js');
 const { prepareOnlineEditing } = await server.ssrLoadModule('/src/api/CompositionDraftCreation.js');
 const { apiCompositionPreview } = await server.ssrLoadModule('/src/api/CompositionPreview.js');
+const PropertySlider = (await server.ssrLoadModule('/src/components/compositionEditor/PropertySlider.jsx')).default;
+const dropdownMenuSource = readFileSync(new URL('../src/components/ui/DropdownMenu.jsx', import.meta.url), 'utf8');
+
+test('右键菜单在捕获阶段响应 pointerdown，并保留二级子菜单交互', () => {
+  assert.match(dropdownMenuSource, /document\.addEventListener\('pointerdown', handleOutsidePointerDown, true\)/);
+  assert.match(dropdownMenuSource, /document\.removeEventListener\('pointerdown', handleOutsidePointerDown, true\)/);
+  assert.match(dropdownMenuSource, /data-dropdown-menu-surface=\{surfaceId\}/);
+  assert.match(dropdownMenuSource, /surface\?\.dataset\.dropdownMenuSurface === surfaceId/);
+});
+
+test('片段时长滑轨从 0 显示，合法值仍从 0.5 起并在中央显示真实中点', () => {
+  const html = renderToStaticMarkup(createElement(PropertySlider, {
+    label: '片段时长',
+    value: 0.5,
+    min: 0.5,
+    max: 2.5,
+    sliderMin: 0,
+    step: 1,
+    sliderStep: 'any',
+    precision: 2,
+    middleValue: 1.5,
+    onChange: () => {},
+    onCommit: () => {},
+  }));
+  assert.match(html, /aria-label="片段时长"[^>]*min="0"[^>]*max="2.5"/);
+  assert.match(html, /aria-label="片段时长"[^>]*value="0.5"/);
+  assert.match(html, /class="absolute left-1\/2 -translate-x-1\/2"[^>]*>1\.5</);
+  assert.match(html, /aria-label="减少片段时长"[^>]*disabled=""/);
+});
 
 test('预览请求校验资产身份和显示比例，重建任务使用独立接口', async () => {
   const previous = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, window: globalThis.window };

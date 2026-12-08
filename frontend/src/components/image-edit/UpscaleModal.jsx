@@ -9,6 +9,7 @@ import ImageEditComparison, { ComparisonImage } from './ImageEditComparison';
 const QUALITY_OPTIONS = ['2K', '3K', '4K'];
 
 export default function UpscaleModal({ card, onSave, onClose, onComplete = onClose }) {
+  const [sourceSize, setSourceSize] = useState(null);
   const [quality, setQuality] = useState('2K');
   const { busy, submit: generate, comparison } = useImageEditSubmission({ card, onSave, onComplete, keepOpen: true });
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
@@ -23,7 +24,7 @@ export default function UpscaleModal({ card, onSave, onClose, onComplete = onClo
     try {
       await generate({
         mode: 'upscale',
-        model_requirement: 'Seedream 5.0',
+        model_requirement: 'image-2',
         target_resolution: quality,
       });
     } catch (error) {
@@ -42,10 +43,10 @@ export default function UpscaleModal({ card, onSave, onClose, onComplete = onClo
   >
     <div className="upscale-body">
       <ImageEditComparison comparison={comparison} busy={busy} onRetry={() => generate()} view={view} onViewChange={setView}>
-        <ComparisonImage key={sourceUrl} src={sourceUrl} alt="智能超清原图" view={view} onViewChange={setView} />
+        <ComparisonImage key={sourceUrl} src={sourceUrl} alt="智能超清原图" view={view} onViewChange={setView} onSourceStatus={setSourceSize} />
       </ImageEditComparison>
       <div className="upscale-toolbar" inert={busy}>
-        <span className="upscale-current-quality">当前画质：1K</span>
+        <span className="upscale-current-quality">原图尺寸：{sourceSize?.source === sourceUrl && sourceSize.width > 0 && sourceSize.height > 0 ? `${sourceSize.width} × ${sourceSize.height}` : sourceSize?.source === sourceUrl && sourceSize.failed ? '未知' : sourceUrl ? '读取中' : '未知'}</span>
         <div className="upscale-quality-options" role="group" aria-label="选择输出画质">
           {QUALITY_OPTIONS.map((value) => <QualityOption key={value} value={value} selected={quality === value} onClick={setQuality} />)}
         </div>

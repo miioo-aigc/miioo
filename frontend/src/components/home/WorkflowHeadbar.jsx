@@ -1,6 +1,7 @@
 import AccountMenu from '../AccountMenu';
 import HomeLogo from './HomeLogo';
-import { CreationManualButton, LoginButton } from './HomeHeaderActions';
+import HomeTrialEntry from './HomeTrialEntry';
+import { LoginButton } from './HomeHeaderActions';
 import { WorkflowStepTabs } from './WorkflowStepTabs';
 
 function WorkflowHeadbar({ activeStep, onStepChange, unlockedSteps, isLoggedIn, currentUser, onLoginClick, onLogout, onOpenProfile, onLogoClick, onGoToAdmin, storageUsage, onGoToAssets }) {
@@ -9,9 +10,9 @@ function WorkflowHeadbar({ activeStep, onStepChange, unlockedSteps, isLoggedIn, 
       {/* 2026-10-29 与首页共用品牌标志及默认尺寸。 */}
       <HomeLogo clickable onClick={onLogoClick} />
 
-      {/* Right: 创作手册 + user */}
+      {/* 右侧认证入口 */}
       <div className="flex items-center gap-[24px] p-0">
-        <CreationManualButton />
+        <HomeTrialEntry key={isLoggedIn ? currentUser?.id ?? "pending" : "guest"} isLoggedIn={isLoggedIn} ownerId={currentUser?.id} />
         {isLoggedIn ? (
           <AccountMenu
             nickname={currentUser.nickname ?? ''}

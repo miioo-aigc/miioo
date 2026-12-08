@@ -1012,17 +1012,6 @@ body {
   background: rgba(255, 255, 255, 0.44);
 }
 
-/* Conversation-only glass surface; keep shared/legacy composer appearance intact. */
-.creation-conversation-composer .composer-surface,
-.creation-conversation-composer .composer-surface[data-hovered='true'] {
-  background: rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-}
-.creation-conversation-composer .composer-surface__inner {
-  background: rgba(20, 20, 20, 0.72);
-}
-
 /* Show the session scrollbar only while scrolling; reserve its width to avoid layout shifts. */
 .creation-session-scrollbar {
   scrollbar-width: auto;

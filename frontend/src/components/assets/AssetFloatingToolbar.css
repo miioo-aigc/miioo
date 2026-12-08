@@ -1,3 +1,7 @@
 .asset-floating-toolbar { position: fixed; z-index: 900; max-width: calc(100vw - 16px); overflow-x: auto; border-radius: 22px; }
 .asset-floating-toolbar .asset-floating-toolbar__danger:hover:not(:disabled),
 .asset-floating-toolbar .asset-floating-toolbar__danger:focus-visible:not(:disabled) { color: var(--color-text-danger); }
+
+/* 资产批量栏：收紧按钮间距，增加左右留白。 */
+.asset-floating-toolbar .canvas-node__toolbar--content { padding: 0 12px; gap: 4px; }
+.asset-floating-toolbar .canvas-node__toolbar--content .canvas-node__toolbar-button--label { padding: 0 8px; }

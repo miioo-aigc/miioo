@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- 资产面板共享的小型展示组件和纯选择工具集中维护。 */
 import { X } from 'lucide-react';
+import { showGlobalToast } from '../../stores/toastStore';
 import { createContext, useContext } from 'react';
 import Button from '../ui/Button';
 import CanvasToolbarButton from '../canvas/CanvasToolbarButton';
@@ -23,13 +24,9 @@ export function AssetPanelStatus({ loading, error, empty, emptyText, children })
   return children;
 }
 
-export function InlineNotice({ tone = 'neutral', children, action }) {
-  const color = tone === 'error' ? 'border-red-400/30 bg-red-400/10 text-red-100' : 'border-white/10 bg-white/[0.04] text-white/65';
-  return (
-    <div className={`mx-6 mt-4 flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm ${color}`}>
-      <span>{children}</span>{action}
-    </div>
-  );
+export function notifyAssetNotice(message) {
+  if (!message) return;
+  showGlobalToast(message, /失败|错误|无法|失效/.test(message) ? 'error' : 'info');
 }
 
 export function BatchTextAction({
@@ -38,13 +35,14 @@ export function BatchTextAction({
   onClick,
   disabled = false,
   dangerOnHover = false,
+  iconOnly = false,
   className = '',
   ...props
 }) {
   const floating = useContext(FloatingActionsContext);
   if (floating) return (
-    <CanvasToolbarButton label={typeof children === 'string' ? children : undefined} showLabel disabled={disabled} onClick={onClick} className={`${dangerOnHover ? 'asset-floating-toolbar__danger' : ''} ${className}`} {...props}>
-      {icon}{children}
+    <CanvasToolbarButton label={typeof children === 'string' ? children : undefined} showLabel={!iconOnly} disabled={disabled} onClick={onClick} className={`${dangerOnHover ? 'asset-floating-toolbar__danger' : ''} ${className}`} {...props}>
+      {icon}{!iconOnly && children}
     </CanvasToolbarButton>
   );
   const color = dangerOnHover
@@ -69,9 +67,9 @@ export function AssetBatchActions({ count, busy, onClear, children, anchor }) {
   return (
     <AssetFloatingToolbar anchor={anchor} label={`已选择 ${count} 项`}>
       <FloatingActionsContext.Provider value={true}>
-        <span className="shrink-0 whitespace-nowrap text-[14px] leading-[20px] text-white/45">已选 {count} 项</span>
+        <span className="mr-[4px] shrink-0 whitespace-nowrap text-[14px] leading-[20px] text-white/45">已选 {count} 项</span>
         {children}
-        <BatchTextAction disabled={busy} icon={<X size={16} />} onClick={onClear}>取消选择</BatchTextAction>
+        <BatchTextAction iconOnly disabled={busy} icon={<X size={16} />} onClick={onClear}>取消选择</BatchTextAction>
       </FloatingActionsContext.Provider>
     </AssetFloatingToolbar>
   );

@@ -146,7 +146,7 @@ function compactStoryboardMediaCandidateForCache(item = {}) {
 
   // ID、媒体类型、定稿状态和图片地址足以恢复分镜列/时间轴卡片。
   [
-    'id', 'assetId', 'asset_id', 'storyboardId', 'storyboard_id',
+    'id', 'historyId', 'history_id', 'assetId', 'asset_id', 'storyboardId', 'storyboard_id',
     'mediaType', 'media_type', 'type', 'isFinalized', 'is_finalized',
     'source', 'source_type', 'sourceType', 'name', 'createdAt', 'created_at',
     'url', 'thumbnailUrl', 'thumbnail_url', 'posterUrl', 'poster_url',
@@ -437,7 +437,7 @@ export async function apiUpdateStoryboardCreationForm(projectId, storyboardId, {
 
 // ── 分镜候选媒体 ─────────────────────────────────────────────────────────────
 
-export async function apiListStoryboardMediaCandidates(projectId, storyboardId) {
+export async function apiListStoryboardMediaCandidates(projectId, storyboardId, { fresh = false } = {}) {
   if (!isBackendStoryboardId(storyboardId)) {
     throw new Error('分镜候选媒体请求缺少有效的分镜 ID');
   }
@@ -450,6 +450,10 @@ export async function apiListStoryboardMediaCandidates(projectId, storyboardId) 
     const items = Array.isArray(data) ? data : data?.items || data?.media || data?.candidates || [];
     return items.map(normalizeStoryboardMediaCandidate);
   };
+  if (fresh) {
+    invalidate(K.storyboardMediaCandidates(projectId, storyboardId), MEDIUM.CONTENT);
+    return fetchCandidates();
+  }
   return cached(
     K.storyboardMediaCandidates(projectId, storyboardId),
     fetchCandidates,
@@ -561,6 +565,7 @@ export function normalizeStoryboardMediaCandidate(item = {}) {
   const normalized = {
     ...item,
     id: item.id,
+    historyId: item.history_id ?? item.historyId,
     storyboardId: item.storyboardId ?? item.storyboard_id,
     mediaType,
     url: normalizedUrl,

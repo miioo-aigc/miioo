@@ -7,7 +7,7 @@ import CreationConversationPrompt from './CreationConversationPrompt';
 import CreationConversationReferences from './CreationConversationReferences';
 
 /** Remount on session change; preserve a visible round while prepending or resizing media. */
-export default function CreationConversationTurns({ turns, loading, error, hasMore, onLoadMore, renderResults, bottomInset = 0 }) {
+export default function CreationConversationTurns({ turns, loading, error, hasMore, onLoadMore, renderResults, bottomInset = 0, resolveTurnReferences }) {
   const containerRef = useRef(null);
   const contentRef = useRef(null);
   const snapshotRef = useRef(null);
@@ -57,7 +57,7 @@ export default function CreationConversationTurns({ turns, loading, error, hasMo
       </div>}
       {turns.map((turn, index) => <article key={turn.id} data-turn-id={turn.id} aria-label={turn.label || '生成任务'} className="flex flex-col gap-[10px]">
         {turnDateLabel(turn, turns[index - 1]) && <h3 className="py-[8px] text-[20px] font-normal text-text-primary">{turnDateLabel(turn, turns[index - 1])}</h3>}
-        <div className="min-w-0"><CreationConversationReferences turn={turn} /><CreationConversationPrompt turn={turn} /></div>
+        <div className="min-w-0"><CreationConversationReferences key={turn.id} turn={turn} resolveReferences={resolveTurnReferences} /><CreationConversationPrompt turn={turn} /></div>
         <div className="flex flex-col gap-[12px]">{renderResults?.(turn)}</div>
       </article>)}
     </div>

@@ -71,7 +71,7 @@ export function createCreationConversationStore(ownerId) {
       store.setState(updatePage(state, sessionId, { loading: true, error: null }));
       return ticket;
     },
-    completeRead(ticket, { items, nextCursor = null }) {
+    completeRead(ticket, { items, nextCursor = null, total }) {
       if (!validRead(ticket)) return false;
       if (!Array.isArray(items) || items.some((item) => !item?.id || (ticket.sessionId &&
         (item.sessionId !== ticket.sessionId || !Number.isFinite(item.sequence) || !Number.isFinite(item.revision))))) {
@@ -98,7 +98,8 @@ export function createCreationConversationStore(ownerId) {
         const records = merge(state.sessions, visible);
         const ids = byAccepted(records, unique([...(ticket.append ? state.sessionPage.ids : []), ...visible.map((item) => item.id)]));
         store.setState({ sessions: records, ...updatePage(state, null,
-          { ids, cursor: nextCursor, loading: false, initialized: true, error: null }) });
+          { ids, cursor: nextCursor, loading: false, initialized: true, error: null,
+            total: Number.isInteger(total) && total >= 0 ? total : ticket.append ? state.sessionPage.total : undefined }) });
       }
       return true;
     },
@@ -124,7 +125,7 @@ export function createCreationConversationStore(ownerId) {
       delete sessions[sessionId]; delete turns[sessionId]; delete turnPages[sessionId];
       store.setState({ sessions, turns, turnPages,
         activeSessionId: state.activeSessionId === sessionId ? null : state.activeSessionId,
-        sessionPage: { ...state.sessionPage, ids: state.sessionPage.ids.filter((id) => id !== sessionId) },
+        sessionPage: { ...state.sessionPage, ids: state.sessionPage.ids.filter((id) => id !== sessionId), total: undefined },
         deletedSessions: { ...state.deletedSessions, [sessionId]: true } });
     },
     beginSubmission({ requestId, sessionKey, sessionId = null, mediaType, input, draftContext }) {
@@ -164,7 +165,7 @@ export function createCreationConversationStore(ownerId) {
       const turns = merge(state.turns[session.id] || {}, [turn]);
       const previousPage = state.turnPages[session.id] || page();
       store.setState({ sessions, turns: { ...state.turns, [session.id]: turns },
-        sessionPage: { ...state.sessionPage, ids: byAccepted(sessions, unique([...state.sessionPage.ids, session.id])) },
+        sessionPage: { ...state.sessionPage, ids: byAccepted(sessions, unique([...state.sessionPage.ids, session.id])), total: state.sessions[session.id] ? state.sessionPage.total : undefined },
         turnPages: { ...state.turnPages, [session.id]: { ...previousPage, ids: bySequence(turns, unique([...previousPage.ids, turn.id])) } },
         submissions: { ...state.submissions, [requestId]: { ...previous, state: 'accepted',
           acceptedSessionId: session.id, turnId: turn.id, error: null } } });

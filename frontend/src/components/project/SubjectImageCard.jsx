@@ -29,6 +29,12 @@ export default function SubjectImageCard({ children, placeholder, subject, type 
       onMouseDown={() => isClickable && setPressed(true)}
       onMouseUp={() => setPressed(false)}
       onClick={onClick}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      aria-label={isClickable ? subject.name || '查看详情' : undefined}
+      onKeyDown={isClickable ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick(event); }
+      } : undefined}
       style={{
         width: '100%',
         height: '140px',

@@ -1,16 +1,16 @@
 /**
- * @structure-index 2026-11-24：候选加载 L867；候选回读 L966；定稿保存 L2180；候选展示 L2574。
+ * @structure-index 2026-11-24：候选加载 L868；候选回读 L996；定稿保存 L2210；候选展示 L2604。
  * 更新：统一唯一候选定稿、取消状态及请求互斥；页面继续保留 API 与状态编排。
  * 2026-10-30 分集剪辑进度以服务器 editing/edited 为准；页面保留会话、请求及跳转编排。
- * 当前任务定位：页面入口 L282；按当前分集进入剪辑 L1957。
+ * 当前任务定位：页面入口 L283；按当前分集进入剪辑 L1987。
  * @file StoryboardPage.jsx
  * 2026-10-29 单个视频下载按项目、分集、分镜编号及候选视频展示顺序命名。
- * @structure-index 2026-10-29：L280 页面入口；L1904 单个媒体下载；L2586 候选展示合并；L2847 详情读取实时候选。页面级加载与生成流程保留。
- *   当前定位（2026-10-21）：本地图片读取 L316、候选合并 L2558 均按账号隔离；executeEpisodeGeneration L2012。下方带日期条目为历史定位。
- *   2026-10-20：L439 beginMediaTask 协调任务标记；L533 归属切换重置；L1008 严格确认生成候选保存；L1495 轮询；L1530/L1549 视频/图片恢复持久候选；L1570 恢复 Hook；L1589/L1686 批量、L2899/L3060 单独入口校验访问归属并保留未确认任务。页面保留 API、缓存及持久化编排，不为行数移动副作用。
+ * @structure-index 2026-10-29：L281 页面入口；L1934 单个媒体下载；L2616 候选展示合并；L2877 详情读取实时候选。页面级加载与生成流程保留。
+ *   当前定位（2026-10-21）：本地图片读取 L317、候选合并 L2588 均按账号隔离；executeEpisodeGeneration L2042。下方带日期条目为历史定位。
+ *   2026-10-20：L440 beginMediaTask 协调任务标记；L534 归属切换重置；L1038 严格确认生成候选保存；L1525 轮询；L1560/L1579 视频/图片恢复持久候选；L1600 恢复 Hook；L1619/L1716 批量、L2929/L3090 单独入口校验访问归属并保留未确认任务。页面保留 API、缓存及持久化编排，不为行数移动副作用。
  *   2026-10-12：排序请求移出状态更新函数，串行提交并校验分集归属；失败提示刷新核对。
- *   2026-10-14：recoverStoryboardTask L1513 回读后检查恢复会话；任务未知状态保留在恢复 Hook。
- * ─── 全局常量与工具函数 ───────────────────────────────────── L120–L279
+ *   2026-10-14：recoverStoryboardTask L1543 回读后检查恢复会话；任务未知状态保留在恢复 Hook。
+ * ─── 全局常量与工具函数 ───────────────────────────────────── L120–L280
  *   normalizeStoryboard / normalizeStoryboardList / toBackendStoryboard  utils/storyboardDataAdapter.js
  *   buildStoryboardPrompt                      utils/buildStoryboardPrompt.js
  *   enrichMainRefs / buildStoryboardRefFromAsset         适配工具：主体参考图补全与资产映射
@@ -29,7 +29,7 @@
  *   NarrationColWrapper                         components/storyboard/NarrationCol.jsx
  *   ShotRow                                      页面业务桥接（已迁移至 StoryboardShotRowContent）
  *   ShotNumberColumn                            components/storyboard/ShotNumberColumn.jsx
- *   StoryboardHeader / StoryboardEditMenu        components/storyboard/；L2579 头部编排
+ *   StoryboardHeader / StoryboardEditMenu        components/storyboard/；L2609 头部编排
  *   makeStoryboardShot                           utils/storyboardDataAdapter.js
  *   PanelSelect / ModalSelectItem 已迁移至 components/storyboard/PanelSelect.jsx
  *
@@ -46,10 +46,10 @@
  *   GenerateImagePanel                         components/storyboard/GenerateImagePanel.jsx
  *   GenerateVideoPanel / ReferenceMediaEditor  components/storyboard/
  *
- * ─── 主页面入口 ──────────────────────────────────────────── L270–L3197
- *   [状态与副作用] 分镜数据、API、任务轮询、缓存和持久化；L1563 任务恢复
- *   [持久化动作] L704 enqueueStoryboardSave；L1001 候选保存；L2012 按集任务编排
- *   [候选定稿] L2170 handleFinalizeToggle：确保真实候选 UUID 后提交定稿状态
+ * ─── 主页面入口 ──────────────────────────────────────────── L271–L3227
+ *   [状态与副作用] 分镜数据、API、任务轮询、缓存和持久化；L1593 任务恢复
+ *   [持久化动作] L705 enqueueStoryboardSave；L1031 候选保存；L2042 按集任务编排
+ *   [候选定稿] L2200 handleFinalizeToggle：确保真实候选 UUID 后提交定稿状态
  *   [加载与错误态] LoadingAnimation、DotsLoading、失败操作和统计
  *   [镜头 CRUD] 上传、编辑、复制、删除、排序
  *   [渲染] 状态结果、内容区（列表/时间轴）和生成面板；Toast 展示由 GlobalToast 承接
@@ -57,6 +57,7 @@
  *   [外部上传] ReferenceMediaEditor 直接引入 StoryboardUploadSlots，页面不转发上传槽位
  *
  * ─── 更新记录 ───────────────────────────────────────────────
+ *   2026-12-07  历史事件重新读取候选，保持 adopted media 独立；页面暂保留 API/任务/缓存编排，后续按候选生命周期拆 Hook。
  *   2026-10-20  共用任务存储读写异常显式提示；提交前门禁，编号写失败保留会话记录，清理失败保留占位；批量中断不报全部完成。页面超规模因 API、缓存及持久化集中编排暂不拆；验证提交/恢复/收尾，视频恢复只入候选。
  *   2026-10-23  在线剪辑跳转保留分集参数。
  *   2026-09-18  下载入口接入全局下载 Toast/进度反馈
@@ -106,11 +107,12 @@
  *   2026-07-01  建立页面结构索引；详细迁移历史见 docs/refactor/component-inventory.md 与 OpenSpec 任务清单。
 
  * 2026-10-23：模型目录仅采用服务器可用项，失败/空目录暂停提交并保留草稿。
- * 当前定义定位：areCreationFormStatesEqual L136；getStoryboardTaskId L142；getStoryboardTaskError L146；hasBackendStoryboardIds L162；needsLiveMaterialPreview L168；applySeedancePreviewToShot L176；StoryboardPage L273；fallbackCandidates L810；hasStoryboardMediaHint L824。
+ * 当前定义定位：areCreationFormStatesEqual L136；getStoryboardTaskId L142；getStoryboardTaskError L146；hasBackendStoryboardIds L163；needsLiveMaterialPreview L169；applySeedancePreviewToShot L177；StoryboardPage L274；fallbackCandidates L811；hasStoryboardMediaHint L825。
  */
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import useStoryboardGenerationScope from '../hooks/useStoryboardGenerationScope';
+import { subscribeAssetChanges } from '../utils/assetManagementEvents';
 import { runStoryboardEpisodeGeneration } from '../utils/StoryboardEpisodeGeneration';
 import { ModalCloseBtn } from '../components/storyboard/StoryboardControls';
 import { showGlobalToast } from '../stores/toastStore';
@@ -935,6 +937,36 @@ function hasStoryboardMediaHint(shot = {}) {
       return next;
     });
   }, [projectId]);
+
+  // History visibility never changes the separately stored adopted media.
+  useEffect(() => {
+    let active = true;
+    let version = 0;
+    const unsubscribe = subscribeAssetChanges(({ domain }) => {
+      if (domain !== 'history' && domain !== 'focus') return;
+      const request = ++version;
+      for (const shot of shotsRef.current) {
+        const backendId = shot.backendId || shot.id;
+        if (!isBackendStoryboardId(backendId)) continue;
+        if (finalizationPendingRef.current.has(shot.id)) continue;
+        const mediaVersion = (mediaRequestVersionRef.current.get(shot.id) || 0) + 1;
+        mediaRequestVersionRef.current.set(shot.id, mediaVersion);
+        void apiListStoryboardMediaCandidates(projectId, backendId, { fresh: true }).then((items) => {
+          if (!active || request !== version || mediaRequestVersionRef.current.get(shot.id) !== mediaVersion
+            || !shotsRef.current.some((current) => current.id === shot.id)) return;
+          setCandidateMediaMap((previous) => ({ ...previous, [shot.id]: items }));
+          setMediaLoadingMap((previous) => ({ ...previous, [shot.id]: false }));
+        }).catch((error) => {
+          if (active && request === version) showGlobalToast(error.message || '历史同步失败，请重新进入分集', 'error');
+        }).finally(() => {
+          if (active && mediaRequestVersionRef.current.get(shot.id) === mediaVersion) {
+            setMediaLoadingMap((previous) => ({ ...previous, [shot.id]: false }));
+          }
+        });
+      }
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [ownerId, projectId, generationEpisodeId]);
 
   async function loadMoreShots() {
     const episodeId = getEpisodeId(episode);

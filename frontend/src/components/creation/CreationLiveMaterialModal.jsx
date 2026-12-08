@@ -17,6 +17,7 @@
  *   不负责生成请求、任务轮询、Creation Store 或页面 Toast
  *
  * ─── 更新记录 ─────────────────────────────────────────────────────
+ *   2026-12-07  关闭和新尝试撤销旧扫码回调，上传／审核轮询按弹窗代次隔离，轮询禁止重叠。
  *   2026-07-16  从 CreationPage.jsx 抽离真人素材入口及弹窗组合
  *   2026-10-29  真人录入遮罩补充20px背景模糊；仅扫码模式避免叠加模糊，成功状态保持一致。
  *   2026-09-21  创建认证会话失败时仅对 400 且含有效 detail 的响应复用确认弹窗，其他错误保留短提示
@@ -25,6 +26,7 @@
 
 import ListLoading from '../feedback/ListLoading';
 import { useEffect, useRef, useState } from 'react';
+import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
 import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '../ui';
@@ -334,6 +336,8 @@ export default function CreationLiveMaterialModal({
   api = defaultLiveMaterialsApi,
 }) {
   const [groups, setGroups] = useState([]);
+  const captureModal = useAssetAsyncScope(open);
+  const authAttemptRef = useRef(null);
   const [assetsMap, setAssetsMap] = useState({}); // groupId -> assets[]
   const [selectedMap, setSelectedMap] = useState({}); // { [assetId]: { groupId, assetId, assetRefUrl, previewUrl, name } }
   const [loading, setLoading] = useState(false);
@@ -363,8 +367,10 @@ export default function CreationLiveMaterialModal({
     setActiveGroup(null);
     setQrState(null);
     setLoading(true);
+    const ticket = captureModal();
     api.listGroups()
       .then(async (gs) => {
+        if (!ticket.isCurrent()) return;
         setGroups(gs);
         const entries = await Promise.all(
           gs.map(async (g) => {
@@ -372,10 +378,10 @@ export default function CreationLiveMaterialModal({
             catch { return [g.id, []]; }
           })
         );
-        setAssetsMap(Object.fromEntries(entries));
+        if (ticket.isCurrent()) setAssetsMap(Object.fromEntries(entries));
     })
       .catch((error) => { console.warn('[CreationLiveMaterialModal] 加载真人素材组失败', error); })
-      .finally(() => setLoading(false));
+      .finally(() => { if (ticket.isCurrent()) setLoading(false); ticket.release(); });
   // 仅在弹窗从关闭变为打开时加载；initialSelected 在 InputCard 中按渲染生成新数组。
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, qrOnly]);
@@ -388,23 +394,39 @@ export default function CreationLiveMaterialModal({
       setQrState(null);
       setAuthError(null);
     }
-    return () => clearInterval(pollTimerRef.current);
+    return () => {
+      clearInterval(pollTimerRef.current);
+      clearInterval(assetPollRef.current); assetPollRef.current = null;
+      authAttemptRef.current?.cancel(); authAttemptRef.current?.release(); authAttemptRef.current = null;
+    };
   }, [open]);
 
 
   const handleAddNew = async () => {
+    authAttemptRef.current?.cancel(); authAttemptRef.current?.release();
+    clearInterval(pollTimerRef.current);
+    const ticket = captureModal();
+    authAttemptRef.current = ticket;
+    const isCurrent = () => ticket.isCurrent() && authAttemptRef.current === ticket;
+    let querying = false;
     setAuthError(null);
     try {
       const session = await api.createAuthSession({ source: qrOnly ? 'assets' : 'creation' });
+      if (!isCurrent()) return;
       const prevIds = new Set(groups.map(g => g.id));
       setQrState({ phase: 'scanning', launchUrl: session.launch_url, sessionId: session.session_id });
       pollTimerRef.current = setInterval(async () => {
+        if (!isCurrent()) { clearInterval(pollTimerRef.current); return; }
+        if (querying) return;
+        querying = true;
         try {
           const { status, group: statusGroup } = await api.getAuthSessionStatus(session.session_id);
+          if (!isCurrent()) return;
           if (status === 'completed') {
             clearInterval(pollTimerRef.current);
             // 刷新 groups 列表
             const gs = await api.listGroups();
+            if (!isCurrent()) return;
             setGroups(gs);
             const entries = await Promise.all(
               gs.map(async (g) => {
@@ -412,6 +434,7 @@ export default function CreationLiveMaterialModal({
                 catch { return [g.id, []]; }
               })
             );
+            if (!isCurrent()) return;
             setAssetsMap(Object.fromEntries(entries));
             // 优先用 status 接口返回的 group，其次从刷新列表中找新增的
             const newGroup = statusGroup || gs.find(g => !prevIds.has(g.id)) || null;
@@ -421,9 +444,11 @@ export default function CreationLiveMaterialModal({
             clearInterval(pollTimerRef.current);
             setQrState(null);
           }
-        } catch (error) { console.warn('[CreationLiveMaterialModal] operation failed', error); }
+        } catch (error) { if (isCurrent()) console.warn('[CreationLiveMaterialModal] operation failed', error); }
+        finally { querying = false; }
       }, 3000);
     } catch (error) {
+      if (!isCurrent()) return;
       console.warn('[CreationLiveMaterialModal] 创建认证会话失败', error);
       if (error.status === 400 && error.detail) {
         setAuthError(error.detail);
@@ -439,15 +464,27 @@ export default function CreationLiveMaterialModal({
     if (qrOnly) onClose?.();
   };
 
+  const closeAuthentication = () => {
+    clearInterval(pollTimerRef.current);
+    authAttemptRef.current?.cancel(); authAttemptRef.current?.release(); authAttemptRef.current = null;
+    setQrState(null);
+    if (qrOnly) onClose?.();
+  };
+
   const handleSaveName = async () => {
+    const ticket = captureModal();
+    const attempt = authAttemptRef.current;
+    const isCurrent = () => ticket.isCurrent() && authAttemptRef.current === attempt && !attempt?.signal.aborted;
     const finalName = pendingGroupName.trim() || '默认姓名';
     if (qrState?.newGroup) {
       try {
         const updated = await api.updateGroup(qrState.newGroup.id, { name: finalName });
+        if (!isCurrent()) { ticket.release(); return; }
         // 用后端返回的最新数据更新 groups 列表
         setGroups(prev => prev.map(g => g.id === updated.id ? updated : g));
         onCreated?.(updated);
       } catch (error) {
+        if (!isCurrent()) { ticket.release(); return; }
         console.warn('[CreationLiveMaterialModal] 保存素材组名称失败', error);
         // 接口失败时降级：仅更新本地显示
         setGroupNameOverrides(prev => ({ ...prev, [qrState.newGroup.id]: finalName }));
@@ -456,6 +493,7 @@ export default function CreationLiveMaterialModal({
     }
     setQrState(null);
     if (qrOnly) onClose?.();
+    ticket.release();
   };
 
   useEffect(() => {
@@ -470,34 +508,42 @@ export default function CreationLiveMaterialModal({
   }, [open, qrOnly]);
 
   const handleGroupClick = async (group) => {
+    const ticket = captureModal();
     setActiveGroup(group);
     setView('assets');
     // 每次进入都带 refresh=true，从 OneLinkAI 同步最新审核状态
     try {
       const assets = await api.listAssets(group.id, { refresh: true });
+      if (!ticket.isCurrent()) return;
       setAssetsMap(prev => ({ ...prev, [group.id]: assets }));
-    } catch (error) { console.warn('[CreationLiveMaterialModal] operation failed', error); }
+    } catch (error) { if (ticket.isCurrent()) console.warn('[CreationLiveMaterialModal] operation failed', error); }
+    finally { ticket.release(); }
   };
 
   const handleGroupSaveName = async (group, newName) => {
+    const ticket = captureModal();
     try {
       const updated = await api.updateGroup(group.id, { name: newName });
+      if (!ticket.isCurrent()) return;
       setGroups(prev => prev.map(g => g.id === updated.id ? updated : g));
     } catch (error) {
+      if (!ticket.isCurrent()) return;
       console.warn('[CreationLiveMaterialModal] 更新素材组名称失败', error);
       setGroupNameOverrides(prev => ({ ...prev, [group.id]: newName }));
-    }
+    } finally { ticket.release(); }
   };
 
   const handleGroupDelete = async (group) => {
+    const ticket = captureModal();
     try {
       await api.deleteGroup(group.id);
+      if (!ticket.isCurrent()) return;
       setGroups(prev => prev.filter(g => g.id !== group.id));
       setAssetsMap(prev => { const next = { ...prev }; delete next[group.id]; return next; });
       if (activeGroup?.id === group.id) { setActiveGroup(null); setView('groups'); }
     } catch (err) {
-      console.error('删除素材组失败', err);
-    }
+      if (ticket.isCurrent()) console.error('删除素材组失败', err);
+    } finally { ticket.release(); }
   };
 
   const handleUpload = async (e) => {
@@ -516,23 +562,33 @@ export default function CreationLiveMaterialModal({
       return;
     }
     setUploading(true);
+    const ticket = captureModal();
     try {
       const asset = await api.uploadAsset(activeGroup.id, file, 'image');
+      if (!ticket.isCurrent()) return;
       setAssetsMap(prev => ({ ...prev, [activeGroup.id]: [asset, ...(prev[activeGroup.id] || [])] }));
       startAssetStatusPolling(activeGroup.id);
     } catch {
-      showGlobalToast('上传失败，请重试', 'error');
+      if (ticket.isCurrent()) showGlobalToast('上传失败，请重试', 'error');
+    } finally {
+      if (ticket.isCurrent()) setUploading(false);
+      ticket.release();
     }
-    setUploading(false);
     e.target.value = '';
   };
 
   // 轮询该组内所有 pending/processing 资产的审核状态，直到全部终态
   const startAssetStatusPolling = (groupId) => {
     if (assetPollRef.current) return; // 已在轮询
+    const ticket = captureModal();
+    let querying = false;
     assetPollRef.current = setInterval(async () => {
+      if (!ticket.isCurrent()) { clearInterval(assetPollRef.current); assetPollRef.current = null; ticket.release(); return; }
+      if (querying) return;
+      querying = true;
       try {
         const assets = await api.listAssets(groupId, { refresh: true });
+        if (!ticket.isCurrent()) return;
         setAssetsMap(prev => {
           const previousAssets = prev[groupId] || [];
           const previousById = new Map(previousAssets.map(asset => [asset.id, asset]));
@@ -549,20 +605,23 @@ export default function CreationLiveMaterialModal({
           return { ...prev, [groupId]: nextAssets };
         });
         const allDone = assets.every(a => { const s = (a.status || '').toLowerCase(); return s !== 'pending' && s !== 'processing'; });
-        if (allDone) { clearInterval(assetPollRef.current); assetPollRef.current = null; }
+        if (allDone) { clearInterval(assetPollRef.current); assetPollRef.current = null; ticket.release(); }
       } catch (error) { console.warn('[CreationLiveMaterialModal] operation failed', error); }
+      finally { querying = false; }
     }, 4000);
   };
 
   const handleAssetDelete = async (asset) => {
+    const ticket = captureModal();
     try {
       await api.deleteAsset(asset.id);
+      if (!ticket.isCurrent()) return;
       const gid = asset.group_id || activeGroup?.id;
       setAssetsMap(prev => ({ ...prev, [gid]: (prev[gid] || []).filter(a => a.id !== asset.id) }));
       if (selectedMap[asset.id]) setSelectedMap(prev => { const next = { ...prev }; delete next[asset.id]; return next; });
     } catch (err) {
-      console.error('删除素材失败', err);
-    }
+      if (ticket.isCurrent()) console.error('删除素材失败', err);
+    } finally { ticket.release(); }
   };
 
   const handleConfirm = () => {
@@ -708,12 +767,12 @@ export default function CreationLiveMaterialModal({
       {/* QR scanning sub-modal */}
       {qrState?.phase === 'scanning' && (
         <div className={qrOnly ? undefined : 'backdrop-blur-[20px]'} style={{ position: 'fixed', inset: 0, zIndex: 1001, background: '#00000080', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-          onClick={(e) => { if (e.target === e.currentTarget) { clearInterval(pollTimerRef.current); setQrState(null); if (qrOnly) onClose?.(); } }}
+          onClick={(e) => { if (e.target === e.currentTarget) { closeAuthentication(); } }}
         >
           <div style={{ width: 400, background: '#161616', borderRadius: '12px', border: '1px solid #FFFFFF0D', boxShadow: '0 8px 32px #00000099', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px' }}>
               <span style={{ fontFamily: FONT, fontSize: '14px', fontWeight: 500, color: '#FFFFFFCC' }}>扫码授权人像资产</span>
-              <CloseBtn onClick={() => { clearInterval(pollTimerRef.current); setQrState(null); if (qrOnly) onClose?.(); }} />
+              <CloseBtn onClick={() => { closeAuthentication(); }} />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px 24px 32px', gap: '16px' }}>
               <div style={{ background: 'white', padding: '12px', borderRadius: '8px' }}>

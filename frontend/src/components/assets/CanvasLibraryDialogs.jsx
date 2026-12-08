@@ -1,7 +1,7 @@
 import ListLoading from '../feedback/ListLoading';
 import { useEffect, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
-import { Folder, ChevronRight, ArrowLeft, FolderOpen } from 'lucide-react';
+import { Folder, ChevronRight, ArrowLeft, FolderOpen, FolderPlus } from 'lucide-react';
 import { Button } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 import Radio from '../ui/Radio';
@@ -83,11 +83,14 @@ export function FolderDestinationDialog({
   onEnter,
   onRetry,
   onMore,
-  targetLabel = '移动目标',
+  onNavigate,
+  onCreateFolder,
+  rootHint,
   emptyText = '没有子文件夹',
 }) {
   const radioName = useId();
   const [target, setTarget] = useState(null);
+  const destination = target || (path.length > 1 ? path.at(-1) : null);
   const items = Array.isArray(page?.items) ? page.items : [];
   const visibleFolders = items.filter((item) => item.type === 'folder');
   const targetPath = (item) => {
@@ -99,21 +102,27 @@ export function FolderDestinationDialog({
   const renderRow = (item, isRoot = false) => {
     const reason = getDisabledReason?.(item) || (forbiddenIds.has(item.id) ? '不能选择此目录' : '');
     const disabled = busy || loading || Boolean(error) || Boolean(reason);
-    return <div key={item.id} title={reason || undefined} className="flex items-center gap-[12px] rounded-[6px] px-[12px] py-[12px] hover:bg-white/5">
+    return <div key={item.id} title={reason || undefined} className="group/folder-row flex items-center gap-[12px] rounded-[6px] px-[12px] py-[12px] hover:bg-white/5">
       <label className={`flex min-w-0 flex-1 items-center gap-[12px] ${disabled ? 'cursor-not-allowed opacity-30' : 'cursor-pointer'}`}>
         <Radio name={radioName} value={item.id} checked={target?.id === item.id} disabled={disabled} onChange={() => setTarget({ ...item, path: targetPath(item) })} />
-        <Folder size={18} className="shrink-0" /><span className="truncate">{item.name}</span>
+        <Folder size={18} className="shrink-0" /><span className="truncate">{item.name}</span>{isRoot && rootHint && <span className="shrink-0 text-white/50">{rootHint}</span>}
       </label>
-      {(!isRoot || path.length > 1) && <button type="button" disabled={disabled} aria-label={isRoot ? '浏览根目录' : `进入${item.name}`} onClick={() => { setTarget(null); if (isRoot) onRoot?.(); else onEnter?.(item); }} className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] text-white-60 disabled:opacity-30"><ChevronRight size={16} /></button>}
+      {(!isRoot || path.length > 1) && <button type="button" disabled={busy || loading || Boolean(error) || forbiddenIds.has(item.id)} aria-label={isRoot ? '浏览根目录' : `进入${item.name}`} onClick={() => { setTarget(null); if (isRoot) onRoot?.(); else onEnter?.(item); }} className="flex h-[24px] shrink-0 cursor-pointer items-center justify-center gap-[4px] rounded-[6px] text-white/60 opacity-0 group-hover/folder-row:opacity-100 group-focus-within/folder-row:opacity-100 focus-visible:opacity-100">展开<ChevronRight size={16} /></button>}
     </div>;
   };
 
   return <CanvasLibraryDialog fixedHeight radiusClass="rounded-[16px]" title={title} busy={busy} onClose={onClose} footer={<>
-    <p title={target?.path} className="mr-auto min-w-0 flex-1 self-center truncate text-[12px] text-white-60">{targetLabel}：{target?.path || '请选择目标文件夹'}</p>
+    {onCreateFolder && <Button variant="link" className="mr-auto" icon={<FolderPlus size={16} />} contentClassName="!text-white/80 group-hover:!text-white" disabled={busy || loading || Boolean(error)} onClick={onCreateFolder}>新建文件夹</Button>}
     <Button variant="secondary" disabled={busy} onClick={onClose}>取消</Button>
-    <Button loading={busy} disabled={busy || loading || Boolean(error) || !target || forbiddenIds.has(target.id) || Boolean(target && getDisabledReason?.(target))} onClick={() => onConfirm(target.id)}>确认</Button>
+    <Button loading={busy} disabled={busy || loading || Boolean(error) || !destination || forbiddenIds.has(destination.id) || Boolean(destination && getDisabledReason?.(destination))} onClick={() => onConfirm(destination.id)}>确认</Button>
   </>}>
-    {path.length > 1 && <button type="button" aria-label="返回上一级" title="返回上一级" disabled={busy || loading} onClick={() => { setTarget(null); onBack?.(); }} className="mb-[12px] flex h-[24px] w-[24px] shrink-0 items-center justify-center self-start rounded-[6px] text-white-60 hover:text-white disabled:opacity-30"><ArrowLeft size={16} /></button>}
+    {path.length > 1 && <nav aria-label="目标文件夹路径" className="mb-[12px] flex flex-wrap items-center gap-[8px]">
+      <button type="button" aria-label="返回上一级" title="返回上一级" disabled={busy || loading} onClick={() => { setTarget(null); onBack?.(); }} className="flex h-[24px] w-[24px] cursor-pointer shrink-0 items-center justify-center self-start rounded-[6px] text-white-60 hover:text-white disabled:opacity-30"><ArrowLeft size={16} /></button>
+      {path.map((entry, index) => <span key={entry.id ?? 'root'} className="flex min-w-0 items-center gap-[8px]">
+        {index > 0 && <span className="text-white/30">/</span>}
+        <button type="button" disabled={busy || loading || index === path.length - 1} className="max-w-[160px] cursor-pointer truncate text-white/60 hover:text-white disabled:cursor-default disabled:text-white" onClick={() => { setTarget(null); if (onNavigate) onNavigate(index); else if (index === 0) onRoot?.(); }}>{entry.name}</button>
+      </span>)}
+    </nav>}
     <div role="group" aria-label="目标文件夹">
       {path.length === 1 && !forbiddenIds.has(root.id) && renderRow(root, true)}
       {!loading && !error && visibleFolders.map((item) => renderRow(item))}

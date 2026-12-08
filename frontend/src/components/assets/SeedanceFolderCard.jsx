@@ -1,7 +1,9 @@
 import AsyncImagePreview from '../AsyncImagePreview';
 import RecoverableVideoPreview from '../creation/RecoverableVideoPreview';
+import AssetsMoreMenu from './AssetsMoreMenu';
 /**
  * Seedance 素材库文件夹卡片。
+ * 2026-12-08：我的资产名称与更多按钮使用文件夹挡板专属内缩，避免超出斜边。
  * 2026-11-03：操作按钮即时显示功能提示，默认文案为重命名；删除图标继承按钮颜色以响应红色悬停。
  * 按 Paper 设计稿复刻文件夹层级，并使用路径插值实现挡板形状动画。
  * 2026-11-02：支持外部拖拽悬停状态，复用挡板与预览动画。
@@ -137,6 +139,8 @@ export default function SeedanceFolderCard({
   onEdit,
   onMove,
   onDelete,
+  onDownload,
+  menuActions,
   disabled = false,
   editLabel = '重命名',
   presentationOnly = false,
@@ -146,9 +150,10 @@ export default function SeedanceFolderCard({
 }) {
   const previews = images.slice(0, 2);
   const canManage = Boolean(onEdit || onMove || onDelete);
-  const actionWidth = [onEdit, onMove, onDelete].filter(Boolean).length * 30;
+  const actionWidth = [onEdit, onMove, onDelete].filter(Boolean).length * 38;
   const instanceId = useId().replace(/:/g, '');
   const [isHovered, setIsHovered] = useState(false);
+  const [menuActive, setMenuActive] = useState(false);
   const animationHovered = isHovered || dragHovered;
   const [progress, setProgress] = useState(0);
   const progressRef = useRef(0);
@@ -173,7 +178,7 @@ export default function SeedanceFolderCard({
 
   return (
     <article className="group w-full min-w-0 min-h-0 cursor-pointer" role={presentationOnly ? undefined : 'button'} tabIndex={presentationOnly ? undefined : 0} style={{ fontFamily: FONT, maxWidth, aspectRatio }} onClick={presentationOnly ? undefined : onOpen} onKeyDown={presentationOnly ? undefined : (event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen?.(); } }} onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)} onFocus={() => setIsHovered(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsHovered(false); }}>
-      <div className="relative h-full w-full overflow-hidden">
+      <div className="relative h-full w-full" style={{ overflow: menuActions ? 'visible' : 'hidden', zIndex: menuActive ? 5 : undefined }}>
         <BackFolder id={instanceId} />
         {previews.length > 1 ? (
           <FolderPreview
@@ -202,17 +207,43 @@ export default function SeedanceFolderCard({
         <FrontFolder id={instanceId} progress={progress} showStroke={false} />
         <FrontGlass progress={progress} />
         <FrontFolder id={instanceId} progress={progress} showFill={false} showStroke />
-        <div className="absolute bottom-[16px] left-[24px] right-[28px] flex min-w-0 items-center">
+        {menuActions ? (
+          <div
+            className="absolute bottom-[10px] left-[24px] right-[28px] z-[3] flex items-center gap-[8px]"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <span className="min-w-0 flex-1 truncate text-[14px] leading-[20px] text-white">{name}</span>
+            <div className="relative h-[32px] min-w-[32px] shrink-0">
+              <span
+                className="flex h-[32px] min-w-[32px] items-center justify-end text-[12px] leading-[16px] text-white/50"
+                style={{ visibility: isHovered || menuActive ? 'hidden' : 'visible' }}
+              >{count}</span>
+              <div className="absolute right-[0px] top-[0px]" style={{ visibility: isHovered || menuActive ? 'visible' : 'hidden' }}>
+              <AssetsMoreMenu
+              cardShortcut
+              extraActions={menuActions}
+              onDownload={onDownload}
+              onDelete={onDelete}
+              deleteTitle="确认删除文件夹"
+              deleteDescription="文件夹及其内容将移入回收站；生成历史和作品中的既有媒体引用不受影响。"
+              deleteConfirmText="移入回收站"
+              onActiveChange={setMenuActive}
+            />
+              </div>
+            </div>
+          </div>
+        ) : <div className="absolute bottom-[16px] left-[24px] right-[28px] flex min-w-0 items-center">
           <span className="min-w-0 flex-1 truncate text-[14px] leading-[18px] text-white" title={name} style={canManage && isHovered ? { paddingRight: actionWidth } : undefined}>{name}</span>
           <span className={`shrink-0 text-[12px] leading-[16px] text-white/50${canManage ? ' transition-opacity group-hover:opacity-0 group-focus-within:opacity-0' : ''}`}>{count}</span>
           {canManage ? (
             <div className="absolute right-[0px] flex items-center gap-[6px] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              {onEdit && <Tooltip label={editLabel} delay={0}><button type="button" disabled={disabled} aria-label={editLabel + name} onClick={(event) => { event.stopPropagation(); onEdit(); }} className="flex h-[24px] w-[24px] items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"><EditIcon /></button></Tooltip>}
-              {onMove && <Tooltip label="移动到" delay={0}><button type="button" disabled={disabled} aria-label={"移动" + name} onClick={(event) => { event.stopPropagation(); onMove(); }} className="flex h-[24px] w-[24px] items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"><Move size={16} /></button></Tooltip>}
-              {onDelete && <Tooltip label="删除" delay={0}><button type="button" disabled={disabled} aria-label={"删除" + name} onClick={(event) => { event.stopPropagation(); onDelete(); }} className="flex h-[24px] w-[24px] items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white transition-colors hover:text-text-danger disabled:cursor-not-allowed disabled:opacity-50"><DeleteIcon color="currentColor" /></button></Tooltip>}
+              {onEdit && <Tooltip label={editLabel} delay={0}><button type="button" disabled={disabled} aria-label={editLabel + name} onClick={(event) => { event.stopPropagation(); onEdit(); }} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 transition-colors hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"><EditIcon /></button></Tooltip>}
+              {onMove && <Tooltip label="移动到" delay={0}><button type="button" disabled={disabled} aria-label={"移动" + name} onClick={(event) => { event.stopPropagation(); onMove(); }} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 transition-colors hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"><Move size={16} /></button></Tooltip>}
+              {onDelete && <Tooltip label="删除" delay={0}><button type="button" disabled={disabled} aria-label={"删除" + name} onClick={(event) => { event.stopPropagation(); onDelete(); }} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 transition-colors hover:bg-black/70 hover:text-text-danger disabled:cursor-not-allowed disabled:opacity-50"><DeleteIcon size={16} color="currentColor" /></button></Tooltip>}
             </div>
           ) : null}
-        </div>
+        </div>}
       </div>
     </article>
   );

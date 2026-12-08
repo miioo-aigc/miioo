@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import { ArrowDownToLine, Trash2, X } from 'lucide-react';
 import {
   apiDeleteCanvasGenerationHistory,
@@ -134,6 +135,14 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
     setPendingDelete(null);
     setPreviewFailed(new Set());
   }, []);
+
+  useEffect(() => subscribeAssetChanges(({ domain, detail }) => {
+    if (domain !== 'history' && domain !== 'focus') return;
+    if (detail?.action === 'delete') (detail.historyIds || []).forEach((id) => deletedIds.current.add(id));
+    else deletedIds.current.clear();
+    setSelected(null);
+    setSelection((current) => ({ ...current, retry: current.retry + 1 }));
+  }), []);
 
   const replaceRecord = useCallback((record) => {
     const key = canvasGenerationRecordKey(record);
@@ -305,7 +314,9 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
       setSelected((current) => (
         current && current.historyId === record.historyId ? null : current
       ));
-      showGlobalToast('success', '历史记录已删除');
+      publishAssetChange('history', { action: 'delete', historyIds: [record.historyId] });
+      publishAssetChange('recycle');
+      showGlobalToast('历史记录已删除', 'success');
     } catch (deleteError) {
       showGlobalToast(deleteError.message || '删除生成历史失败', 'error');
     } finally {

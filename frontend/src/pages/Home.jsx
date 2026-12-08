@@ -320,7 +320,7 @@ export default function Home({ onGoToAdmin }) {
     cancelProjectRead();
     setActiveKeyState(key);
   }, [projectRouteRestore, cancelProjectRead]);
-  const [assetsEntry, setAssetsEntry] = useState({ module: initialRoute.key === 'assets' ? (new URLSearchParams(window.location.search).get('module') || 'history') : 'history', seedanceTab: 'real' });
+  const [assetsEntry, setAssetsEntry] = useState({ module: initialRoute.key === 'assets' ? (new URLSearchParams(window.location.search).get('module') || 'history') : 'history', seedanceTab: 'virtual' });
   const [bottomActiveKey, setBottomActiveKey] = useState(null);
   const [loginOpen, setLoginOpen] = useState(() => (
     new URLSearchParams(window.location.search).get('login') === '1' && !getToken()
@@ -870,7 +870,7 @@ export default function Home({ onGoToAdmin }) {
     const handlePopState = () => {
       const route = readWorkspaceRoute();
       if (route.key === 'assets' && new URLSearchParams(window.location.search).get('module') === 'creative') {
-        setAssetsEntry({ module: 'history', seedanceTab: 'real', requestId: Date.now() });
+        setAssetsEntry({ module: 'history', seedanceTab: 'virtual', requestId: Date.now() });
       }
       setActiveKey(route.key);
       if (route.key === 'project' && route.projectId) {
@@ -1839,7 +1839,7 @@ export default function Home({ onGoToAdmin }) {
   };
 
   const handleNavChange = (key) => {
-    if (key === 'assets') setAssetsEntry({ module: 'history', seedanceTab: 'real' });
+    if (key === 'assets') setAssetsEntry({ module: 'history', seedanceTab: 'virtual' });
     setActiveKey(key);
     setCanvasRouteId(null);
     if (key === 'canvas') updateWorkspaceUrl({ key: 'canvas' });

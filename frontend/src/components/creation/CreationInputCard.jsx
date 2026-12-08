@@ -1,5 +1,6 @@
 /**
  * @file CreationInputCard.jsx
+ *   2026-12-07：会话参考素材恢复与来源变化后校验，失效占位保留移除入口并阻止发送。
  *   2026-11-30：会话提交捕获草稿版本，受理后按版本清理正文和素材，保留参数。
  * @description 创作输入区状态、素材接线、参数组装和生成回调适配。
  *
@@ -47,6 +48,7 @@
  */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useCreationReferenceAvailability } from './useCreationReferenceAvailability';
 import { buildDubbingVoiceModify } from '../../utils/DubbingVoiceSettings';
 import CreationFileCard from './CreationFileCard';
 import CreationAudioFileCard from './CreationAudioFileCard';
@@ -120,7 +122,7 @@ function restoreDraftFile(file, restoredFiles) {
 // ─── InputCard ────────────────────────────────────────────────────────────────
 function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
-  draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, onRegisterAcceptance,
+  draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, onRegisterAcceptance, resolveDraftReferences,
   dubbingParamsExpanded = false, onDubbingParamsExpandedChange }) {
   // 编辑和提交始终支持富文本；展开状态仅控制展示。
   const dubbingAdvancedEnabled = true;
@@ -632,6 +634,9 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       const rawFrameId = asset.backendId || asset.asset_id || asset.id;
       const assetFile = {
         name: asset.name || asset.id,
+        resource_type: asset.resource_type,
+        resource_id: asset.resource_id,
+        referenceBinding: asset.referenceBinding,
         size: 0,
         url: realUrl,
         previewUrl: asset.url || realUrl,
@@ -717,6 +722,9 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       return {
         name: asset.name || asset.id,
         size: 0,
+        resource_type: asset.resource_type,
+        resource_id: asset.resource_id,
+        referenceBinding: asset.referenceBinding,
         url: fileUrl,
         videoUrl: isVideo ? fileUrl : null,
         previewUrl,
@@ -748,8 +756,10 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
   };
 
   const concurrentLimit = genType === 'dubbing' ? 5 : 10;
+  const references = useCreationReferenceAvailability({ enabled: submissionMode, files, firstFrameFile, lastFrameFile, resolve: resolveDraftReferences });
+  const blockedReason = submissionBlockedReason || references.reason;
   const atConcurrentLimit = activeCount >= concurrentLimit;
-  const canSend = !submissionBlockedReason && !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
+  const canSend = !blockedReason && !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
   const isDubbingGenerating = (genType === 'dubbing' || genType === 'music') && disabled;
   const requiresDubbingVoice = genType === 'dubbing';
 
@@ -1001,6 +1011,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
     ].filter(Boolean));
   return (
     <>
+      {references.reason && <p role="status" className="mb-[8px] text-font-size-12 text-text-alert">{references.reason}</p>}
       <CreationInputSurface
       width={width}
       disabled={disabled}
@@ -1009,8 +1020,8 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
       upload={{
         genType,
         refMode,
-        firstFrameFile,
-        lastFrameFile,
+        firstFrameFile: references.decorate(firstFrameFile, 'firstFrameFile'),
+        lastFrameFile: references.decorate(lastFrameFile, 'lastFrameFile'),
         onFirstChange: setFirstFrameFile,
         onLastChange: setLastFrameFile,
         onSwap: swapFrameFiles,
@@ -1040,9 +1051,9 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         onFocus: handleEditorFocus,
         onBlur: handleEditorBlur,
         renderFileCard: (file, index) => isAudioFile(file) ? (
-          <CreationAudioFileCard key={index} file={file} onRemove={() => handleRemoveFile(index)} disabled={disabled} onInsert={() => insertFromCard(file)} />
+          <CreationAudioFileCard key={index} file={references.decorate(file, 'files:' + index)} onRemove={() => handleRemoveFile(index)} disabled={disabled} onInsert={() => insertFromCard(file)} />
         ) : (
-          <CreationFileCard key={index} file={file} onRemove={() => handleRemoveFile(index)} disabled={disabled} onInsert={() => insertFromCard(file)} />
+          <CreationFileCard key={index} file={references.decorate(file, 'files:' + index)} onRemove={() => handleRemoveFile(index)} disabled={disabled} onInsert={() => insertFromCard(file)} />
         ),
         mentionOpen,
         mentionQuery,
@@ -1108,7 +1119,7 @@ function InputCard({ onGenerate, onCancelGeneration, width = '800px', disabled =
         disabled: isDubbingGenerating ? false : !canSend,
         loading: disabled,
         cancelable: isDubbingGenerating,
-        disabledTooltip: submissionBlockedReason || (atConcurrentLimit ? `当前有${concurrentLimit}个任务进行中，为了保证成功率，请稍等一会儿再发送创作请求` : ''),
+        disabledTooltip: blockedReason || (atConcurrentLimit ? `当前有${concurrentLimit}个任务进行中，为了保证成功率，请稍等一会儿再发送创作请求` : ''),
       }}
       overlays={{
         assetPickerOpen,

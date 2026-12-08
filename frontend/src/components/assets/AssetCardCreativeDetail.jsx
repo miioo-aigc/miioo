@@ -10,7 +10,10 @@ export default function AssetCardCreativeDetail({
   url,
   starred = false,
   onClose,
+  detailActions,
   onDownload,
+  onSaveToAsset,
+  showSaveToAsset = true,
   onDelete,
   onFavorite,
   onCreateImage,
@@ -18,10 +21,10 @@ export default function AssetCardCreativeDetail({
   onGenerateImage,
   historyMode = false,
   onAddToCanvas,
-  showFavorite = true,
+  showFavorite = false,
   showDownload = true,
   showDelete = true,
-  showEditActions = !historyMode,
+  showEditActions = false,
   deleteTitle,
   deleteDescription,
   deleteConfirmText,
@@ -46,9 +49,13 @@ export default function AssetCardCreativeDetail({
         sound={asset.sound}
         createdAt={asset.createdAt}
         deletedAt={asset.deletedAt}
+        originalPath={asset.originalPath}
         onDownload={onDownload}
+        onSaveToAsset={onSaveToAsset}
+        showSaveToAsset={showSaveToAsset}
         refImages={asset.refImages || []}
         onClose={onClose}
+        detailActions={detailActions}
         onDelete={onDelete}
         favorited={starred}
         onFavorite={onFavorite}
@@ -72,6 +79,7 @@ export default function AssetCardCreativeDetail({
         imageId={asset.backendId || asset.id}
         onBasicEdit={onBasicEdit}
         card={{
+          ...asset,
           imageUrl: asset.imageUrl || url,
           originalUrl: asset.originalUrl || asset.original_url,
           creationAssetId: asset.creationAssetId || asset.backendId,
@@ -84,7 +92,10 @@ export default function AssetCardCreativeDetail({
           deletedAt: asset.deletedAt,
         }}
         onClose={onClose}
+        detailActions={detailActions}
         onDownload={onDownload}
+        onSaveToAsset={onSaveToAsset}
+        showSaveToAsset={showSaveToAsset}
         onDelete={onDelete}
         favorited={starred}
         onToggleFavorite={onFavorite}

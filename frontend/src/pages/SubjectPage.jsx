@@ -4,11 +4,11 @@
  *
  * ─── 全局常量 & 工具函数 ──────────────────────────────────────────
  *   SubjectEmptyIcons / SubjectExtractionState / SubjectEditorSlot components/subject/
- *   SUBJECT_LOADING_TEXTS                                           L160
+ *   SUBJECT_LOADING_TEXTS                                           L161
  *   downloadBlob                                                  utils/downloadBlob.js
- *   INITIAL_CHARS                                                  L180
- *   sleep                                                           L198
- *   batchGeneratedImagesCache                                      L204
+ *   INITIAL_CHARS                                                  L181
+ *   sleep                                                           L199
+ *   batchGeneratedImagesCache                                      L205
  *   主体面板会话缓存 / pending 任务存储                               utils/subjectPanelStorage.js / subjectPendingGenerationStore.js
  *   normalizeSubjectList                                           utils/subjectAdapter.js
  *   getSubjectDownloadName                                          主体下载文件名适配
@@ -32,7 +32,7 @@
  *
  * ─── 业务组件 ────────────────────────────────────────────────────
  *   ConfirmStoryboardModal                                          components/subject/ConfirmStoryboardModal.jsx
- *   <EditSubjectPanel>                                             L250
+ *   <EditSubjectPanel>                                             L251
  *     ├─ [状态/Ref] 模型、字段、图片、弹窗与保存队列状态            面板内部
  *     ├─ [函数] 生成、定稿、保存及图片动作句柄                      面板内部
  *     ├─ [纯数据] 详情图片映射、参考图快照和生成参数由域工具完成
@@ -48,14 +48,15 @@
  *   SubjectGridViewport / SubjectWorkspace 主体列表和工作区组合    src/components/subject/
  *
  * ─── 主页面入口 ─────────────────────────────────────────────────
- *   export default function SubjectPage()                          L1111
- *     ├─ [状态] activeTab / 认证模式 / 提取 / 批量；选中主体        L1857
- *     ├─ [副作用] 页面生命周期、单任务恢复与详情恢复               L1113 / L1400 / L1510
- *     ├─ [函数] 批量生成、添加、下载、删除                         L1629 起
+ *   export default function SubjectPage()                          L1147
+ *     ├─ [状态] activeTab / 认证模式 / 提取 / 批量；选中主体        L1893
+ *     ├─ [副作用] 页面生命周期、单任务恢复与详情恢复               L1149 / L1436 / L1546
+ *     ├─ [函数] 批量生成、添加、下载、删除                         L1665 起
  *     ├─ [副作用] 缓存订阅、资产删除和滚动加载                     主页面内
- *     └─ [渲染] SubjectWorkspace 和弹窗组合                       L2336
+ *     └─ [渲染] SubjectWorkspace 和弹窗组合                       L2372
  *
  * ─── 更新记录 ──────────────────────────────────────────────────────
+ *   2026-12-07  历史事件仅刷新候选，不回填编辑字段、不写封面；独立 primary_image 保留定稿。任务/缓存/保存编排暂集中；后续按任务恢复边界拆分。
  *   2026-10-20  主体独立缓存校验及读写确认，损坏保留、提交前阻断；清理失败保留任务，完成结果保存失败留会话并提示。任务/认证/缓存/分页副作用集中编排暂保留；验证提交/恢复/收尾，未作视觉修改。
  *   2026-10-20  共用存储异常阻止提交；读取失败提示并暂停恢复，清理传入账号；编号写失败保留保护，离页迟到编号仍登记原归属。页面超规模因任务/缓存/分页集中编排暂保留；验证生成/恢复/收尾，主体独立缓存待下一项。
  *   2026-10-19  详情回填保护本面板上传并在更新执行时复核会话/定稿版本；保存与音色保护保留。任务/认证副作用暂保留。
@@ -126,13 +127,13 @@
  *   2026-07-03  修复媒体详情弹窗参考图数据源
 
  * 2026-10-23：模型目录仅采用服务器可用项，失败/空目录暂停提交并保留草稿。
- * 当前定义定位：sanitizeDownloadPart L166；getSubjectDownloadName L174；sleep L202；appendBatchGeneratedImage L210；dedupeBatchGeneratedImages L218；getGeneratedSubjectImageId L228；getGeneratedSubjectReferenceImages L242；EditSubjectPanel L254；SubjectPage L1111。
+ * 当前定义定位：sanitizeDownloadPart L167；getSubjectDownloadName L175；sleep L203；appendBatchGeneratedImage L211；dedupeBatchGeneratedImages L219；getGeneratedSubjectImageId L229；getGeneratedSubjectReferenceImages L243；EditSubjectPanel L255；SubjectPage L1147。
  *   2026-11-23  列表加载统一青色圆点，首屏居中、追加置底。
  */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import SubjectImageList from '../components/subject/SubjectImageList';
-import { mergeSubjectDetailUploads } from '../components/subject/SubjectImageMappers';
+import { mergeSubjectDetailUploads, mapSubjectImageResponse } from '../components/subject/SubjectImageMappers';
 import ConfirmStoryboardModal from '../components/subject/ConfirmStoryboardModal';
 import BatchGenerateModal from '../components/BatchGenerateModal';
 import { SubjectGenerationAction, SubjectPanelHeader, SubjectEmptyIcons, SubjectExtractionLoading, SubjectDataLoading, SubjectExtractionError, SubjectEditorSlot, SubjectWorkspace, SubjectEditForm, buildSubjectGenerationParams, createSubjectImageActionHandlers, createSubjectImageItem, extractSubjectImageResult, getSubjectGenerationErrorMessage, isSubjectTaskTerminal, getSubjectTaskResults, getSubjectTaskResult, mapReferenceImageIdsForModal, mergeSubjectImages, filterSubjectImagesByReferences, getSubjectCandidateImagesFromResponse, buildSubjectCertificationMap, getCurrentSubjectCertification } from '../components/subject';
@@ -151,6 +152,7 @@ import { normalizeSubjects as normalizeSubjectList } from '../utils/subjectAdapt
 import { addPendingTask, removePendingTask, getPendingTasks, assertPendingTaskStorageReady } from '../utils/taskPersistence';
 import { peekCacheEntry, subscribe } from '../utils/cache';
 import { getAuthSessionGeneration, getToken } from '../api/request';
+import { subscribeAssetChanges } from '../utils/assetManagementEvents';
 import { K, MEDIUM } from '../utils/cacheKeys';
 import { defaultPromptForTab, findPendingSubjectImage, getPendingGenTabSetter } from '../utils/subjectPendingGenerationAdapter';
 import { clearSubjectPanelState, readSubjectPanelState, saveSubjectPanelState } from '../utils/subjectPanelStorage';
@@ -270,6 +272,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
   const [mediaDetailActiveIdx, setMediaDetailActiveIdx] = useState(0);
   const isMountedRef = useRef(true); // 跟踪组件是否已挂载，关闭弹窗后仍让请求跑完
   const deletedAssetIdsRef = useRef(new Set());
+  const historyRefreshVersionRef = useRef(0);
   const [detailLoaded, setDetailLoaded] = useState(false);
   const saveTimerRef = useRef(null);
   const draftRef = useRef(null);
@@ -323,6 +326,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
   useEffect(() => {
     if (!projectId || !char?.id) return;
     let cancelled = false;
+    const historyVersion = historyRefreshVersionRef.current;
 
     // ── 读取批量生成缓存，待候选图列表加载完成后统一合并 ─────────
     const uniqueBatchCached = dedupeBatchGeneratedImages(batchGeneratedImagesCache.get(char.id) || []);
@@ -383,7 +387,6 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       //   reference_images (SubjectReferenceImage[])
       //   latest_generate_config (SubjectGenerateConfig | null)
       const detailCacheEntry = peekCacheEntry(K.subjectDetail(projectId, char.id), MEDIUM.CONTENT);
-      const cachedCandidateImages = getSubjectCandidateImagesFromResponse(detailCacheEntry?.d);
       console.log(
         detailCacheEntry
           ? '[SubjectPage] 主体详情命中本地缓存，先使用缓存打开：'
@@ -453,9 +456,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       const pending = pendingGenerations.get(char.id);
       // 参考图只用于生成输入；详情弹窗的参考图必须来自候选图片自身原数据。
       const finalImages = mergeSubjectImages({
-        // 最新详情可能在生成完成后短暂只返回新图；先使用最新接口对象，
-        // 再用生成前详情缓存补齐历史候选图，最终统一去重合并。
-        candidateImages: [...getSubjectCandidateImagesFromResponse(detailRes), ...cachedCandidateImages],
+        // 使用最新候选快照，避免缓存把已经删除的历史重新加入列表。
+        candidateImages: getSubjectCandidateImagesFromResponse(detailRes),
         subjectAssets,
         referenceImages: effectiveReferenceImages,
         pending,
@@ -484,12 +486,14 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
         resolvedPendingImage,
         ...cachedImages,
       ].filter(Boolean);
-      const canSyncPrimary = primaryVersion === primaryOperationRef.current.version
+      const canSyncPrimary = historyVersion === historyRefreshVersionRef.current
+        && primaryVersion === primaryOperationRef.current.version
         && canApplyAutomaticPrimary(projectId, char.id, sharedPrimaryVersion)
         && !primaryOperationRef.current.pending;
       if (canSyncPrimary) {
         setGeneratedImages(prev => {
           if (cancelled || !isSaveCurrent()
+            || historyVersion !== historyRefreshVersionRef.current
             || !canApplyAutomaticPrimary(projectId, char.id, sharedPrimaryVersion)
             || primaryVersion !== primaryOperationRef.current.version || primaryOperationRef.current.pending) return prev;
           return mergeSubjectDetailUploads(prev, candidateImages, latestRefImageIdsRef.current, deletedAssetIdsRef.current);
@@ -502,14 +506,16 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       setDetailLoaded(true);
       if (!canSyncPrimary) return;
 
-      // 只有候选图列表中的定稿图才能同步到卡片封面；参考图不会进入 finalImages。
-      const _settledImg = finalImages.find((img) => img.settled && img.rawUrl);
+      // 独立定稿关系优先；删除历史不等于取消定稿。
+      const primaryImage = detailRes.primary_image || detailRes.primaryImage;
+      const _settledImg = (primaryImage ? mapSubjectImageResponse(primaryImage) : null)
+        || finalImages.find((img) => img.settled && img.rawUrl);
       if (_settledImg) {
         setPrimaryImageUrl(_settledImg.rawUrl);
         setPrimaryImageId(_settledImg.id);
         onCoverChange?.(_settledImg.rawUrl, { persist: false });
-      } else {
-        // 详情已完成且没有候选定稿图时，清除可能由旧 subject.image_url 带来的错误封面。
+      } else if (Object.hasOwn(detailRes, 'primary_image') || Object.hasOwn(detailRes, 'primaryImage')) {
+        // 只有独立定稿字段明确为空时才清除封面；候选历史缺失不代表取消定稿。
         // 候选普通图也不能充当封面，封面来源必须是候选图中的唯一 settled 图。
         setPrimaryImageUrl(null);
         setPrimaryImageId(null);
@@ -521,6 +527,37 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, char?.id, refreshToken]);
+
+  // Only refresh candidates. Do not reload editor fields or write the primary cover.
+  useEffect(() => {
+    let active = true;
+    let version = 0;
+    const unsubscribe = subscribeAssetChanges(({ domain }) => {
+      if ((domain !== 'history' && domain !== 'focus') || !projectId || !char?.id) return;
+      const request = ++version;
+      historyRefreshVersionRef.current += 1;
+      void (async () => {
+        const [detail, subjectAssets] = await Promise.all([
+          apiGetSubjectDetail(projectId, char.id, { fresh: true }),
+          apiGetSubjectAssets(projectId, char.id, { category: tabLabel === '场景' ? 'scene' : tabLabel === '道具' ? 'prop' : 'character' }),
+        ]);
+        if (!active || request !== version || !isSaveCurrent()) return;
+        const incoming = mergeSubjectImages({
+          candidateImages: getSubjectCandidateImagesFromResponse(detail), subjectAssets,
+          referenceImages: latestRefImageIdsRef.current, pending: pendingGenerations.get(char.id),
+        });
+        setGeneratedImages((previous) => {
+          if (!active || request !== version || !isSaveCurrent()) return previous;
+          const primary = previous.find((image) => image.settled);
+          return mergeSubjectDetailUploads(previous, incoming, latestRefImageIdsRef.current, deletedAssetIdsRef.current)
+            .map((image) => ({ ...image, settled: Boolean(primary && image.id === primary.id) }));
+        });
+      })().catch((error) => {
+        if (active && request === version && isSaveCurrent()) showGlobalToast(error.message || '历史同步失败，请重新打开主体', 'error');
+      });
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [projectId, char?.id, tabLabel, isSaveCurrent, pendingGenerations]);
 
   // ── 批量生成：占位槽插入 & 完成后消费缓存 ─────────────────────
   const BATCH_PLACEHOLDER = '__batch_loading__';

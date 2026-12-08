@@ -1,9 +1,20 @@
-import { authFetch, getToken, refreshAccessToken } from './request';
+import { authFetch, getToken, refreshAccessToken, getAuthSessionGeneration } from './request';
 import { throwResponseError } from './error';
+import { createAssetWriteJournal } from '../utils/assetWriteJournal.js';
 
 const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '');
 const apiUrl = (path) => `${API_BASE}/api${path}`;
 const operationKey = () => crypto.randomUUID();
+
+function writeScope() {
+  try {
+    const encoded = getToken()?.split('.')[1];
+    const payload = JSON.parse(atob(encoded.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
+    const owner = payload.sub || payload.user_id;
+    if (owner) return String(owner);
+  } catch { /* Opaque credentials cannot identify a durable account scope. */ }
+  return `session-${getAuthSessionGeneration()}`;
+}
 
 function xhrUpload(url, { method, headers, file, signal, onProgress, authenticate }) {
   return new Promise((resolve, reject) => {
@@ -55,12 +66,14 @@ async function realRequest(path, { method = 'GET', body, signal, headers } = {})
 }
 
 async function realUploadContent({ uploadId, uploadUrl, method = 'PUT', headers = {}, file, signal, onProgress }) {
+  const generation = getAuthSessionGeneration();
   const target = uploadUrl || apiUrl(`/personal-library/uploads/${encodeURIComponent(uploadId)}/content`);
   const authenticate = !uploadUrl;
   try {
     return await xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
   } catch (error) {
     if (!authenticate || error.status !== 401 || signal?.aborted || !(await refreshAccessToken())) throw error;
+    if (generation !== getAuthSessionGeneration() || signal?.aborted) throw new DOMException('上传所属页面或账号已失效', 'AbortError');
     return xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
   }
 }
@@ -71,8 +84,24 @@ async function realUploadContent({ uploadId, uploadUrl, method = 'PUT', headers 
 export function createAssetManagementApi({
   request: requestImpl = realRequest,
   uploadContent: uploadContentImpl = realUploadContent,
+  getWriteScope = writeScope,
+  writeStorage = () => { try { return sessionStorage; } catch { return undefined; } },
 } = {}) {
+  const journals = new Map();
+  const protectedPaths = new Set(['/personal-library/saves', '/personal-library/copies', '/personal-library/moves', '/personal-library/folders', '/canvas-project-imports']);
   const write = (path, body, options = {}) => {
+    if (!options.idempotencyKey && protectedPaths.has(path) && (!options.method || options.method === 'POST')) {
+      // Session generation prevents a late operation from being resumed under a new login.
+      const owner = getWriteScope();
+      const scope = `${owner}:${getAuthSessionGeneration()}`;
+      if (!journals.has(scope)) journals.set(scope, createAssetWriteJournal({ storage: String(owner).startsWith('session-') ? undefined : writeStorage(), key: `miioo:asset-writes:v1:${owner}` }));
+      const generation = getAuthSessionGeneration();
+      const readOperation = (id, readOptions) => {
+        if (getAuthSessionGeneration() !== generation) throw new DOMException('账号已切换，停止查询原操作', 'AbortError');
+        return requestImpl(`/operations/${encodeURIComponent(id)}`, readOptions);
+      };
+      return journals.get(scope)(path, body, (frozenBody, key) => write(path, frozenBody, { ...options, idempotencyKey: key }), readOperation, { signal: options.signal });
+    }
     const idempotencyKey = options.idempotencyKey || operationKey();
     return requestImpl(path, {
       ...options,

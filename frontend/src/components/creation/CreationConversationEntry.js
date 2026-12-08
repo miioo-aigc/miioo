@@ -4,15 +4,18 @@ export function conversationDay(date = new Date()) {
 }
 
 /** Explicit server acceptance may select its fixed destination, including across midnight. */
-export function enterAcceptedAudioConversation(ownerId, receipt, { storage, navigate = (url) => {
+export function enterAcceptedAudioConversation(ownerId, receipt, options) {
+  return enterAcceptedAssetConversation(ownerId, receipt, { ...options, genType: 'dubbing' });
+}
+export function enterAcceptedAssetConversation(ownerId, receipt, { storage, genType, preview = false, navigate = (url) => {
   window.history.pushState({}, '', url);
   window.dispatchEvent(new PopStateEvent('popstate'));
 } }) {
   const manager = createConversationEntry(ownerId, storage);
-  manager.remember({ ...manager.enter(), sessionId: receipt.session.id, genType: 'dubbing' });
+  manager.remember({ ...manager.enter(), sessionId: receipt.session.id, genType });
   const saved = JSON.parse(storage.getItem(JSON.stringify(['creation-entry-v1', String(ownerId)])) || 'null');
-  if (saved?.sessionId !== receipt.session.id || saved.genType !== 'dubbing') throw new Error('任务已受理，但无法保存目标会话位置，请检查浏览器存储后查询原请求');
-  navigate('/workspace/create?view=conversation-live');
+  if (saved?.sessionId !== receipt.session.id || saved.genType !== genType) throw new Error('任务已受理，但无法保存目标会话位置，请检查浏览器存储后查询原请求');
+  navigate('/workspace/create?view=' + (preview ? 'asset-edit-preview' : 'conversation-live'));
 }
 export function createConversationEntry(ownerId, storage, now = () => new Date(), uuid = () => crypto.randomUUID()) {
   const key = JSON.stringify(['creation-entry-v1', String(ownerId)]);

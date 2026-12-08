@@ -10,7 +10,9 @@ import DotsLoading from '../DotsLoading';
 import AsyncImagePreview from '../AsyncImagePreview';
 import AssetLibraryPlayer from './AssetLibraryPlayer';
 import AssetMediaCardShell from './AssetMediaCardShell';
-import { DeleteIcon } from '../ui';
+import { DeleteIcon, Tooltip } from '../ui';
+
+import { Download } from 'lucide-react';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
@@ -82,17 +84,14 @@ function getFallbackUrl(urls, failedUrls) {
   return urls.find((url) => !failedUrls.has(url)) || null;
 }
 
-function PreviewIcon() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6.667 2.667H3.333a.666.666 0 0 0-.666.666v3.334M9.333 13.333h3.334a.666.666 0 0 0 .666-.666V9.333M3 3l4 4M13 13l-4-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.333 2.667h3.334a.666.666 0 0 1 .666.666v3.334M6.667 13.333H3.333a.666.666 0 0 1-.666-.666V9.333M13 3 9 7M3 13l4-4" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-
-
 const SeedanceAssetCard = memo(function SeedanceAssetCard({
   asset,
   onPreview,
+  onDownload,
   onDelete,
   onReauthenticate,
   onClick,
+  onToggleSelect,
   selected = false,
   disabled = false,
   showActions = true,
@@ -116,7 +115,6 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
   const posterUrl = generatedPoster || normalizedImageUrl;
   const reviewState = getReviewState(asset);
   const isUploading = asset.uploadState === 'uploading';
-  const canPreview = Boolean(imageUrl || videoUrl || isAudio);
 
   useEffect(() => {
     if (lazyVideoPreview || !isVideo || imageUrl || !videoUrl || asset.localFile) return undefined;
@@ -130,15 +128,15 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
   }, [asset.localFile, asset.name, imageUrl, isVideo, normalizedVideoUrl, videoUrl, lazyVideoPreview]);
 
   const handleClick = () => {
-    if (!disabled) onClick?.(asset);
+    if (!disabled) (onClick || onPreview)?.(asset);
   };
 
   return (
     <AssetMediaCardShell
       itemLabel={asset.name || '媒体素材'}
       selected={selected}
-      onActivate={!disabled && (onClick || showSelection) ? handleClick : undefined}
-      onToggleSelect={showSelection ? handleClick : undefined}
+      onActivate={!disabled && (onClick || onPreview || showSelection) ? handleClick : undefined}
+      onToggleSelect={showSelection && !disabled ? () => (onToggleSelect || handleClick)(asset) : undefined}
       activateLabel={showSelection ? `${selected ? '取消选择' : '选择'}${asset.name || '媒体素材'}` : `查看${asset.name || '媒体素材'}`}
       ariaPressed={showSelection ? selected : undefined}
       width={width}
@@ -153,9 +151,8 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
         opacity: disabled ? 0.6 : 1,
       }}
       renderOverlay={({ hovered }) => showActions && hovered ? (
-        <div style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 3, display: 'flex', alignItems: 'center', gap: '6px' }} onClick={(event) => event.stopPropagation()}>
-          {canPreview && reviewState === 'approved' ? <button type="button" aria-label={`放大查看${asset.name ? ` ${asset.name}` : ''}`} onClick={() => onPreview?.(asset)} style={{ width: '24px', height: '24px', padding: 0, border: 0, borderRadius: '6px', background: '#00000099', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><PreviewIcon /></button> : null}
-          <button type="button" aria-label={`删除${asset.name ? ` ${asset.name}` : ''}`} onClick={() => onDelete?.(asset)} style={{ width: '24px', height: '24px', padding: 0, border: 0, borderRadius: '6px', background: '#00000099', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><DeleteIcon /></button>
+        <div className="absolute bottom-[8px] right-[8px] z-[3] flex justify-end gap-[8px]" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+          {[{ label: "下载", callback: onDownload, icon: <Download size={16} /> }, { label: "删除", callback: onDelete, icon: <DeleteIcon size={16} color="currentColor" />, danger: true }].filter(action => action.callback).map(action => <Tooltip key={action.label} label={action.label}><button type="button" aria-label={action.label} disabled={disabled || isUploading} onClick={() => action.callback(asset)} className={"flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-0 text-white/80 transition-colors hover:bg-black/70 disabled:cursor-not-allowed disabled:opacity-50 " + (action.danger ? "hover:text-red-300" : "hover:text-white")}>{action.icon}</button></Tooltip>)}
         </div>
       ) : null}
     >
@@ -179,7 +176,7 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
 
       {isUploading || reviewState !== 'approved' ? (
         <div style={{ position: 'absolute', inset: 0, zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#00000099', pointerEvents: 'none' }}>
-          {isUploading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>上传中，请勿离开</span></div> : reviewState === 'rejected' ? <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}><span style={{ fontFamily: FONT, fontSize: '14px', color: '#FFFFFF' }}>{['expired', 'revoked', 'invalid'].includes(String(asset?.status || '').toLowerCase()) ? '认证已失效' : '审核未通过'}</span>{onReauthenticate && <button type="button" onClick={(event) => { event.stopPropagation(); onReauthenticate(asset); }} style={{ border: '1px solid #2DC3E1', borderRadius: '6px', background: '#2DC3E122', color: '#FFFFFF', padding: '5px 10px', cursor: 'pointer' }}>重新认证</button>}</div> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>认证中</span></div>}
+          {isUploading ? <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>上传中，请勿离开</span></div> : reviewState === 'rejected' ? <div style={{ pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}><span style={{ fontFamily: FONT, fontSize: '14px', color: '#FFFFFF' }}>{['expired', 'revoked', 'invalid'].includes(String(asset?.status || '').toLowerCase()) ? '认证已失效' : '审核未通过'}</span>{onReauthenticate && <button type="button" onClick={(event) => { event.stopPropagation(); onReauthenticate(asset); }} className="bg-black/50 transition-colors hover:bg-black/70" style={{ border: 0, borderRadius: '6px', color: '#FFFFFF', padding: '5px 10px', cursor: 'pointer' }}>重新认证</button>}</div> : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}><DotsLoading size={4} color="#2DC3E1" gap={3} /><span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>认证中</span></div>}
         </div>
       ) : null}
 

@@ -18,6 +18,13 @@ function readCreationContext(image) {
 
 export async function prepareImageEditDestination(scope, sourceId) {
   const [kind, projectId, targetId] = (scope || '').split(':');
+  if (kind === 'canvas') {
+    const canvasId = scope.slice('canvas:'.length);
+    if (!canvasId || ['undefined', 'null'].includes(canvasId)) {
+      throw new Error('缺少结果所属画布，尚未提交编辑');
+    }
+    return { kind, canvas_id: canvasId };
+  }
   if (['subject', 'storyboard'].includes(kind)) {
     if (!projectId || !targetId || [projectId, targetId].some((id) => ['undefined', 'null'].includes(id))) {
       throw new Error('缺少原图片的项目或候选列表归属，尚未提交编辑');
@@ -52,8 +59,12 @@ export async function uploadImageEditFile(file, { sourceAssetId, editMode, canva
 
 export async function bindImageEditResult(image, destination) {
   const normalized = normalizeEditedImage(image);
+  // 画布结果归属于当前节点与 canvas_id，不强制继承创作列表的会话/镜头归属。
+  if (destination.kind === 'canvas') return normalized;
   if (destination.kind === 'subject') {
-    await apiAddSubjectImageFromAsset(destination.project_id, destination.targetId, normalized.creationAssetId);
+    const candidate = await apiAddSubjectImageFromAsset(destination.project_id, destination.targetId, normalized.creationAssetId);
+    // 候选记录编号与生成资产编号是两套身份，必须一起保留供刷新恢复匹配。
+    return { ...normalized, subjectImageId: candidate?.id, subjectAssetId: candidate?.asset_id || candidate?.assetId };
   } else if (destination.kind === 'storyboard') {
     await apiCreateStoryboardMediaCandidate(destination.project_id, destination.targetId, {
       media_type: 'image', url: normalized.originalUrl, asset_id: normalized.creationAssetId,

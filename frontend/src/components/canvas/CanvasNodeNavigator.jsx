@@ -3,6 +3,9 @@
  * @structure-index
  *   CanvasNodeNavigator 左下角节点导航器；收起为计数入口，展开为可搜索、筛选、分组浏览和定位的侧拉窗。
  *   2026-11-06 宫格和列表图标接入 morphicons 平滑变形，宫格采用四个独立方块。
+ *   2026-12-08 分组筛选展示匹配搜索词的组内普通节点卡片。
+ *   2026-12-08 节点数量只统计普通节点，组合仅作为容器展示。
+ *   2026-12-10 分组及搜索筛选继续沿用用户展开／收起状态。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -131,7 +134,6 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   const data = useMemo(() => getCanvasNodeNavigator(nodes, query, type), [nodes, query, type]);
-  const filtering = Boolean(query.trim()) || type !== 'all';
 
   useEffect(() => {
     if (!open) return undefined;
@@ -158,7 +160,6 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
   }, [onOpenChange, open]);
 
   const close = () => onOpenChange(false);
-  const visibleCollapsedGroups = filtering ? EMPTY_COLLAPSED_GROUPS : collapsedGroups;
   const toggleGroup = (id) => {
     setCollapsedGroups((current) => {
       const next = new Set(current);
@@ -172,10 +173,10 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
     <Tooltip variant="canvas" label="展开节点侧栏" placement="top" offset={8}>
     <button type="button" className="canvas-node-navigator__collapsed"
       aria-haspopup="dialog" aria-expanded={open} aria-hidden={open ? 'true' : undefined}
-      tabIndex={open ? -1 : undefined} aria-label={`展开节点导航器，共 ${nodes.length} 节点`}
+      tabIndex={open ? -1 : undefined} aria-label={`展开节点导航器，共 ${data.totalNodeCount} 节点`}
       onClick={() => onOpenChange(true)}>
       <span className="canvas-node-navigator__panel-glyph"><PanelGlyph /></span>
-      <span>共 {nodes.length} 节点</span>
+      <span>共 {data.totalNodeCount} 节点</span>
     </button>
     </Tooltip>
     <aside ref={panelRef} className="canvas-node-navigator" role="dialog" aria-label="节点导航器"
@@ -208,7 +209,7 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
         {!nodes.length && <div className="canvas-node-navigator__empty" role="status"><img src={nodeNavigatorEmptyIcon} width={48} height={48} alt="" aria-hidden="true" /><span>暂无节点</span></div>}
         {nodes.length > 0 && data.count === 0 && <div className="canvas-node-navigator__empty" role="status">未找到匹配节点</div>}
         {data.groups.map((group) => <GroupSection key={group.id} group={group} nodes={nodes} query={query}
-          collapsedGroups={visibleCollapsedGroups} onToggleGroup={toggleGroup} onLocate={onLocate} viewMode={viewMode} />)}
+          collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup} onLocate={onLocate} viewMode={viewMode} />)}
         {data.ungrouped.length > 0 && <div className="canvas-node-navigator__grid">
           {data.ungrouped.map((item) => <NodeCard key={item.node.id} item={item} nodes={nodes} query={query}
             onLocate={onLocate} viewMode={viewMode} />)}
@@ -221,7 +222,7 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
           <CollapseGlyph />
         </button>
         </Tooltip>
-        <span aria-live="polite">共 {data.count} 节点</span>
+        <span aria-live="polite">共 {data.nodeCount} 节点</span>
       </div>
     </aside>
   </div>;

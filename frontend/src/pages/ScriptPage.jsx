@@ -275,7 +275,6 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   const [storyboardFileName, setStoryboardFileName] = useState('');
   const [storyboardDownloadUrl, setStoryboardDownloadUrl] = useState('');
   const [modifyConfirmOpen, setModifyConfirmOpen] = useState(false);
-  const [scriptModificationMode, setScriptModificationMode] = useState(false);
   const [episodeActionLoading, setEpisodeActionLoading] = useState(false);
   const [episodeActionError, setEpisodeActionError] = useState('');
   const stopReasonRef = useRef(null); // 'user-thinking' | 'user-streaming' | null
@@ -1146,7 +1145,6 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   const handleConfirmModifyScript = useCallback(async () => {
     setModifyConfirmOpen(false);
     onScriptSubjectConfirmedChange?.(false);
-    setScriptModificationMode(true);
     setScriptOutlineMode(true);
     setScriptOutlineError('');
     setScriptOutlineLoading(true);
@@ -1249,7 +1247,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               onDeleteEpisode={handleDeleteEpisode}
               episodeActionLoading={episodeActionLoading || reopeningDialogue}
               episodeActionError={episodeActionError}
-              hideEpisodeActions={!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode}
+              hideEpisodeActions={scriptSubjectConfirmed}
               outlineType={scriptOutlineType}
               storyboardFileName={storyboardFileName || storyboardInputFile?.name || ''}
               storyboardDownloadUrl={storyboardDownloadUrl}
@@ -1262,7 +1260,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               <div style={{ position: 'absolute', top: 0, left: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start' }}>
                 <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} disabled={reopeningDialogue || episodeActionLoading} onClick={handleBackToConversation}>{reopeningDialogue ? '正在返回…' : '返回对话'}</Button>
               </div>
-              {!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode ? (
+              {scriptSubjectConfirmed ? (
                 <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
                   <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} onClick={handleDownloadScript}>下载剧本</Button>
                   <Button type="button" variant="accent" size="large" style={{ height: '32px' }} disabled={reopeningDialogue} onClick={handleRequestModifyScript}>修改剧本</Button>

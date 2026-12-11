@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { after, test } from 'node:test';
@@ -14,6 +15,14 @@ const { exportProgress } = await server.ssrLoadModule('/src/stores/CompositionEx
 const { prepareOnlineEditing } = await server.ssrLoadModule('/src/api/CompositionDraftCreation.js');
 const { apiCompositionPreview } = await server.ssrLoadModule('/src/api/CompositionPreview.js');
 const PropertySlider = (await server.ssrLoadModule('/src/components/compositionEditor/PropertySlider.jsx')).default;
+const dropdownMenuSource = readFileSync(new URL('../src/components/ui/DropdownMenu.jsx', import.meta.url), 'utf8');
+
+test('右键菜单在捕获阶段响应 pointerdown，并保留二级子菜单交互', () => {
+  assert.match(dropdownMenuSource, /document\.addEventListener\('pointerdown', handleOutsidePointerDown, true\)/);
+  assert.match(dropdownMenuSource, /document\.removeEventListener\('pointerdown', handleOutsidePointerDown, true\)/);
+  assert.match(dropdownMenuSource, /data-dropdown-menu-surface=\{surfaceId\}/);
+  assert.match(dropdownMenuSource, /surface\?\.dataset\.dropdownMenuSurface === surfaceId/);
+});
 
 test('片段时长滑轨从 0 显示，合法值仍从 0.5 起并在中央显示真实中点', () => {
   const html = renderToStaticMarkup(createElement(PropertySlider, {

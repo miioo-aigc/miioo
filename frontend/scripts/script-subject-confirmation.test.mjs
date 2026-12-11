@@ -18,8 +18,17 @@ test('点击生成主体写入确认态，只有确认修改剧本才清除', ()
 });
 
 test('右上角动作和剧集只读态统一由确认态控制', () => {
-  assert.ok(script.includes('hideEpisodeActions={!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode}'));
-  assert.ok(script.includes('!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode ? ('));
+  const condition = script.match(/\{([^{}\n]+)\s*\? \(\s*<div[^>]*>\s*<Button[^>]*onClick=\{handleDownloadScript\}/)?.[1];
+  assert.ok(condition, '必须找到实际下载/修改按钮分支');
+  const evaluate = new Function('scriptSubjectConfirmed', 'outlineIsSnapshot', 'scriptModificationMode', 'return (' + condition + ');');
+  for (const snapshot of [false, true]) {
+    for (const previousModification of [false, true]) {
+      assert.equal(evaluate(true, snapshot, previousModification), true, '已确认后快照及历史修改模式不能否决按钮');
+      assert.equal(evaluate(false, snapshot, previousModification), false, '修改剧本或明确失败后恢复下一步');
+    }
+  }
+  assert.ok(script.includes('hideEpisodeActions={scriptSubjectConfirmed}'));
+  assert.doesNotMatch(script, /setScriptModificationMode/);
 });
 
 test('主体解析明确终态失败才回退确认态', () => {

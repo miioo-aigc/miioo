@@ -1,5 +1,5 @@
 import { authFetch } from './request';
-import { getDisplayErrorMessage } from './error';
+import { getDisplayErrorMessage, readResponsePayload } from './error';
 import { waitForImageEditTask } from './ImageEditTasks';
 import { validateSourceAsset } from '../utils/MediaEditRequest';
 
@@ -59,12 +59,21 @@ export async function submitVideoEdit(source, options) {
   const response = await authFetch(`${BASE}/api/creation/videos/${encodeURIComponent(id)}/${endpoint}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(getDisplayErrorMessage(data, `视频编辑失败（${response.status}）`)), {
+  const data = await readResponsePayload(response);
+  // 网关和服务端的纯文本/HTML错误不能被 JSON 解析异常盖住。
+  const fallback = response.status >= 500
+    ? `视频编辑服务暂时异常（${response.status}），请联系管理员核查服务端日志`
+    : `视频编辑失败（${response.status}）`;
+  if (!response.ok) throw Object.assign(new Error(getDisplayErrorMessage(
+    data && typeof data === 'object' ? data : null, fallback)), {
+    status: response.status,
     rejected: (response.status >= 400 && response.status < 500)
       || (endpoint === 'subtitle-remove' && response.status === 501)
       || (endpoint === 'upscale' && response.status === 503 && String(data.detail).includes('编排')),
   });
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw Object.assign(new Error('视频编辑接口返回了无效结果，请核查任务或资产库，不要重复提交'), { status: response.status });
+  }
   if (response.status === 202) {
     const taskId = data.task_id || data.taskId || data.id;
     if (!taskId) throw new Error('后端已受理但未返回任务编号，请核查任务，不要重复提交');

@@ -15,15 +15,30 @@ const nodes = [
 test('按真实 parentId 构建嵌套分组，顶层和孤儿节点进入未分组区域', () => {
   const result = getCanvasNodeNavigator(nodes);
   assert.equal(result.count, 7);
+  assert.equal(result.totalNodeCount, 4);
+  assert.equal(result.nodeCount, 4);
   assert.deepEqual(result.groups.map((group) => group.id), ['group', 'empty']);
   assert.deepEqual(result.groups[0].childNodes.map((item) => item.node.id), ['text']);
   assert.deepEqual(result.groups[0].childGroups[0].childNodes.map((item) => item.node.id), ['image']);
   assert.deepEqual(result.ungrouped.map((item) => item.node.id), ['video', 'orphan']);
 });
 
+test('组合只作为容器，不参与节点数量统计', () => {
+  const countedNodes = [
+    { id: 'group', type: 'canvasGroup', data: { label: '组合1' } },
+    { id: 'image', parentId: 'group', type: 'image', data: { label: '图片8' } },
+    { id: 'text', parentId: 'group', type: 'text', data: { label: '文本1' } },
+    { id: 'video', type: 'video', data: { label: '视频1' } },
+  ];
+  const result = getCanvasNodeNavigator(countedNodes);
+  assert.equal(result.totalNodeCount, 3);
+  assert.equal(result.nodeCount, 3);
+});
+
 test('搜索命中后代时保留祖先分组，并只展示匹配节点', () => {
   const result = getCanvasNodeNavigator(nodes, '林默', 'all');
   assert.equal(result.count, 1);
+  assert.equal(result.nodeCount, 1);
   assert.equal(result.groups[0].id, 'group');
   assert.equal(result.groups[0].matching, false);
   assert.equal(result.groups[0].childNodes.length, 0);
@@ -35,6 +50,7 @@ test('搜索命中后代时保留祖先分组，并只展示匹配节点', () =>
 test('类型筛选隐藏不匹配节点和没有结果的分组', () => {
   const result = getCanvasNodeNavigator(nodes, '', 'image');
   assert.equal(result.count, 1);
+  assert.equal(result.nodeCount, 1);
   assert.equal(result.groups.length, 1);
   assert.equal(result.groups[0].id, 'group');
   assert.equal(result.groups[0].childGroups[0].childNodes[0].node.id, 'image');
@@ -46,6 +62,19 @@ test('分组筛选保留匹配的祖先关系，搜索可以同时约束名称�
   assert.equal(result.count, 1);
   assert.equal(result.groups[0].id, 'group');
   assert.equal(result.groups[0].childGroups[0].id, 'nested');
+  assert.equal(result.groups[0].childGroups[0].childNodes.length, 0);
   assert.equal(result.groups[0].childGroups[0].childGroups.length, 0);
   assert.equal(getCanvasNodeNavigator(nodes, '不存在的节点', 'all').count, 0);
+});
+
+test('分组筛选展开后展示组内普通节点卡片，并继续按搜索词过滤卡片', () => {
+  const allGroupChildren = getCanvasNodeNavigator(nodes, '', 'canvasGroup');
+  assert.equal(allGroupChildren.nodeCount, 2);
+  assert.deepEqual(allGroupChildren.groups[0].childNodes.map((item) => item.node.id), ['text']);
+  assert.deepEqual(allGroupChildren.groups[0].childGroups[0].childNodes.map((item) => item.node.id), ['image']);
+
+  const matchingGroupChildren = getCanvasNodeNavigator(nodes, '林默', 'canvasGroup');
+  assert.equal(matchingGroupChildren.nodeCount, 1);
+  assert.equal(matchingGroupChildren.groups[0].childNodes.length, 0);
+  assert.deepEqual(matchingGroupChildren.groups[0].childGroups[0].childNodes.map((item) => item.node.id), ['image']);
 });

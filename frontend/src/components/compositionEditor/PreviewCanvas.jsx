@@ -199,7 +199,7 @@ export default function PreviewCanvas() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-content-area">
-      <div ref={viewportRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-surface-content-area mx-[16px]">
+      <div ref={viewportRef} className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-surface-content-area mx-[16px]">
         <div aria-label={`成片画布 ${aspectRatio}`} onClick={handleCanvasClick} className="absolute overflow-visible bg-black" style={{ left: view.left, top: view.top, width: canvasWidth * view.scale, height: canvasHeight * view.scale }}>
         <div className="absolute inset-0" style={{ clipPath: editing && selectedRect ? `inset(${Math.min(0, selectedRect.y)}px ${Math.min(0, canvasWidth * view.scale - selectedRect.x - selectedRect.width)}px ${Math.min(0, canvasHeight * view.scale - selectedRect.y - selectedRect.height)}px ${Math.min(0, selectedRect.x)}px)` : 'inset(0)' }}>
           {!activeWindows.length ? (

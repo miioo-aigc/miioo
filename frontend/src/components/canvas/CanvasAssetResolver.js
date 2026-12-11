@@ -52,8 +52,11 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
     const response = await resolve(canvasId, batch, { signal });
     if (!Array.isArray(response?.items)) throw new Error('素材解析响应缺少约定的素材列表');
     for (const id of batch) {
-      const view = response.items.find((item) => item?.asset_id === id);
-      if (!view || !['ready', 'trashed', 'forbidden', 'missing'].includes(view.availability)) throw new Error('素材解析响应缺少完整的可用状态');
+      // 部分后端将缺失/无权素材单独放在编号列表中；不可用素材保留身份，不能阻断整张画布。
+      const view = response.items.find((item) => item?.asset_id === id)
+        || (response.forbidden_ids?.includes(id) ? { asset_id: id, availability: 'forbidden' }
+          : response.missing_ids?.includes(id) ? { asset_id: id, availability: 'missing' } : null);
+      if (!view || !['ready', 'trashed', 'forbidden', 'missing', 'unavailable'].includes(view.availability)) throw new Error('素材解析响应缺少完整的可用状态');
       const visible = ['ready', 'trashed'].includes(view.availability);
       const url = visible ? [view.original_url, view.download_url, view.preview_url].map((value) => mediaUrl(value, normalizeMediaUrl)).find(Boolean) : undefined;
       if (visible && !url) throw new Error('画布素材恢复失败：可用素材缺少有效媒体地址，已停止加载以保护原内容');

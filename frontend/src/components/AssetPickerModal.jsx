@@ -35,7 +35,7 @@ import AsyncImagePreview from './AsyncImagePreview';
 import { reportImagePreviewReady } from '../utils/ImagePreviewLoad';
 import RemoteReadStatus from './feedback/RemoteReadStatus';
 import { generationsToFlatList } from '../utils/creativeDaysAdapter';
-import { apiGetProjects } from '../api/project';
+import { apiGetWorkflowProjects } from '../api/project';
 import { apiGetAssetsPage, enrichWithStoryboards } from '../api/assets';
 import { apiListCreationImages, apiListCreationVideos, apiListCreationAudios } from '../api/creation';
 import { normalizeImageUrl } from '../utils/imageUrl';
@@ -986,7 +986,7 @@ function AccountAssetPickerModal({
     (async () => {
       try {
         // 拉取所有项目列表
-        const projList = await apiGetProjects();
+        const projList = await apiGetWorkflowProjects({ isCurrent });
         if (!isCurrent()) return;
         const projs = Array.isArray(projList) ? projList.map(p => ({ id: p.id, name: p.name })) : [];
         setApiProjects(projs);

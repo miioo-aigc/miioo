@@ -147,6 +147,8 @@ export async function saveLocalImage(scope, image) {
   checkSession();
   // 只持久化实体和必要元数据，不保存刷新后失效的临时地址。
   const record = { id: image.pendingRecordId || `local-edit-${crypto.randomUUID()}`, scope, blob: image.blob, remoteUrl: image.remoteUrl, originalUrl: image.originalUrl, creationAssetId: image.creationAssetId, backendId: image.backendId, model: image.model, prompt: image.prompt, ratio: image.ratio, resolution: image.resolution, width: image.width, height: image.height, source: image.source, metadata_json: image.metadata_json, edit_type: image.edit_type, edit_mode: image.edit_mode, source_asset_id: image.source_asset_id, created_at: new Date().toISOString() };
+  record.subjectImageId = image.subjectImageId;
+  record.subjectAssetId = image.subjectAssetId;
   await writeRecord(record);
   return publish(record);
 }

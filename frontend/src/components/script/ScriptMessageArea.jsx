@@ -20,6 +20,7 @@
  *   2026-07-27  流式输出期间允许用户上滑查看上下文，离开底部后暂停自动滚动
  *   2026-08-10  手动暂停视为正常状态，保留已输出正文的正常颜色
  *   2026-08-11  对话上下文超过两页时，在屏幕右侧 8px 处显示滚动时可见的悬浮滚动条
+ *   2026-12-01  悬浮滚动条支持热区唤起、轨道点击与滑块拖拽，鼠标停留期间保持可见
  *   2026-08-17  AI 对话消息改为安全渲染 Markdown，避免格式标记直接展示
  *   2026-09-18  剧本解构成功后，对话底部提供回到剧本编排与确认进入的双入口
  */
@@ -121,9 +122,14 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
   const contentRef = useRef(null);
   const shouldFollowLatestRef = useRef(true);
   const scrollbarTimerRef = useRef(null);
+  const scrollbarHoveredRef = useRef(false);
+  const scrollbarDraggingRef = useRef(false);
+  const scrollbarTrackRef = useRef(null);
+  const dragCleanupRef = useRef(null);
   const [scrollbarState, setScrollbarState] = useState({
     isScrolling: false,
-    overflowsTwoPages: false,
+    isDragging: false,
+    overflows: false,
     top: 0,
     height: 0,
     thumbTop: 0,
@@ -134,7 +140,7 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
     if (!container) return;
     const { scrollTop, scrollHeight, clientHeight } = container;
     const rect = container.getBoundingClientRect();
-    const overflowsTwoPages = scrollHeight > clientHeight * 2;
+    const overflows = scrollHeight > clientHeight + 1;
     const trackHeight = rect.height;
     const scrollableDistance = Math.max(scrollHeight - clientHeight, 1);
     const thumbHeight = Math.max(20, (clientHeight / scrollHeight) * trackHeight);
@@ -144,7 +150,7 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
       const nextIsScrolling = options.scrolling ?? prev.isScrolling;
       if (
         prev.isScrolling === nextIsScrolling
-        && prev.overflowsTwoPages === overflowsTwoPages
+        && prev.overflows === overflows
         && prev.top === rect.top
         && prev.height === trackHeight
         && Math.abs(prev.thumbTop - thumbTop) < 0.5
@@ -154,7 +160,8 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
       }
       return {
         isScrolling: nextIsScrolling,
-        overflowsTwoPages,
+        isDragging: prev.isDragging,
+        overflows,
         top: rect.top,
         height: trackHeight,
         thumbTop,
@@ -185,6 +192,7 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
       window.removeEventListener('resize', handleWindowResize);
       observer.disconnect();
       clearTimeout(scrollbarTimerRef.current);
+      dragCleanupRef.current?.();
     };
   }, [updateScrollbarMetrics]);
 
@@ -195,8 +203,70 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
     updateScrollbarMetrics(container, { scrolling: true });
     clearTimeout(scrollbarTimerRef.current);
     scrollbarTimerRef.current = setTimeout(() => {
+      if (scrollbarHoveredRef.current || scrollbarDraggingRef.current) return;
       updateScrollbarMetrics(container, { scrolling: false });
     }, 500);
+  };
+
+  const showScrollbar = () => {
+    scrollbarHoveredRef.current = true;
+    clearTimeout(scrollbarTimerRef.current);
+    updateScrollbarMetrics(scrollRef.current, { scrolling: true });
+  };
+
+  const hideScrollbar = () => {
+    scrollbarHoveredRef.current = false;
+    if (!scrollbarDraggingRef.current) updateScrollbarMetrics(scrollRef.current, { scrolling: false });
+  };
+
+  const scrollFromPointer = useCallback((clientY, dragOffset) => {
+    const container = scrollRef.current;
+    const track = scrollbarTrackRef.current;
+    if (!container || !track) return;
+    const trackRect = track.getBoundingClientRect();
+    const maxThumbTop = Math.max(trackRect.height - scrollbarState.thumbHeight, 0);
+    const nextThumbTop = Math.min(Math.max(clientY - trackRect.top - dragOffset, 0), maxThumbTop);
+    const ratio = maxThumbTop > 0 ? nextThumbTop / maxThumbTop : 0;
+    container.scrollTop = ratio * Math.max(container.scrollHeight - container.clientHeight, 0);
+  }, [scrollbarState.thumbHeight]);
+
+  const handleScrollbarPointerDown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const track = scrollbarTrackRef.current;
+    if (!track) return;
+    const trackRect = track.getBoundingClientRect();
+    const clickedThumb = event.target.dataset.scrollbarThumb === 'true';
+    const dragOffset = clickedThumb
+      ? event.clientY - trackRect.top - scrollbarState.thumbTop
+      : scrollbarState.thumbHeight / 2;
+
+    scrollbarDraggingRef.current = true;
+    clearTimeout(scrollbarTimerRef.current);
+    setScrollbarState((prev) => ({ ...prev, isDragging: true, isScrolling: true }));
+    if (!clickedThumb) scrollFromPointer(event.clientY, dragOffset);
+
+    const handlePointerMove = (moveEvent) => {
+      moveEvent.preventDefault();
+      scrollFromPointer(moveEvent.clientY, dragOffset);
+    };
+    const finishDragging = () => {
+      scrollbarDraggingRef.current = false;
+      setScrollbarState((prev) => ({
+        ...prev,
+        isDragging: false,
+        isScrolling: scrollbarHoveredRef.current,
+      }));
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishDragging);
+      window.removeEventListener('pointercancel', finishDragging);
+      dragCleanupRef.current = null;
+    };
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = finishDragging;
+    window.addEventListener('pointermove', handlePointerMove, { passive: false });
+    window.addEventListener('pointerup', finishDragging);
+    window.addEventListener('pointercancel', finishDragging);
   };
 
   return (
@@ -261,28 +331,41 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
           )}
         </div>
       </div>
-      {scrollbarState.overflowsTwoPages && scrollbarState.isScrolling && (
+      {scrollbarState.overflows && (
         <div
-          aria-hidden="true"
+          ref={scrollbarTrackRef}
+          aria-label="对话内容滚动条"
+          role="scrollbar"
+          aria-orientation="vertical"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round((scrollbarState.thumbTop / Math.max(scrollbarState.height - scrollbarState.thumbHeight, 1)) * 100)}
+          onPointerEnter={showScrollbar}
+          onPointerLeave={hideScrollbar}
+          onPointerDown={handleScrollbarPointerDown}
           style={{
             position: 'fixed',
             top: scrollbarState.top,
-            right: '8px',
-            width: '12px',
+            right: 0,
+            width: '28px',
             height: scrollbarState.height,
-            pointerEvents: 'none',
+            opacity: scrollbarState.isScrolling || scrollbarState.isDragging ? 1 : 0,
+            cursor: 'pointer',
+            transition: 'opacity 120ms ease',
             zIndex: 20,
           }}
         >
           <div
+            data-scrollbar-thumb="true"
             style={{
               position: 'absolute',
               top: scrollbarState.thumbTop,
-              left: 0,
-              right: 0,
+              left: '8px',
+              width: '12px',
               height: scrollbarState.thumbHeight,
               borderRadius: '9999px',
               background: 'rgba(255,255,255,0.08)',
+              cursor: scrollbarState.isDragging ? 'grabbing' : 'grab',
             }}
           />
         </div>

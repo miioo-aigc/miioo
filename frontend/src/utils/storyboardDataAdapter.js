@@ -273,6 +273,21 @@ export function makeStoryboardShot(number, overrides = {}) {
 /**
  * 后端 StoryboardResponse (snake_case flat) → 前端 shot 模型 (camelCase nested)
  */
+export function resolvePersistedVideoPrompt(be, videoForm = {}) {
+  const savedPrompt = be.video_prompt ?? be.videoPrompt;
+  const framePrompt = be.video_frame_prompt ?? be.videoFramePrompt ?? videoForm.frame_prompt;
+  // 生成接口会将首尾帧输入也写入 video_prompt；已知的独立首尾帧文本
+  // 不能覆盖全能参考快照。缺字段才回退旧表单，空字符串是有效编辑。
+  if (typeof savedPrompt === 'string'
+    && (videoForm.referenceMode || videoForm.tab) === 'frame'
+    && typeof framePrompt === 'string'
+    && savedPrompt === framePrompt
+    && typeof videoForm.prompt === 'string'
+    && videoForm.prompt !== savedPrompt) return videoForm.prompt;
+  return savedPrompt ?? videoForm.prompt ?? be.video_prompt_generation;
+}
+
+/** 后端分镜响应转换为前端镜头模型。 */
 export function normalizeStoryboard(be, fallbackContext = {}) {
   if (!be || typeof be !== 'object') return be;
   const parseObject = (value) => {
@@ -453,6 +468,7 @@ export function normalizeStoryboard(be, fallbackContext = {}) {
     video: persistedCreationForm?.video && typeof persistedCreationForm.video === 'object'
       ? {
           ...withFallbackReferenceImages(persistedCreationForm.video),
+          prompt: resolvePersistedVideoPrompt(be, persistedCreationForm.video),
           // 首尾帧提示词优先读后端顶层字段，回退旧版内嵌 frame_prompt，兼容两种存储形态。
           frame_prompt: be.video_frame_prompt ?? be.videoFramePrompt ?? persistedCreationForm.video.frame_prompt,
           video_prompt_generation: persistedCreationForm.video.video_prompt_generation

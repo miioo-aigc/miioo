@@ -35,6 +35,8 @@ import AssetPickerModal from '../AssetPickerModal';
 import Checkbox from '../Checkbox';
 import DotsLoading from '../DotsLoading';
 import LoadingAnimation from '../LoadingAnimation';
+import { mergeSubjectImageEdits } from "./SubjectImageEditMerge";
+import useSubjectImagePrompt from "./UseSubjectImagePrompt";
 import MediaDetailModal from '../MediaDetailModal';
 import useLocalImageEdits from '../../hooks/useLocalImageEdits';
 import { downloadLocalImage } from '../../stores/LocalImageEdits';
@@ -197,7 +199,6 @@ export default function SubjectImageList({
   subject,
   generatedImages: originalImages = [],
   candidateImagesLoading = false,
-  promptText,
   selectedModel,
   selectedRatio,
   selectedResolution,
@@ -210,7 +211,11 @@ export default function SubjectImageList({
   onSettledChange: settleOriginal,
 }) {
   const edits = useLocalImageEdits(`subject:${projectId}:${subject?.id}`);
-  const generatedImages = [...originalImages, ...edits.images];
+  const generatedImages = mergeSubjectImageEdits(originalImages, edits.images);
+  const [selectedDetailIndex, setSelectedDetailIndex] = useState(null);
+  const detailIndex = selectedDetailIndex ?? mediaDetailActiveIdx;
+  const detailImages = generatedImages.filter(image => image.url);
+  const activePrompt = useSubjectImagePrompt(detailImages[detailIndex], mediaDetailOpen);
   const onDownload = (id, ...args) => {
     const local = edits.images.find((image) => String(image.id) === String(id));
     return local ? downloadLocalImage(local) : downloadOriginal?.(id, ...args);
@@ -230,16 +235,15 @@ export default function SubjectImageList({
   const excludedAssetUrls = generatedImages
     .filter((image) => image?.source === 'asset-library' || image?.detailSource === 'asset-library')
     .flatMap((image) => [image.rawUrl, image.url, image.thumbnailUrl, image.previewUrl].filter(Boolean));
-  const images = generatedImages.filter((image) => image.url).map((image) => ({
+  const images = detailImages.map((image, index) => ({
     ...image,
     id: image.id,
     url: image.thumbnailUrl || image.url,
     fileUrl: image.previewUrl || image.rawUrl || image.url,
     downloadUrl: image.downloadUrl || null,
     is_primary: image.settled ?? false,
-    // AI 生成图使用当前弹窗参数；资产库图使用资产自身字段；本地上传图不补齐创作信息。
-    prompt: image.prompt ?? (image.detailSource === 'ai-generated' || !image.detailSource ? promptText : null),
-    input_prompt: image.input_prompt,
+    prompt: index === detailIndex ? activePrompt : "",
+    input_prompt: index === detailIndex ? activePrompt : "",
     model: image.model ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedModel : null),
     ratio: image.ratio ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedRatio : null),
     resolution: image.resolution ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedResolution : null),
@@ -259,7 +263,8 @@ export default function SubjectImageList({
           showDelete={false}
           showDownload={true}
           activeIndex={mediaDetailActiveIdx}
-          onClose={onCloseDetail}
+          onClose={() => { setSelectedDetailIndex(null); onCloseDetail?.(); }}
+          onActiveIndexChange={setSelectedDetailIndex}
           onDownload={onDownload}
           showPrimaryBadge={false}
           onPrimaryChange={(image, nextValue) => {

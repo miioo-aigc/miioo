@@ -184,9 +184,9 @@
 .canvas-audio-creation-panel .canvas-creation-panel__media-controls { flex-wrap: nowrap; flex: none; }
 .canvas-audio-creation-panel .composer-surface__body { height: 110px; margin-bottom: 8px; contain: inline-size; }
 .canvas-audio-creation-panel__feedback { margin-top: 8px; color: var(--color-text-secondary); font-size: 12px; }
-/* 动画 transform 会建立层叠上下文；整个创作层需高于端口(8)及其命中区(7)，
-   否则内部菜单的 z-index 无法越过端口。顶部节点工具栏保留在更高层(12)。 */
-.canvas-creation-presence { position: relative; z-index: 10; width: 240px; transform-origin: top center; transform: scale(0.3); opacity: 0; }
+/* 动画 transform 会建立层叠上下文；创作层高于端口和顶部工具栏(12)，
+   否则向上展开的参数菜单会被工具栏遮挡。 */
+.canvas-creation-presence { position: relative; z-index: 13; width: 240px; transform-origin: top center; transform: scale(0.3); opacity: 0; }
 .canvas-creation-scale { width: 240px; padding-top: 8px; transform: scale(var(--canvas-inverse-zoom, 1)); transform-origin: top center; }
 .canvas-creation-presence[inert] { pointer-events: none; }
 .canvas-creation-panel__editor { width: 100%; align-self: stretch; box-sizing: border-box; }

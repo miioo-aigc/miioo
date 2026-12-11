@@ -11,8 +11,9 @@
  *   2026-10-09  二级菜单支持可视项上限、滚动与视口边缘避让
  *   2026-10-22  新增分割线和仅悬停危险态
  *   2026-10-28  二级菜单支持最小宽度和内容自适应，按实际宽度避让
+ *   2026-12-07  外部关闭改用捕获阶段 pointerdown，兼容阻止兼容鼠标事件的素材卡片
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
@@ -25,7 +26,7 @@ function ChevronRightIcon() {
   );
 }
 
-function DropdownMenuItem({ item, onClose, openSubmenuKey, onOpenSubmenu }) {
+function DropdownMenuItem({ item, onClose, openSubmenuKey, onOpenSubmenu, surfaceId }) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [childSubmenuKey, setChildSubmenuKey] = useState(null);
@@ -123,6 +124,7 @@ function DropdownMenuItem({ item, onClose, openSubmenuKey, onOpenSubmenu }) {
         <div
           ref={submenuRef}
           role="menu"
+          data-dropdown-menu-surface={surfaceId}
           onMouseDown={(event) => event.stopPropagation()}
           onMouseEnter={(event) => event.stopPropagation()}
           onFocus={(event) => event.stopPropagation()}
@@ -152,6 +154,7 @@ function DropdownMenuItem({ item, onClose, openSubmenuKey, onOpenSubmenu }) {
               onClose={onClose}
               openSubmenuKey={childSubmenuKey}
               onOpenSubmenu={setChildSubmenuKey}
+              surfaceId={surfaceId}
             />
           ))}
         </div>, document.body
@@ -162,29 +165,33 @@ function DropdownMenuItem({ item, onClose, openSubmenuKey, onOpenSubmenu }) {
 
 export default function DropdownMenu({ items = [], onClose, width = '178px', style, className = '' }) {
   const menuRef = useRef(null);
+  const surfaceId = useId();
   const [openSubmenuKey, setOpenSubmenuKey] = useState(null);
 
   useEffect(() => {
-    function handleOutsideClick(event) {
-      if (menuRef.current && !menuRef.current.contains(event.target)) onClose?.();
+    function handleOutsidePointerDown(event) {
+      const surface = event.target?.closest?.('[data-dropdown-menu-surface]');
+      if (menuRef.current?.contains(event.target) || surface?.dataset.dropdownMenuSurface === surfaceId) return;
+      onClose?.();
     }
 
     function handleEscape(event) {
       if (event.key === 'Escape') onClose?.();
     }
 
-    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
     document.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [onClose]);
+  }, [onClose, surfaceId]);
 
   return (
     <div
       ref={menuRef}
       role="menu"
+      data-dropdown-menu-surface={surfaceId}
       className={`flex flex-col items-stretch rounded-[8px] ${className}`}
       style={{
         position: 'absolute',
@@ -208,6 +215,7 @@ export default function DropdownMenu({ items = [], onClose, width = '178px', sty
           onClose={onClose}
           openSubmenuKey={openSubmenuKey}
           onOpenSubmenu={setOpenSubmenuKey}
+          surfaceId={surfaceId}
         />
       ))}
     </div>

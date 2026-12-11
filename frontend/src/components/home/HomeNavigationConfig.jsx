@@ -13,7 +13,7 @@ const ICON_STYLE = { flexShrink: '0' };
 const NAV_ITEMS = [
   {
     key: 'home',
-    label: '首页A',
+    label: '首页',
     icon: (
       <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" style={{ ...ICON_STYLE, width: '18px', height: '18px', display: 'inline-block', overflow: 'visible', transform: 'translateY(1px)' }}>
         <path transform="matrix(1 0 0 1 2 1)" d="M0.000 6.324C0.000 6.324 0.000 14.000 0.000 14.000C0.000 14.530 0.211 15.039 0.586 15.414C0.961 15.789 1.470 16.000 2.000 16.000C2.000 16.000 12.000 16.000 12.000 16.000C13.105 16.000 14.000 15.105 14.000 14.000C14.000 14.000 14.000 6.324 14.000 6.324C14.000 5.700 13.709 5.111 13.212 4.733C13.212 4.733 8.212 0.923 8.212 0.923C7.496 0.378 6.504 0.378 5.788 0.923C5.788 0.923 0.788 4.733 0.788 4.733C0.291 5.111 0.000 5.700 0.000 6.324Z" vectorEffect="non-scaling-stroke" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -21,7 +21,6 @@ const NAV_ITEMS = [
       </svg>
     ),
   },
-  { key: 'home-b', label: '首页B', icon: null },
   {
     key: 'create',
     label: '创作',
@@ -60,7 +59,7 @@ const NAV_ITEMS = [
       </svg>
     ),
   },
-].map((item, index, items) => item.key === 'home-b' ? { ...item, icon: items[0].icon } : item)
+]
   .filter((item) => item.key !== 'canvas' || SHOW_CANVAS_ENTRIES);
 
 const BOTTOM_NAV_ITEMS = [
@@ -118,6 +117,5 @@ const BOTTOM_NAV_ITEMS = [
     ),
   },
 ];
-const BG_VIDEOS = ["/video/bg-video-01.webm", "/video/bg-video-02.webm", "/video/bg-video-03.webm", "/video/bg-video-04.webm", "/video/bg-video-05.webm", "/video/bg-video-06.webm", "/video/bg-video-07.webm", "/video/bg-video-08.webm"];
 
-export { NAV_ITEMS, BOTTOM_NAV_ITEMS, BG_VIDEOS };
+export { NAV_ITEMS, BOTTOM_NAV_ITEMS };

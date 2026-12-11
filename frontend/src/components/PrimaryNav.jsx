@@ -70,10 +70,10 @@ export default function PrimaryNav({ items, activeKey = null, onChange, variant 
     if (!container || !indicator || !target) return;
     const c = container.getBoundingClientRect();
     const t = target.getBoundingClientRect();
-    indicator.style.top = `${t.top - c.top - (isVertical ? 1 : 0)}px`;
-    indicator.style.left = `${t.left - c.left}px`;
-    indicator.style.width = `${t.width}px`;
-    indicator.style.height = `${t.height + (isVertical ? 2 : 0)}px`;
+    indicator.style.top = `${t.top - c.top - (isVertical ? 3 : 0)}px`;
+    indicator.style.left = `${t.left - c.left - (isVertical ? 2 : 0)}px`;
+    indicator.style.width = `${t.width + (isVertical ? 4 : 0)}px`;
+    indicator.style.height = `${t.height + (isVertical ? 6 : 0)}px`;
     indicator.style.opacity = '1';
   }, [activeKey, isCompact, isVertical, items]);
 

@@ -7,16 +7,20 @@ import { showGlobalToast } from '../../stores/toastStore';
 export default function HomeVideoComposer({ ownerId, isLoggedIn, onLoginClick, onSubmit, apiConfigured, onConfigureApi }) {
   const [sessionKey] = useState(() => 'temporary:home:' + crypto.randomUUID());
   const [genType, setGenType] = useState('video');
+  const [dubbingParamsExpanded, setDubbingParamsExpanded] = useState(false);
   return (
-    <section aria-label="视频创作" className="relative z-[2] mx-auto w-full max-w-[848px] px-[24px]">
+    <section aria-label="视频创作" className="relative z-[2] mx-auto w-full max-w-[888px] px-[24px]">
       <CreationScopedComposer ownerId={ownerId ?? ('home-guest:' + sessionKey)} sessionKey={sessionKey} genType={genType}
+        dubbingCharacterCountInActions
+        dubbingParamsExpanded={dubbingParamsExpanded}
+        onDubbingParamsExpandedChange={setDubbingParamsExpanded}
         previewModels={!isLoggedIn || !apiConfigured ? HOME_PREVIEW_MODELS : null} preserveGuestDraft
         onBeforeGenerate={() => {
           if (!isLoggedIn) { onLoginClick(); return false; }
           if (!apiConfigured) { onConfigureApi(); return false; }
           return true;
         }}
-        requirePrompt alwaysBrightSend width="100%" onGenTypeChange={setGenType} showToast={showGlobalToast} submissionMode
+        requirePrompt width="100%" onGenTypeChange={setGenType} showToast={showGlobalToast} submissionMode
         onGenerate={(payload) => {
           if (!isLoggedIn) { onLoginClick(); return; }
           onSubmit({ id: crypto.randomUUID(), ownerId, sessionKey, payload });

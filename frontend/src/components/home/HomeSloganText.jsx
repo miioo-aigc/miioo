@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-const SLOGAN_LINES = ['无订阅费用', '一键配置API，开启漫剧创作之旅'];
+const SLOGAN_LINES = ['无订阅费用', '一键配置API，让想象在这里发生'];
 const SOFT_BLUR_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SOFT_BLUR_DURATION = 900;
 const SOFT_BLUR_STAGGER = 25;
@@ -51,8 +51,8 @@ function HomeSloganText({ inFlow = false }) {
       opacity: 0.7,
       fontFamily: '"Source Sans 3",system-ui,sans-serif',
       fontWeight: 200,
-      fontSize: '52px',
-      lineHeight: '64px',
+      fontSize: '36px',
+      lineHeight: '45px',
       whiteSpace: 'nowrap',
     },
     {
@@ -60,8 +60,8 @@ function HomeSloganText({ inFlow = false }) {
       opacity: 0.7,
       fontFamily: '"Source Sans 3",system-ui,sans-serif',
       fontWeight: 200,
-      fontSize: '52px',
-      lineHeight: '64px',
+      fontSize: '36px',
+      lineHeight: '45px',
       whiteSpace: 'nowrap',
     },
   ];

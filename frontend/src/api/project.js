@@ -37,6 +37,16 @@ export async function apiGetProjects({ search, limit, offset } = {}) {
   );
 }
 
+/** Homepage activity includes successful generation in both canvas and storyboard projects. */
+export async function apiGetProjectActivityTasks({ limit = 200, offset = 0 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const res = await authFetch(BASE + '/api/tasks?' + params.toString(), { cache: 'no-store' });
+  if (!res.ok) await throwResponseError(res, '获取项目最近编辑记录失败');
+  const data = await res.json();
+  if (!Array.isArray(data?.list)) throw new Error('项目任务列表响应格式异常');
+  return data;
+}
+
 // 与首页一致：排除画布，保留未填写类型的历史工作流项目。
 // 接口仅支持类型精确匹配，不能用 project_type=video 替代此兼容查询。
 export async function apiGetWorkflowProjects({ isCurrent = () => true } = {}) {

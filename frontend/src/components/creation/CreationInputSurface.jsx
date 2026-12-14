@@ -113,7 +113,7 @@ function CreationInputSurface({ width = '800px', disabled = false, promptDisable
 export default CreationInputSurface;
 
 // 只改变参数可见性，编辑器及生成参数不会随折叠卸载或重置。
-export function CreationDubbingParams({ speed, pitch, volume, onSpeedChange, onPitchChange, onVolumeChange, paramsExpanded, onParamsExpandedChange, promptCharacterCount, effects, onEffectToneChange, onEffectToggle, disabled, hideToggle = false }) {
+export function CreationDubbingParams({ speed, pitch, volume, onSpeedChange, onPitchChange, onVolumeChange, paramsExpanded, onParamsExpandedChange, promptCharacterCount, effects, onEffectToneChange, onEffectToggle, disabled, hideToggle = false, hideCharacterCount = false }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   return (
@@ -147,7 +147,7 @@ export function CreationDubbingParams({ speed, pitch, volume, onSpeedChange, onP
         {paramsExpanded ? '折叠' : '更多参数'}
         <img src={paramsChevron} alt="" width={16} height={16} style={{ flexShrink: 0, transform: paramsExpanded ? 'scaleY(-1)' : undefined, transition: 'transform 0.2s' }} />
       </Button>}
-      {paramsExpanded && (
+      {paramsExpanded && !hideCharacterCount && (
         <>
           <span style={{ alignSelf: 'center', fontFamily: 'var(--composer-font)', fontSize: '12px', lineHeight: '16px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>字数：{promptCharacterCount}/3000</span>
         </>

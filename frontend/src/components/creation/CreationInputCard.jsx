@@ -123,7 +123,7 @@ function restoreDraftFile(file, restoredFiles) {
 function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend = false, onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
   draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, onRegisterAcceptance, resolveDraftReferences,
-  dubbingParamsExpanded = false, onDubbingParamsExpandedChange }) {
+  dubbingParamsExpanded = false, onDubbingParamsExpandedChange, dubbingCharacterCountInActions = false }) {
   // 编辑和提交始终支持富文本；展开状态仅控制展示。
   const dubbingAdvancedEnabled = true;
   const [pendingFrameModeImages, setPendingFrameModeImages] = useState(null);
@@ -1089,6 +1089,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         onDubbingVolumeChange: setDubbingVolume,
         dubbingAdvancedEnabled,
         dubbingParamsExpanded,
+        dubbingCharacterCountInActions,
         onDubbingParamsExpandedChange,
         dubbingEffects,
         onDubbingEffectToneChange: (key, value) => setDubbingEffects((current) => ({ ...current, toneValues: { ...current.toneValues, [key]: value } })),

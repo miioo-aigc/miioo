@@ -58,7 +58,7 @@ export default function VideoResultsPanel({
                 ? { ...item, settled: newSettled }
                 : { ...item, settled: newSettled ? false : item.settled })
             );
-            if (newSettled && video.url) onSettleVideo?.(video.url);
+            if (video.url) onSettleVideo?.(video.url, newSettled, video);
           }}
           onView={() => onViewVideo?.(video, index)}
           onDownload={handleVideoDownload}
@@ -75,7 +75,7 @@ async function handleVideoDownload(videoUrl) {
 }
 
 // 上传 API、资产格式转换和结果写回仍由结果面板负责。
-async function handleVideoUpload(file, { projectId, shotId, onSetGeneratedVideos, onSettleVideo, onShowToast, onCandidateMedia }) {
+async function handleVideoUpload(file, { projectId, shotId, onSetGeneratedVideos, onShowToast, onCandidateMedia }) {
   try {
     const result = await apiUploadStoryboardVideo(projectId, shotId, file);
     const videoUrl = result.video_url || result.videoUrl;
@@ -84,7 +84,7 @@ async function handleVideoUpload(file, { projectId, shotId, onSetGeneratedVideos
       const candidate = { url: normalizedUrl, settled: false, id: result.id || normalizedUrl, asset_id: result.asset_id || result.assetId || null, media_type: 'video', source: 'local-upload' };
       onSetGeneratedVideos?.((prev) => mergeStoryboardMediaItems(prev, [candidate]));
       onCandidateMedia?.(candidate);
-      onSettleVideo?.(normalizedUrl, null);
+
     }
   } catch {
     onShowToast?.('视频上传失败，请重试', 'error');

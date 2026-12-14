@@ -1,14 +1,11 @@
 import { submitStoryboardGeneration, submitFirstStoryboardGeneration, readStoryboardGenerationTask } from './StoryboardGenerationV1.js';
 import { listStoryboardV1, createStoryboardV1, updateStoryboardV1, deleteStoryboardV1, reorderStoryboardV1, copyStoryboardV1, candidatesStoryboardV1, registerStoryboardV1, finalStoryboardV1, deleteCandidateStoryboardV1, uploadStoryboardV1, downloadCandidateStoryboardV1 } from './StoryboardV1Adapter.js';
-import { validateVideoRequestImages } from './VideoReferenceValidation.js';
 const BASE = import.meta.env.VITE_API_BASE_URL;
-import { assertImageReferenceUrls } from './ImageReferences.js';
 
 // 更新记录：2026-08-11 分镜图片/视频生成错误保留后端原始响应，便于定位 5xx；
 //           2026-08-06 创作表单保存同时覆盖主体字段，并与最新 mainRefs 快照串行提交，避免刷新后旧主体恢复。
 
 import { authFetch, authFetchForm } from './request.js';
-import { assertVideoRequestCapabilities } from '../utils/videoModelCapabilities';
 import { invalidate } from '../utils/cache.js';
 import { K } from '../utils/cacheKeys.js';
 import { buildStoryboardSubjectFields, isStoryboardSubjectReference, serializeStoryboardReferenceItem } from '../utils/storyboardDataAdapter.js';
@@ -20,29 +17,6 @@ function invalidateStoryboards(projectId) {
   invalidate(K.storyboardPagePrefix(projectId));
   invalidate(K.storyboardMediaCandidatesPrefix(projectId));
   invalidate(K.projectOverview(projectId));
-}
-
-function normalizeStoryboardImageSize(value) {
-  if (typeof value !== 'string') return value;
-
-  const trimmed = value.trim();
-  if (!trimmed) return value;
-
-  if (/^\d+x\d+$/i.test(trimmed)) return trimmed.toLowerCase();
-  if (/^[234]k$/i.test(trimmed)) return trimmed.toLowerCase();
-
-  const aliasMap = {
-    '1024': '1024x1024',
-    '1536': '1536x1536',
-    '2048': '2k',
-    '3072': '3k',
-    '4096': '4k',
-    '2K': '2k',
-    '3K': '3k',
-    '4K': '4k',
-  };
-
-  return aliasMap[trimmed] || trimmed;
 }
 
 // 分镜列表缓存只服务于首屏文字和结构化字段。媒体候选会单独从
@@ -391,105 +365,12 @@ export async function apiGenerateStoryboardsFromFinalScript(projectId, options =
  const result = await submitFirstStoryboardGeneration(projectId, options); invalidateStoryboards(projectId); return result;
 }
 
-// ── 分镜图片/视频生成 ─────────────────────────────────────────────────────────
-
-export async function apiGenerateStoryboardImage(projectId, storyboardId, params) {
-  assertImageReferenceUrls(params.reference_images);
-  const normalizedSize = normalizeStoryboardImageSize(params?.size || params?.resolution);
-  const payload = {
-    ...params,
-    size: normalizedSize,
-    resolution: normalizedSize,
-  };
-
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/generate-image`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }
-  );
-  if (!res.ok) {
-    let detail = '';
-    let rawBody = '';
-    try {
-      rawBody = await res.text();
-      try {
-        const body = JSON.parse(rawBody);
-        detail = body?.detail || body?.message || '';
-        if (typeof detail === 'object') detail = JSON.stringify(detail);
-      } catch {
-        detail = rawBody || '';
-      }
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    const message = (detail || rawBody || `生成失败（${res.status}）`).slice(0, 500);
-    const err = new Error(message);
-    err.status = res.status;
-    err.rawBody = rawBody || undefined;
-    if (rawBody) console.error('[apiGenerateStoryboardImage] 后端原始响应:', rawBody.slice(0, 2000));
-    throw err;
-  }
-  return unwrapStoryboardTaskResponse(await res.json());
+// 图片/视频生成已迁入ShotMediaGeneration；旧入口不再发送旧后端请求。
+export async function apiGenerateStoryboardImage() {
+  throw new Error('请使用当前分镜生成协调入口，旧生成接口已停止使用');
 }
-
-export async function apiGenerateStoryboardVideo(projectId, storyboardId, params) {
-  await validateVideoRequestImages(params);
-  const hasAudioReference = Boolean(params.reference_audio_url)
-    || (Array.isArray(params.attachments)
-      && params.attachments.some((item) => item?.asset_type === 'audio'));
-  if (params.videoCapabilities || params.supportedGenerationModes) {
-    assertVideoRequestCapabilities({
-      generationMode: params.generate_mode,
-      referenceMode: params.reference_mode,
-      capabilities: params.videoCapabilities || {},
-      supportedGenerationModes: params.supportedGenerationModes || [],
-      isSeedance: Boolean(params.isSeedance),
-      hasAudio: hasAudioReference,
-    });
-  }
-  const {
-    modelName,
-    videoCapabilities,
-    supportedGenerationModes,
-    isSeedance,
-    reference_audios: referenceAudios,
-    ...requestParams
-  } = params;
-  void modelName;
-  void videoCapabilities;
-  void supportedGenerationModes;
-  void isSeedance;
-  void referenceAudios;
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/generate-video`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestParams),
-    }
-  );
-  if (!res.ok) {
-    let detail = '';
-    let rawBody = '';
-    try {
-      rawBody = await res.text();
-      try {
-        const body = JSON.parse(rawBody);
-        detail = body?.detail || body?.message || '';
-        if (typeof detail === 'object') detail = JSON.stringify(detail);
-      } catch {
-        detail = rawBody || '';
-      }
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    const message = (detail || rawBody || `生成失败（${res.status}）`).slice(0, 500);
-    const err = new Error(message);
-    err.status = res.status;
-    err.rawBody = rawBody || undefined;
-    if (rawBody) console.error('[apiGenerateStoryboardVideo] 后端原始响应:', rawBody.slice(0, 2000));
-    throw err;
-  }
-  return res.json();
+export async function apiGenerateStoryboardVideo() {
+  throw new Error('请使用当前分镜生成协调入口，旧生成接口已停止使用');
 }
 
 // ── 分镜文件上传/下载 ─────────────────────────────────────────────────────────

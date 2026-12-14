@@ -4,7 +4,7 @@ import ProjectMediaDetailPanel from '../creation/ProjectMediaDetailPanel';
 import ProjectDetailReferences from '../creation/ProjectDetailReferences';
 
 /** 分镜详情编排：共用详情样式，保留首尾帧和多媒体引用分组。 */
-export default function StoryboardMediaDetailPanel({ video, media, prompt, frameReferenceMode, referenceGroups, parameterEntries = [], createdAt, onDownload, onDelete, onSaveToAsset }) {
+export default function StoryboardMediaDetailPanel({ video, media, prompt, promptContent, frameReferenceMode, referenceGroups, parameterEntries = [], createdAt, onDownload, onDelete, onSaveToAsset }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { subjects = [], references = [], firstFrames = [], lastFrames = [], videos = [], audios = [] } = referenceGroups || {};
   const imageReferences = [...subjects, ...references];
@@ -16,6 +16,7 @@ export default function StoryboardMediaDetailPanel({ video, media, prompt, frame
       video={video}
       onSaveToAsset={onSaveToAsset ? () => onSaveToAsset(media) : undefined}
       prompt={prompt}
+      promptContent={promptContent}
       turn={{ edit_mode: media?.edit_mode, edit_type: media?.edit_type }}
       extraTags={parameterEntries.map(({ label, value }) => label + '：' + value)}
       timestamp={createdAt}

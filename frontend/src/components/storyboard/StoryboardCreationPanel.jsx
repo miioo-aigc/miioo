@@ -18,8 +18,8 @@
 import { useRef, useState } from 'react';
 import AssetPickerModal from '../AssetPickerModal';
 import Checkbox from '../Checkbox';
-import { apiUploadCreationImage } from '../../api/creation';
-import { apiUploadStoryboardVideo } from '../../api/storyboard';
+import { showGlobalToast } from '../../stores/toastStore';
+import { apiUploadStoryboardImage, apiUploadStoryboardVideo } from '../../api/storyboard';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import { ModalCloseBtn } from './StoryboardControls';
 import FileUploadButton from '../ui/FileUploadButton';
@@ -188,11 +188,13 @@ export default function StoryboardCreationPanel({ initialTab = 'image', onTabCha
     try {
       const result = mediaType === 'video'
         ? await apiUploadStoryboardVideo(projectId, storyboardId, file)
-        : await apiUploadCreationImage({ file, category: 'storyboard', project_id: projectId });
+        : await apiUploadStoryboardImage(projectId, storyboardId, file);
       const url = normalizeImageUrl(result?.uploaded_url || result?.uploadedUrl || result?.video_url || result?.videoUrl || result?.url || result?.file_url || '');
-      if (url) await onCandidateMedia?.({ id: result?.id || result?.asset_id || url, url, media_type: mediaType, source: 'local-upload' });
-    } catch {
-      // 具体错误由页面统一提示；上传入口不能阻塞弹窗布局。
+      if (!url || !(result?.asset_id || result?.assetId)) throw new Error('上传候选回执缺少地址或资产编号');
+      const saved = await onCandidateMedia?.({ ...result, asset_id: result.asset_id || result.assetId, url, media_type: mediaType, source: 'local-upload' });
+      if (!saved) throw new Error('候选回显尚未确认，请刷新核对，勿重复上传');
+    } catch (error) {
+      showGlobalToast(error.message || '上传候选失败，请重试', 'error');
     } finally {
       // 占位卡保持到上传与候选保存都结束，避免回显前出现空白。
       setPendingCandidates((prev) => prev.filter((item) => item.id !== placeholderId));

@@ -26,6 +26,7 @@ export default function CreationParamsControls({
   onDubbingPitchChange,
   onDubbingVolumeChange,
   dubbingParamsExpanded = false,
+  dubbingCharacterCountInActions = false,
   onDubbingParamsExpandedChange,
   dubbingPromptCharacterCount = 0,
   dubbingHasTextSelection = false,
@@ -63,8 +64,9 @@ export default function CreationParamsControls({
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: 0, flexWrap: 'wrap', flex: 1, marginRight: '8px' }}>
       {genType === 'dubbing' && dubbingParamsExpanded && (
-        <div style={{ flexBasis: '100%', minWidth: 0, paddingBottom: '4px' }}>
+        <div style={{ flexBasis: '100%', minWidth: 0, paddingBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <CreationDubbingAdvancedToolbar section="actions" onDocumentSelect={onDubbingDocumentSelect} hasTextSelection={dubbingHasTextSelection} onEmotionClick={onDubbingEmotionClick} onPauseClick={onDubbingPauseClick} onInterjectionClick={onDubbingInterjectionClick} disabled={disabled} />
+          {dubbingCharacterCountInActions && <span style={{ fontFamily: 'var(--composer-font)', fontSize: '12px', lineHeight: '16px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>字数：{dubbingPromptCharacterCount}/3000</span>}
         </div>
       )}
       <GenTypeSelector value={genType} onChange={onGenTypeChange} disabled={disabled} />
@@ -88,6 +90,7 @@ export default function CreationParamsControls({
           paramsExpanded={dubbingParamsExpanded}
           onParamsExpandedChange={onDubbingParamsExpandedChange}
           promptCharacterCount={dubbingPromptCharacterCount}
+          hideCharacterCount={dubbingCharacterCountInActions}
           hasTextSelection={dubbingHasTextSelection}
           onEmotionClick={onDubbingEmotionClick}
           onPauseClick={onDubbingPauseClick}

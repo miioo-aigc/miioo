@@ -4989,3 +4989,15 @@ liveMaterials作为兼容门面，MaterialLibraryAdapter投影既有字段，Mat
 
 
 2026-12-14 第11批：StoryboardPage继续仅编排页面状态及动作，v1契约与兼容映射位于api/DramaStoryboards.js及api/StoryboardV1Adapter.js；未新增视觉组件。页面规模暂保留，因分集读取、候选/定稿、缓存和生成恢复集中编排，避免迁移接口时混入无关UI拆分。版本选择恢复无现有入口，未新增。整批完成边界见integration/mio-acceptance-ledger.md。
+
+
+## 2026-12-14 分镜主体提及适配（待手验）
+
+复用参考前端355ca756的SubjectMentionText业务组件与提及纯函数，画面描述按编号显示主体标签并保留编号回写。PanelPromptInput兼容编号token，图片/视频面板显式传项目主体目录；未引入版本入口。
+
+
+## 2026-12-14 分镜生成协调
+
+新增useShotMediaGeneration负责保存后受理、原任务轮询、完整目标批量与离页停止派发；ShotMediaGeneration负责v1契约和候选身份回读。StoryboardPage保留状态回填、候选和定稿编排，不增加UI。配音入口按用户决定不新增。
+
+2026-12-14：CertifiedVideoReferences负责画布认证素材载荷和引用地址，CreationTaskFailureMessage负责中文原因及诊断行格式化；接入原有视频提交和GlobalToast，保留下载与操作链接。详见 docs/canvas-certified-video-2026-12-14.md，待真实生成验收。

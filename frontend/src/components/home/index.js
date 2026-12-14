@@ -11,4 +11,4 @@ export { default as HomeBackground } from './HomeBackground';
 export { default as HomeHeader } from './HomeHeader';
 export { default as HomeNavigationRail } from './HomeNavigationRail';
 
-export { NAV_ITEMS, BOTTOM_NAV_ITEMS, BG_VIDEOS } from './HomeNavigationConfig';
+export { NAV_ITEMS, BOTTOM_NAV_ITEMS } from './HomeNavigationConfig';

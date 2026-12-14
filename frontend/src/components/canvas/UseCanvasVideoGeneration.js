@@ -8,6 +8,7 @@ import { acceptCanvasVideoSubmission, getCanvasGeneratedVideoAsset, applyCanvasV
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 import { validateSeedance20AudioReferences } from '../../utils/SeedanceAudioValidation';
 import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
+import { buildCanvasLiveMaterialPayload } from '../../utils/CertifiedVideoReferences';
 
 export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, creationSessionId, canvasId, projectId) {
   const [requests] = useState(createCanvasTextRequests);
@@ -38,9 +39,10 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
     cancelPendingClicks();
     try {
       systemSetNodes((current) => beginCanvasVideoGeneration(current, plan));
-      const files = plan.sources.filter((source) => source.type !== 'text' && source.asset?.url).map((source) => source.asset);
+      const files = plan.sources.filter((source) => source.type !== 'text').map((source) => source.asset);
+      const liveMaterial = buildCanvasLiveMaterialPayload(files);
       const referenceMaterials = plan.referenceMaterials;
-      const result = await apiGenerateCreation({ genType: 'video', prompt: plan.prompt, model: plan.model, files, referenceMaterials, ...plan.params, project_id: projectId, session_id: creationSessionId }, {
+      const result = await apiGenerateCreation({ genType: 'video', prompt: plan.prompt, model: plan.model, files, referenceMaterials, ...plan.params, liveMaterial, project_id: projectId, session_id: creationSessionId }, {
         signal: controller.signal, onProgress: createCanvasProgressHandler(systemSetNodes, plan.requestId, controller.signal),
         onTaskCreated: (task) => {
           if (controller.signal.aborted) return;
@@ -68,9 +70,11 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        const message = getCanvasGenerationErrorMessage(error);
+        const summary = getCanvasGenerationErrorMessage(error);
+        const message = error.message?.includes('\n') && !error.message.startsWith(summary)
+          ? `${summary}\n${error.message}` : error.message?.includes('\n') ? error.message : summary;
         onRejected?.(message);
-        showGlobalToast(`视频创作失败：${message}`, 'error');
+        showGlobalToast(`视频创作失败\n${message}`, 'error', { duration: message.includes('\n') ? 12000 : 8000 });
         systemSetNodes((current) => recoverCanvasVideoGenerationFailure(current, plan), { record: false });
       }
       controller.abort();

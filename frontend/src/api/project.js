@@ -76,6 +76,15 @@ export async function apiGetProjects({ search, limit, offset = 0, projectType } 
   return Promise.all(sorted.slice(offset, limit == null ? undefined : offset + limit).map(projectView));
 }
 
+export async function apiGetProjectActivityTasks({ limit = 200, offset = 0 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const response = await authFetch(BASE + '/api/tasks?' + params, { cache: 'no-store' });
+  if (!response.ok) await throwResponseError(response, '获取项目最近编辑记录失败');
+  const data = await response.json();
+  if (!Array.isArray(data?.list)) throw new Error('项目任务列表响应格式异常');
+  return data;
+}
+
 // 漫剧域与画布域分离；这里维持工作流选择器所需的数组返回和排序。
 export async function apiGetWorkflowProjects({ isCurrent = () => true } = {}) {
   const projects = new Map();

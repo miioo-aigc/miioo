@@ -1,4 +1,5 @@
 import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
+import useHomeRecentProjects from '../components/home/useHomeRecentProjects';
 /**
  * 2026-12-10 首次启动等待项目列表及详情恢复；模块等待接入统一品牌动画，后续局部加载不变。
  * 第 01 批：Cookie 恢复 restoreAuth、跨标签通知和退出失败反馈；保留页面级认证与任务编排，待用户手验。
@@ -22,7 +23,6 @@ import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
  *   页面业务模块懒加载                                          L147–L153
  *   NAV_ITEMS / BOTTOM_NAV_ITEMS                                  components/home/HomeNavigationConfig.jsx
  *   STEP_TABS / WorkflowStepTabs                                components/home/WorkflowStepTabs.jsx
- *   BG_VIDEOS                                                   components/home/HomeNavigationConfig.jsx
  *
  * ─── 原子 UI 组件 ────────────────────────────────────────────────
  *   HomeSloganText / HomeLogo / HomeBackground / HomeHeader components/home
@@ -41,7 +41,7 @@ import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
  *   export default function Home()                               L259
  *     ├─ [懒加载] 页面业务模块按需加载                             L147–L153
  *     ├─ [状态] 页面导航、模态开关、登录/API 状态、项目及工作流数据   L260–L442
- *     ├─ [函数] showToast / handleVideoEnded / handleLogout          L443 / L500 / L511
+ *     ├─ [函数] showToast / handleLogout          L443 / L500 / L511
  *     │           loadProjectDetails / handleUnlockStep / loadMoreSubjects L576 / L1138 / L1162
  *     │           handleExtractSubjects / handleGenerateStoryboards        L1228 / L1494
  *     │           handleScriptFinalized / handleNavChange / handleBottomNavChange / handleProjectCreated
@@ -146,7 +146,7 @@ import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import PageErrorBoundary from '../components/feedback/PageErrorBoundary';
 import { showGlobalToast } from '../stores/toastStore';
 import { clearCreationDrafts } from '../components/creation/CreationDraftStorage';
-import { BG_VIDEOS, NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../components/home/HomeNavigationConfig';
+import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../components/home/HomeNavigationConfig';
 import {
   MoreOptionsMenu,
   WorkflowHeadbar,
@@ -188,7 +188,7 @@ const PATH_STEPS = Object.fromEntries(Object.entries(STEP_PATHS).map(([step, pat
 function readWorkspaceRoute() {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   if (pathname === '/') return { key: 'home' };
-  if (pathname === '/workspace/home-b') return { key: 'home-b' };
+  if (pathname === '/workspace/home-b') return { key: 'home' };
   if (pathname === '/workspace/project') return { key: 'project' };
   if (pathname === '/workspace/canvas') return { key: 'canvas' };
   const canvasMatch = pathname.match(/^\/workspace\/canvas\/([^/]+)$/);
@@ -213,7 +213,6 @@ function workspacePath({ key, projectId, canvasId, step }) {
   if (key === 'project' && projectId) {
     return `/project/${encodeURIComponent(projectId)}/${STEP_PATHS[step] || STEP_PATHS.script}`;
   }
-  if (key === 'home-b') return '/workspace/home-b';
   if (key === 'project') return '/workspace/project';
   if (key === 'canvas') return '/workspace/canvas';
   if (key === 'canvas-detail' && canvasId) return `/workspace/canvas/${encodeURIComponent(canvasId)}`;
@@ -320,7 +319,7 @@ export default function Home({ onGoToAdmin }) {
     if (initialRoute.key !== 'home') return initialRoute.key;
     // 只有明确保存了非 home 的 activeKey 才恢复，否则默认 home
     const savedKey = localStorage.getItem('miioo_active_key');
-    return ['home-b', 'project', 'canvas', 'create', 'assets'].includes(savedKey) ? savedKey : 'home';
+    return ['project', 'canvas', 'create', 'assets'].includes(savedKey) ? savedKey : 'home';
   });
   const setActiveKey = useCallback((key) => {
     projectRouteRestore.cancel();
@@ -449,6 +448,7 @@ export default function Home({ onGoToAdmin }) {
   // Tracks which non-alwaysEnabled steps have ever had content — once unlocked, stays unlocked
   const [unlockedSteps, setUnlockedSteps] = useState(new Set());
   const [currentUser, setCurrentUser] = useState({});
+  const homeRecentProjects = useHomeRecentProjects({ active: activeKey === 'home' && !canvasRouteId, ownerId: isLoggedIn ? currentUser.id : null });
   useLayoutEffect(() => {
     useCreationStore.getState().setAccount(isLoggedIn ? currentUser.id : null);
   }, [isLoggedIn, currentUser.id]);
@@ -469,8 +469,6 @@ export default function Home({ onGoToAdmin }) {
   // 跨项目异步操作的 pending 结果暂存
   const pendingExtractionsRef = useRef({}); // { projectId: { chars, scenes, props } }
   const currentProjectIdRef = useRef(null);  // 同步跟踪当前项目
-  const bgVideoRef = useRef(null);
-  const currentVideoIndexRef = useRef(0);
   const activeProjectIdForExtraction = activeProject?.id;
   const activeProjectNameForExtraction = activeProject?.name;
   const extractionOwnerId = isLoggedIn ? currentUser.id : null;
@@ -547,17 +545,6 @@ export default function Home({ onGoToAdmin }) {
     window.addEventListener('storage:write-success', handleStorageWrite);
     return () => window.removeEventListener('storage:write-success', handleStorageWrite);
   }, [refreshStorageUsage]);
-
-  // 背景视频循环：播完当前视频后切换到下一个（纯 ref 操作，不触发 React 重渲染）
-  const handleVideoEnded = () => {
-    const next = (currentVideoIndexRef.current + 1) % BG_VIDEOS.length;
-    currentVideoIndexRef.current = next;
-    const video = bgVideoRef.current;
-    if (!video) return;
-    video.src = BG_VIDEOS[next];
-    video.load();
-    if (!document.hidden) video.play().catch(() => {});
-  };
 
   // 统一的退出登录处理函数
   const handleLogout = async () => {
@@ -1934,12 +1921,7 @@ export default function Home({ onGoToAdmin }) {
 
   return (
     <div className="[font-synthesis:none] overflow-clip w-screen h-screen relative bg-neutral-400 antialiased">
-      <HomeBackground
-        isHome={activeKey === 'home'}
-        videoRef={bgVideoRef}
-        videoSrc={BG_VIDEOS[0]}
-        onVideoEnded={handleVideoEnded}
-      />
+      <HomeBackground isHome={activeKey === 'home'} />
 
       <div className="flex flex-col items-start absolute inset-0" style={{ paddingBottom: "0px" }}>
         {/* headbar */}
@@ -2006,8 +1988,14 @@ export default function Home({ onGoToAdmin }) {
             <PageErrorBoundary key={`${activeKey}:${activeProject?.id || 'list'}:${activeStep}`} onRetry={() => {
               if (activeProject?.id) loadProjectDetails(activeProject.id);
             }}>
-            {(activeKey === 'home' || activeKey === 'home-b') && (
-              <HomeComparisonContent variant={activeKey === 'home-b' ? 'b' : 'a'}
+            {activeKey === 'home' && (
+              <HomeComparisonContent recentProjects={homeRecentProjects}
+                onOpenProject={(project) => {
+                  if (!isLoggedIn) { setLoginOpen(true); return; }
+                  if (project.project_type === 'canvas') { void canvasProjects.open(project); return; }
+                  setActiveKey('project');
+                  void loadProjectDetails(project.id);
+                }}
                 apiConfigured={apiConfigured} onConfigureApi={() => setApiConfigOpen(true)}
                 ownerId={isLoggedIn ? currentUser.id : null} isLoggedIn={isLoggedIn}
                 onLoginClick={() => setLoginOpen(true)}

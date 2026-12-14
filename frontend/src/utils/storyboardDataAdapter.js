@@ -699,7 +699,7 @@ export function toBackendStoryboard(shot) {
   ];
   return {
     shot_number: shot.number,
-    content: shot.description || undefined,
+    content: shot.description ?? '',
     shot_type: shot.params?.framing || undefined,
     camera: shot.params?.cameraMotion || undefined,
     camera_angle: shot.params?.angle || undefined,

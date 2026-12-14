@@ -31,11 +31,13 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
       const response = await resolve(canvasId, [], { signal, liveMaterialAssetIds: batch });
       if (!Array.isArray(response?.live_material_items)) throw new Error('虚拟认证素材解析响应缺少素材列表');
       for (const id of batch) {
-        const view = response.live_material_items.find(item => item.live_material_asset_id === id);
+        const view = response.live_material_items.find(item => item.live_material_asset_id === id) || {};
         const status = normalizeCanvasLiveMaterialAvailability(view);
         const url = status.canPreview ? mediaUrl(view.preview_url, normalizeMediaUrl) : undefined;
         const ready = Boolean(url && ['image', 'video'].includes(view.media_type));
         liveViews.set(id, { liveMaterialAssetId: id, availability: ready ? 'ready' : status.mediaAvailability,
+          groupId: view.group_id, groupType: view.group_type,
+          assetRefUrl: status.canGenerate && String(view.asset_ref_url || '').startsWith('asset://') ? view.asset_ref_url : undefined,
           referenceAvailability: status.referenceAvailability, mediaAvailability: ready ? 'ready' : status.mediaAvailability,
           generationAvailability: status.generationAvailability, generationReason: status.generationReason,
           canReference: status.canReference, canPreview: ready, canGenerate: status.canGenerate,

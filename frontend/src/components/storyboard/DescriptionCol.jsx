@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { EditableText as StoryboardEditableText } from './TextEditCol';
+import SubjectMentionText from './SubjectMentionText';
 import { getParamMenuScrollStyle } from './StoryboardParamMenu';
 
 // ─── 参数下拉选择器 ───────────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ function ParamTrigger({ field, label, value, options, isActive, triggerRef, onTo
 
 // ─── 画面描述列 ───────────────────────────────────────────────────────────────
 
-function DescriptionCol({ shot, onChange, durationOptions = [] }) {
+function DescriptionCol({ shot, onChange, durationOptions = [], subjects = [], subjectsById }) {
   const [activeParam, setActiveParam] = useState(null);
   const selectorHoverRef = useRef(false);
   const selectorCloseTimerRef = useRef(null);
@@ -221,7 +221,11 @@ function DescriptionCol({ shot, onChange, durationOptions = [] }) {
       <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.60)', fontFamily: '"Alibaba PuHuiTi 2.0", system-ui, sans-serif', flex: '0 1 auto', height: '20px', display: 'flex', justifyContent: 'flex-start', alignItems: 'center' }}>
         画面描述
       </span>
-      <StoryboardEditableText
+      <SubjectMentionText
+        subjects={subjects}
+        subjectsById={subjectsById}
+        allowMentionPicker
+        plainMentions
         value={shot.description}
         onChange={(v) => onChange({ ...shot, description: v })}
         placeholder="描述画面内容…"

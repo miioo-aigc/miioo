@@ -1,3 +1,4 @@
+import { mergeStoryboardMediaItems } from '../../utils/storyboardMediaDedup';
 /**
  * @file GenerateImagePanel.jsx
  * @structure-index
@@ -99,20 +100,12 @@ export default function GenerateImagePanel({
       const merged = modelList;
       if (merged.length > 0) {
         const first = merged.find(m => m.is_default) || merged[0];
-        const restoredModel = formState?.model && merged.some((item) => item.value === formState.model)
-          ? formState.model
-          : first.value;
-        setModel(restoredModel);
-        const caps = first.capabilities;
-        {
-          const resList = (caps?.supported_resolutions?.length ? caps.supported_resolutions : caps?.supported_sizes) || [];
-          if (resList.length > 0 && !formState?.resolution) setResolution(resList[0]);
-        }
+        // 保留当前可用模型和分辨率，后台刷新不能恢复旧表单值。
+        setModel(previous => merged.some(item => item.value === previous) ? previous : first.value);
       }
 
     });
     return () => { active = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelList, modelsLoading]);
   // 提示词：仅暂存在当前弹窗的本地 state，编辑不回写分镜列表字段。
   // 关闭面板时组件卸载、本地态丢弃，下次打开按 shot 当前字段重新生成初始内容。
@@ -186,6 +179,13 @@ export default function GenerateImagePanel({
     }
     return allRes;
   })();
+
+  // 只在真实能力不再包含当前选项时校正分辨率。
+  useEffect(() => {
+    if (!availableResolutions.length || availableResolutions.includes(resolution)) return;
+    const timer = setTimeout(() => setResolution(availableResolutions[0]), 0);
+    return () => clearTimeout(timer);
+  }, [availableResolutions, resolution]);
 
   const maxRefImages = currentModel?.capabilities?.max_reference_images;
   const refCountText = maxRefImages != null ? `${refImages.length}/${maxRefImages}` : null;
@@ -293,9 +293,10 @@ export default function GenerateImagePanel({
     onSetGeneratedImages((prev) => [{ url: null, settled: false, id: placeholder, refImages: refImagesSnapshot, prompt, model, resolution, created_at: new Date().toISOString().replace('T', ' ').slice(0, 19) }, ...prev]);
     try {
       const result = await onGenerate?.({ model, resolution, prompt, refImages });
-      onSetGeneratedImages((prev) =>
-        prev.map((item) => item.id === placeholder ? { ...item, url: result?.url ?? null, created_at: item.created_at || new Date().toISOString().replace('T', ' ').slice(0, 19) } : item)
-      );
+      onSetGeneratedImages(prev => mergeStoryboardMediaItems(
+        prev.filter(item => item.id !== placeholder),
+        (result?.candidates || []).map(item => ({ ...item, settled: Boolean(item.is_finalized) })),
+      ));
       onShowToast?.('图片生成成功', 'success');
     } catch (err) {
       onSetGeneratedImages((prev) => prev.filter((item) => item.id !== placeholder));
@@ -362,7 +363,7 @@ export default function GenerateImagePanel({
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           {/* 左侧表单 */}
           <div style={{ display: 'flex', flexDirection: 'column', width: embedded ? '457px' : '419px', flexShrink: 0, padding: embedded ? '16px 16px 80px 24px' : '8px 12px 80px 24px', gap: '20px', overflowY: 'auto', boxSizing: 'border-box' }}>
-            <PanelPromptInput value={prompt} onChange={(value) => { setPromptUserEdited(true); setPrompt(value); }} referenceItems={imageReferenceItems} />
+            <PanelPromptInput value={prompt} onChange={(value) => { setPromptUserEdited(true); setPrompt(value); }} referenceItems={[...chars.map(item => ({ ...item, _type: 'char' })), ...scenes.map(item => ({ ...item, _type: 'scene' })), ...props.map(item => ({ ...item, _type: 'prop' })), ...imageReferenceItems]} />
             <ModelReadStatus loading={modelsLoading} error={modelsError} empty={!modelList.length} onRetry={retryModels} />
             <GenerationModelField
               value={modelsLoading ? '加载中...' : (modelList.find(m => m.value === model)?.label || '请选择')}
@@ -431,7 +432,7 @@ export default function GenerateImagePanel({
                       idx === i ? { ...item, settled: newSettled } : { ...item, settled: newSettled ? false : item.settled }
                     )
                   );
-                  if (newSettled && img.url) onSettleImage?.(img.url);
+                  if (img.url) onSettleImage?.(img.url, newSettled, img);
                 }}
                 onDownload={(imageUrl) => {
                   if (!imageUrl) return;

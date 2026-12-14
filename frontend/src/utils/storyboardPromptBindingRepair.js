@@ -91,7 +91,7 @@ export function buildVideoPromptMentions(prompt, subjects) {
 
   const names = [...byName.keys()].sort((a, b) => b.length - a.length);
   if (!prompt || names.length === 0) return [];
-  const pattern = new RegExp(`@(${names.map(escapeRegExp).join('|')})(?![\\u4e00-\\u9fffA-Za-z0-9_])`, 'g');
+  const pattern = new RegExp(`@(${names.map(escapeRegExp).join('|')})(?![A-Za-z0-9_])`, 'g');
   const mentions = [];
   const seen = new Set();
   let match;

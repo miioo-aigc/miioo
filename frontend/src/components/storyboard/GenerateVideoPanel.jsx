@@ -183,31 +183,12 @@ export default function GenerateVideoPanel({
       const merged = videoModels;
       if (merged.length > 0) {
         const first = merged.find(m => m.is_default) || merged[0];
-        const restoredOption = formState?.model && merged.find((item) => item.value === formState.model || item.sourceModelIds?.includes(formState.model));
-        const restoredModel = restoredOption
-          ? restoredOption.value
-          : first.value;
-        setModel(restoredModel);
-        const selectedModel = merged.find((item) => item.value === restoredModel) || first;
-        const caps = selectedModel.capabilities;
-        {
-          const resList = (caps?.supported_resolutions?.length ? caps.supported_resolutions : caps?.supported_sizes) || [];
-          if (resList.length > 0 && !formState?.resolution) setResolution(resList[0]);
-        }
-        {
-          const durList = caps?.supported_durations;
-          if (durList?.length > 0) {
-            const shotDur = shot?.params?.duration;
-            if (!formState?.duration) {
-              setDuration(normalizeDurationValue(shotDur || durList[0]));
-            }
-          }
-        }
+        // 目录刷新仅校正已失效的模型，不重置用户当前仍可用的选择。
+        setModel(previous => merged.find(item => item.value === previous || item.sourceModelIds?.includes(previous))?.value || first.value);
       }
 
     });
     return () => { active = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoModels, modelsLoading]);
   const [sound, setSound] = useState(() => formState?.sound ?? true);
   // 提示词：仅暂存在当前弹窗的本地 state，编辑不回写分镜列表字段。
@@ -356,11 +337,16 @@ export default function GenerateVideoPanel({
     onFormStateChange?.(nextState);
   }, [referenceMode, model, resolution, duration, sound, fullPrompt, framePrompt, formState?.prompt, videoPromptMentions, refSubjects, refImages, refVideos, refAudios, refFirstFrame, refLastFrame, onFormStateChange]);
 
+  // 只有父级时长实际变化才接受外部更新，不能因本地选择变化读回旧props。
+  const lastIncomingDurationRef = useRef(formState?.duration);
   useEffect(() => {
+    if (lastIncomingDurationRef.current === formState?.duration) return;
+    lastIncomingDurationRef.current = formState?.duration;
     const nextDuration = normalizeDurationValue(formState?.duration);
-    if (!formStateHydratedRef.current || !nextDuration || nextDuration === duration) return;
-    setDuration(nextDuration);
-  }, [formState?.duration, duration]);
+    if (!formStateHydratedRef.current || !nextDuration) return;
+    const timer = setTimeout(() => setDuration(nextDuration), 0);
+    return () => clearTimeout(timer);
+  }, [formState?.duration]);
 
   // 表单与素材限制读取当前模式，保留全目录供原有生成路由选择。
   const currentVideoModel = useMemo(() => videoModels.find(m => m.value === model), [model, videoModels]);
@@ -401,7 +387,7 @@ export default function GenerateVideoPanel({
   useEffect(() => {
     const timer = setTimeout(() => {
       if (availableResolutions.length && !availableResolutions.includes(resolution)) setResolution(availableResolutions[0]);
-      if (availableDurations.length && !availableDurations.includes(String(normalizeDurationValue(duration)) + 's')) {
+      if (availableDurations.length && !availableDurations.includes(normalizeDurationValue(duration))) {
         setDuration(normalizeDurationValue(availableDurations[0]));
       }
     }, 0);
@@ -559,24 +545,6 @@ export default function GenerateVideoPanel({
   const handleRefImagesChange = updateReferenceGroup(setRefImages, 'images');
   const handleRefVideosChange = updateReferenceGroup(setRefVideos, 'videos');
   const handleRefAudiosChange = updateReferenceGroup(setRefAudios, 'audios');
-
-  // 模型切换时保留当前分辨率/时长（若新模型支持）
-  useEffect(() => {
-    if (availableResolutions.length > 0) {
-      if (!availableResolutions.includes(resolution)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setResolution(availableResolutions[0]);
-      }
-    }
-    // 时长：保留用户当前选择；仅在当前值为空或不被新模型支持时回退。
-    if (availableDurations.length > 0) {
-      if (!duration) {
-        setDuration(normalizeDurationValue(shot?.params?.duration || availableDurations[0]));
-      }
-    }
-  // 模型切换时才需要重新校正；其余依赖由模型能力计算结果覆盖。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, availableResolutions]);
 
   const videoReferenceItems = useMemo(() => {
     if (referenceMode === VIDEO_REFERENCE_MODES.FRAME) return [];
@@ -762,6 +730,8 @@ export default function GenerateVideoPanel({
       const referenceImages = referenceMedia.map((item) => item.url).filter(Boolean);
       const result = await onGenerate?.({
         model: requestRoute?.modelId || model,
+        refImages, refVideos, refAudios, refSubjects, refFirstFrame, refLastFrame,
+        frame_prompt: framePrompt,
         resolution,
         duration,
         sound,
@@ -785,14 +755,13 @@ export default function GenerateVideoPanel({
         reference_video_url: routeVideos[0]?.url,
         reference_audio_url: routeAudios[0]?.url,
       });
-      onSetGeneratedVideos?.((prev) => mergeStoryboardMediaItems(
-        prev.map((item) => item.id === placeholder
-          ? { ...item, url: result?.url ?? null, created_at: item.created_at || new Date().toISOString().replace('T', ' ').slice(0, 19) }
-          : item),
-        [],
+      onSetGeneratedVideos?.(prev => mergeStoryboardMediaItems(
+        prev.filter(item => item.id !== placeholder),
+        (result?.candidates || []).map(item => ({ ...item, settled: Boolean(item.is_finalized) })),
       ));
       onShowToast?.('视频生成成功', 'success');
     } catch (err) {
+      console.error('[GenerateVideoPanel] 分镜视频生成失败:', err);
       onSetGeneratedVideos?.((prev) => prev.filter((item) => item.id !== placeholder));
       const status = err?.status;
       const msg = err?.message || '';
@@ -803,11 +772,11 @@ export default function GenerateVideoPanel({
       } else if (status === 401 || status === 403) {
         onShowToast?.('登录已过期，请重新登录', 'error');
       } else if (status === 422) {
-        onShowToast?.('生成参数有误，请检查后重试', 'error');
+        onShowToast?.(msg || '生成参数有误，请检查后重试', 'error');
       } else if (status) {
-        onShowToast?.(`生成失败（${status}），请稍后重试`, 'error');
+        onShowToast?.(msg || `生成失败（${status}），请稍后重试`, 'error');
       } else {
-        onShowToast?.('生成失败，请检查网络连接后重试', 'error');
+        onShowToast?.(msg || '生成失败，未取得具体错误，请查看控制台', 'error');
       }
     } finally {
       setLoading(false);
@@ -849,7 +818,7 @@ export default function GenerateVideoPanel({
               ref={promptRef}
               value={referenceMode === VIDEO_REFERENCE_MODES.FRAME ? framePrompt : fullPrompt}
               onChange={handlePromptChange}
-              referenceItems={videoReferenceItems}
+              referenceItems={[...chars.map(item => ({ ...item, _type: 'char' })), ...scenes.map(item => ({ ...item, _type: 'scene' })), ...props.map(item => ({ ...item, _type: 'prop' })), ...videoReferenceItems]}
               plainTextMode={referenceMode === VIDEO_REFERENCE_MODES.FRAME}
             />
 
@@ -982,7 +951,7 @@ export default function GenerateVideoPanel({
             onSetGeneratedVideos?.((prev) =>
               prev.map((item, i) => i === idx ? { ...item, settled: newSettled } : { ...item, settled: newSettled ? false : item.settled })
             );
-            if (newSettled && viewerShot.videoUrl) onSettleVideo?.(viewerShot.videoUrl);
+            if (viewerShot.videoUrl) onSettleVideo?.(viewerShot.videoUrl, newSettled, generatedVideos[idx]);
             // 同步弹窗内的 finalized，保证再次打开状态正确
             setViewerShot((prev) => prev ? { ...prev, finalized: newSettled } : prev);
           }}

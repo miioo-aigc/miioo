@@ -58,6 +58,9 @@ const validationSource = readFileSync(new URL('../src/api/VideoReferenceValidati
   .replace(/^import .*;$/mg, '').replace(/export /g, '').replaceAll('import.meta.env.VITE_API_BASE_URL', "''");
 function validator(fetcher, ImageClass) {
   return runInNewContext(validationSource + '\n({validateVideoRequestImages,collectVideoRequestImages})', {
+    apiListLiveMaterialGroups: async () => (await fetcher('/api/live-materials/groups')).json(),
+    apiListLiveMaterialAssets: async id => (await fetcher('/api/live-materials/groups/' + id + '/assets')).json(),
+    apiGetLiveMaterialAsset: async id => (await fetcher('/api/live-materials/assets/' + id)).json(),
     authFetch: fetcher, normalizeImageUrl: (url) => url,
     AbortController, DOMException, URL, setTimeout, clearTimeout,
     assertVideoReferencePixels: (source, label, options) => assertVideoReferencePixels(source, label, { ...options, ImageClass }),
@@ -108,6 +111,13 @@ test('认证引用查原图，不用小尺寸预览，也不改生成身份', as
     : [{ id: 'a', asset_ref_url: 'asset://a', asset_type: 'image', source_url: '/original', preview_url: '/small' }]), imageClass(8000, 5000));
   await assert.rejects(api.validateVideoRequestImages(data), /超过 3600 万/);
   assert.equal(JSON.stringify(data), original);
+});
+
+test('跨组认证载荷按本地素材编号读原图，不请求 undefined 分组', async () => {
+  const calls = [];
+  const api = validator(async url => { calls.push(url); return Response.json({ id: 'a', asset_type: 'image', source_url: '/original-cross' }); }, imageClass(1, 1));
+  await api.validateVideoRequestImages({ provider_params: { live_material: { asset_ids: ['a'] } } });
+  assert.deepEqual(calls, ['/api/live-materials/assets/a']);
 });
 
 test('真人素材兼容上游编号，音视频跳过，原图缺失不使用预览兜底', async () => {

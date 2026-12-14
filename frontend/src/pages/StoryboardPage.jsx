@@ -1,3 +1,4 @@
+import useShotMediaGeneration from '../hooks/useShotMediaGeneration';
 /**
  * 2026-12-14 当前定位：const loadShotCandidates = L889；const refreshCandidateForShot = L1018；async function handleFinalizeToggle L2179；function copyShot L2455；function addNewShot L2508；export default function L291。
  * 2026-12-14：镜头读写/排序/全候选复制切至v1，保留原UI；版本入口未新增。
@@ -121,28 +122,21 @@ import { ModalCloseBtn } from '../components/storyboard/StoryboardControls';
 import { showGlobalToast } from '../stores/toastStore';
 import StoryboardHeader from '../components/storyboard/StoryboardHeader';
 import { getEpisodeId } from '../components/storyboard/storyboardControlUtils';
-import { apiUploadStoryboardImage, apiUploadStoryboardVideo, apiGenerateStoryboardImage, apiGenerateStoryboardVideo, apiGenerateStoryboardsFromEpisode, apiGenerateStoryboardsFromFinalScript, apiCreateStoryboard, apiCopyStoryboard, apiUpdateStoryboard, apiUpdateStoryboardCreationForm, apiDeleteStoryboard, apiReorderStoryboards, apiGetStoryboards, apiBatchDownloadStoryboardImages, apiBatchDownloadStoryboardVideos, apiGetTask, apiListStoryboardMediaCandidates, apiCreateStoryboardMediaCandidate, apiUpdateStoryboardMediaCandidate, apiDownloadStoryboardMediaCandidate } from '../api/storyboard';
+import { apiUploadStoryboardImage, apiUploadStoryboardVideo, apiGenerateStoryboardsFromEpisode, apiGenerateStoryboardsFromFinalScript, apiCreateStoryboard, apiCopyStoryboard, apiUpdateStoryboard, apiUpdateStoryboardCreationForm, apiDeleteStoryboard, apiReorderStoryboards, apiGetStoryboards, apiBatchDownloadStoryboardImages, apiBatchDownloadStoryboardVideos, apiGetTask, apiListStoryboardMediaCandidates, apiCreateStoryboardMediaCandidate, apiUpdateStoryboardMediaCandidate, apiDownloadStoryboardMediaCandidate, apiDeleteStoryboardMediaCandidate } from '../api/storyboard';
 import { apiGetEpisodes, normalizeEpisodeListResponse, apiUpdateSubject } from '../api/subject';
 import { apiGetProjectVoiceSettings, apiUpdateProjectVoiceSettings } from '../api/project';
 import { apiUploadCreationImage } from '../api/creation';
 import { apiListModels } from '../api/config';
 import { apiGetLiveMaterialPreview } from '../api/liveMaterials';
 import DotsLoading from '../components/DotsLoading';
-import { normalizeImageUrl, toAbsoluteUrl } from '../utils/imageUrl';
+import { normalizeImageUrl } from '../utils/imageUrl';
 import { normalizeStoryboardModelList, normalizeStoryboardDurationOptions } from '../utils/storyboardModelAdapter';
 import { summarizeStoryboardStats } from '../utils/storyboardStats';
 import {
   VIDEO_REFERENCE_MODES,
-  getSeedance20AudioReferenceErrorMessage,
 } from '../utils/videoModelCapabilities';
 import { repairStoryboardPromptBindings } from '../utils/storyboardPromptBindingRepair';
 import {
-  extractStoryboardImageUrl,
-  extractStoryboardVideoUrl,
-  getStoryboardTaskId as getTaskIdFromAdapter,
-  getStoryboardTaskStatus,
-  hasStoryboardImageTaskResult,
-  hasStoryboardVideoTaskResult,
   isStoryboardTaskInProgress,
 } from '../utils/storyboardTaskAdapter';
 
@@ -150,26 +144,6 @@ function areCreationFormStatesEqual(previous, next) {
   if (previous === next) return true;
   if (!previous || !next) return false;
   return JSON.stringify(previous) === JSON.stringify(next);
-}
-
-function getStoryboardTaskId(task) {
-  return getTaskIdFromAdapter(task);
-}
-
-function getStoryboardTaskError(task, fallback) {
-  const detail = task?.detail;
-  const detailMessage = typeof detail === 'string' ? detail : detail?.message || detail?.detail;
-  return task?.status_message
-    || task?.statusMessage
-    || task?.params?.status_message
-    || task?.params?.statusMessage
-    || detailMessage
-    || task?.error?.message
-    || task?.error?.detail
-    || task?.error
-    || task?.message
-    || task?.params?.error
-    || fallback;
 }
 
 function hasBackendStoryboardIds(items) {
@@ -214,11 +188,7 @@ function applySeedancePreviewToShot(shot, assetId, previewUrl, detail = {}) {
 
 import { subscribe, peekCache, invalidate } from '../utils/cache';
 import { K, MEDIUM } from '../utils/cacheKeys';
-import { buildStoryboardRefFromAsset, getUploadedImageId, getUploadedImageUrl, toSafeStoryboardReferenceUrls } from '../utils/storyboardReferenceAdapter';
-import {
-  buildStoryboardVideoReferencePayload,
-  enrichStoryboardVideoReferenceMedia,
-} from '../utils/storyboardVideoRequestAdapter';
+import { buildStoryboardRefFromAsset, getUploadedImageId, getUploadedImageUrl } from '../utils/storyboardReferenceAdapter';
 import { buildStoryboardCandidatePayload, normalizeSavedStoryboardCandidate } from '../utils/storyboardCandidateAdapter';
 import { applyStoryboardFinalization, findFinalizedCandidate } from '../utils/StoryboardFinalization';
 import { areStoryboardMediaSame, mergeStoryboardMediaItems } from '../utils/storyboardMediaDedup';
@@ -232,6 +202,7 @@ import { loadLocalImages, useLocalImageEditStore } from '../stores/LocalImageEdi
 import { accountImageEditScope } from '../utils/CreationEditScope';
 import { enrichMainRefs, isBackendStoryboardId, makeStoryboardShot, normalizeStoryboard, normalizeStoryboardList, setStoryboardSubjectSnapshot, toBackendStoryboard } from '../utils/storyboardDataAdapter';
 import buildStoryboardPrompt from '../utils/buildStoryboardPrompt';
+import { buildDramaSubjectMap } from '../utils/DramaSubjectMentions';
 import { addPendingTask, removePendingTask, getPendingTasks, assertPendingTaskStorageReady } from '../utils/taskPersistence';
 import { createStoryboardGenerationTracker } from '../utils/StoryboardGenerationTracker';
 import { downloadBlob } from '../utils/downloadBlob';
@@ -312,6 +283,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
   ], [chars, scenes, props]);
 
   // 选择器的唯一数据源是剧本分集，不根据当前分镜接口返回结果裁剪列表。
+  const storyboardSubjectsById = useMemo(() => buildDramaSubjectMap(storyboardBindingSubjects), [storyboardBindingSubjects]);
   const [scriptEpisodes, setScriptEpisodes] = useState(() => episodes.length > 0 ? episodes : []);
   const activeEpisodes = scriptEpisodes;
   // 用 peekCache 同步读取缓存，第一次渲染直接呈现旧数据，避免空状态闪烁
@@ -496,6 +468,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
       return begin(...args);
     };
   }, [captureGenerationScope]);
+  const [batchTargetShots, setBatchTargetShots] = useState(null);
   const [showImageModal, setShowImageModal] = useState(false);
   const [showVideoModal, setShowVideoModal] = useState(false);
   const [downloadMode, setDownloadMode] = useState(false);
@@ -1059,14 +1032,6 @@ function hasStoryboardMediaHint(shot = {}) {
     }
   }
 
-  async function saveGeneratedCandidateMedia(shotId, media, taskId, isCurrent = () => true) {
-    const saved = await saveCandidateMedia(shotId, {
-      ...media, metadata: { ...media.metadata, task_id: taskId },
-    }, isCurrent);
-    if (!saved) throw new Error('候选保存尚未确认，已保留任务，请重新进入当前分集恢复查询，请勿重复生成');
-    return saved;
-  }
-
   async function saveExtractedFrame(shot, result) {
     const shotId = shot?.backendId || shot?.id;
     const imageUrl = result?.original_url || result?.originalUrl || result?.image_url || result?.imageUrl;
@@ -1528,291 +1493,52 @@ function hasStoryboardMediaHint(shot = {}) {
     generatedEpisodeIdsRef.current.add(episodeId);
   }, [projectId, storyboardSubjects, loadShotCandidates]);
 
-  const recoverVideoTask = useCallback(async (shotId, url, taskId, isCurrent) => {
-    const normalizedUrl = normalizeImageUrl(url);
-    const { payload } = buildStoryboardCandidatePayload({
-      url: normalizedUrl, mediaType: 'video', metadata: { task_id: taskId },
-    });
-    // 不走吞错的兼容保存分支：候选落盘失败时，恢复 Hook 必须保留任务。
-    const saved = await apiCreateStoryboardMediaCandidate(projectId, shotId, payload);
-    if (!isCurrent()) return;
-    const candidate = normalizeSavedStoryboardCandidate(payload, saved);
-    setCandidateMediaMap((prev) => !isCurrent() ? prev : ({
-      ...prev,
-      [shotId]: mergeStoryboardMediaItems(prev[shotId] || [], [candidate]),
-    }));
-    setGenVideoHistoryMap((prev) => !isCurrent() ? prev : ({
-      ...prev,
-      [shotId]: mergeStoryboardMediaItems(prev[shotId] || [], [{ ...candidate, settled: false }]),
-    }));
+  const applyMediaTaskResults = useCallback(async (shotId, task, type, isCurrent) => {
+    const items = await apiListStoryboardMediaCandidates(projectId, shotId);
+    if (!isCurrent()) return null;
+    const ids = new Set((task.results || []).map(item => item.id));
+    const produced = items.filter(item => ids.has(item.id));
+    if (!produced.length) throw new Error('生成候选尚未完整读回，已保留原任务');
+    setCandidateMediaMap(previous => isCurrent() ? ({ ...previous,
+      [shotId]: applyStoryboardFinalization(mergeStoryboardMediaItems(previous[shotId] || [], items), findFinalizedCandidate(items)),
+    }) : previous);
+    setFinalizedMediaMap(previous => isCurrent() ? ({ ...previous, [shotId]: findFinalizedCandidate(items) }) : previous);
+    const setHistory = type === 'image' ? setGenImageHistoryMap : setGenVideoHistoryMap;
+    setHistory(previous => isCurrent() ? ({ ...previous, [shotId]: mergeStoryboardMediaItems(
+      (previous[shotId] || []).filter(item => !String(item.id).startsWith('pending-')),
+      produced.map(item => ({ ...item, settled: Boolean(item.is_finalized) })),
+    ) }) : previous);
+    return produced[0];
   }, [projectId]);
 
-  const recoverImageTask = useCallback(async (shotId, url, taskId, isCurrent = () => true) => {
-    const normalizedUrl = normalizeImageUrl(url);
-    const { payload } = buildStoryboardCandidatePayload({
-      url: normalizedUrl, mediaType: 'image', metadata: { task_id: taskId },
-    });
-    const saved = await apiCreateStoryboardMediaCandidate(projectId, shotId, payload);
-    if (!isCurrent()) return;
-    const candidate = normalizeSavedStoryboardCandidate(payload, saved);
-    setCandidateMediaMap((prev) => !isCurrent() ? prev : ({
-      ...prev, [shotId]: mergeStoryboardMediaItems(prev[shotId] || [], [candidate]),
-    }));
-    setShots((prev) => !isCurrent() ? prev : prev.map((shot) => shot.id === shotId && !shot.storyboardImage
-      ? { ...shot, storyboardImage: { id: normalizedUrl, url: normalizedUrl, name: 'generated.jpg', type: 'image/jpeg' } }
-      : shot));
-    setGenImageHistoryMap((prev) => {
-      if (!isCurrent()) return prev;
-      const list = prev[shotId] ?? [];
-      return { ...prev, [shotId]: mergeStoryboardMediaItems(list, [{ url: normalizedUrl, settled: false, id: `img-${shotId}-resumed-${taskId}` }]) };
-    });
-  }, [projectId]);
-
+  const { runShotMedia, startBatchGenImages, startBatchGenVideos } = useShotMediaGeneration({
+    projectId, ownerId, episodeId: getEpisodeId(episode), projectRatio,
+    captureGenerationScope, isGenerating: isGenerating || homeIsGenerating,
+    generatingImages, generatingVideos, setGeneratingImages, setGeneratingVideos,
+    showToast, shotsRef, imageFormStateRef, videoFormStateRef,
+    creationFormSaveTimersRef, creationFormSaveQueuesRef, storyboardSaveQueuesRef,
+    beginMediaTask, addPendingCandidate, bindPendingCandidate, removePendingCandidate,
+    applyMediaTaskResults, storyboardSubjects,
+  });
   useStoryboardTaskRecovery({
-    projectId,
-    ownerId,
-    captureGenerationScope,
-    episode,
-    pollTask,
-    showToast,
-    setIsGenerating,
-    setEpisodeGenerationError,
-    beginMediaTask,
-    addPendingCandidate,
-    removePendingCandidate,
-    setGenVideoHistoryMap,
-    setGenImageHistoryMap,
+    projectId, ownerId, captureGenerationScope, episode, pollTask, showToast,
+    setIsGenerating, setEpisodeGenerationError, beginMediaTask, addPendingCandidate, removePendingCandidate,
+    setGenVideoHistoryMap, setGenImageHistoryMap,
     onStoryboardRecovered: recoverStoryboardTask,
-    onVideoRecovered: recoverVideoTask,
-    onImageRecovered: recoverImageTask,
+    onMediaRecovered: applyMediaTaskResults,
   });
 
-  async function startBatchGenImages(params) {
-    if (isGenerating || homeIsGenerating) return;
+  async function openMediaBatchModal(type) {
     const isCurrent = captureGenerationScope();
-    if (!isCurrent()) return;
-    if (generatingImages) return;
-    try { assertPendingTaskStorageReady(projectId, ownerId); }
-    catch (error) { showToast(error.message, 'error'); return; }
-    setGeneratingImages(true);
-    const episodeId = getEpisodeId(episode);
-    const targetShots = params?.only_undrafted
-      ? shots.filter((shot) => !finalizedMediaMap[shot.id] && !shot.storyboardImage && !shot.storyboardVideo)
-      : shots;
-    let successCount = 0;
-    let failCount = 0;
-    let pendingCount = 0;
-    let storageBlocked = false;
-
-    for (const shot of targetShots) {
-      if (!isCurrent()) break;
-      try { assertPendingTaskStorageReady(projectId, ownerId); }
-      catch (error) { storageBlocked = true; showToast(error.message, 'error'); break; }
-      const finish = beginMediaTask('image', shot.id);
-      let taskId = null;
-      let settled = false;
-      const pendingClientId = addPendingCandidate(shot.id, 'image');
-      try {
-        const taskResp = await apiGenerateStoryboardImage(projectId, shot.id, {
-          model: params.model,
-          resolution: params.resolution,
-          prompt: params.prompt,
-          aspect_ratio: projectRatio,
-          reference_images: toSafeStoryboardReferenceUrls(params.refImages),
-        });
-        taskId = getStoryboardTaskId(taskResp);
-        if (!taskId) throw new Error('分镜图生成接口未返回任务 ID');
-        addPendingTask(projectId, { taskId, shotId: shot.id, episodeId, ownerId, type: 'image' });
-        if (!isCurrent()) return;
-        bindPendingCandidate(shot.id, pendingClientId, taskId);
-        const task = await pollTask(taskId, hasStoryboardImageTaskResult, 1000, isCurrent);
-        if (!isCurrent()) return;
-        settled = ['failed', 'cancelled', 'canceled', 'expired', 'error'].includes(getStoryboardTaskStatus(task));
-        if (settled) throw new Error(getStoryboardTaskError(task, '图片生成失败'));
-        if ((getStoryboardTaskStatus(task) === 'completed' || getStoryboardTaskStatus(task) === 'partial') || hasStoryboardImageTaskResult(task)) {
-          const imageUrl = extractStoryboardImageUrl(task);
-          if (imageUrl) {
-            const normalizedUrl = normalizeImageUrl(imageUrl);
-            setShots((prev) => !isCurrent() ? prev : prev.map((s) => s.id === shot.id
-              ? { ...s, storyboardImage: { id: normalizedUrl, url: normalizedUrl, name: 'generated.jpg', type: 'image/jpeg' } }
-              : s
-            ));
-            await saveGeneratedCandidateMedia(shot.id, {
-              id: normalizedUrl,
-              url: normalizedUrl,
-              name: 'generated.jpg',
-              type: 'image/jpeg',
-              media_type: 'image',
-              source: 'ai-generated',
-              prompt: params.prompt,
-              model: params.model,
-              resolution: params.resolution,
-              ratio: projectRatio,
-              referenceImages: toSafeStoryboardReferenceUrls(params.refImages),
-              genParams: {
-                model: params.model,
-                resolution: params.resolution,
-                ratio: projectRatio,
-                reference_images: toSafeStoryboardReferenceUrls(params.refImages),
-              },
-            }, taskId, isCurrent);
-            if (!isCurrent()) return;
-            settled = true;
-            successCount++;
-          } else {
-            failCount++;
-          }
-        } else {
-          failCount++;
-        }
-      } catch (err) {
-        if (!isCurrent()) return;
-        console.error('[StoryboardPage] 生成分镜图失败:', err);
-        failCount++;
-      } finally {
-        if (isCurrent()) {
-          if (taskId && settled) {
-            try { removePendingTask(projectId, taskId, ownerId); }
-            catch (error) { settled = false; showToast(error.message, 'error'); }
-          }
-          if (!taskId || settled) removePendingCandidate(taskId || pendingClientId, shot.id);
-          else beginMediaTask('image', shot.id, taskId);
-          if (taskId && !settled) pendingCount++;
-          finish();
-        }
-      }
-    }
-    if (!isCurrent()) return;
-    setGeneratingImages(false);
-    if (storageBlocked) return;
-    if (pendingCount > 0) {
-      showToast(`图片已保存 ${successCount} 个，${pendingCount} 个结果待确认，已保留任务；请重新进入当前分集查询，请勿重复生成`, 'warning');
-    } else if (failCount > 0) {
-      showToast(`分镜图生成完成，成功 ${successCount} 个，失败 ${failCount} 个`, 'warning');
-    } else {
-      showToast('分镜图生成完成');
-    }
+    try {
+      const all = await apiGetStoryboards(projectId, { episode_id: getEpisodeId(episode) });
+      if (!isCurrent()) return;
+      setBatchTargetShots(normalizeStoryboardList(all, storyboardSubjects, 0, projectId));
+      if (type === 'image') setShowImageModal(true);
+      else setShowVideoModal(true);
+    } catch (error) { if (isCurrent()) showToast(error.message, 'error'); }
   }
 
-  async function startBatchGenVideos(params) {
-    if (isGenerating || homeIsGenerating) return;
-    const isCurrent = captureGenerationScope();
-    if (!isCurrent()) return;
-    if (generatingVideos) return;
-    try { assertPendingTaskStorageReady(projectId, ownerId); }
-    catch (error) { showToast(error.message, 'error'); return; }
-    setGeneratingVideos(true);
-    const episodeId = getEpisodeId(episode);
-    const targetShots = params?.only_undrafted
-      ? shots.filter((shot) => !finalizedMediaMap[shot.id] && !shot.storyboardImage && !shot.storyboardVideo)
-      : shots;
-    let successCount = 0;
-    let failCount = 0;
-    let pendingCount = 0;
-    let storageBlocked = false;
-
-    for (const shot of targetShots) {
-      if (!isCurrent()) break;
-      try { assertPendingTaskStorageReady(projectId, ownerId); }
-      catch (error) { storageBlocked = true; showToast(error.message, 'error'); break; }
-      const finish = beginMediaTask('video', shot.id);
-      let taskId = null;
-      let settled = false;
-      const pendingClientId = addPendingCandidate(shot.id, 'video');
-      try {
-        const durationValue = (() => {
-          if (!params.duration) return undefined;
-          const parsed = parseFloat(params.duration);
-          return isNaN(parsed) ? undefined : parsed;
-        })();
-        const taskResp = await apiGenerateStoryboardVideo(projectId, shot.id, {
-          model: params.model,
-          resolution: params.resolution,
-          duration: durationValue,
-          sound_effect: params.sound,
-          prompt: params.prompt,
-          ratio: projectRatio,
-          reference_images: toSafeStoryboardReferenceUrls(params.refImages),
-        });
-        taskId = getStoryboardTaskId(taskResp);
-        if (!taskId) throw new Error('分镜视频生成接口未返回任务 ID');
-        addPendingTask(projectId, { taskId, shotId: shot.id, episodeId, ownerId, type: 'video' });
-        if (!isCurrent()) return;
-        bindPendingCandidate(shot.id, pendingClientId, taskId);
-        const task = await pollTask(taskId, hasStoryboardVideoTaskResult, 1200, isCurrent);
-        if (!isCurrent()) return;
-        settled = ['failed', 'cancelled', 'canceled', 'expired', 'error'].includes(getStoryboardTaskStatus(task));
-        if (settled) throw new Error(getStoryboardTaskError(task, '视频生成失败'));
-        const videoUrl = extractStoryboardVideoUrl(task);
-        if (videoUrl) {
-          const normalizedUrl = normalizeImageUrl(videoUrl);
-          // 已有实际结果时隐藏占位，但保存失败仍保留持久任务和查询标记。
-          removePendingCandidate(taskId || pendingClientId, shot.id);
-          const updatedVideo = { id: `vid-${shot.id}`, url: normalizedUrl, name: 'generated.mp4', type: 'video/mp4' };
-          setShots((prev) => !isCurrent() ? prev : prev.map((s) => s.id === shot.id
-            ? { ...s, storyboardVideo: updatedVideo }
-            : s
-          ));
-          // 持久化到后端，避免刷新后视频列消失
-          apiUpdateStoryboard(projectId, shot.id, { video_url: normalizedUrl }).catch(console.error);
-          await saveGeneratedCandidateMedia(shot.id, {
-            id: `vid-${shot.id}`,
-            url: normalizedUrl,
-            name: 'generated.mp4',
-            type: 'video/mp4',
-            media_type: 'video',
-            source: 'ai-generated',
-            prompt: params.prompt,
-            model: params.model,
-            resolution: params.resolution,
-            duration: durationValue,
-            ratio: projectRatio,
-            referenceImages: toSafeStoryboardReferenceUrls(params.refImages),
-            genParams: {
-              model: params.model,
-              resolution: params.resolution,
-              duration: durationValue,
-              sound_effect: params.sound,
-              ratio: projectRatio,
-              reference_images: toSafeStoryboardReferenceUrls(params.refImages),
-            },
-          }, taskId, isCurrent);
-          if (!isCurrent()) return;
-          settled = true;
-          successCount++;
-        } else {
-          failCount++;
-        }
-      } catch (err) {
-        if (!isCurrent()) return;
-        console.error('[StoryboardPage] 生成分镜视频失败:', err);
-        failCount++;
-      } finally {
-        if (isCurrent()) {
-          if (taskId && settled) {
-            try { removePendingTask(projectId, taskId, ownerId); }
-            catch (error) { settled = false; showToast(error.message, 'error'); }
-          }
-          if (!taskId || settled) removePendingCandidate(taskId || pendingClientId, shot.id);
-          else beginMediaTask('video', shot.id, taskId);
-          if (taskId && !settled) pendingCount++;
-          finish();
-        }
-      }
-    }
-    if (!isCurrent()) return;
-    setGeneratingVideos(false);
-    if (storageBlocked) return;
-    if (pendingCount > 0) {
-      showToast(`视频已保存 ${successCount} 个，${pendingCount} 个结果待确认，已保留任务；请重新进入当前分集查询，请勿重复生成`, 'warning');
-    } else if (failCount > 0) {
-      showToast(`分镜视频生成完成，成功 ${successCount} 个，失败 ${failCount} 个`, 'warning');
-    } else {
-      showToast('分镜视频生成完成');
-    }
-  }
-
-  /* ── 批量下载模式 ── */
   function enterDownloadMode() {
     setDownloadMode(true);
     setSelectedShotIds(new Set());
@@ -2176,6 +1902,37 @@ function hasStoryboardMediaHint(shot = {}) {
       // 防抖无法约束已发 PATCH 的完成顺序，连续编辑时旧快照不能在最后写回后端。
       enqueueStoryboardSave(id, synchronizedNext);
     }
+  }
+
+  async function deleteMediaCandidate(shot, media) {
+    if (!shot?.id || !isBackendStoryboardId(media?.id)) {
+      showToast('候选编号不完整，请刷新后重试', 'error');
+      return;
+    }
+    if (finalizationPendingRef.current.has(shot.id)) return;
+    const isCurrent = captureGenerationScope();
+    finalizationPendingRef.current.add(shot.id);
+    mediaRequestVersionRef.current.set(shot.id, (mediaRequestVersionRef.current.get(shot.id) || 0) + 1);
+    try {
+      await apiDeleteStoryboardMediaCandidate(projectId, shot.id, media.id);
+      if (!isCurrent()) return;
+      const remove = list => (list || []).filter(item => item.id !== media.id);
+      setCandidateMediaMap(previous => ({ ...previous, [shot.id]: remove(previous[shot.id]) }));
+      setGenImageHistoryMap(previous => ({ ...previous, [shot.id]: remove(previous[shot.id]) }));
+      setGenVideoHistoryMap(previous => ({ ...previous, [shot.id]: remove(previous[shot.id]) }));
+      setTimelinePreviewMedia(null);
+      const items = await apiListStoryboardMediaCandidates(projectId, shot.id);
+      if (!isCurrent()) return;
+      const finalized = findFinalizedCandidate(items);
+      setCandidateMediaMap(previous => ({ ...previous, [shot.id]: items }));
+      setFinalizedMediaMap(previous => ({ ...previous, [shot.id]: finalized }));
+      setShots(previous => previous.map(item => item.id === shot.id ? { ...item,
+        storyboardImage: finalized?.media_type === 'image' ? { ...finalized, type: 'image/jpeg' } : null,
+        storyboardVideo: finalized?.media_type === 'video' ? { ...finalized, type: 'video/mp4' } : null,
+      } : item));
+      showToast('候选已删除', 'success');
+    } catch (error) { if (isCurrent()) showToast(error.message || '删除候选失败，请刷新核对', 'error'); }
+    finally { finalizationPendingRef.current.delete(shot.id); }
   }
 
   async function handleFinalizeToggle(shot, media, requestedFinalized) {
@@ -2613,8 +2370,8 @@ function hasStoryboardMediaHint(shot = {}) {
       selectedCount={selectedShotIds.size}
       generationDisabled={isGenerating || homeIsGenerating || generatingImages || generatingVideos}
       readOnly={isGenerating || homeIsGenerating}
-      onOpenImageModal={() => setShowImageModal(true)}
-      onOpenVideoModal={() => setShowVideoModal(true)}
+      onOpenImageModal={() => openMediaBatchModal('image')}
+      onOpenVideoModal={() => openMediaBatchModal('video')}
       onEnterDownloadMode={enterDownloadMode}
       onSelectAll={toggleSelectAll}
       onDownload={handleDownload}
@@ -2730,6 +2487,8 @@ function hasStoryboardMediaHint(shot = {}) {
               onCopy={() => copyShot(shot.id)}
               onDelete={() => deleteShot(shot.id)}
               chars={chars}
+              subjects={storyboardBindingSubjects}
+              subjectsById={storyboardSubjectsById}
               isDragging={listState.isDragging}
               insertBefore={listState.insertBefore}
               insertAfter={listState.insertAfter}
@@ -2806,8 +2565,8 @@ function hasStoryboardMediaHint(shot = {}) {
     </div>
     {showImageModal && !isGenerating && !homeIsGenerating && (
       <BatchImageModal
-        shots={shots}
-        shotCount={shots.length}
+        shots={batchTargetShots || shots}
+        shotCount={(batchTargetShots || shots).length}
         finalizedMediaMap={finalizedMediaMap}
         onClose={() => setShowImageModal(false)}
         onConfirm={(params) => startBatchGenImages(params)}
@@ -2816,7 +2575,7 @@ function hasStoryboardMediaHint(shot = {}) {
     )}
     {showVideoModal && !isGenerating && !homeIsGenerating && (
       <BatchVideoModal
-        shots={shots}
+        shots={batchTargetShots || shots}
         finalizedMediaMap={finalizedMediaMap}
         onClose={() => setShowVideoModal(false)}
         onConfirm={(params) => startBatchGenVideos(params)}
@@ -2835,6 +2594,7 @@ function hasStoryboardMediaHint(shot = {}) {
     />
     {timelinePreviewMedia ? (
       <StoryboardMediaDetailModal visualMedia
+        subjectsById={storyboardSubjectsById}
         projectId={projectId}
         key={`${timelinePreviewMedia.shot?.id || 'shot'}-${timelinePreviewMedia.media?.id || timelinePreviewMedia.media?.url || 'media'}`}
         shot={timelinePreviewMedia.shot}
@@ -2843,6 +2603,7 @@ function hasStoryboardMediaHint(shot = {}) {
         onClose={() => setTimelinePreviewMedia(null)}
         onFinalizeChange={handleTimelineFinalizeChange}
         onDownload={(media) => downloadCandidateMedia(media, timelinePreviewMedia.shot)}
+        onDelete={media => deleteMediaCandidate(timelinePreviewMedia.shot, media)}
         onFrameSaved={(result) => saveExtractedFrame(timelinePreviewMedia.shot, result)}
       />
     ) : null}
@@ -2885,100 +2646,13 @@ function hasStoryboardMediaHint(shot = {}) {
         }}
         onClose={handleCreationPanelClose}
         onShowToast={showToast}
-       onSettleImage={(imageUrl) => {
-         const n = normalizeImageUrl(imageUrl);
-         const shotId = imagePanel.shot?.id;
-         const target = shots.find((s) => s.id === shotId);
-         const form = imageFormStateMap[shotId] || {};
-         const referenceImages = toSafeStoryboardReferenceUrls(form.refImages);
-         setShots((prev) => prev.map((s) =>
-           s.id === shotId
-             ? { ...s, storyboardImage: { id: n, url: n, name: '分镜图', type: 'image/jpeg' } }
-             : s
-         ));
-         saveCandidateMedia(shotId, {
-           id: n,
-           url: n,
-           name: '分镜图',
-           type: 'image/jpeg',
-           media_type: 'image',
-           source: 'ai-generated',
-           prompt: form.prompt,
-           model: form.model,
-           resolution: form.resolution,
-           ratio: projectRatio,
-           referenceImages,
-           genParams: {
-             model: form.model,
-             resolution: form.resolution,
-             ratio: projectRatio,
-             reference_images: referenceImages,
-           },
-         });
-         if (target) {
-           apiUpdateStoryboard(
-             projectId,
-             shotId,
-             toBackendStoryboard({
-               ...target,
-               storyboardImage: { id: n, url: n, name: '分镜图', type: 'image/jpeg' },
-             }),
-           ).catch(console.error);
-         }
+       onSettleImage={(url, enabled = true, media) => {
+         const shot = imagePanel.shot;
+         const item = media || (candidateMediaMap[shot.id] || []).find(item => item.url === url);
+         if (item) return handleFinalizeToggle(shot, item, enabled);
+         showToast('候选身份尚未就绪，请刷新后重试', 'error');
        }}
-      onGenerate={async (params) => {
-        const isCurrent = captureGenerationScope();
-        if (!isCurrent()) return;
-        assertPendingTaskStorageReady(projectId, ownerId);
-        const shot = imagePanel.shot;
-        let taskId = null;
-        let settled = false;
-        const pendingClientId = addPendingCandidate(shot.id, 'image');
-        const finish = beginMediaTask('image', shot.id);
-        try {
-          const taskResp = await apiGenerateStoryboardImage(projectId, shot.id, { model: params.model, resolution: params.resolution, prompt: params.prompt, aspect_ratio: projectRatio, reference_images: toSafeStoryboardReferenceUrls(params.refImages) });
-          taskId = getStoryboardTaskId(taskResp);
-          if (!taskId) throw new Error('分镜图生成接口未返回任务 ID');
-          addPendingTask(projectId, { taskId, shotId: shot.id, episodeId: getEpisodeId(episode), ownerId, type: 'image' });
-          if (!isCurrent()) return;
-          bindPendingCandidate(shot.id, pendingClientId, taskId);
-          const task = await pollTask(taskId, hasStoryboardImageTaskResult, 1000, isCurrent);
-          if (!isCurrent()) return;
-          settled = ['failed', 'cancelled', 'canceled', 'expired', 'error'].includes(getStoryboardTaskStatus(task));
-          if (settled) throw new Error(getStoryboardTaskError(task, '图片生成失败'));
-          if ((getStoryboardTaskStatus(task) === 'completed' || getStoryboardTaskStatus(task) === 'partial') || hasStoryboardImageTaskResult(task)) {
-             const imageUrl = extractStoryboardImageUrl(task);
-             if (imageUrl) {
-               const normalizedUrl = normalizeImageUrl(imageUrl);
-               setShots((prev) => !isCurrent() ? prev : prev.map((s) => s.id === shot.id && !s.storyboardImage
-                 ? { ...s, storyboardImage: { id: normalizedUrl, url: normalizedUrl, name: 'generated.jpg', type: 'image/jpeg' } }
-                 : s
-               ));
-               await saveGeneratedCandidateMedia(shot.id, { id: normalizedUrl, url: normalizedUrl, name: 'generated.jpg', type: 'image/jpeg', media_type: 'image', source: 'ai-generated', prompt: params.prompt, model: params.model, resolution: params.resolution, ratio: projectRatio, referenceImages: toSafeStoryboardReferenceUrls(params.refImages), genParams: { model: params.model, resolution: params.resolution, ratio: projectRatio, reference_images: toSafeStoryboardReferenceUrls(params.refImages) } }, taskId, isCurrent);
-               if (!isCurrent()) return;
-               settled = true;
-               return { url: normalizedUrl };
-             }
-           }
-           const errMsg = task.error_msg || task.errorMsg || '生成失败，请重试';
-           throw new Error(errMsg);
-         } catch (err) {
-          if (!isCurrent()) return;
-          console.error('[StoryboardPage] 生成分镜图失败:', err);
-          if (taskId && !settled) throw new Error('图片结果或候选保存尚未确认，已保留任务，请重新进入当前分集查询，请勿重复生成', { cause: err });
-          throw err;
-         } finally {
-           if (isCurrent()) {
-           if (taskId && settled) {
-             try { removePendingTask(projectId, taskId, ownerId); }
-             catch (error) { settled = false; showToast(error.message, 'error'); }
-           }
-           if (!taskId || settled) removePendingCandidate(taskId || pendingClientId, shot.id);
-           else beginMediaTask('image', shot.id, taskId);
-           finish();
-           }
-        }
-      }}
+      onGenerate={params => runShotMedia('image', imagePanel.shot, params)}
       />
     )}
     {!isGenerating && !homeIsGenerating && videoPanel && creationPanel?.tab === 'video' && (
@@ -3042,184 +2716,13 @@ function hasStoryboardMediaHint(shot = {}) {
         }}
         onClose={handleCreationPanelClose}
         onShowToast={showToast}
-        onSettleVideo={(videoUrl) => {
-          const n = normalizeImageUrl(videoUrl);
-          const shotId = videoPanel.shot.id;
-          const form = videoFormStateMap[shotId] || {};
-          const referenceMode = form.referenceMode || form.tab;
-          const referenceImages = referenceMode !== 'frame' && form.refImages?.length
-            ? toSafeStoryboardReferenceUrls(form.refImages)
-            : undefined;
-          const durationValue = form.duration == null || form.duration === ''
-            ? undefined
-            : Number.parseFloat(form.duration);
-          setShots((prev) => {
-            const updated = prev.map((s) => s.id === shotId
-              ? { ...s, storyboardVideo: { id: n, url: n, name: 'generated.mp4', type: 'video/mp4' } }
-              : s
-            );
-            return updated;
-          });
-          saveCandidateMedia(shotId, {
-            id: n,
-            url: n,
-            name: 'generated.mp4',
-            type: 'video/mp4',
-            media_type: 'video',
-            source: 'ai-generated',
-            prompt: form.prompt,
-            model: form.model,
-            resolution: form.resolution,
-            duration: Number.isNaN(durationValue) ? undefined : durationValue,
-            ratio: projectRatio,
-            referenceImages,
-            genParams: {
-              model: form.model,
-              resolution: form.resolution,
-              duration: Number.isNaN(durationValue) ? undefined : durationValue,
-              sound_effect: form.sound,
-              ratio: projectRatio,
-              reference_images: referenceImages,
-              first_frame_url: form.refFirstFrame?.url,
-              last_frame_url: form.refLastFrame?.url,
-              reference_video_url: form.refVideos?.[0]?.url,
-              reference_audio_url: form.refAudios?.[0]?.url,
-            },
-          });
-          // API 调用放在 setShots 外面，避免在 state updater 内产生副作用
-          apiUpdateStoryboard(projectId, shotId, { video_url: n })
-            .then((res) => console.log('[onSettleVideo] video_url 保存成功，后端返回:', JSON.stringify(res)))
-            .catch((err) => console.error('[onSettleVideo] video_url 保存失败', err));
+        onSettleVideo={(url, enabled = true, media) => {
+          const shot = videoPanel.shot;
+          const item = media || (candidateMediaMap[shot.id] || []).find(item => item.url === url);
+          if (item) return handleFinalizeToggle(shot, item, enabled);
+          showToast('候选身份尚未就绪，请刷新后重试', 'error');
         }}
-         onGenerate={async (params) => {
-         const isCurrent = captureGenerationScope();
-         if (!isCurrent()) return;
-         assertPendingTaskStorageReady(projectId, ownerId);
-         const shot = videoPanel.shot;
-         let taskId = null;
-         let settled = false;
-         const pendingClientId = addPendingCandidate(shot.id, 'video');
-         const finish = beginMediaTask('video', shot.id);
-         try {
-           // 解析时长：将"Ns"格式转为数字
-           const durationValue = (() => {
-              if (!params.duration) return undefined;
-              const parsed = parseFloat(params.duration);
-              return isNaN(parsed) ? undefined : parsed;
-            })();
-            const isFrameReference = params.uiReferenceMode === 'frame';
-            const referenceAudios = isFrameReference ? [] : (params.reference_audios || []);
-            const referencePayload = isFrameReference
-              ? {}
-              : buildStoryboardVideoReferencePayload(
-                enrichStoryboardVideoReferenceMedia(
-                  params.reference_media || params.refImages || [],
-                  videoFormStateRef.current[shot.id]?.refSubjects
-                    || shot.creationForm?.video?.refSubjects,
-                  shot.mainRefs,
-                ),
-                referenceAudios,
-              );
-            const taskResp = await apiGenerateStoryboardVideo(projectId, shot.id, {
-                model: params.model,
-                resolution: params.resolution,
-                duration: durationValue,
-                sound_effect: params.sound,
-                prompt: params.prompt,
-                ratio: projectRatio,
-                ...referencePayload,
-                ...(isFrameReference ? {
-                  first_frame_url: toAbsoluteUrl(params.first_frame_url),
-                  last_frame_url: toAbsoluteUrl(params.last_frame_url),
-                  first_frame_asset_id: params.first_frame_asset_id,
-                  last_frame_asset_id: params.last_frame_asset_id,
-                } : {}),
-                generate_mode: params.generate_mode,
-                reference_mode: params.reference_mode,
-                modelName: params.modelName,
-                videoCapabilities: params.videoCapabilities,
-                supportedGenerationModes: params.supportedGenerationModes,
-                isSeedance: params.isSeedance,
-                reference_video_url: isFrameReference ? undefined : toAbsoluteUrl(params.reference_video_url),
-                // 完整音频数组已随 attachments 提交；单值字段只保留第一段以兼容旧后端口径。
-                reference_audio_url: isFrameReference
-                  ? undefined
-                  : toAbsoluteUrl(referenceAudios[0]?.url || params.reference_audio_url),
-              });
-            const savedReferenceImages = referencePayload.reference_images;
-            taskId = getStoryboardTaskId(taskResp);
-            if (!taskId) throw new Error('分镜视频生成接口未返回任务 ID');
-            addPendingTask(projectId, { taskId, shotId: shot.id, episodeId: getEpisodeId(episode), ownerId, type: 'video' });
-            if (!isCurrent()) return;
-            bindPendingCandidate(shot.id, pendingClientId, taskId);
-          const task = await pollTask(taskId, hasStoryboardVideoTaskResult, 1200, isCurrent);
-            if (!isCurrent()) return;
-            settled = ['failed', 'cancelled', 'canceled', 'expired', 'error'].includes(getStoryboardTaskStatus(task));
-            if (settled) throw new Error(getStoryboardTaskError(task, '视频生成失败'));
-            const videoUrl = extractStoryboardVideoUrl(task);
-            if (videoUrl) {
-              const normalizedUrl = normalizeImageUrl(videoUrl);
-              removePendingCandidate(taskId || pendingClientId, shot.id);
-              // 将参考素材信息一并存入 shot，供查看弹窗展示
-              const refInfo = {
-                referenceImages: savedReferenceImages,
-                firstFrameUrl: params.first_frame_url || undefined,
-                lastFrameUrl: params.last_frame_url || undefined,
-                referenceVideoUrl: params.reference_video_url || undefined,
-                referenceAudioUrl: referenceAudios[0]?.url || params.reference_audio_url || undefined,
-                referenceAudioUrls: referenceAudios.length > 1
-                  ? referenceAudios.map((item) => item.url).filter(Boolean)
-                  : undefined,
-              };
-              const currentShot = shotsRef.current.find((s) => s.id === shot.id);
-              if (currentShot && !currentShot.storyboardVideo) {
-                apiUpdateStoryboard(projectId, shot.id, { video_url: normalizedUrl }).catch(console.error);
-              }
-              setShots((prev) => {
-                if (!isCurrent()) return prev;
-                const updated = prev.map((s) => s.id === shot.id && !s.storyboardVideo
-                  ? { ...s, storyboardVideo: { id: `vid-${shot.id}`, url: normalizedUrl, name: 'generated.mp4', type: 'video/mp4' }, ...refInfo }
-                  : s
-                );
-                return updated;
-              });
-              await saveGeneratedCandidateMedia(shot.id, { id: `vid-${shot.id}`, url: normalizedUrl, name: 'generated.mp4', type: 'video/mp4', media_type: 'video', source: 'ai-generated', prompt: params.prompt, model: params.model, resolution: params.resolution, duration: durationValue, ratio: projectRatio, referenceImages: savedReferenceImages, genParams: { model: params.model, resolution: params.resolution, duration: durationValue, sound_effect: params.sound, ratio: projectRatio, generate_mode: params.generate_mode, reference_mode: params.reference_mode, reference_images: savedReferenceImages, first_frame_url: params.first_frame_url, last_frame_url: params.last_frame_url, reference_video_url: isFrameReference ? undefined : params.reference_video_url, reference_audio_url: isFrameReference ? undefined : (referenceAudios[0]?.url || params.reference_audio_url), reference_audio_urls: referenceAudios.length > 1 ? referenceAudios.map((item) => item.url).filter(Boolean) : undefined } }, taskId, isCurrent);
-              if (!isCurrent()) return;
-              settled = true;
-              return { url: normalizedUrl };
-            }
-            // 终态但没有视频 — 发送 toast 提示失败
-            const failStatuses = ['failed', 'cancelled', 'canceled', 'expired', 'error'];
-            if (failStatuses.includes(getStoryboardTaskStatus(task)) || (!task.result && !task.results?.length)) {
-              const errMsg = task.error_msg || task.errorMsg
-              || (Array.isArray(task.results) && task.results[0]?.error)
-              || (getStoryboardTaskStatus(task) ? `任务状态: ${getStoryboardTaskStatus(task)}` : '');
-              throw Object.assign(new Error(errMsg || '视频生成失败'), { status: getStoryboardTaskStatus(task) });
-            }
-            const errMsg = task.error_msg || task.errorMsg || '生成失败，请重试';
-           throw new Error(errMsg);
-          } catch (err) {
-           if (!isCurrent()) return;
-           console.error('[StoryboardPage] 生成分镜视频失败:', err);
-           if (taskId && !settled) throw new Error('视频结果或候选保存尚未确认，已保留任务，请重新进入当前分集查询，请勿重复生成', { cause: err });
-           const friendlyMessage = getSeedance20AudioReferenceErrorMessage(
-             err?.rawMessage || err?.message || '',
-           );
-           throw friendlyMessage
-             ? Object.assign(new Error(friendlyMessage), { rawMessage: err?.rawMessage })
-             : err;
-          } finally {
-           if (isCurrent()) {
-           if (taskId && settled) {
-             try { removePendingTask(projectId, taskId, ownerId); }
-             catch (error) { settled = false; showToast(error.message, 'error'); }
-           }
-           if (!taskId || settled) removePendingCandidate(taskId || pendingClientId, shot.id);
-           else beginMediaTask('video', shot.id, taskId);
-           finish();
-           }
-         }
-       }}
+         onGenerate={params => runShotMedia('video', videoPanel.shot, params)}
       />
     )}
       </StoryboardCreationPanel>

@@ -12,7 +12,7 @@ import { VideoEditContext } from '../video-edit/VideoEditContext';
 import { SHOW_MULTI_ANGLE_ENTRIES } from '../../config/MultiAngleEntryVisibility';
 
 /** 项目媒体详情展示层；定稿、引用与编辑结果归属由调用方维护。 */
-export default function ProjectMediaDetailPanel({ children, references, prompt, turn = {}, extraTags = [], timestamp, video = false, showTools = true, onDownload, onDelete, onSaveToAsset }) {
+export default function ProjectMediaDetailPanel({ children, references, prompt, promptContent, turn = {}, extraTags = [], timestamp, video = false, showTools = true, onDownload, onDelete, onSaveToAsset }) {
   const imageEdit = useContext(ImageEditContext);
   const videoEdit = useContext(VideoEditContext);
   const tools = video ? ['智能超清', '去字幕', '选帧', '剪辑'] : [
@@ -29,7 +29,7 @@ export default function ProjectMediaDetailPanel({ children, references, prompt, 
     <CreationDetailScrollArea>
       {children && <div className="flex flex-col gap-[5.6px] px-[20px] pt-[12px] text-white/80">{children}</div>}
       {references}
-      {prompt && <section className="flex flex-col gap-[5.6px] px-[20px] py-[8px]"><CopyPromptButton label="提示词" prompt={prompt} size={32} iconSize={16} /><p className="m-0 whitespace-pre-wrap break-words text-white/80" style={{ fontSize: '14px', lineHeight: '24px' }}>{prompt}</p></section>}
+      {prompt && <section className="flex flex-col gap-[5.6px] px-[20px] py-[8px]"><CopyPromptButton label="提示词" prompt={prompt} size={32} iconSize={16} /><p className="m-0 whitespace-pre-wrap break-words text-white/80" style={{ fontSize: '14px', lineHeight: '24px' }}>{promptContent ?? prompt}</p></section>}
       <div className="px-[20px] py-[12px]"><CreationConversationPromptTags turn={turn} detail extraTags={extraTags} timestamp={timestamp} /></div>
     </CreationDetailScrollArea>
     {showTools && <div className="grid shrink-0 grid-cols-4 gap-[8px] px-[20px] py-[16px]">{tools.map((label) => <button key={label} type="button" aria-label={label} title={label} onClick={() => (video ? videoEdit : imageEdit)?.(label)} className="flex aspect-square min-w-0 cursor-pointer flex-col items-center justify-center gap-[8px] rounded-[6px] border-0 bg-white-5 px-[8px] py-[12px] text-white/80 hover:bg-white/[0.08]"><CreationDetailEditIcon label={label} /><span className="max-w-full truncate" style={{ fontSize: '14px', lineHeight: '16px' }}>{label}</span></button>)}</div>}

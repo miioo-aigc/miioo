@@ -58,6 +58,7 @@ export default function ReferenceMentionDropdown({ referenceItems = [], query, o
   return createPortal(
     <div
       ref={ref}
+      data-storyboard-overlay="true"
       style={{
         position: 'fixed',
         top: pos.top,
@@ -101,7 +102,7 @@ export default function ReferenceMentionDropdown({ referenceItems = [], query, o
           key={`${item._type}-${item.id}`}
           onMouseDown={(e) => {
             e.preventDefault();
-            onSelect(item.name, item._type);
+            onSelect(item.name, item._type, item);
           }}
           style={{
             padding: '7px 12px',

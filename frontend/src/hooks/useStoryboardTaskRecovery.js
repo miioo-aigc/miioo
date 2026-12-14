@@ -1,13 +1,11 @@
+import { readShotMediaGeneration, recoverShotMediaSubmission } from '../api/ShotMediaGeneration';
+import { addPendingTask } from '../utils/taskPersistence';
 import { useEffect, useRef } from 'react';
 import { apiGetTask } from '../api/storyboard';
 import { getEpisodeId } from '../components/storyboard/storyboardControlUtils';
 import {
-  extractStoryboardImageUrl,
-  extractStoryboardVideoUrl,
   getStoryboardTaskStatus,
   getStoryboardTaskErrorMessage,
-  hasStoryboardImageTaskResult,
-  hasStoryboardVideoTaskResult,
   isStoryboardTaskInProgress,
 } from '../utils/storyboardTaskAdapter';
 import { getPendingTasks, removePendingTask } from '../utils/taskPersistence';
@@ -33,8 +31,7 @@ export default function useStoryboardTaskRecovery({
   setGenVideoHistoryMap,
   setGenImageHistoryMap,
   onStoryboardRecovered,
-  onVideoRecovered,
-  onImageRecovered,
+  onMediaRecovered,
 }) {
   const episodeId = typeof episode === 'string' ? null : getEpisodeId(episode);
   const callbacksRef = useRef({});
@@ -50,8 +47,7 @@ export default function useStoryboardTaskRecovery({
       setGenVideoHistoryMap,
       setGenImageHistoryMap,
       onStoryboardRecovered,
-      onVideoRecovered,
-      onImageRecovered,
+      onMediaRecovered,
     };
   }, [
     pollTask,
@@ -64,8 +60,7 @@ export default function useStoryboardTaskRecovery({
     setGenVideoHistoryMap,
     setGenImageHistoryMap,
     onStoryboardRecovered,
-    onVideoRecovered,
-    onImageRecovered,
+    onMediaRecovered,
   ]);
 
   useEffect(() => {
@@ -140,87 +135,41 @@ export default function useStoryboardTaskRecovery({
       }
     };
 
-    const resumeVideo = async (task) => {
-      let settled = false;
-      const finish = callbacks.beginMediaTask('video', task.shotId, task.taskId);
-      callbacksRef.current.addPendingCandidate(task.shotId, 'video', task.taskId, `pending-${task.taskId}`);
-      callbacksRef.current.setGenVideoHistoryMap((prev) => isCurrent() ? ({
-        ...prev,
-        [task.shotId]: [
-          ...(prev[task.shotId] ?? []).filter((item) => item.id !== `pending-resume-${task.taskId}`),
-          { url: null, settled: false, id: `pending-resume-${task.taskId}` },
-        ],
-      }) : prev);
+    const resumeMedia = async (original) => {
+      let task = original; let settled = false;
+      const finish = callbacks.beginMediaTask(task.type, task.shotId, task.taskId);
       try {
-        const current = await apiGetTask(task.taskId);
-        if (!isCurrent()) return;
-        const finalTask = isStoryboardTaskInProgress(current)
-          ? await callbacks.pollTask(task.taskId, hasStoryboardVideoTaskResult, 1200, isCurrent)
-          : current;
-        if (!isCurrent()) return;
-        if (isFailedTask(finalTask)) {
-          settled = true;
-          throw new Error(getStoryboardTaskErrorMessage(finalTask) || '视频生成失败');
+        if (task.submissionUnknown) {
+          const accepted = await recoverShotMediaSubmission(projectId, episodeId, task.shotId, task.type, raw => {
+            addPendingTask(projectId, { ...task, taskId: raw.id, submissionUnknown: false });
+            removePendingTask(projectId, task.taskId, ownerId);
+          }, task.taskId.startsWith("submission-") ? task.taskId : undefined);
+          if (!accepted) throw new Error('原提交缺少可恢复身份，请保留记录并核对原请求');
+          if (!isCurrent()) return;
+          const taskId = accepted.task_id || accepted.id;
+          addPendingTask(projectId, { ...task, taskId, submissionUnknown: false });
+          removePendingTask(projectId, task.taskId, ownerId);
+          task = { ...task, taskId, submissionUnknown: false };
         }
-        if (getStoryboardTaskStatus(finalTask) === 'completed' || hasStoryboardVideoTaskResult(finalTask)) {
-          const url = extractStoryboardVideoUrl(finalTask);
-          if (url) {
-            await callbacks.onVideoRecovered(task.shotId, url, task.taskId, isCurrent);
-            if (!isCurrent()) return;
+        callbacks.addPendingCandidate(task.shotId, task.type, task.taskId);
+        for (let attempt = 0; attempt < 1200; attempt++) {
+          if (attempt) await new Promise(resolve => setTimeout(resolve, 3000));
+          if (!isCurrent()) return;
+          const current = await readShotMediaGeneration(projectId, task.taskId, task.shotId, task.type);
+          if (!isCurrent()) return;
+          if (current.results.length) await callbacks.onMediaRecovered(task.shotId, current, task.type, isCurrent);
+          if (['completed','failed'].includes(current.status)) {
             settled = true;
+            if (current.status === 'failed') throw new Error(current.error || '生成失败，成功结果保留');
+            break;
           }
+          if (current.status === 'unknown') throw new Error('生成结果尚未确认，请保留原任务');
         }
-        if (!settled) throw new Error('任务结果尚未确认');
-      } catch (error) {
-        if (!isCurrent()) return;
-        console.error('[StoryboardPage] 恢复视频任务失败:', task.taskId, error);
-        callbacks.showToast(settled ? error.message : '视频任务读取或候选保存暂时失败，已保留任务，请重新进入当前分集恢复查询', 'error');
-      } finally {
-        if (isCurrent() && settled) {
-          finishMediaTask(task, callbacks.setGenVideoHistoryMap, finish);
-        }
-      }
-    };
-
-    const resumeImage = async (task) => {
-      let settled = false;
-      const finish = callbacks.beginMediaTask('image', task.shotId, task.taskId);
-      callbacksRef.current.addPendingCandidate(task.shotId, 'image', task.taskId, `pending-${task.taskId}`);
-      callbacksRef.current.setGenImageHistoryMap((prev) => isCurrent() ? ({
-        ...prev,
-        [task.shotId]: [
-          ...(prev[task.shotId] ?? []).filter((item) => item.id !== `pending-resume-${task.taskId}`),
-          { url: null, settled: false, id: `pending-resume-${task.taskId}` },
-        ],
-      }) : prev);
-      try {
-        const current = await apiGetTask(task.taskId);
-        if (!isCurrent()) return;
-        const finalTask = isStoryboardTaskInProgress(current)
-          ? await callbacks.pollTask(task.taskId, hasStoryboardImageTaskResult, 1000, isCurrent)
-          : current;
-        if (!isCurrent()) return;
-        if (isFailedTask(finalTask)) {
-          settled = true;
-          throw new Error(getStoryboardTaskErrorMessage(finalTask) || '图片生成失败');
-        }
-        const status = getStoryboardTaskStatus(finalTask);
-        if (status === 'completed' || status === 'partial' || hasStoryboardImageTaskResult(finalTask)) {
-          const url = extractStoryboardImageUrl(finalTask);
-          if (url) {
-            await callbacks.onImageRecovered(task.shotId, url, task.taskId, isCurrent);
-            if (!isCurrent()) return;
-            settled = true;
-          }
-        }
-        if (!settled) throw new Error('任务结果尚未确认');
-      } catch (error) {
-        if (!isCurrent()) return;
-        console.error('[StoryboardPage] 恢复图片任务失败:', task.taskId, error);
-        callbacks.showToast(settled ? error.message : '图片任务读取或候选保存暂时失败，已保留任务，请重新进入当前分集恢复查询', 'error');
-      } finally {
-        if (isCurrent() && settled) {
-          finishMediaTask(task, callbacks.setGenImageHistoryMap, finish);
+      } catch (error) { if (isCurrent()) callbacks.showToast(error.message, 'error'); }
+      finally {
+        if (isCurrent()) {
+          if (settled) finishMediaTask(task, task.type === 'image' ? callbacks.setGenImageHistoryMap : callbacks.setGenVideoHistoryMap, finish);
+          else { callbacks.removePendingCandidate(task.taskId, task.shotId); finish(); }
         }
       }
     };
@@ -228,8 +177,7 @@ export default function useStoryboardTaskRecovery({
     pending.forEach((task) => {
       if (!isCurrent()) return;
       if (task.type === 'storyboard') resumeStoryboard(task);
-      else if (task.type === 'video') resumeVideo(task);
-      else if (task.type === 'image') resumeImage(task);
+      else if (['video','image'].includes(task.type)) resumeMedia(task);
     });
     return () => { active = false; };
   }, [projectId, ownerId, episodeId, captureGenerationScope]);

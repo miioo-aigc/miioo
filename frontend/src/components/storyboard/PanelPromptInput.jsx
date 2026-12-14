@@ -44,7 +44,7 @@ function truncateMentionName(name, maxLength = 10) {
 // ── DOM helpers for atomic mention editing ────────────────────────────────────
 
 function buildMentionPattern(allSubjects) {
-  const names = allSubjects.map((s) => s.name).filter(Boolean);
+  const names = [...new Set(allSubjects.map((s) => s.name).filter(Boolean))].sort((a, b) => b.length - a.length);
   if (names.length === 0) return null;
   return new RegExp(
     `@(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`,
@@ -53,27 +53,37 @@ function buildMentionPattern(allSubjects) {
 }
 
 function parseSegments(text, allSubjects) {
+  const source = String(text ?? '');
   const pattern = buildMentionPattern(allSubjects);
-  const segments = [];
-  let last = 0;
-
-  // 只匹配 @名称 格式
-  if (!pattern) {
-    if (text) segments.push({ kind: 'text', text });
-    return segments;
+  const byId = new Map(allSubjects.filter(item => item.id).map(item => [String(item.id).toLowerCase(), item]));
+  const parts = [];
+  const parseNames = (chunk) => {
+    if (!pattern) { if (chunk) parts.push({ kind: 'text', text: chunk }); return; }
+    pattern.lastIndex = 0;
+    let start = 0;
+    for (const match of chunk.matchAll(pattern)) {
+      if (match.index > start) parts.push({ kind: 'text', text: chunk.slice(start, match.index) });
+      const name = match[0].slice(1);
+      const subject = allSubjects.find(item => item.name === name);
+      parts.push({ kind: 'mention', name, type: subject?._type ?? 'image' });
+      start = match.index + match[0].length;
+    }
+    if (start < chunk.length) parts.push({ kind: 'text', text: chunk.slice(start) });
+  };
+  let start = 0;
+  for (const match of source.matchAll(/@\[([^\]]+)\]/g)) {
+    parseNames(source.slice(start, match.index));
+    const subject = byId.get(match[1].toLowerCase());
+    if (subject?.name) parts.push({ kind: 'mention', name: subject.name, type: subject._type || subject.type || 'char', token: match[0] });
+    else parts.push({ kind: 'text', text: match[0] });
+    start = match.index + match[0].length;
   }
+  parseNames(source.slice(start));
+  return parts;
+}
 
-  let m;
-  while ((m = pattern.exec(text)) !== null) {
-    if (m.index > last) segments.push({ kind: 'text', text: text.slice(last, m.index) });
-    const name = m[0].slice(1); // 去掉 @
-    const subject = allSubjects.find((s) => s.name === name);
-    segments.push({ kind: 'mention', name, type: subject?._type ?? 'image' });
-    last = m.index + m[0].length;
-  }
-
-  if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) });
-  return segments;
+function mentionTokenLength(node) {
+  return node.dataset?.mentionToken?.length ?? (node.dataset?.mention?.length + 1);
 }
 
 function serializeEditor(el) {
@@ -84,7 +94,7 @@ function serializeEditor(el) {
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       if (node.dataset?.mention) {
         // 所有提及统一序列化为 @名称
-        out += `@${node.dataset.mention}`;
+        out += node.dataset.mentionToken || `@${node.dataset.mention}`;
       } else if (node.tagName === 'BR') {
         out += '\n';
       } else {
@@ -107,6 +117,7 @@ function rebuildEditorDOM(el, text, allSubjects, typeOverrides = {}) {
       const color = MENTION_TYPE_COLOR[type] ?? '#E2E24B';
       const span = document.createElement('span');
       span.dataset.mention = seg.name;
+      if (seg.token) span.dataset.mentionToken = seg.token;
       span.dataset.mentionType = type;
       span.contentEditable = 'false';
       span.textContent = `@${truncateMentionName(seg.name)}`;
@@ -131,7 +142,7 @@ function getCaretOffset(el) {
   if (!sel || sel.rangeCount === 0) return 0;
   const range = sel.getRangeAt(0);
   const mentionLength = (node) => node.dataset?.mention
-    ? node.dataset.mention.length + 1
+    ? mentionTokenLength(node)
     : node.textContent.length;
 
   // 光标落在编辑器容器本身时，startOffset 表示子节点索引；
@@ -146,7 +157,7 @@ function getCaretOffset(el) {
   for (const node of el.childNodes) {
     if (node === range.startContainer || node.contains?.(range.startContainer)) {
       if (node.nodeType === Node.TEXT_NODE) offset += range.startOffset;
-      else if (node.dataset?.mention) offset += node.dataset.mention.length + 1;
+      else if (node.dataset?.mention) offset += mentionTokenLength(node);
       break;
     }
     offset += mentionLength(node);
@@ -171,7 +182,7 @@ function setCaretOffset(el, targetOffset) {
       remaining -= len;
     } else if (node.dataset?.mention) {
       // 统一为 @名称 的长度
-      const len = node.dataset.mention.length + 1;
+      const len = mentionTokenLength(node);
       if (remaining < len) {
         const range = document.createRange();
         range.setStartAfter(node);
@@ -208,7 +219,7 @@ function locateEditorSelectionPoint(el, charOffset) {
   let remaining = charOffset;
   for (const node of el.childNodes) {
     const len = node.dataset?.mention
-      ? node.dataset.mention.length + 1
+      ? mentionTokenLength(node)
       : node.nodeType === Node.TEXT_NODE
         ? node.textContent.length
         : node.tagName === 'BR'
@@ -253,7 +264,7 @@ function getDisplaySelectionOffsets(container) {
 
   const nodeLength = (node) => {
     if (node.dataset?.mentionLength) return Number(node.dataset.mentionLength);
-    if (node.dataset?.mention) return node.dataset.mention.length + 1;
+    if (node.dataset?.mention) return mentionTokenLength(node);
     return node.textContent.length;
   };
 
@@ -268,7 +279,7 @@ function getDisplaySelectionOffsets(container) {
       if (node === target) {
         if (node.nodeType === Node.TEXT_NODE) return offset + targetOffset;
         if (node.dataset?.mentionLength) return offset + Number(node.dataset.mentionLength);
-        if (node.dataset?.mention) return offset + node.dataset.mention.length + 1;
+        if (node.dataset?.mention) return offset + mentionTokenLength(node);
         return offset + targetOffset;
       }
       if (node.nodeType === Node.ELEMENT_NODE && node.contains(target)) {
@@ -286,7 +297,15 @@ function getDisplaySelectionOffsets(container) {
   return { startChar: Math.min(startChar, endChar), endChar: Math.max(startChar, endChar) };
 }
 
-const PanelPromptInput = forwardRef(function PanelPromptInput({ value, onChange, referenceItems = [], plainTextMode = false }, ref) {
+const PanelPromptInput = forwardRef(function PanelPromptInput({ value, onChange: onValueChange, referenceItems = [], plainTextMode = false }, ref) {
+  // 原始文本、DOM与光标位置统一使用编号token，避免回调扩展长度后偏移。
+  const onChange = onValueChange;
+  function mentionToken(name, type, selected) {
+    const matches = referenceItems.filter(item => item.name === name && (item._type || item.type) === type);
+    const ids = [...new Set(matches.map(item => item.subjectId || item.subject_id || item.id).filter(Boolean))];
+    const id = selected?.subjectId || selected?.subject_id || selected?.id || (ids.length === 1 ? ids[0] : null);
+    return ['char','scene','prop'].includes(type) && id ? `@[${id}]` : `@${name}`;
+  }
   const [focused, setFocused] = useState(false);
   const [hov, setHov] = useState(false);
   const [mentionQuery, setMentionQuery] = useState(null);
@@ -323,8 +342,9 @@ const PanelPromptInput = forwardRef(function PanelPromptInput({ value, onChange,
     const currentVal = serializeEditor(el);
     const before = currentVal.slice(0, caretOffset);
     const after = currentVal.slice(caretOffset);
-    const newVal = `${before}@${name} ${after}`.slice(0, MAX_PROMPT_LEN);
-    const newCaretOffset = caretOffset + name.length + 2;
+    const token = mentionToken(name, type);
+    const newVal = `${before}${token} ${after}`.slice(0, MAX_PROMPT_LEN);
+    const newCaretOffset = Math.min(newVal.length, caretOffset + token.length + 1);
     const typeOverrides = { ...typeOverridesRef.current, [name]: type };
     typeOverridesRef.current = typeOverrides;
     onChange(newVal);
@@ -498,7 +518,7 @@ const PanelPromptInput = forwardRef(function PanelPromptInput({ value, onChange,
           afterRange.collapse(true);
           if (range.compareBoundaryPoints(Range.START_TO_START, afterRange) === 0) {
             e.preventDefault();
-            const caretOffset = getCaretOffset(el) - (node.dataset.mention.length + 1);
+            const caretOffset = getCaretOffset(el) - (mentionTokenLength(node));
             node.remove();
             const raw = serializeEditor(el);
             onChange(raw.slice(0, MAX_PROMPT_LEN));
@@ -610,18 +630,19 @@ const PanelPromptInput = forwardRef(function PanelPromptInput({ value, onChange,
     });
   }
 
-  function handleSelectMention(name, type) {
+  function handleSelectMention(name, type, selected) {
     const el = editorRef.current;
     if (!el) return;
     const caretOffset = getCaretOffset(el);
-    const textBefore = value.slice(0, caretOffset);
+    const currentValue = serializeEditor(el);
+    const textBefore = currentValue.slice(0, caretOffset);
     const atIdx = textBefore.lastIndexOf('@');
-    const before = value.slice(0, atIdx);
-    const after = value.slice(caretOffset);
-
-    // 统一插入 @名称
-    const newVal = `${before}@${name} ${after}`.slice(0, MAX_PROMPT_LEN);
-    const newCaretOffset = atIdx + name.length + 2;
+    if (atIdx < 0 || /[\s[\]]/.test(textBefore.slice(atIdx + 1))) return;
+    const before = currentValue.slice(0, atIdx);
+    const after = currentValue.slice(caretOffset);
+    const token = mentionToken(name, type, selected);
+    const newVal = `${before}${token} ${after}`.slice(0, MAX_PROMPT_LEN);
+    const newCaretOffset = Math.min(newVal.length, atIdx + token.length + 1);
     const typeOverrides = { ...readDOMTypes(el), [name]: type };
 
     onChange(newVal);
@@ -707,7 +728,7 @@ const PanelPromptInput = forwardRef(function PanelPromptInput({ value, onChange,
              : plainTextMode
                 ? (value || '').replace(/@/g, '')
                 : segments.map((seg, i) => seg.kind === 'mention'
-                  ? <span key={i} data-mention-length={seg.name.length + 1}><SubjectTag name={seg.name} type={seg.type} /></span>
+                  ? <span key={i} data-mention-length={seg.token?.length ?? seg.name.length + 1}><SubjectTag name={seg.name} type={seg.type} /></span>
                   : <span key={i}>{seg.text}</span>)}
           </div>
         )}

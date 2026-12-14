@@ -202,7 +202,7 @@ export function BatchImageModal({ shots = [], shotCount, finalizedMediaMap = {},
     queueMicrotask(() => {
       if (!active) return;
       const first = modelList.find((item) => item.is_default) || modelList[0];
-      if (first) { setModel(first.value); setResolution(first.resolutions[0] || ''); }
+      if (first) { setModel(previous => modelList.some(item => item.value === previous) ? previous : first.value); setResolution(previous => previous || first.resolutions[0] || ''); }
     });
     return () => { active = false; };
   }, [modelList, modelsLoading]);
@@ -245,8 +245,8 @@ export function BatchVideoModal({ shots, finalizedMediaMap = {}, onClose, onConf
       if (!active) return;
       const first = modelList.find(item => item.is_default) || modelList[0];
       if (!first) return;
-      setModel(first.value);
-      setResolution(first.resolutions[0] || '');
+      setModel(previous => modelList.some(item => item.value === previous) ? previous : first.value);
+      setResolution(previous => previous || first.resolutions[0] || '');
       const counts = {};
       (shots || []).forEach(shot => {
         const raw = shot?.params?.duration;
@@ -256,7 +256,7 @@ export function BatchVideoModal({ shots, finalizedMediaMap = {}, onClose, onConf
         }
       });
       const commonDuration = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
-      setDuration(durationForModel(first, commonDuration || ''));
+      setDuration(previous => previous || durationForModel(first, commonDuration || ''));
     });
     return () => { active = false; };
   }, [modelList, modelsLoading, shots]);

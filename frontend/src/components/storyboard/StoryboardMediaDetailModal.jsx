@@ -1,3 +1,5 @@
+import { SubjectMentionContent } from './SubjectMentionText';
+import { showDramaPrompt, writeDramaPrompt } from '../../utils/DramaSubjectMentions';
 import MediaVideoPlayerBar from '../ui/MediaVideoPlayerBar';
 import StoryboardMediaPreview from './StoryboardMediaPreview';
 import AsyncImagePreview from '../AsyncImagePreview';
@@ -509,7 +511,7 @@ function CandidateThumbnail({ media, active, onClick }) {
   );
 }
 
-export default function StoryboardMediaDetailModal({ projectId, shot, candidates = [], media, onClose, onDownload, onDelete, onSaveToAsset, onFrameSaved, visualMedia = true }) {
+export default function StoryboardMediaDetailModal({ projectId, subjectsById, shot, candidates = [], media, onClose, onDownload, onDelete, onSaveToAsset, onFrameSaved, visualMedia = true }) {
   const edits = useLocalImageEdits(`storyboard:${projectId || shot?.project_id}:${shot?.id}`);
   const [editMode, setEditMode] = useState(null);
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
@@ -670,7 +672,11 @@ export default function StoryboardMediaDetailModal({ projectId, shot, candidates
             video={video}
             media={activeMedia}
             onSaveToAsset={onSaveToAsset}
-            prompt={prompt}
+            prompt={showDramaPrompt(prompt, subjectsById)}
+            promptContent={<SubjectMentionContent
+              value={writeDramaPrompt(prompt, [...new Map([...(subjectsById?.values() || [])].map(subject => [subject.id, subject])).values()])}
+              subjectsById={subjectsById}
+            />}
             frameReferenceMode={frameReferenceMode}
             referenceGroups={referenceGroups}
             parameterEntries={normalizedParameterEntries}

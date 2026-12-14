@@ -37,7 +37,7 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
     cancelPendingClicks();
     try {
       systemSetNodes((current) => beginCanvasVideoGeneration(current, plan));
-      const files = plan.sources.filter((source) => source.type !== 'text' && source.asset?.url).map((source) => source.asset);
+      const files = plan.sources.filter((source) => source.type !== 'text').map((source) => source.asset);
       const referenceMaterials = plan.referenceMaterials;
       const result = await apiGenerateCreation({ genType: 'video', prompt: plan.prompt, model: plan.model, files, referenceMaterials, ...plan.params, project_id: projectId, session_id: creationSessionId }, {
         signal: controller.signal, onProgress: createCanvasProgressHandler(systemSetNodes, plan.requestId, controller.signal),
@@ -68,7 +68,7 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
     } catch (error) {
       if (!controller.signal.aborted) {
         onRejected?.(error.message || '请重试');
-        showGlobalToast(`视频创作失败：${error.message || '请重试'}`, 'error');
+        showGlobalToast(`视频创作失败\n${error.message || '请重试'}`, 'error', { duration: error.message?.includes('\n') ? 12000 : 8000 });
         systemSetNodes((current) => recoverCanvasVideoGenerationFailure(current, plan), { record: false });
       }
       controller.abort();

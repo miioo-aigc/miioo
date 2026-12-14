@@ -2,8 +2,10 @@ import { authFetch } from './request.js';
 import { normalizeImageUrl } from '../utils/imageUrl.js';
 import { waitForCreationVideoImages } from './CreationVideoReferences.js';
 import { assertVideoReferencePixels } from '../utils/VideoReferencePixels.js';
+import { apiListLiveMaterialGroups, apiListLiveMaterialAssets, apiGetLiveMaterialAsset } from './liveMaterials.js';
 
 const BASE = import.meta.env.VITE_API_BASE_URL || '';
+const liveMaterialsApi = { listGroups: apiListLiveMaterialGroups, listAssets: apiListLiveMaterialAssets, getAsset: apiGetLiveMaterialAsset };
 
 /** 只重试读取操作；超时覆盖响应体读取，取消时不发送生成请求。 */
 async function readOriginalResource(url, kind, signal, timeoutMs) {
@@ -90,18 +92,18 @@ export function collectVideoRequestImages(data = {}) {
 }
 
 /** 资产编号优先，与后端取图一致；不缓存详情，防止同一资产替换文件后沿用旧地址。 */
-export async function validateVideoRequestImages(data = {}, { signal, timeoutMs = 20000, ImageClass = globalThis.Image } = {}) {
+export async function validateVideoRequestImages(data = {}, { signal, timeoutMs = 20000, ImageClass = globalThis.Image, materialApi = liveMaterialsApi } = {}) {
   const assets = new Map();
   const refs = collectVideoRequestImages(data);
   const read = (path) => {
     if (!assets.has(path)) assets.set(path, readOriginalResource(BASE + path, 'json', signal, timeoutMs));
     return assets.get(path);
   };
-  const groupAssets = async (groupId) => readList(await read('/api/live-materials/groups/' + encodeURIComponent(groupId) + '/assets'));
+  const groupAssets = async (groupId) => readList(await materialApi.listAssets(groupId, { signal }));
   const certifiedAssets = new Map();
   const findCertified = async (url) => {
     if (certifiedAssets.has(url)) return certifiedAssets.get(url);
-    const groups = readList(await read('/api/live-materials/groups'));
+    const groups = readList(await materialApi.listGroups({ signal }));
     let partialError;
     // 找到目标即停止；无关组失败不能误拦截其他组的正常素材。
     for (const group of groups) {
@@ -117,17 +119,19 @@ export async function validateVideoRequestImages(data = {}, { signal, timeoutMs 
   };
   const certifiedImage = async (asset, name) => {
     if (asset?.asset_type === 'image' && !asset.source_url && asset.id) {
-      asset = await read('/api/live-materials/assets/' + encodeURIComponent(asset.id));
+      asset = await materialApi.getAsset(asset.id, { signal });
     }
     return liveImageReference(asset, name);
   };
   try {
     const live = data.provider_params?.live_material;
     if (live) {
-      const list = await groupAssets(live.group_id);
+      const list = live.group_id ? await groupAssets(live.group_id) : null;
       for (const id of live.asset_ids || []) {
-        const asset = list.find((item) => item.id === id || item.upstream_asset_id === id);
+        const asset = list ? list.find((item) => item.id === id || item.upstream_asset_id === id)
+          : await materialApi.getAsset(id, { signal });
         if (!asset) throw new Error('找不到认证素材原图');
+        if (asset.asset_ref_url) certifiedAssets.set(asset.asset_ref_url, asset);
         const ref = await certifiedImage(asset, '认证参考图片');
         if (ref) refs.push(ref);
       }

@@ -36,6 +36,8 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
         const url = availability.canPreview ? mediaUrl(view?.preview_url, normalizeMediaUrl) : undefined;
         const ready = Boolean(url && ['image', 'video'].includes(view?.media_type));
         liveViews.set(id, { liveMaterialAssetId: id, availability: ready ? 'ready' : availability.mediaAvailability, ...availability,
+          groupId: view?.group_id, groupType: view?.group_type,
+          assetRefUrl: availability.canGenerate && String(view?.asset_ref_url || '').startsWith('asset://') ? view.asset_ref_url : undefined,
           ...(ready ? { asset_type: view.media_type, name: view.title, url, previewUrl: url,
             originalUrl: mediaUrl(view.original_url, normalizeMediaUrl),
             thumbnailUrl: mediaUrl(view.thumbnail_url, normalizeMediaUrl), posterUrl: mediaUrl(view.poster_url, normalizeMediaUrl) } : {}) });

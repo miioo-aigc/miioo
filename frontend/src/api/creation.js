@@ -1,3 +1,5 @@
+import { resolveVideoReferenceUrl } from '../utils/CertifiedVideoReferences.js';
+import { formatCreationTaskFailure } from '../utils/CreationTaskFailureMessage.js';
 import { assertImageReferenceUrls, buildImageReferences } from './ImageReferences.js';
 import { buildDubbingVoiceModify } from '../utils/DubbingVoiceSettings.js';
 const BASE = import.meta.env.VITE_API_BASE_URL;
@@ -124,7 +126,7 @@ function collectCreationTaskErrorMessages(value, output, depth = 0) {
 function getCreationTaskErrorMessage(pollData) {
   const messages = [];
   collectCreationTaskErrorMessages(pollData, messages);
-  return messages.join('；');
+  return messages.join('\n');
 }
 
 function extractCreationErrorAmount(rawMessage, label) {
@@ -173,7 +175,7 @@ function createCreationTaskError(pollData, fallback = 'Generation failed') {
     LIVE_MATERIAL_DELETED: '供应商侧真人素材已删除，请更换素材',
     PROVIDER_CREDENTIAL_INVALID: '当前 API Key 无效，请打开 API 配置更新后重试',
   })[code];
-  const error = new Error(businessMessage || getFriendlyCreationTaskError(rawMessage) || fallback);
+  const error = new Error(formatCreationTaskFailure(rawMessage, businessMessage || getFriendlyCreationTaskError(rawMessage) || fallback));
   error.rawMessage = rawMessage;
   error.code = code;
   error.taskFailed = true;
@@ -1238,7 +1240,10 @@ export async function apiGenerateCreation(params, { onTaskCreated, onProgress, s
     : null;
   if (imageBindings) refUrls.push(...imageBindings.reference_images);
 
-  for (const f of imageBindings ? [] : files) {
+  for (const original of imageBindings ? [] : files) {
+    const f = isVideo && original && !(original instanceof File)
+      ? { ...original, url: resolveVideoReferenceUrl(original) } : original;
+    if (isVideo && f?.liveMaterialAssetId && !f.url) continue;
     // 已经有 URL 的资产（如「用作参考图」、资产库选择的素材），直接分类使用
     if (f && typeof f === 'object' && !(f instanceof File) && (f.url || (isVideo && f.assetId))) {
       const referenceType = getCreationReferenceType(f);
@@ -1246,16 +1251,16 @@ export async function apiGenerateCreation(params, { onTaskCreated, onProgress, s
       const isAud = referenceType === 'audio';
       if (isVid) {
         uploadedRefVideos.push(f.url);
-        uploadedMediaReferences.push({ asset_type: 'video', url: f.url, asset_id: f.assetId || f.backendId || f.asset_id });
+        uploadedMediaReferences.push({ asset_type: 'video', url: f.url, asset_id: f.liveMaterialAssetId ? undefined : f.assetId || f.backendId || f.asset_id });
       } else if (isAud) {
         uploadedRefAudios.push(f.url);
-        uploadedMediaReferences.push({ asset_type: 'audio', url: f.url, asset_id: f.assetId || f.backendId || f.asset_id });
+        uploadedMediaReferences.push({ asset_type: 'audio', url: f.url, asset_id: f.liveMaterialAssetId ? undefined : f.assetId || f.backendId || f.asset_id });
       } else {
         // 图片资产
         refUrls.push(f.url);
         // 兜底取真实资产 UUID：assetId（AssetPicker 已归一化）/ backendId / asset_id 任一命中即可，
         // 确保不同来源（项目/全局/创作资产、直接上传）的参考图都能正确绑定到后端
-        const aid = f.assetId || f.backendId || f.asset_id;
+        const aid = f.liveMaterialAssetId ? undefined : f.assetId || f.backendId || f.asset_id;
         if (aid) refAssetIds.push(aid);
         uploadedMediaReferences.push({ asset_type: 'image', url: f.url, asset_id: aid });
       }
@@ -1314,10 +1319,10 @@ export async function apiGenerateCreation(params, { onTaskCreated, onProgress, s
       if (isVideo) throw new Error(`首帧上传失败：${error.message || '请重试'}`, { cause: error });
       /* 单个首帧上传失败时保留后续生成流程 */
     }
-  } else if (params.firstFrameFile && params.firstFrameFile.url) {
+  } else if (params.firstFrameFile && resolveVideoReferenceUrl(params.firstFrameFile)) {
     // 资产库选择的首帧：已有 URL，无需上传
-    firstFrameUrl = params.firstFrameFile.url;
-    firstFrameAssetId = params.firstFrameFile.assetId || undefined;
+    firstFrameUrl = resolveVideoReferenceUrl(params.firstFrameFile);
+    firstFrameAssetId = params.firstFrameFile.liveMaterialAssetId ? undefined : params.firstFrameFile.assetId || undefined;
   }
   if (params.lastFrameFile instanceof File) {
     try {
@@ -1329,10 +1334,10 @@ export async function apiGenerateCreation(params, { onTaskCreated, onProgress, s
       if (isVideo) throw new Error(`尾帧上传失败：${error.message || '请重试'}`, { cause: error });
       /* 单个尾帧上传失败时保留后续生成流程 */
     }
-  } else if (params.lastFrameFile && params.lastFrameFile.url) {
+  } else if (params.lastFrameFile && resolveVideoReferenceUrl(params.lastFrameFile)) {
     // 资产库选择的尾帧：已有 URL，无需上传
-    lastFrameUrl = params.lastFrameFile.url;
-    lastFrameAssetId = params.lastFrameFile.assetId || undefined;
+    lastFrameUrl = resolveVideoReferenceUrl(params.lastFrameFile);
+    lastFrameAssetId = params.lastFrameFile.liveMaterialAssetId ? undefined : params.lastFrameFile.assetId || undefined;
   }
 
   // ── 配音生成 ────────────────────────────────────────────────────────────
@@ -1628,10 +1633,10 @@ export async function apiGenerateCreation(params, { onTaskCreated, onProgress, s
   }
 
   // ── 视频生成 ────────────────────────────────────────────────────────────
-  const liveMaterialParam = params.liveMaterialParam || null;
+  const liveMaterialParam = params.liveMaterial ? [params.liveMaterial] : params.liveMaterialParam || null;
   const uploadedRefVideoUrl = uploadedRefVideos[0];
   // 上传返回空地址也不能静默丢图后继续生成。
-  const expectedReferences = files.filter((file) => !file?.isLiveMaterial).length;
+  const expectedReferences = files.filter((file) => !file?.liveMaterialAssetId || resolveVideoReferenceUrl(file)).length;
   if (uploadedMediaReferences.length !== expectedReferences
     || (params.firstFrameFile && !firstFrameUrl)
     || (params.lastFrameFile && !lastFrameUrl)) {

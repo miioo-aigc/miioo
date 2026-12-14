@@ -1,3 +1,4 @@
+import { resolveVideoReferenceUrl, buildCanvasLiveMaterialPayload } from '../../utils/CertifiedVideoReferences.js';
 /** 视频直连素材、能力校验和结果节点快照；不复用创作页的模式推断。
  * 2026-11-09：参考上限区分「能力未加载」与「真实 0」；未知期间不标红、不拦截，回填后按真实值判定。
  * 2026-11-18：按实际模型补齐 Seedance 标记，避免音频参考误拦截。
@@ -212,14 +213,19 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
     const reason = getCanvasLiveMaterialGenerationBlock(blockedLiveMaterials[0].asset);
     throw new Error(blockedLiveMaterials.length > 1 ? `${blockedLiveMaterials.length} 个真人素材当前不可用于生成：${reason}` : reason);
   }
-  const images = sources.filter((source) => source.type === 'image' && source.asset?.url);
+  const liveMaterial = buildCanvasLiveMaterialPayload(sources.map(source => source.asset));
+  const usable = source => Boolean(resolveVideoReferenceUrl(source.asset) || source.asset?.liveMaterialAssetId);
+  const images = sources.filter((source) => source.type === 'image' && usable(source));
+  if (['first_frame', 'start_end'].includes(mode) && images.some(source => !resolveVideoReferenceUrl(source.asset))) {
+    throw new Error('首尾帧认证素材的生成引用尚未恢复，请刷新素材状态后重试');
+  }
   const occupancy = validateCanvasVideoMedia(sources.filter((source) => MEDIA_TYPES.includes(source.type)).map((source) => source.type),
     capabilities, model, mode);
   if (!occupancy.allowed) throw new Error(occupancy.message);
   if (sources.some((source) => source.type === 'text' ? !source.content?.trim()
-    : !source.asset?.url || ['missing', 'forbidden'].includes(source.asset.availability))) throw new Error('直接上游缺少有效结果');
+    : !usable(source) || ['missing', 'forbidden'].includes(source.asset.availability))) throw new Error('直接上游缺少有效结果');
   const mediaValidation = validateCanvasVideoMedia(
-    sources.filter((source) => MEDIA_TYPES.includes(source.type) && source.asset?.url).map((source) => source.type),
+    sources.filter((source) => MEDIA_TYPES.includes(source.type) && usable(source)).map((source) => source.type),
     capabilities, model, mode, { final: true },
   );
   if (!mediaValidation.allowed) throw new Error(mediaValidation.message);
@@ -238,9 +244,9 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
   return { nodeId, prompt: instruction, model, sources, capabilities, generationMode: mode,
     referenceMaterials: prompt?.trim() ? sources.filter((source) => source.type === 'text') : [],
     snapshot, submittedAt: Date.now(), taskIds: [], originalAssetId: assetIdentity(target.data.asset),
-    params: { ...effectiveParams, ...modes, isSeedance: isSeedanceVideoModel({ modelId: model }), videoCapabilities: capabilities, supportedGenerationModes: capabilities.supported_generation_modes, videoDuration: effectiveParams.duration,
-      firstFrameUrl: ['first_frame', 'start_end'].includes(mode) ? images[0]?.asset.url : undefined,
-      lastFrameUrl: mode === 'start_end' ? images[1]?.asset.url : undefined },
+    params: { ...effectiveParams, ...modes, liveMaterial, isSeedance: isSeedanceVideoModel({ modelId: model }), videoCapabilities: capabilities, supportedGenerationModes: capabilities.supported_generation_modes, videoDuration: effectiveParams.duration,
+      firstFrameUrl: ['first_frame', 'start_end'].includes(mode) ? resolveVideoReferenceUrl(images[0]?.asset) : undefined,
+      lastFrameUrl: mode === 'start_end' ? resolveVideoReferenceUrl(images[1]?.asset) : undefined },
     requestId: crypto.randomUUID(), createsResult: false, resultId: nodeId };
 }
 

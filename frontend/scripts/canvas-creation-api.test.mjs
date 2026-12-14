@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
+import { resolveVideoReferenceUrl, buildCanvasLiveMaterialPayload } from '../src/utils/CertifiedVideoReferences.js';
+import { formatCreationTaskFailure } from '../src/utils/CreationTaskFailureMessage.js';
 import { isSeedanceVideoModel, assertVideoRequestCapabilities } from '../src/utils/videoModelCapabilities.js';
 import { planCanvasVideoGeneration } from '../src/components/canvas/CanvasVideoGeneration.js';
 import { validateSeedance20AudioReferences } from '../src/utils/SeedanceAudioValidation.js';
@@ -17,6 +19,47 @@ const success = (id, assetId) => ({ status: 'completed', images: [{
   original_url: `/${id}.png`, download_url: `/${id}/download`,
 }] });
 const failed = { status: 'failed', error_msg: '任务生成失败' };
+
+test('画布认证素材发送本地身份和认证引用，跨组不伪造共同组', async () => {
+  const files = [
+    { liveMaterialAssetId: assetA, groupId: 'group-a', groupType: 'AIGC', asset_type: 'image', assetRefUrl: 'asset://upstream-a', url: '/preview-a' },
+    { liveMaterialAssetId: assetB, groupId: 'group-b', groupType: 'AIGC', asset_type: 'image', assetRefUrl: 'asset://upstream-b', url: '/preview-b' },
+  ];
+  const api = loadApi({ taskIds: ['video-task'], polls: {
+    'video-task': { status: 'completed', result: { video_url: '/result.mp4', asset_id: assetA } },
+  } });
+  await api.apiGenerateCreation({ genType: 'video', prompt: '生成', model: 'model', files,
+    liveMaterial: buildCanvasLiveMaterialPayload(files), generation_mode: 'full', reference_mode: 'full' });
+  const body = JSON.parse(api.calls[0].options.body);
+  assert.deepEqual(body.provider_params.live_material.asset_ids, [assetA, assetB]);
+  assert.equal(body.provider_params.live_material.group_id, undefined);
+  assert.deepEqual(body.attachments.map(item => item.url), ['asset://upstream-a', 'asset://upstream-b']);
+  assert.equal(body.reference_image_asset_ids, undefined);
+});
+
+test('只有认证编号且没有预览的素材仍发送认证载荷', async () => {
+  const files = [{ liveMaterialAssetId: assetA, asset_type: 'image' }];
+  const api = loadApi({ taskIds: ['video-task'], polls: {
+    'video-task': { status: 'completed', result: { video_url: '/result.mp4', asset_id: assetB } },
+  } });
+  await api.apiGenerateCreation({ genType: 'video', model: 'model', files, liveMaterial: buildCanvasLiveMaterialPayload(files),
+    generation_mode: 'full', reference_mode: 'full' });
+  const body = JSON.parse(api.calls[0].options.body);
+  assert.deepEqual(body.provider_params.live_material.asset_ids, [assetA]);
+  assert.equal(body.attachments, undefined);
+});
+
+
+
+test('任务轮询失败保留具体中文原因和上游诊断行', async () => {
+  const api = loadApi({ taskIds: ['video-task'], polls: {
+    'video-task': { status: 'failed', error_msg: '错误原因：首帧命中隐私风控。\n模型：model\n原因码：CONTENT_SAFETY_BLOCKED\n上游原始信息：sensitive policy' },
+  } });
+  await assert.rejects(api.apiGenerateCreation({ genType: 'video', model: 'model', generation_mode: 'text_to_video', reference_mode: null }), error => {
+    for (const part of ['首帧命中隐私风控。', '模型：model', '原因码：CONTENT_SAFETY_BLOCKED', '上游：sensitive policy']) assert.ok(error.message.includes(part));
+    return true;
+  });
+});
 
 test('画布 Seedance 音频跨层提交按实际模型校验并保留无扩展名素材类型', async () => {
   const capabilities = { supported_generation_modes: ['full'], generation_reference_mode_map: { full: 'full' },
@@ -64,6 +107,7 @@ function loadApi({ taskIds = ['first', 'second'], polls = {}, imageDetails = {},
   const calls = [], timers = new Map();
   let timerId = 0;
   const api = runInNewContext(apiSource + ';({apiGenerateCreation})', {
+    resolveVideoReferenceUrl, formatCreationTaskFailure,
     File, FormData, URLSearchParams, URL,
     console: { log() {}, warn() {} },
     setTimeout(callback, delay) {

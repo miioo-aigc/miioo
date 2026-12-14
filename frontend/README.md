@@ -23,6 +23,9 @@ npm run check:dev-cold-start
 
 ## 文档入口
 
+- [Mio 接入 2.5 分批执行与验收清单](docs/integration/mio-v2.5-execution-checklist.md) — 批次范围、依赖、代理验证、用户手动验收及放行记录
+- [Mio 接入验收总台账](docs/integration/mio-acceptance-ledger.md) — 所有批次验收结论、阻断项和最终放行状态
+
 - [画布节点提示词草稿保留修复](docs/canvas-prompt-draft-fix-2026-11-06.md) — 四类节点关闭、刷新及重新进入后的草稿恢复，用户验收通过
 
 - [高级配音刷新恢复修复](docs/creation-dubbing-draft-restore-fix-2026-11-03.md) — 模式与草稿一致恢复、旧草稿兼容及用户验收结果

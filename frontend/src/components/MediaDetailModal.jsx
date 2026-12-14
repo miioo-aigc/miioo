@@ -21,6 +21,7 @@ const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-u
 
 export default function MediaDetailModal({
   activeIndex = 0,
+  onActiveIndexChange,
   mode = 'image',
   images = [],
   name = '',
@@ -189,7 +190,7 @@ export default function MediaDetailModal({
                             border: isActive ? '1px solid #2DC3E1' : '1px solid #FFFFFF33',
                             transition: 'border-color 0.15s, box-shadow 0.15s',
                           }}
-                          onClick={() => setActiveImg(idx)}
+                          onClick={() => { setActiveImg(idx); onActiveIndexChange?.(idx); }}
                         >
                           <div style={{ position: 'relative', width: '100%', height: '100%' }}>
                             <div style={{ width: '100%', height: '100%', backgroundImage: `url(${thumbUrl})`, backgroundSize: 'cover', backgroundPosition: '50%' }} />

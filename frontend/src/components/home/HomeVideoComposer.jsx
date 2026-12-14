@@ -11,6 +11,7 @@ export default function HomeVideoComposer({ ownerId, isLoggedIn, onLoginClick, o
     <section aria-label="视频创作" className="relative z-[2] mx-auto w-full max-w-[848px] px-[24px]">
       <CreationScopedComposer ownerId={ownerId ?? ('home-guest:' + sessionKey)} sessionKey={sessionKey} genType={genType}
         previewModels={!isLoggedIn || !apiConfigured ? HOME_PREVIEW_MODELS : null} preserveGuestDraft
+        hideLoadingStatus appearClassName="home-comparison__input-rise"
         onBeforeGenerate={() => {
           if (!isLoggedIn) { onLoginClick(); return false; }
           if (!apiConfigured) { onConfigureApi(); return false; }

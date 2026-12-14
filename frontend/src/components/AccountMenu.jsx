@@ -269,7 +269,7 @@ className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4p
             <MenuItem
               icon={IconLogout}
               label="退出登录"
-              onClick={async () => { setOpen(false); await apiLogout(); onLogout?.(); }}
+              onClick={async () => { setOpen(false); if (onLogout) await onLogout(); else await apiLogout(); }}
             />
           </div>
         </div>

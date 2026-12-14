@@ -1,4 +1,6 @@
 /**
+ * 2026-12-10 初次数据恢复接入统一启动动画，失败结束等待并保留错误入口。
+ * 第 01 批：退出失败保留当前界面并提示，不在 finally 伪造退出。
  * @file CanvasPage.jsx
  * 2026-11-19：整画布保存前同步已迁移文本编辑历史，复用串行队列与幂等操作；页面仅保留会话编排。
  * 2026-11-16：下游拖线落至空白处并打开新增节点菜单时保留连接预览，选择节点或关闭菜单后清理。
@@ -72,6 +74,7 @@
  *   2026-10-09：工具栏批量导入整块避让并聚焦，批量操作保留原输入框状态；媒体预读尺寸，按实际卡片边界排列及聚焦。
  */
 
+import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import { getCanvasUpstreamUpdates } from '../components/canvas/CanvasUpstreamUpdates';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import CanvasTextEditor from '../components/canvas/CanvasTextEditor';
@@ -415,6 +418,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
 
   const notifyUnsupported = useCallback(() => { setNotice(true); window.setTimeout(() => setNotice(false), 2400); }, []);
   const loading = loadedCanvasId !== canvasId;
+  useStartupLoading(loading && !error);
   useEffect(() => {
     const onKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f'
@@ -436,9 +440,10 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
   const handleLogout = async () => {
     try {
       await apiLogout();
-    } finally {
       clearTokens();
       onBackHome();
+    } catch (failure) {
+      showGlobalToast(failure.message || '退出失败，请重试', 'error');
     }
   };
 

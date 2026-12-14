@@ -19,7 +19,7 @@ export async function apiListCanvasProjects({ isCurrent = () => true } = {}) {
   const limit = 200;
   for (let offset = 0; ; offset += limit) {
     if (!isCurrent()) return [];
-    const page = await apiGetProjects({ limit, offset });
+    const page = await apiGetProjects({ limit, offset, projectType: 'canvas' });
     if (!Array.isArray(page)) throw new Error('项目列表响应格式不符合约定');
     let added = 0;
     for (const project of page) {

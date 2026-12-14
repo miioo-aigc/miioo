@@ -1,3 +1,5 @@
+import { submitStoryboardGeneration, submitFirstStoryboardGeneration, readStoryboardGenerationTask } from './StoryboardGenerationV1.js';
+import { listStoryboardV1, createStoryboardV1, updateStoryboardV1, deleteStoryboardV1, reorderStoryboardV1, copyStoryboardV1, candidatesStoryboardV1, registerStoryboardV1, finalStoryboardV1, deleteCandidateStoryboardV1, uploadStoryboardV1, downloadCandidateStoryboardV1 } from './StoryboardV1Adapter.js';
 import { validateVideoRequestImages } from './VideoReferenceValidation.js';
 const BASE = import.meta.env.VITE_API_BASE_URL;
 import { assertImageReferenceUrls } from './ImageReferences.js';
@@ -7,9 +9,9 @@ import { assertImageReferenceUrls } from './ImageReferences.js';
 
 import { authFetch, authFetchForm } from './request.js';
 import { assertVideoRequestCapabilities } from '../utils/videoModelCapabilities';
-import { cached, invalidate, setCache, peekCache } from '../utils/cache.js';
-import { K, TTL, MEDIUM } from '../utils/cacheKeys.js';
-import { buildStoryboardSubjectFields, isBackendStoryboardId, isStoryboardSubjectReference, serializeStoryboardReferenceItem } from '../utils/storyboardDataAdapter.js';
+import { invalidate } from '../utils/cache.js';
+import { K } from '../utils/cacheKeys.js';
+import { buildStoryboardSubjectFields, isStoryboardSubjectReference, serializeStoryboardReferenceItem } from '../utils/storyboardDataAdapter.js';
 import { readResponseBlobWithProgress } from '../utils/responseBlobProgress';
 
 // 分镜写操作后统一失效该项目的分镜缓存 + 概览（概览含分镜进度）
@@ -108,263 +110,16 @@ export function compactStoryboardForCache(item = {}) {
 // 分镜列和时间轴都依赖这些封面字段；生成参数、参考图数组和供应商响应仍只保留在当前会话内。
 // 详情弹窗还需要提示词和参考素材字段（media-candidates 的 prompt_resolved 等），
 // 因此额外保留小体积的提示词、参考图、首尾帧、参考模式、生成参数和裁剪后的 metadata。
-function compactStoryboardMediaCandidateForCache(item = {}) {
-  if (!item || typeof item !== 'object') return item;
-  const dropLargeValue = (value) => (
-    typeof value === 'string' && (value.startsWith('data:') || value.length > 200_000)
-      ? undefined
-      : value
-  );
-  const compactValue = (value) => {
-    if (typeof value === 'string') return dropLargeValue(value);
-    if (Array.isArray(value)) {
-      return value
-        .map((entry) => {
-          if (typeof entry === 'string') return dropLargeValue(entry);
-          if (entry && typeof entry === 'object') {
-            return compactValue(entry);
-          }
-          return entry;
-        })
-        .filter((entry) => entry !== undefined);
-    }
-    if (value && typeof value === 'object') {
-      return Object.fromEntries(
-        Object.entries(value)
-          .map(([key, entry]) => [key, compactValue(entry)])
-          .filter(([, entry]) => entry !== undefined),
-      );
-    }
-    return value;
-  };
-  const cached = {};
-  const copy = (key) => {
-    if (item[key] === undefined || item[key] === null || item[key] === '') return;
-    const value = dropLargeValue(item[key]);
-    if (value !== undefined) cached[key] = value;
-  };
-
-  // ID、媒体类型、定稿状态和图片地址足以恢复分镜列/时间轴卡片。
-  [
-    'id', 'historyId', 'history_id', 'assetId', 'asset_id', 'storyboardId', 'storyboard_id',
-    'mediaType', 'media_type', 'type', 'isFinalized', 'is_finalized',
-    'source', 'source_type', 'sourceType', 'name', 'createdAt', 'created_at',
-    'url', 'thumbnailUrl', 'thumbnail_url', 'posterUrl', 'poster_url',
-    'previewUrl', 'preview_url', 'previewVideoUrl', 'preview_video_url',
-    'videoThumbnailUrl', 'video_thumbnail_url', 'mediaPreviewUrl', 'media_preview_url',
-    // 详情弹窗展示提示词、参考素材和生成参数需要的小字段。
-    'detailSource', 'detail_source', 'downloadUrl', 'download_url',
-    'prompt', 'inputPrompt', 'input_prompt', 'promptRaw', 'prompt_raw',
-    'promptResolved', 'prompt_resolved',
-    'referenceImages', 'reference_images', 'referenceImageUrls', 'reference_image_urls',
-    'refImages', 'ref_images', 'referenceMode', 'reference_mode',
-    'referenceModeLabel', 'reference_mode_label',
-    'firstFrameUrl', 'first_frame_url', 'lastFrameUrl', 'last_frame_url',
-    'referenceVideoUrl', 'reference_video_url', 'referenceAudioUrl', 'reference_audio_url',
-    'model', 'resolution', 'duration', 'ratio', 'size',
-  ].forEach(copy);
-
-  for (const key of ['params', 'parameters', 'generation', 'options', 'genParams', 'gen_params', 'generationParams', 'generation_params', 'providerParams', 'provider_params', 'metadata', 'metadata_json', 'metadataJson']) {
-    if (item[key] !== undefined && item[key] !== null && item[key] !== '') {
-      const value = compactValue(item[key]);
-      if (value !== undefined && value !== null && value !== ''
-        && !(typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0)
-        && !(Array.isArray(value) && value.length === 0)) {
-        cached[key] = value;
-      }
-    }
-  }
-
-  return cached;
-}
-
-export async function apiGetStoryboards(projectId, {
-  episode_id,
-  limit,
-  offset = 0,
-  include_gen_params = true,
-  skipCache = false,
-} = {}) {
-  const isPagedRequest = Number.isFinite(limit);
-  const fetchPage = async (withGenParams = include_gen_params) => {
-    const query = new URLSearchParams();
-    if (episode_id) query.set('episode_id', episode_id);
-    query.set('limit', String(isPagedRequest ? limit : 200));
-    if (isPagedRequest && offset > 0) query.set('offset', String(offset));
-    if (withGenParams) query.set('include_gen_params', 'true');
-    if (skipCache) query.set('_ts', String(Date.now()));
-    // 分镜列表在页面关键加载路径可显式绕过项目缓存；本层同时禁止浏览器/中间层
-    // 复用旧 HTTP 响应，避免 PATCH 已返回新 scene_block 后刷新仍读旧版本。
-    const res = await authFetch(
-      `${BASE}/api/projects/${projectId}/storyboards?${query.toString()}`,
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-cache',
-          Pragma: 'no-cache',
-        },
-        cache: 'no-store',
-      },
-    );
-    if (!res.ok) {
-      const responseText = await res.text().catch(() => '');
-      let detail = responseText;
-      try {
-        const body = responseText ? JSON.parse(responseText) : null;
-        detail = body?.detail || body?.message || body?.error || responseText;
-      } catch {
-        // 后端异常页可能直接返回纯文本，保留原始内容用于诊断。
-      }
-      const error = new Error(detail || `获取分镜列表失败（HTTP ${res.status}）`);
-      error.status = res.status;
-      throw error;
-    }
-    const data = await res.json();
-    const items = Array.isArray(data) ? data : data?.list || data?.items || [];
-    const filtered = episode_id
-      ? items.filter((item) => (item.episode_id ?? item.episodeId) === episode_id)
-      : items;
-    return filtered;
-  };
-
-  // include_gen_params 是可选字段。部分历史分镜的生成参数可能无法被后端
-  // 序列化，导致带参数的列表请求返回 500；降级请求仍返回核心分镜数据，
-  // 避免整页因为一条异常 gen_params 无法打开。
-  const fetchPageWithFallback = async () => {
-    try {
-      return await fetchPage(include_gen_params);
-    } catch (error) {
-      if (include_gen_params && error?.status === 500) {
-        console.warn('[storyboard] include_gen_params 请求失败，降级读取基础分镜列表:', error.message);
-        return fetchPage(false);
-      }
-      throw error;
-    }
-  };
-
-  if (isPagedRequest) {
-    // 分页结果使用独立 key，不能与整集列表共用，避免页码、limit 或参数版本串数据。
-    // 项目分镜写操作通过 storyboards: 项目前缀统一失效这些分页缓存。
-    const pageKey = K.storyboardPage(projectId, episode_id, limit, offset, include_gen_params);
-    if (skipCache) return fetchPageWithFallback();
-    const rawPage = await cached(
-      pageKey,
-      fetchPageWithFallback,
-      {
-        // 分页数据只服务当前分镜页，避免每个分页副本长期占用 localStorage。
-        medium: 'memory',
-        ttl: TTL.CONTENT,
-        serialize: (data) => Array.isArray(data) ? data.map(compactStoryboardForCache) : data,
-      },
-    );
-    return Array.isArray(rawPage) ? rawPage : (rawPage?.list || rawPage?.items || []);
-  }
-
-  if (skipCache) return fetchPageWithFallback();
-
-  const raw = await cached(
-    K.storyboards(projectId, episode_id),
-    fetchPageWithFallback,
-    { medium: MEDIUM.CONTENT, ttl: TTL.CONTENT, serialize: (data) => Array.isArray(data) ? data.map(compactStoryboardForCache) : data },
-  );
-  // 兼容旧缓存可能存的非数组格式
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.list)) return raw.list;
-  if (Array.isArray(raw?.items)) return raw.items;
-  return [];
-}
+export async function apiGetStoryboards(projectId, options = {}) { return listStoryboardV1(projectId, options); }
 
 export async function apiCreateStoryboard(projectId, data) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  invalidateStoryboards(projectId);
-  return res.json();
+ const result = await createStoryboardV1(projectId, data); invalidateStoryboards(projectId); return result;
 }
-
+export async function apiCopyStoryboard(projectId, episodeId, shotId) {
+ const result = await copyStoryboardV1(projectId, episodeId, shotId); invalidateStoryboards(projectId); return result;
+}
 export async function apiUpdateStoryboard(projectId, storyboardId, data) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  const updated = await res.json();
-  // 部分 PATCH 响应只返回分镜基础字段，不回传 gen_params.creation_form。
-  // 本次请求已经提交的创作表单不能因此从本地缓存中消失，否则刷新时会恢复成旧状态。
-  const requestGenParams = data?.gen_params;
-  const responseGenParams = updated?.gen_params;
-  const requestedCreationForm = requestGenParams?.creation_form || requestGenParams?.creationForm;
-  const responseCreationForm = responseGenParams?.creation_form || responseGenParams?.creationForm;
-  const requestFields = [
-    'shot_number',
-    'content',
-    'shot_type',
-    'camera',
-    'camera_angle',
-    'composition',
-    'duration',
-    'lighting',
-    'ambient_sound',
-    'voiceover',
-    'dialogues_json',
-    'character_ids',
-    'scene_id',
-    'prop_ids',
-    'reference_image_urls',
-    'reference_images',
-    'image_url',
-    'video_url',
-    'image_prompt',
-    'video_prompt',
-    'video_prompt_mentions',
-  ];
-  const requestedStoryboardFields = requestFields.reduce((result, field) => {
-    if (data?.[field] !== undefined) result[field] = data[field];
-    return result;
-  }, {});
-  const hasRequestGenParams = requestGenParams && typeof requestGenParams === 'object';
-  const cacheUpdated = {
-    ...updated,
-    ...requestedStoryboardFields,
-    ...(hasRequestGenParams
-      ? {
-          gen_params: {
-            ...(responseGenParams && typeof responseGenParams === 'object' ? responseGenParams : {}),
-            ...requestGenParams,
-            ...(requestedCreationForm
-              ? {
-                  creation_form: {
-                    ...(responseCreationForm || {}),
-                    ...requestedCreationForm,
-                  },
-                }
-              : {}),
-          },
-        }
-      : {}),
-  };
-  // 把最新数据回填进所有相关缓存 key，避免刷新时读到旧缓存导致字段丢失
-  const updatedId = updated?.id || storyboardId;
-  if (updatedId) {
-    for (const m of ['memory', 'local', 'session']) {
-      // 枚举该项目下所有已缓存的 storyboards key
-      for (const episodeId of [undefined, updated.episode_id]) {
-        const key = K.storyboards(projectId, episodeId);
-        const cached = peekCache(key, m);
-        if (Array.isArray(cached)) {
-          const next = cached.map(s => s.id === updatedId ? compactStoryboardForCache({ ...cacheUpdated, id: updatedId }) : s);
-          setCache(key, next, { medium: m });
-        }
-      }
-    }
-  }
-  // 分页读取使用独立 key。不能只回填 storyboards:*，否则页面刷新或加载更多
-  // 仍可能命中保存前的 storyboard-pages:* 快照。
-  invalidate(K.storyboardPagePrefix(projectId));
-  invalidate(K.projectOverview(projectId));
-  return updated;
+ const result = await updateStoryboardV1(projectId, storyboardId, data); invalidateStoryboards(projectId); return result;
 }
 
 /**
@@ -437,37 +192,10 @@ export async function apiUpdateStoryboardCreationForm(projectId, storyboardId, {
 
 // ── 分镜候选媒体 ─────────────────────────────────────────────────────────────
 
-export async function apiListStoryboardMediaCandidates(projectId, storyboardId, { fresh = false } = {}) {
-  if (!isBackendStoryboardId(storyboardId)) {
-    throw new Error('分镜候选媒体请求缺少有效的分镜 ID');
-  }
-  const fetchCandidates = async () => {
-    const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/media-candidates`, {
-      headers: { 'Content-Type': 'application/json' },
-    });
-    if (!res.ok) throw new Error(`获取分镜候选媒体失败（HTTP ${res.status}）`);
-    const data = await res.json();
-    const items = Array.isArray(data) ? data : data?.items || data?.media || data?.candidates || [];
-    return items.map(normalizeStoryboardMediaCandidate);
-  };
-  if (fresh) {
-    invalidate(K.storyboardMediaCandidates(projectId, storyboardId), MEDIUM.CONTENT);
-    return fetchCandidates();
-  }
-  return cached(
-    K.storyboardMediaCandidates(projectId, storyboardId),
-    fetchCandidates,
-    {
-      // 通过 serialize 只持久化轻量封面索引，避免把候选生成参数写入 localStorage。
-      medium: MEDIUM.CONTENT,
-      ttl: TTL.CONTENT,
-      serialize: (items) => Array.isArray(items) ? items.map(compactStoryboardMediaCandidateForCache) : items,
-    },
-  );
+export async function apiListStoryboardMediaCandidates(projectId, storyboardId) {
+ return (await candidatesStoryboardV1(projectId, storyboardId)).map(normalizeStoryboardMediaCandidate);
 }
 
-// 候选媒体接口同时兼容后端 snake_case 和旧前端 camelCase，页面统一消费 camelCase。
-// previewVideoUrl 只用于悬停动态预览，不能替代封面或原始媒体地址。
 export function normalizeStoryboardMediaCandidate(item = {}) {
   const rawMetadata = item.metadata ?? item.metadata_json ?? item.metadataJson ?? {};
   const metadata = typeof rawMetadata === 'string'
@@ -623,73 +351,25 @@ export function normalizeStoryboardMediaCandidate(item = {}) {
 }
 
 export async function apiCreateStoryboardMediaCandidate(projectId, storyboardId, data) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/media-candidates`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error(`保存分镜候选媒体失败（HTTP ${res.status}）`);
-  invalidate(K.storyboardMediaCandidates(projectId, storyboardId));
-  return normalizeStoryboardMediaCandidate(await res.json());
+ const result = await registerStoryboardV1(projectId, storyboardId, data); invalidateStoryboards(projectId); return normalizeStoryboardMediaCandidate(result);
 }
-
 export async function apiUpdateStoryboardMediaCandidate(projectId, storyboardId, mediaId, data) {
-  if (!isBackendStoryboardId(mediaId)) {
-    throw new Error('分镜候选媒体缺少有效的媒体 ID');
-  }
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/media-candidates/${mediaId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error(`更新分镜候选媒体失败（HTTP ${res.status}）`);
-  invalidate(K.storyboardMediaCandidates(projectId, storyboardId));
-  return normalizeStoryboardMediaCandidate(await res.json());
+ const result = await finalStoryboardV1(projectId, storyboardId, mediaId, data.is_finalized); invalidateStoryboards(projectId); return normalizeStoryboardMediaCandidate(result);
 }
-
 export async function apiDeleteStoryboardMediaCandidate(projectId, storyboardId, mediaId) {
-  if (!isBackendStoryboardId(mediaId)) {
-    throw new Error('分镜候选媒体缺少有效的媒体 ID');
-  }
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/media-candidates/${mediaId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) throw new Error(`删除分镜候选媒体失败（HTTP ${res.status}）`);
-  invalidate(K.storyboardMediaCandidates(projectId, storyboardId));
+ const result = await deleteCandidateStoryboardV1(projectId, storyboardId, mediaId); invalidateStoryboards(projectId); return result;
 }
 
 export async function apiDownloadStoryboardMediaCandidate(projectId, storyboardId, mediaId, { onProgress } = {}) {
-  if (!isBackendStoryboardId(mediaId)) {
-    throw new Error('分镜候选媒体缺少有效的媒体 ID');
-  }
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/media-candidates/${mediaId}/download`, {
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) throw new Error(`下载分镜候选媒体失败（HTTP ${res.status}）`);
-  return readResponseBlobWithProgress(res, onProgress);
+ return downloadCandidateStoryboardV1(projectId, storyboardId, mediaId, onProgress);
 }
 
 export async function apiDeleteStoryboard(projectId, storyboardId) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/${storyboardId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) throw new Error('删除分镜失败');
-  invalidateStoryboards(projectId);
+ const result = await deleteStoryboardV1(projectId, storyboardId); invalidateStoryboards(projectId); return result;
 }
-
-export async function apiReorderStoryboards(projectId, ordered_ids) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/reorder`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ordered_ids }),
-  });
-  if (!res.ok) throw new Error('分镜排序保存失败');
-  invalidateStoryboards(projectId);
+export async function apiReorderStoryboards(projectId, ordered_ids, episodeId) {
+ const result = await reorderStoryboardV1(projectId, episodeId, ordered_ids); invalidateStoryboards(projectId); return result;
 }
-
-// ── 分镜生成 ──────────────────────────────────────────────────────────────────
 
 function unwrapStoryboardTaskResponse(data) {
   let payload = data?.data ?? data?.payload ?? data;
@@ -704,76 +384,11 @@ function unwrapStoryboardTaskResponse(data) {
   return payload;
 }
 
-export async function apiGenerateStoryboardsFromEpisode(projectId, {
-  episode_id,
-  model = null,
-  overwrite_existing = true,
-  confirm_overwrite = false,
-} = {}) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/storyboards/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ episode_id, model, overwrite_existing, confirm_overwrite }),
-  });
-  if (!res.ok) {
-    const responseText = await res.text().catch(() => '');
-    let detail;
-    try {
-      const body = responseText ? JSON.parse(responseText) : null;
-      detail = body?.detail || body?.message || body?.error || body?.status_message || '';
-    } catch {
-      // 网关错误可能返回纯文本或 HTML，保留可读的原始响应用于联调。
-      detail = responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    }
-    const error = new Error(detail || `分镜生成失败（HTTP ${res.status}）`);
-    error.status = res.status;
-    throw error;
-  }
-  invalidateStoryboards(projectId);
-  const data = await res.json();
-  // 真实后端按文档返回任务对象；联调期间仍兼容旧版直接返回数组及统一响应包装。
-  // 包装对象必须在 API 层解开，否则页面会把 { data: ... } 误判为“没有任务 ID”。
-  const payload = unwrapStoryboardTaskResponse(data);
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.storyboards)) return payload.storyboards;
-  if (Array.isArray(payload?.list)) return payload.list;
-  if (Array.isArray(payload?.items)) return payload.items;
-  return payload;
+export async function apiGenerateStoryboardsFromEpisode(projectId, options = {}) {
+ const result = await submitStoryboardGeneration(projectId, options); invalidateStoryboards(projectId); return result;
 }
-
 export async function apiGenerateStoryboardsFromFinalScript(projectId, options = {}) {
-  const payload = {
-    model: null,
-    episode_count: null,
-    split_mode: 'rule_first',
-    continue_in_background: true,
-    first_episode_only: true,
-    ...options,
-  };
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/storyboards/generate-from-final-script`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }
-  );
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = body?.detail || body?.message || '';
-    } catch {
-      // 非 JSON 响应（如 502 HTML），忽略解析
-    }
-    const err = new Error(detail || `分镜生成失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-  // 失效 episodes 缓存：后端可能在此过程中重新创建 episodes（新 UUID）
-  invalidate(K.episodes(projectId));
-  invalidateStoryboards(projectId);
-  return unwrapStoryboardTaskResponse(await res.json());
+ const result = await submitFirstStoryboardGeneration(projectId, options); invalidateStoryboards(projectId); return result;
 }
 
 // ── 分镜图片/视频生成 ─────────────────────────────────────────────────────────
@@ -891,25 +506,10 @@ function safeFileName(file) {
 }
 
 export async function apiUploadStoryboardImage(projectId, storyboardId, file) {
-  const form = new FormData();
-  form.append('file', file, safeFileName(file));
-  const res = await authFetchForm(
-    `${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/upload-image`,
-    { method: 'POST', body: form }
-  );
-  invalidateStoryboards(projectId);
-  return res.json();
+ const result = await uploadStoryboardV1(projectId, storyboardId, file, 'image'); invalidateStoryboards(projectId); return result;
 }
-
 export async function apiUploadStoryboardVideo(projectId, storyboardId, file) {
-  const form = new FormData();
-  form.append('file', file, safeFileName(file));
-  const res = await authFetchForm(
-    `${BASE}/api/projects/${projectId}/storyboards/${storyboardId}/upload-video`,
-    { method: 'POST', body: form }
-  );
-  invalidateStoryboards(projectId);
-  return res.json();
+ const result = await uploadStoryboardV1(projectId, storyboardId, file, 'video'); invalidateStoryboards(projectId); return result;
 }
 
 export async function apiDownloadStoryboardVideo(projectId, storyboardId) {
@@ -978,7 +578,8 @@ export const apiGenerateVideo = apiGenerateStoryboardVideo;
 
 // ── 任务轮询 ──────────────────────────────────────────────────────────────────
 
-export async function apiGetTask(taskId) {
+export async function apiGetTask(taskId, projectId) {
+  if (projectId) return readStoryboardGenerationTask(projectId, taskId);
   const res = await authFetch(`${BASE}/api/tasks/${taskId}`, {
     headers: { 'Content-Type': 'application/json' },
   });

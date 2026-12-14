@@ -19,6 +19,7 @@ import TextField from '../ui/TextField';
 
 export default function SubjectTextFields({
   name,
+  nameError,
   description,
   prompt,
   onNameChange,
@@ -30,7 +31,7 @@ export default function SubjectTextFields({
 }) {
   return (
     <>
-      <TextField label="角色名称" value={name} onChange={onNameChange} onBlur={onNameBlur} />
+      <TextField label="角色名称" error={Boolean(nameError)} errorMsg={nameError} value={name} onChange={onNameChange} onBlur={onNameBlur} />
       <TextField label="描述" value={description} multiline onChange={onDescriptionChange} onBlur={onDescriptionBlur} />
       <TextField label="提示词" value={prompt} multiline maxLength={3000} onChange={onPromptChange} onBlur={onPromptBlur} />
     </>

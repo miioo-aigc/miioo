@@ -36,6 +36,8 @@ import Checkbox from '../Checkbox';
 import DotsLoading from '../DotsLoading';
 import LoadingAnimation from '../LoadingAnimation';
 import MediaDetailModal from '../MediaDetailModal';
+import useSubjectImagePrompt from './UseSubjectImagePrompt';
+import { mergeSubjectImageEdits } from './SubjectImageEditMerge';
 import useLocalImageEdits from '../../hooks/useLocalImageEdits';
 import { downloadLocalImage } from '../../stores/LocalImageEdits';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -197,7 +199,6 @@ export default function SubjectImageList({
   subject,
   generatedImages: originalImages = [],
   candidateImagesLoading = false,
-  promptText,
   selectedModel,
   selectedRatio,
   selectedResolution,
@@ -206,11 +207,16 @@ export default function SubjectImageList({
   onOpenDetail,
   onCloseDetail,
   onUpload,
+  onDeleteImage,
   onDownload: downloadOriginal,
   onSettledChange: settleOriginal,
 }) {
   const edits = useLocalImageEdits(`subject:${projectId}:${subject?.id}`);
-  const generatedImages = [...originalImages, ...edits.images];
+  const generatedImages = mergeSubjectImageEdits(originalImages, edits.images);
+  const [selectedDetailIndex, setSelectedDetailIndex] = useState(null);
+  const detailIndex = selectedDetailIndex ?? mediaDetailActiveIdx;
+  const detailImages = generatedImages.filter(image => image.url);
+  const activePrompt = useSubjectImagePrompt(detailImages[detailIndex], mediaDetailOpen);
   const onDownload = (id, ...args) => {
     const local = edits.images.find((image) => String(image.id) === String(id));
     return local ? downloadLocalImage(local) : downloadOriginal?.(id, ...args);
@@ -230,16 +236,15 @@ export default function SubjectImageList({
   const excludedAssetUrls = generatedImages
     .filter((image) => image?.source === 'asset-library' || image?.detailSource === 'asset-library')
     .flatMap((image) => [image.rawUrl, image.url, image.thumbnailUrl, image.previewUrl].filter(Boolean));
-  const images = generatedImages.filter((image) => image.url).map((image) => ({
+  const images = detailImages.map((image, index) => ({
     ...image,
     id: image.id,
     url: image.thumbnailUrl || image.url,
     fileUrl: image.previewUrl || image.rawUrl || image.url,
     downloadUrl: image.downloadUrl || null,
     is_primary: image.settled ?? false,
-    // 提示词只表示主体模块内的生成输入；导入图片不继承画布、创作或资产库提示词。
-    prompt: image.detailSource === 'asset-library' ? null : (image.prompt ?? (image.detailSource === 'ai-generated' || !image.detailSource ? promptText : null)),
-    input_prompt: image.detailSource === 'asset-library' ? null : image.input_prompt,
+    prompt: index === detailIndex ? activePrompt : '',
+    input_prompt: index === detailIndex ? activePrompt : '',
     model: image.model ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedModel : null),
     ratio: image.ratio ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedRatio : null),
     resolution: image.resolution ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedResolution : null),
@@ -256,13 +261,14 @@ export default function SubjectImageList({
           images={images}
           name={subject?.name ?? ''}
           description={subject?.desc ?? ''}
-          showDelete={false}
+          showDelete={Boolean(detailImages[detailIndex] && !detailImages[detailIndex].localEdit && onDeleteImage)}
+          onDeleteImage={onDeleteImage}
           showDownload={true}
           activeIndex={mediaDetailActiveIdx}
-          onClose={onCloseDetail}
+          onClose={() => { setSelectedDetailIndex(null); onCloseDetail?.(); }}
+          onActiveIndexChange={setSelectedDetailIndex}
           onDownload={onDownload}
           showPrimaryBadge={false}
-          hidePromptForImportedSource
           onPrimaryChange={(image, nextValue) => {
             const target = generatedImages.find((item) => String(item.id) === String(image?.id));
             if (target) onSettledChange?.(target, generatedImages.indexOf(target), nextValue);

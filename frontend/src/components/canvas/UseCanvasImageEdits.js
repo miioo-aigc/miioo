@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { savePendingImage } from '../../stores/LocalImageEdits';
 import { useCreationStore } from '../../stores/creationStore';
-import { accountImageEditScope, imageEditBusinessScope } from '../../utils/CreationEditScope';
+import { accountImageEditScope } from '../../utils/CreationEditScope';
 import { prepareCanvasMediaAsset } from './CanvasMediaSize';
 import { appendCanvasImageEdit, beginCanvasMediaEdit, finishCanvasMediaEdit, canvasImageEditCard } from './CanvasImageEdits';
 import { getCanvasOperationLocks } from './CanvasOperationGuards.js';
@@ -96,11 +96,11 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
         }
       };
     };
-    // 继续使用源资产的真实创作归属，不把画布编号伪装成创作会话。
+    // 账号隔离继续沿用源资产；结果归属由当前画布节点与 canvas_id 负责。
     const onSave = Object.assign(() => {}, {
       scope,
       canvasId,
-      destinationScope: imageEditBusinessScope(scope),
+      destinationScope: `canvas:${canvasId}`,
       beginSubmission,
       pending: async (pending) => {
         checkContext();

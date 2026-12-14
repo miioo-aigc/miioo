@@ -18,7 +18,7 @@
  */
 
 const TERMINAL_STATUSES = new Set([
-  'completed',
+  'succeeded', 'conflicted', 'completed',
   'partial',
   'failed',
   'cancelled',
@@ -28,7 +28,7 @@ const TERMINAL_STATUSES = new Set([
 ]);
 
 export function getSubjectTaskStatus(task) {
-  const status = task?.status || task?.raw_status || '';
+  const status = task?.status || task?.state || task?.raw_status || '';
   return String(status).trim().toLowerCase();
 }
 

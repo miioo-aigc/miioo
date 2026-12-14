@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../ui/Button';
-import { assetManagementApi } from '../../api/assetManagement';
+import { apiReadPickerPage } from '../../api/PickerMedia';
 import { getErrorMessage } from '../../api/error';
 import SeedanceFolderCard from './SeedanceFolderCard';
 import AssetLibraryPlayer from './AssetLibraryPlayer';
@@ -34,14 +34,15 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const requestId = useRef(0);
+  const pendingRequest = useRef(null);
 
   const load = useCallback(async ({ append = false } = {}) => {
+    pendingRequest.current?.abort();
+    const controller = new AbortController();
+    pendingRequest.current = controller;
     const id = ++requestId.current; setLoading(true); setError('');
     try {
-      const page = source === 'history'
-        ? await assetManagementApi.history.list({ type: ['image', 'video', 'audio'].includes(accept) ? accept : 'all', cursor: append ? cursor : undefined })
-        : search.trim() ? await assetManagementApi.library.search({ q: search.trim(), cursor: append ? cursor : undefined })
-          : await assetManagementApi.library.nodes({ folderId, cursor: append ? cursor : undefined });
+      const page = await apiReadPickerPage({ source, type: ['image', 'video', 'audio'].includes(accept) ? accept : 'all', search, folderId, cursor: append ? cursor : undefined, signal: controller.signal });
       if (id !== requestId.current) return;
       const normalized = (page?.items || []).map((item) => normalize(item, source));
       setItems((current) => append ? [...current, ...normalized] : normalized);
@@ -55,7 +56,7 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 来源、目录或筛选变化后读取对应服务端范围。
     setItems([]); setCursor(null); load();
-    return () => { requestId.current += 1; };
+    return () => { requestId.current += 1; pendingRequest.current?.abort(); };
   }, [source, folderId, search, accept]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visible = items.filter((item) => {

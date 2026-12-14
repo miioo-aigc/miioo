@@ -1,12 +1,8 @@
-import { getToken, getAuthSessionGeneration } from '../api/request.js';
+import { getAuthSessionUserId, getAuthSessionGeneration } from '../api/request.js';
 
 // Identity only scopes notifications; authorization stays on the server.
 export function assetEventOwner() {
-  try {
-    const encoded = getToken()?.split('.')[1];
-    const data = JSON.parse(atob(encoded.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
-    return String(data.sub || data.user_id || '');
-  } catch { return ''; }
+  return getAuthSessionUserId() || '';
 }
 
 const CHANNEL_NAME = 'miioo:asset-management';

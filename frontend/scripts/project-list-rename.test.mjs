@@ -11,5 +11,5 @@ test('项目列表重命名复用文本输入组件并限制为50字', () => {
   assert.match(page, /const PROJECT_NAME_MAX_LENGTH = 50;/);
   assert.match(page, /<TextField[\s\S]*?maxLength=\{PROJECT_NAME_MAX_LENGTH\}[\s\S]*?inputRef=\{inputRef\}/);
   assert.doesNotMatch(page, /maxLength=\{200\}/);
-  assert.match(textField, /\{value\.length\}\/\{maxLength\}/);
+  assert.match(textField, /\{counterLength\}\/\{maxLength\}/);
 });

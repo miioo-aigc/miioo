@@ -63,5 +63,15 @@ export function createStoryboardGenerationPersistence(getStorage) {
       throw new Error('任务记录清理失败，请先核对后台任务，勿重复生成');
     }
   }
-  return { read, write, clear };
+  function supersede(projectId, ownerId) {
+    const previous = read(projectId, ownerId);
+    if (!previous || previous.blocked || previous.taskId || !['unknown', 'submitting'].includes(previous.status)) throw new Error('当前记录不能作为无编号旧请求归档');
+    const storage = getStorage();
+    const archiveKey = keyFor(projectId, ownerId) + ':superseded:' + Date.now();
+    const raw = JSON.stringify({ ...previous, supersededAt: Date.now(), reason: 'user_confirmed_regeneration' });
+    storage.setItem(archiveKey, raw);
+    if (storage.getItem(archiveKey) !== raw) throw new Error('旧抽取记录归档失败，本次未重新提交');
+    clear(projectId, ownerId);
+  }
+  return { read, write, clear, supersede };
 }

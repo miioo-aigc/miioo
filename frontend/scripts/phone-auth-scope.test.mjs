@@ -1,24 +1,9 @@
-// 手机认证归属与短信防连点回归，不调用真实接口。
+// 手机登录 UI 防连点与关闭后迟到反馈隔离；API 回归见 cookie-session-contract。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-const auth = readFileSync('src/api/auth.js', 'utf8');
 const ui = readFileSync('src/components/LoginModal.jsx', 'utf8');
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
-const readResponse = auth.slice(auth.indexOf('async function readAuthResponse'), auth.indexOf('export async function apiSendCode'));
-for (const name of ['apiLogin', 'apiVerifyCodeLogin', 'apiRegister']) {
-  test(`${name}：身份变化后旧响应不覆盖凭证`, async () => {
-    const start = auth.indexOf('export async function ' + name);
-    const body = auth.slice(start, auth.indexOf('\nexport ', start + 1)).replace('export async', 'async');
-    const pending = deferred(); let token = '旧会话'; let generation = 1;
-    const fn = new Function('fetch', 'BASE', 'setTokens', 'getAuthSessionGeneration', readResponse + body + '\nreturn ' + name)(() => pending.promise, '', value => { token = value; generation++; }, () => generation);
-    const request = fn({ phone: '测试号码', code: '测试验证码' });
-    token = '新会话'; generation++;
-    pending.resolve({ ok: true, json: async () => ({ access_token: '迟到的测试凭证' }) });
-    await assert.rejects(request, {name:'AbortError'});
-    assert.equal(token, '新会话');
-  });
-}
 function extract(name, result) {
   const start = ui.indexOf('function ' + name + '(');
   return ui.slice(start, ui.indexOf('\n  return (', start)) + '\nreturn ' + result + ';\n}';
@@ -31,7 +16,7 @@ for (const outcome of ['成功', '失败']) for (const cancel of [false, true]) 
   const submit=fn({cancelRef,onLogin:()=>successes++,onShowToast:()=>errors++});
   const cleanups=effects.map(f=>f()); const request=submit();
   if(cancel) cancelRef.current();
-  if(outcome==='成功') resolve({access_token:'测试凭证'}); else reject(new Error('测试错误'));
+  if(outcome==='成功') resolve({status:true}); else reject(new Error('测试错误'));
   await request;
   assert.equal(successes,!cancel&&outcome==='成功'?1:0);
   assert.equal(errors,!cancel&&outcome==='失败'?1:0);
@@ -45,16 +30,4 @@ for (const cancel of [false,true]) test('短信防连点与卸载隔离：'+canc
   assert.equal(sends,1); if(cancel) cleanups.forEach(f=>f?.());
   pending.resolve({}); await Promise.all([first,second]);
   assert.equal(changes.includes(60),!cancel);
-});
-
-for (const cancel of [false,true]) test('验证码API流程取消='+cancel,async()=>{
-  const start=auth.indexOf('export async function apiVerifyCodeLogin');
-  const body=auth.slice(start,auth.indexOf('\nexport ',start+1)).replace('export async','async');
-  const pending=deferred(); let current=true,writes=0;
-  const fn=new Function('fetch','BASE','setTokens','getAuthSessionGeneration',readResponse+body+'\nreturn apiVerifyCodeLogin;')(()=>pending.promise,'',()=>writes++,()=>1);
-  const request=fn({phone:'测试号码',code:'测试验证码'},{isCurrent:()=>current});
-  if(cancel) current=false;
-  pending.resolve({ok:true,json:async()=>({access_token:'测试凭证'})});
-  if(cancel) await assert.rejects(request,{name:'AbortError'}); else await request;
-  assert.equal(writes,cancel?0:1);
 });

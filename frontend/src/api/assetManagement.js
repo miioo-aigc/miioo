@@ -1,4 +1,5 @@
-import { authFetch, getToken, refreshAccessToken, getAuthSessionGeneration } from './request';
+import { authFetch, refreshAccessToken, getAuthSessionGeneration, getAuthSessionUserId } from './request.js';
+import { apiResolveMediaDownload } from './MediaAssets.js';
 import { throwResponseError } from './error';
 import { createAssetWriteJournal } from '../utils/assetWriteJournal.js';
 
@@ -7,24 +8,18 @@ const apiUrl = (path) => `${API_BASE}/api${path}`;
 const operationKey = () => crypto.randomUUID();
 
 function writeScope() {
-  try {
-    const encoded = getToken()?.split('.')[1];
-    const payload = JSON.parse(atob(encoded.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
-    const owner = payload.sub || payload.user_id;
-    if (owner) return String(owner);
-  } catch { /* Opaque credentials cannot identify a durable account scope. */ }
+  const owner = getAuthSessionUserId();
+  if (owner) return String(owner);
   return `session-${getAuthSessionGeneration()}`;
 }
 
-function xhrUpload(url, { method, headers, file, signal, onProgress, authenticate }) {
+function xhrUpload(url, { method, headers, file, signal, onProgress }) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
     xhr.open(method, url);
     xhr.withCredentials = true;
     Object.entries(headers || {}).forEach(([name, value]) => xhr.setRequestHeader(name, value));
-    const token = authenticate ? getToken() : null;
-    if (token && !Object.keys(headers || {}).some((name) => name.toLowerCase() === 'authorization')) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.({ loaded: event.loaded, total: event.total, percent: Math.round((event.loaded / event.total) * 100) });
     };
@@ -68,13 +63,12 @@ async function realRequest(path, { method = 'GET', body, signal, headers } = {})
 async function realUploadContent({ uploadId, uploadUrl, method = 'PUT', headers = {}, file, signal, onProgress }) {
   const generation = getAuthSessionGeneration();
   const target = uploadUrl || apiUrl(`/personal-library/uploads/${encodeURIComponent(uploadId)}/content`);
-  const authenticate = !uploadUrl;
   try {
-    return await xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
+    return await xhrUpload(target, { method, headers, file, signal, onProgress });
   } catch (error) {
-    if (!authenticate || error.status !== 401 || signal?.aborted || !(await refreshAccessToken())) throw error;
+    if (uploadUrl || error.status !== 401 || signal?.aborted || !(await refreshAccessToken())) throw error;
     if (generation !== getAuthSessionGeneration() || signal?.aborted) throw new DOMException('上传所属页面或账号已失效', 'AbortError');
-    return xhrUpload(target, { method, headers, file, signal, onProgress, authenticate });
+    return xhrUpload(target, { method, headers, file, signal, onProgress });
   }
 }
 
@@ -144,7 +138,14 @@ export function createAssetManagementApi({
       resolve: (items, options) => write('/media/resolve', { items }, options),
     },
     downloads: {
-      resolve: (item, options) => write('/downloads/resolve', { item }, options),
+      resolve: (item, options) => {
+        const source = item.kind ? item : item.resource_type === 'generation_history'
+          ? { kind: 'generation_history', historyId: item.resource_id }
+          : item.resource_type === 'library_item' ? { kind: 'item', libraryItemId: item.resource_id } : null;
+        if (!source) throw new Error('下载缺少稳定来源身份');
+        return requestImpl === realRequest ? apiResolveMediaDownload(source, options)
+          : requestImpl('/v1/downloads/resolve', { method: 'POST', body: { source }, ...options });
+      },
       create: (items, options) => write('/download-jobs', { items }, options),
       get: (id, { signal } = {}) => requestImpl(`/download-jobs/${encodeURIComponent(id)}`, { signal }),
       retry: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/retry`, {}, options),

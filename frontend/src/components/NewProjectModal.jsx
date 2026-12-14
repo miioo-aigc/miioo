@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { apiCreateProject, apiUploadProjectCover } from '../api/project.js';
 import { apiCreateUserStyle } from '../api/user-styles.js';
+import { getAuthSessionGeneration, assertAuthSessionGeneration } from '../api/request.js';
 import TextField from '../components/ui/TextField';
 import OptionTabs from '../components/ui/OptionTabs';
 import Tabs from '../components/ui/Tabs';
@@ -255,6 +256,8 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
   const [nameError, setNameError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef(null);
+  const preparedRef = useRef(null);
+  const submitLock = useRef(false);
 
   if (!open) return null;
 
@@ -267,6 +270,7 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
   };
 
   const handleConfirm = async () => {
+    if (submitLock.current) return;
     if (!name.trim()) {
       setNameError(true);
       return;
@@ -277,11 +281,21 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
       showToast?.('请选择自定义视觉风格或从风格库中选择一项', 'warning');
       return;
     }
+    submitLock.current = true;
+    const generation = getAuthSessionGeneration();
+    const signature = JSON.stringify({ name: name.trim(), desc, ratio, creationType, styleMode, customStyleDesc, libraryStyleValue });
+    let prepared = preparedRef.current;
+    if (!prepared || prepared.signature !== signature || prepared.file !== coverFile || prepared.generation !== generation) {
+      prepared = { signature, file: coverFile, generation };
+      preparedRef.current = prepared;
+    }
     setSubmitting(true);
     try {
       let cover_url = null;
       if (coverFile) {
-        cover_url = await apiUploadProjectCover(coverFile);
+        cover_url = prepared.coverUrl || await apiUploadProjectCover(coverFile);
+        assertAuthSessionGeneration(generation);
+        prepared.coverUrl = cover_url;
       }
       // 视觉风格：保存成功的自定义风格引用 custom:{id} 不再重复传 prompt。
       let visual_style = '';
@@ -289,12 +303,15 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
       if (styleMode === 'custom' && customStyleDesc.trim()) {
         const styleName = customStyleDesc.replace(/\n/g, ' ').slice(0, 30);
         try {
-          const userStyle = await apiCreateUserStyle({
+          const userStyle = prepared.style || await apiCreateUserStyle({
             name: styleName,
             prompt: customStyleDesc,
           });
+          assertAuthSessionGeneration(generation);
+          prepared.style = userStyle;
           visual_style = `custom:${userStyle.id || userStyle.value}`;
         } catch (err) {
+          if (err.name === 'AbortError' || !err.status || err.status >= 500) throw err;
           console.error('创建自定义风格失败', err);
           // 自定义风格记录创建失败时，仍按项目级自定义风格提交。
           visual_style = 'custom';
@@ -313,17 +330,21 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
         project_type: 'video',
         cover_url,
       });
+      assertAuthSessionGeneration(generation);
       onConfirm?.(result);
       handleClose();
     } catch (err) {
+      if (generation !== getAuthSessionGeneration() || err.name === 'AbortError') return;
       console.error('创建项目失败', err);
       showToast?.(getErrorMessage(err, '创建项目失败，请稍后重试'), 'error');
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
 
   const handleClose = () => {
+    preparedRef.current = null;
     setName('');
     setDesc('');
     setRatio('16:9');

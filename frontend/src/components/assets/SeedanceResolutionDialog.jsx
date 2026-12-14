@@ -37,9 +37,9 @@ export default function SeedanceResolutionDialog({ open, onClose }) {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', padding: '8px 24px' }}>
           <div style={{ alignSelf: 'stretch', fontFamily: FONT, fontSize: '14px', lineHeight: '175%', color: '#FFFFFFCC' }}>
-            视频宽高需在 300～6000 像素之间。<br />建议使用 640×640、720×720、960×720、720×960、1280×720 或 720×1280 等常用分辨率。
+            图片和视频宽高需在 300～6000 像素之间（含边界）。<br />视频建议使用 640×640、720×720、960×720、720×960、1280×720 或 720×1280 等常用分辨率。
           </div>
-          <div style={{ alignSelf: 'stretch', fontFamily: FONT, fontSize: '14px', lineHeight: '175%', color: '#EB8B14' }}>不支持1080P、2K、4K</div>
+          <div style={{ alignSelf: 'stretch', fontFamily: FONT, fontSize: '14px', lineHeight: '175%', color: '#EB8B14' }}>视频不支持1080P、2K、4K</div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '16px 24px' }}>
           <Button variant="accent" onClick={onClose} className="h-[36px] rounded-[8px] px-[16px]" style={{ background: '#EB8B14', backgroundImage: 'none', borderColor: '#FFFFFF33', outline: '1px solid #00000080' }}>

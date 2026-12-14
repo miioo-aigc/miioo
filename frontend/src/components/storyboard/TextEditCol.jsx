@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 /**
  * @file TextEditCol.jsx
@@ -13,11 +13,14 @@ import { useState } from 'react';
  *   Store 或页面闭包。文本值的持久化由 StoryboardPage 继续负责。
  *
  * ─── 更新记录 ─────────────────────────────────────────────────────
+ *   2026-12-14  同一textarea保留光标和选区，不在激活时替换DOM节点
+ *   2026-12-14  编辑态正文颜色保持与默认正文一致
  *   2026-07-15  从 StoryboardPage 抽离可编辑文本和文本编辑列
  */
 
 function EditableText({ value, onChange, placeholder = '点击编辑…', style = {} }) {
   const [editing, setEditing] = useState(false);
+  const shiftAnchorRef = useRef(null);
   const [draftState, setDraftState] = useState({ sourceValue: value, draft: value });
   const draft = draftState.sourceValue === value ? draftState.draft : value;
 
@@ -27,15 +30,34 @@ function EditableText({ value, onChange, placeholder = '点击编辑…', style 
   }
 
   function commit() {
+    if (!editing) return;
     setEditing(false);
     if (draft !== value) onChange?.(draft);
   }
 
-  if (editing) {
-    return (
+  return (
       <textarea
-        autoFocus
-        value={draft}
+        onFocus={activate}
+        onMouseDown={(event) => {
+          const input = event.currentTarget;
+          shiftAnchorRef.current = event.button === 0 && event.shiftKey
+            ? (input.selectionDirection === 'backward' ? input.selectionEnd : input.selectionStart) : null;
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          const input = event.currentTarget;
+          const anchor = shiftAnchorRef.current;
+          if (event.shiftKey && anchor !== null) {
+            const focus = input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd;
+            input.setSelectionRange(Math.min(anchor, focus), Math.max(anchor, focus), focus < anchor ? 'backward' : 'forward');
+          }
+          shiftAnchorRef.current = null;
+          event.stopPropagation();
+        }}
+        data-storyboard-row-interactive="true"
+        placeholder={placeholder}
+        draggable={false}
+        value={(editing ? draft : value) ?? String()}
         onChange={(event) => setDraftState({ sourceValue: value, draft: event.target.value })}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -49,13 +71,15 @@ function EditableText({ value, onChange, placeholder = '点击编辑…', style 
           flex: 1,
           minHeight: 0,
           resize: 'none',
-          background: 'rgba(255,255,255,0.04)',
-          border: '1px solid rgba(45,195,225,0.60)',
+          userSelect: 'text',
+          WebkitUserSelect: 'text',
+          background: editing ? 'rgba(255,255,255,0.04)' : 'transparent',
+          border: editing ? '1px solid rgba(45,195,225,0.60)' : 'none',
           borderRadius: '4px',
-          padding: '4px 6px',
+          padding: 0,
           fontSize: '14px',
           lineHeight: '20px',
-          color: 'rgba(255,255,255,0.60)',
+          color: 'rgba(255,255,255,0.80)',
           outline: 'none',
           fontFamily: '"Alibaba PuHuiTi 2.0", system-ui, sans-serif',
           boxSizing: 'border-box',
@@ -63,28 +87,6 @@ function EditableText({ value, onChange, placeholder = '点击编辑…', style 
         }}
       />
     );
-  }
-
-  return (
-    <div
-      data-storyboard-row-interactive="true"
-      onClick={activate}
-      style={{
-        flex: 1,
-        minHeight: 0,
-        fontSize: '14px',
-        lineHeight: '20px',
-        color: value ? 'rgba(255,255,255,0.80)' : 'rgba(255,255,255,0.30)',
-        cursor: 'text',
-        wordBreak: 'break-all',
-        overflowY: 'auto',
-        fontFamily: '"Alibaba PuHuiTi 2.0", system-ui, sans-serif',
-        ...style,
-      }}
-    >
-      {value || placeholder}
-    </div>
-  );
 }
 
 export { EditableText };

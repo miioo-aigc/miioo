@@ -22,12 +22,13 @@ test('原项目页重试仍重置错误并执行回调，不刷新', () => {
   const f = fixture(false); f.instance.handleRetry();
   assert.deepEqual(f.snapshot(), { reloads: 0, resets: 1, callbacks: 1 });
 });
-test('加载反馈静态导入且不依赖动画和远程资源', () => {
+test('加载反馈接入共享启动边界，保留品牌动画及错误重试', () => {
   const boundary = read('src/components/feedback/AppPageBoundary.jsx');
   assert.match(boundary, /role="status"/);
-  assert.match(boundary, /加载中/);
+  assert.match(boundary, /StartupSuspense/);
+  assert.match(boundary, /<LoadingAnimation/);
   assert.match(boundary, /reloadOnRetry/);
-  assert.doesNotMatch(boundary, /LoadingAnimation|https?:|setTimeout|location.reload/);
+  assert.doesNotMatch(boundary, /https?:|setTimeout|location.reload/);
 });
 test('首页和管理台接入，排除入口仍保持原结构', () => {
   const app = read('src/App.jsx');

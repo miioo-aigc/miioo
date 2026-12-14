@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const page = await readFile(new URL('../src/pages/StoryboardPage.jsx', import.meta.url), 'utf8');
-const saveFrame = page.slice(page.indexOf('  async function saveExtractedFrame('), page.indexOf('  async function copyPersistedCandidateMedia('));
+const saveFrame = page.slice(page.indexOf('  async function saveExtractedFrame('), page.indexOf('  useEffect(() => {', page.indexOf('  async function saveExtractedFrame(')));
 
 function setup(saveCandidateMedia) {
   const notices = [];

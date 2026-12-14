@@ -8,7 +8,9 @@ import { K, MEDIUM } from '../utils/cacheKeys';
 const EMPTY_MODELS = [];
 
 function toEnabledModels(models) {
-  return Array.isArray(models) ? models.filter(model => model.is_enabled === true) : EMPTY_MODELS;
+  return Array.isArray(models)
+    ? models.filter(model => model.is_enabled === true && model.runnable !== false)
+    : EMPTY_MODELS;
 }
 
 // 同步读取本地缓存，首帧即可拿到上次的可用模型目录。
@@ -34,7 +36,10 @@ export function useAvailableModels(category, active = true) {
       const request = ++revision;
       const current = () => !disposed && request === revision && generation === getAuthSessionGeneration();
       const seeded = readCachedModels(category);
-      setState({ models: seeded, loading: seeded.length === 0, error: '', category, generation });
+      setState(previous => ({
+        models: seeded.length ? seeded : (previous.category === category && previous.generation === generation ? previous.models : seeded),
+        loading: true, error: '', category, generation,
+      }));
       try {
         const models = await apiListModels({ category, availableOnly: true });
         if (current()) setState({ models: toEnabledModels(models), loading: false, error: '', category, generation });

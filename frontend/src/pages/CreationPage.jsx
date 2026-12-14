@@ -1,5 +1,6 @@
 /** Conversation is the sole production entry; legacy lifecycle retired 2026-12-04. */
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
+import { StartupSuspense as Suspense } from '../components/feedback/AppStartupLoading';
 
 const CreationConversationPage = lazy(() => import('./CreationConversationPage'));
 

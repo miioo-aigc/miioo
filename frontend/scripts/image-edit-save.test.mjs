@@ -6,18 +6,19 @@ const calls = [];
 const bindings = [];
 const image = { id: 'saved', original_url: '/uploads/result.png', edit_type: 'basic', edit_mode: 'crop' };
 let response = { ok: true, status: 201, json: async () => image };
-let sourceImage;
+let sourceImage, reads = 0;
+let subjectCandidate;
 const context = vm.createContext({ Blob, FormData });
 const stub = (exports) => new vm.SyntheticModule(Object.keys(exports), function () {
   for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
 }, { context });
 const imports = {
   './request': stub({ authFetchForm: async (url, options) => { calls.push({ url, ...options }); return response; } }),
-  './ImageEdit': stub({ apiReadEditedImage: async (id) => { assert.equal(id, 'source'); return sourceImage; }, normalizeEditedImage: (value) => {
+  './ImageEdit': stub({ apiReadEditedImage: async (id) => { reads++; assert.equal(id, 'source'); return sourceImage; }, normalizeEditedImage: (value) => {
     assert.ok(value.id && value.original_url);
     return { ...value, creationAssetId: value.id, originalUrl: value.original_url };
   } }),
-  './subject': stub({ apiAddSubjectImageFromAsset: (...args) => { bindings.push({ kind: 'subject', args }); } }),
+  './subject': stub({ apiAddSubjectImageFromAsset: (...args) => { bindings.push({ kind: 'subject', args }); return subjectCandidate; } }),
   './storyboard': stub({ apiCreateStoryboardMediaCandidate: (...args) => { bindings.push({ kind: 'storyboard', args }); } }),
 };
 const module = new vm.SourceTextModule(await readFile(new URL('../src/api/ImageEditSave.js', import.meta.url), 'utf8'), {
@@ -26,6 +27,12 @@ const module = new vm.SourceTextModule(await readFile(new URL('../src/api/ImageE
 await module.link((name) => imports[name]);
 await module.evaluate();
 const { uploadImageEditFile, prepareImageEditDestination, bindImageEditResult } = module.namespace;
+const canvasDestination = await prepareImageEditDestination('canvas:canvas-1', 'source');
+assert.equal(canvasDestination.kind, 'canvas');
+assert.equal(canvasDestination.canvas_id, 'canvas-1');
+assert.equal(reads, 0, '画布归属不把画布编号当创作图片回读');
+assert.equal((await bindImageEditResult({ ...image, session_id: 'different-session' }, canvasDestination)).creationAssetId, 'saved');
+await assert.rejects(prepareImageEditDestination('canvas:null', 'source'), /缺少结果所属画布/);
 for (const fields of [
   { session_id: 'session', shot_id: 'shot' },
   { sessionId: 'session', shotId: 'shot' },
@@ -95,3 +102,8 @@ await assert.rejects(uploadImageEditFile(file, { sourceAssetId: 'source', editMo
 response = { ok: false, status: 500, json: async () => ({}) };
 await assert.rejects(uploadImageEditFile(file, { sourceAssetId: 'source', editMode: 'flip' }), (error) => error.terminal === false);
 console.log('image-edit-save: passed');
+
+subjectCandidate = { id: "candidate-record", asset_id: "candidate-asset" };
+const bound = await bindImageEditResult(image, { kind: "subject", project_id: "project", targetId: "subject" });
+assert.equal(bound.subjectImageId, subjectCandidate.id);
+assert.equal(bound.subjectAssetId, subjectCandidate.asset_id);

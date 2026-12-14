@@ -13,6 +13,7 @@
  *   仅把上传、资产选择、删除和插入提示转换为显式回调。
  *
  * ─── 更新记录 ───────────────────────────────────────────────
+ *   2026-12-14  全能参考主体字段固定展示，不受模型能力字段显隐控制
  *   2026-08-17  素材库选择保留 Seedance 真人/虚拟认证字段，并向选择器传递当前模型以显示认证素材库
  *   2026-08-28  图片主体、参考图、视频和音频入口统一接收上传前能力校验，避免静默截断
  *   2026-08-11  恢复首尾帧模式的尾帧上传入口
@@ -34,7 +35,6 @@ export default function ReferenceMediaEditor({
   nextShot,
   previousFrameShortcut = null,
   currentShotImages = [],
-  showRefSubjects,
   showRefImages,
   showRefVideo,
   showRefAudio,
@@ -108,7 +108,7 @@ export default function ReferenceMediaEditor({
     <>
       {referenceMode !== 'frame' && (
         <>
-          {referenceMode === 'all' && showRefSubjects && (
+          {referenceMode === 'all' && (
             <PanelUploadSlot
               projectId={projectId}
               model={model}

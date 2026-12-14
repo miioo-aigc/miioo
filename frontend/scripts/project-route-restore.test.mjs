@@ -27,6 +27,18 @@ test('跨会话不恢复，目标不带入新账号', () => {
   assert.equal(restore.consume([{ id: 'linked' }], 2), null);
   assert.equal(restore.consume([{ id: 'linked' }], 1), null);
 });
+test('认证恢复推进会话后，刷新前的项目详情仍可恢复', () => {
+  const restore = createProjectRouteRestore(route, storage, 1);
+  assert.equal(restore.adoptSession(2, 'user'), true);
+  assert.deepEqual(restore.consume([{ id: 'linked' }], 2), {
+    projectId: 'linked', step: 'storyboard', session: 2, exists: true,
+  });
+});
+test('应用内切换账号时不采用新会话恢复旧账号项目', () => {
+  const restore = createProjectRouteRestore(route, storage, 1, 'user-a');
+  assert.equal(restore.adoptSession(2, 'user-b'), false);
+  assert.equal(restore.consume([{ id: 'linked' }], 2), null);
+});
 test('项目不存在仅报告一次，不持续尝试跳转', () => {
   const restore = createProjectRouteRestore(route, storage, 1);
   assert.equal(restore.consume([], 1).exists, false);

@@ -1,7 +1,8 @@
-import { Suspense } from 'react';
+import { StartupSuspense as Suspense } from './AppStartupLoading';
+import LoadingAnimation from '../LoadingAnimation';
 import PageErrorBoundary from './PageErrorBoundary';
 
-// 静态导入轻量反馈，避免反馈本身依赖尚未下载的页面或动画资源。
+// 首次启动由统一遮罩承接，后续页面切换仍显示品牌动画。
 export default function AppPageBoundary({ children }) {
   return (
     <PageErrorBoundary
@@ -11,7 +12,7 @@ export default function AppPageBoundary({ children }) {
     >
       <Suspense fallback={
         <div role="status" className="flex min-h-screen items-center justify-center p-[32px] text-text-secondary text-font-size-14">
-          加载中…
+          <LoadingAnimation width={140} />
         </div>
       }>
         {children}

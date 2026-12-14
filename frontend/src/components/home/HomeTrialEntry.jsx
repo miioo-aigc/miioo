@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiGetTrialEligibility, apiDismissTrialReminder } from '../../api/trial';
+import { apiGetSessionTrialEligibility, apiDismissTrialReminder } from '../../api/trial';
 import { getAuthSessionGeneration } from '../../api/request';
 import HomeTrialButton from './HomeTrialButton';
 
@@ -33,40 +33,19 @@ export default function HomeTrialEntry({ isLoggedIn, ownerId }) {
   useEffect(() => {
     if (identity === null) return;
     let active = true;
-    let controller;
-    let sequence = 0;
     const refresh = async () => {
-      if (dismissal.current.pending || dismissal.current.done || document.hidden || session !== getAuthSessionGeneration()) return;
-      controller?.abort();
-      controller = new AbortController();
-      const request = ++sequence;
       try {
-        const eligible = await apiGetTrialEligibility({ signal: controller.signal });
-        if (active && request === sequence && session === getAuthSessionGeneration()) {
-          if (!dismissal.current.pending && !dismissal.current.done) setResult({ identity, session, eligible });
-        }
+        const eligible = await apiGetSessionTrialEligibility(identity, session);
+        if (active && session === getAuthSessionGeneration() && !dismissal.current.pending && !dismissal.current.done) setResult({ identity, session, eligible });
       } catch {
-        if (active && request === sequence && session === getAuthSessionGeneration()) {
-          setResult({ identity, session, eligible: false });
-        }
+        if (active && session === getAuthSessionGeneration()) setResult({ identity, session, eligible: false });
       }
     };
-    const invalidate = () => {
-      sequence++;
-      controller?.abort();
-      setResult(null);
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 60000);
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('focus', refresh);
+    const invalidate = () => { active = false; setResult(null); };
+    void refresh();
     window.addEventListener('auth:session-changed', invalidate);
     return () => {
       active = false;
-      controller?.abort();
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('focus', refresh);
       window.removeEventListener('auth:session-changed', invalidate);
     };
   }, [identity, session]);

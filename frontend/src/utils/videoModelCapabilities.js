@@ -96,6 +96,23 @@ export function getAvailableVideoReferenceModes(capabilities = {}) {
   return modes;
 }
 
+/** 分镜表单能力不完整时仍可编辑；展示选项不充当生成权限。 */
+export function getStoryboardVideoReferenceModes(model = {}) {
+  const capabilities = model?.capabilities || {};
+  const generationModes = normalizeSupportedGenerationModes(capabilities);
+  const mapping = normalizeGenerationReferenceModeMap(capabilities);
+  const options = model?.availableReferenceModes?.length
+    ? model.availableReferenceModes
+    : getAvailableVideoReferenceModes(capabilities);
+  if (capabilities.video_capabilities_source === 'mio-video-modes') return options;
+  const incomplete = generationModes.length === 0
+    || !mapping
+    || generationModes.some((mode) => !Object.prototype.hasOwnProperty.call(mapping, mode));
+  if (!incomplete && options.length > 0) return options;
+  return [VIDEO_REFERENCE_MODES.ALL, VIDEO_REFERENCE_MODES.FRAME]
+    .map((value) => ({ value, label: REFERENCE_MODE_LABELS[value] }));
+}
+
 export function resolveVideoReferenceModeFallback(currentMode, availableModes = []) {
   const values = availableModes.map((mode) => typeof mode === 'string' ? mode : mode.value);
   if (values.includes(currentMode)) return currentMode;

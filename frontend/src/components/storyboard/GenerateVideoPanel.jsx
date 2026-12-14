@@ -22,6 +22,7 @@
  *   ReferenceMediaEditor                      参考主体、参考图、参考视频、参考音频和首尾帧
  *
  * ─── 更新记录 ───────────────────────────────────────────────
+ *   2026-12-14  能力不完整时保留参考模式编辑，主体固定展示，生成前继续校验真实能力
  *   2026-08-21  移除全能参考/首尾帧 Tab；模型下新增按模型能力动态展示的参考模式选择器，
  *               分镜视频请求复用创作页生成模式、参考模式映射与能力校验逻辑
  *   2026-08-25  分镜页仅对 Kling V3 与 Kling V3 Omni 展示全能参考、首尾帧，
@@ -85,7 +86,7 @@ import { buildVideoPromptMentions } from '../../utils/storyboardPromptBindingRep
 import { isManualBlankPromptProtected } from '../../utils/storyboardManualBlank';
 import {
   VIDEO_REFERENCE_MODES,
-  getAvailableVideoReferenceModes,
+  getStoryboardVideoReferenceModes,
   getVideoReferenceModeLabel,
   isSeedanceVideoModel,
   resolveVideoGenerationMode,
@@ -93,6 +94,7 @@ import {
   resolveVideoReferenceModeFallback,
   shouldConfirmFrameModeForAllReferenceMedia,
 } from '../../utils/videoModelCapabilities';
+import { resolveVideoModeCapabilities } from '../../utils/VideoDirectoryCapabilities';
 import { resolveVideoModelRoute } from '../../utils/videoModelAdapter';
 import { validateSeedance20AudioReferences } from '../../utils/SeedanceAudioValidation';
 import { readMediaDuration } from '../../utils/ReadMediaDuration.js';
@@ -360,11 +362,16 @@ export default function GenerateVideoPanel({
     setDuration(nextDuration);
   }, [formState?.duration, duration]);
 
-  // 获取当前模型支持的参数（优先从后端 capabilities 派生）
+  // 表单与素材限制读取当前模式，保留全目录供原有生成路由选择。
   const currentVideoModel = useMemo(() => videoModels.find(m => m.value === model), [model, videoModels]);
-
+  const baseVideoCaps = useMemo(() => currentVideoModel?.capabilities || {}, [currentVideoModel]);
+  const videoCaps = useMemo(() => resolveVideoModeCapabilities(
+    currentVideoModel?.specialRouteModels?.[referenceMode]?.capabilities || baseVideoCaps,
+    { referenceMode, hasFirstFrame: Boolean(refFirstFrame), hasLastFrame: Boolean(refLastFrame),
+      hasVideo: refVideos.length > 0, hasImage: refSubjects.length + refImages.length > 0 },
+  ), [baseVideoCaps, currentVideoModel, referenceMode, refFirstFrame, refLastFrame, refVideos.length, refSubjects.length, refImages.length]);
   const availableResolutions = useMemo(() => {
-    const caps = currentVideoModel?.capabilities || {};
+    const caps = videoCaps;
     const allRes = (caps.supported_resolutions?.length ? caps.supported_resolutions : caps.supported_sizes) || [];
     if (projectRatio && currentVideoModel?.resolutionSizeMap) {
       return allRes.filter(r => {
@@ -373,11 +380,11 @@ export default function GenerateVideoPanel({
       });
     }
     return allRes;
-  }, [currentVideoModel, projectRatio]);
+  }, [videoCaps, currentVideoModel, projectRatio]);
 
   // 时长：优先读 supported_durations（字符串数组），兼容旧的 supported_duration_range
   const availableDurations = useMemo(() => {
-    const caps = currentVideoModel?.capabilities;
+    const caps = videoCaps;
     // 新格式：supported_durations = ["4","5",...,"15"]
     if (caps?.supported_durations?.length > 0) {
       return caps.supported_durations.map(d => String(d).endsWith('s') ? String(d) : String(d) + 's');
@@ -389,18 +396,20 @@ export default function GenerateVideoPanel({
       return Array.from({ length: max - min + 1 }, (_, i) => `${min + i}s`);
     }
     return [];
-  }, [currentVideoModel]);
+  }, [videoCaps]);
 
-  // ── 模型能力：参考素材数量上限 ──────────────────────────────────────────────
-  const baseVideoCaps = useMemo(() => currentVideoModel?.capabilities || {}, [currentVideoModel]);
-  const videoCaps = useMemo(() => (
-    currentVideoModel?.specialRouteModels?.[referenceMode]?.capabilities
-      || baseVideoCaps
-      || {}
-  ), [baseVideoCaps, currentVideoModel, referenceMode]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (availableResolutions.length && !availableResolutions.includes(resolution)) setResolution(availableResolutions[0]);
+      if (availableDurations.length && !availableDurations.includes(String(normalizeDurationValue(duration)) + 's')) {
+        setDuration(normalizeDurationValue(availableDurations[0]));
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [availableResolutions, availableDurations, resolution, duration]);
   const availableReferenceModes = useMemo(
     () => {
-      const modes = currentVideoModel?.availableReferenceModes || getAvailableVideoReferenceModes(baseVideoCaps);
+      const modes = getStoryboardVideoReferenceModes(currentVideoModel);
       const isStoryboardRestrictedKling = [
         'video-kling-v3',
         'video-kling-v3-omni',
@@ -411,7 +420,7 @@ export default function GenerateVideoPanel({
         || item.value === VIDEO_REFERENCE_MODES.FRAME
       ));
     },
-    [baseVideoCaps, currentVideoModel],
+    [currentVideoModel],
   );
   useEffect(() => {
     if (!availableReferenceModes.length) return;
@@ -442,11 +451,6 @@ export default function GenerateVideoPanel({
   const isSeedance = isSeedanceVideoModel({ modelId: model, modelName: currentVideoModel?.label });
   const showRefAudio = isSeedance && (maxRefAudios === null || maxRefAudios > 0);
   const showRefImages = maxRefImages === null || maxRefImages > 0;
-  const showRefSubjects = showRefImages && (
-    videoCaps.supports_reference_subjects === true ||
-    (videoCaps.supported_generation_modes || []).includes('full') ||
-    (videoCaps.supported_generation_modes || []).includes('reference_subjects')
-  );
   const activeReferenceImages = [...refSubjects, ...refImages];
   const imageCount = activeReferenceImages.length;
   const canAddImage = maxRefImages === null || imageCount < maxRefImages;
@@ -733,7 +737,7 @@ export default function GenerateVideoPanel({
       onShowToast?.('当前 Kling V3 专项能力暂不可用，请刷新模型数据后重试', 'warning');
       return;
     }
-    const requestCapabilities = requestRoute?.capabilities || videoCaps;
+    const requestCapabilities = resolveVideoModeCapabilities(requestRoute?.capabilities || videoCaps, { generationMode: routeResult.generationMode });
     const referenceRouteResult = resolveVideoReferenceMode({
       generationMode: routeResult.generationMode,
       capabilities: requestCapabilities,
@@ -878,7 +882,6 @@ export default function GenerateVideoPanel({
               nextShot={nextShot}
               previousFrameShortcut={previousFrameShortcut}
               currentShotImages={currentShotImages}
-              showRefSubjects={showRefSubjects}
               showRefImages={showRefImages}
               showRefVideo={showRefVideo}
               showRefAudio={showRefAudio}

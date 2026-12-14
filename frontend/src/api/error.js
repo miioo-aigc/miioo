@@ -168,3 +168,13 @@ export function presentPromotedError(errorOrMessage, options = {}) {
   openGlobalErrorDialog(errorOrMessage, options);
   return true;
 }
+
+export async function readCookieResponseError(response, { authLibraryResponse = false } = {}) {
+  const payload = await response.json().catch(() => null);
+  const fields = payload?.error ?? (authLibraryResponse ? payload : null);
+  return Object.assign(new Error(fields?.message || `请求失败（${response.status}）`), {
+    status: response.status, code: fields?.code,
+    requestId: fields?.requestId || response.headers.get('X-Request-Id'),
+    isNetworkError: response.status >= 500,
+  });
+}

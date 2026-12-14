@@ -20,7 +20,7 @@ async function recover(tasks, query, { cancel = false, manual = false } = {}) {
     setBatchLoadingSubjects: update => { state.loading = update(state.loading); },
     setSubjectDetailRefreshToken: update => update(0),
     getPendingGenTabSetter: () => setter, setChars: setter, setScenes: setter, setProps: setter,
-    apiGetTask: async id => { calls[id] = (calls[id] || 0) + 1; await Promise.resolve(); if (cancel) cleanup(); return query(id, calls[id]); },
+    readSubjectGenerationTask: async (_project, id) => { calls[id] = (calls[id] || 0) + 1; await Promise.resolve(); if (cancel) cleanup(); return query(id, calls[id]); },
     getSubjectTaskResults: response => response.results,
     extractSubjectImageResult: response => ({ rawUrl: response.url }),
     getSubjectGenerationErrorMessage: response => response.error || '',
@@ -30,6 +30,8 @@ async function recover(tasks, query, { cancel = false, manual = false } = {}) {
     isSubjectTaskTerminal: response => response.done,
     removePendingTask: (_project, id) => state.removed.push(id),
     showGlobalToast: (...args) => state.toasts.push(args),
+    saveAutomaticPrimary: async (_p,_s,_v,save) => { if (!manual) return save(); }, apiUpdateSubject: async () => ({}),
+    recoverSubjectBatchSubmission: async () => null,
     sleep: async () => {}, PENDING_GEN_STALE_MS: 900000, console: { error() {} },
   };
   cleanup = new Function(...Object.keys(bindings), effect)(...Object.values(bindings));
@@ -77,9 +79,9 @@ test('手动定稿版本变化或旧任务缺少版本，只加候选图不改�
 test('任务结果包含其他主体时不写回', async () => {
   const result = await recover([task('a')], () => done('unknown'));
   assert.deepEqual(result.images, []);
-  assert.deepEqual(result.removed, ['a']);
+  assert.deepEqual(result.removed, []);
   assert.equal(result.calls.a, 5);
-  assert.deepEqual(result.toasts, []);
+  assert.equal(result.toasts.length, 1);
 });
 
 test('终态先到、结果后到时补查原任务，完整后才删除记录', async () => {
@@ -100,6 +102,7 @@ async function generate({ switchScope = false, manual = false, missing = false, 
   const scope = { current: {} };
   const setter = update => { state.subjects = update(state.subjects); };
   const bindings = {
+    saveAutomaticPrimary: async (_p,_s,_v,save) => { if (!manual) return save(); }, apiUpdateSubject: async () => ({}),
     params: {}, projectId: 'p', ownerId: 'a', getToken: () => true, getAuthSessionGeneration: () => 1,
     showBatchToast: (...args) => state.toasts.push(args), activeTab: 'char', chars: state.subjects, scenes: [], props: [],
     batchAbortRef: { current: null }, batchRecoveryRef: { current: new Set() }, batchScopeRef: scope,
@@ -111,9 +114,9 @@ async function generate({ switchScope = false, manual = false, missing = false, 
     apiBatchGenerateStream: async (_project, _params, callbacks) => {
       callbacks.onTaskCreated('task');
       if (switchScope) scope.current = {};
-      if (!missing) callbacks.onSubjectImage('a', '/image', {});
-      if (!missing) callbacks.onSubjectImage('a', '/image', {});
-      callbacks.onSubjectImage('foreign', '/foreign', {});
+      if (!missing) await callbacks.onSubjectImage('a', '/image', {});
+      if (!missing) await callbacks.onSubjectImage('a', '/image', {});
+      await callbacks.onSubjectImage('foreign', '/foreign', {});
       callbacks.onComplete();
     },
     addPendingTask: (_project, record) => { if (storageFailure) throw new Error('任务记录保存失败'); state.pending.push(record); },
@@ -121,7 +124,7 @@ async function generate({ switchScope = false, manual = false, missing = false, 
     normalizeImageUrl: url => url, getGeneratedSubjectImageId: () => 'image', getGeneratedSubjectReferenceImages: () => [],
     appendBatchGeneratedImage: (...args) => state.images.push(args),
     sleep: async () => {},
-    apiGetTask: async id => { state.queries = (state.queries || 0) + 1; return query?.(id, state.queries) || { results: [] }; },
+    readSubjectGenerationTask: async (_project, id) => { state.queries = (state.queries || 0) + 1; return query?.(id, state.queries) || { results: [] }; },
     getSubjectTaskResults: response => response.results,
     extractSubjectImageResult: response => ({ rawUrl: response.url }),
     getSubjectGenerationErrorMessage: response => response.error || '',

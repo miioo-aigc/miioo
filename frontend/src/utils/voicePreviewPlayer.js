@@ -37,9 +37,10 @@ async function playSession(current) {
   if (current === session && current.getState().status === 'error') throw new Error(current.getState().message);
   return result;
 }
-export async function toggleVoicePreview({ key, url }) {
+export async function toggleVoicePreview({ key, url, preloadOnly = false }) {
   if (!key || !url) return false;
   if (activePreviewKey === key && activeUrl === url) {
+    if (preloadOnly) { session?.reload(); return true; }
     if (playback.status === 'playing' || playback.status === 'loading') { session.pause(); return false; }
     return playSession(session);
   }
@@ -50,5 +51,6 @@ export async function toggleVoicePreview({ key, url }) {
     if (activeAudio !== audio) return;
     playback = { key, ...state }; emit();
   } });
+  if (preloadOnly) { session.reload(); return true; }
   return playSession(session);
 }

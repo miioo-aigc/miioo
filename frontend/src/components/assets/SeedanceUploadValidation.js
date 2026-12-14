@@ -1,15 +1,13 @@
 /**
  * Seedance 素材上传规则。
- * 浏览器可以可靠读取图片尺寸、视频时长和视频尺寸；视频源文件帧率以及 HEIC 尺寸
+ * 浏览器可以可靠读取图片尺寸、视频时长和视频尺寸；视频源文件帧率和动画图片的累计像素
  * 在常见浏览器中没有稳定的原生读取能力，交由服务端审核兜底。
  */
 
-const IMAGE_EXTENSIONS = new Set(['jpeg', 'jpg', 'png', 'webp', 'gif', 'heic']);
+const IMAGE_EXTENSIONS = new Set(['jpeg', 'jpg', 'png', 'webp']);
 const VIDEO_EXTENSIONS = new Set(['mp4', 'mov']);
-const AUDIO_EXTENSIONS = new Set(['mp3', 'wav']);
-const IMAGE_MAX_BYTES = 30 * 1024 * 1024;
+const IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
-const AUDIO_MAX_BYTES = 15 * 1024 * 1024;
 
 function getExtension(file) {
   return String(file?.name || '').split('.').pop()?.toLowerCase() || '';
@@ -137,33 +135,33 @@ export function createVideoFirstFrame(file) {
 }
 
 function validateRatioAndDimensions(width, height, { inclusive, checkPixels = false } = {}) {
-  if (!width || !height) return '无法读取素材尺寸，请更换文件后重试';
+  if (!width || !height) return { code: 'resolution', message: '无法读取素材尺寸，请更换文件后重试' };
   const ratio = width / height;
   const ratioValid = inclusive ? ratio >= 0.4 && ratio <= 2.5 : ratio > 0.4 && ratio < 2.5;
   const dimensionValid = inclusive
     ? width >= 300 && width <= 6000 && height >= 300 && height <= 6000
     : width > 300 && width < 6000 && height > 300 && height < 6000;
   if (!ratioValid) return { code: 'aspect-ratio', message: inclusive ? '素材宽高比需在 0.4 到 2.5 之间' : '图片宽高比需大于 0.4 且小于 2.5' };
-  if (!dimensionValid) return { code: 'resolution', message: inclusive ? '视频宽高需在 300 到 6000 像素之间' : '图片宽高需大于 300 且小于 6000 像素' };
+  if (!dimensionValid) return { code: 'resolution', message: inclusive ? '素材宽高需在 300 到 6000 像素之间（含边界）' : '图片宽高需大于 300 且小于 6000 像素' };
   if (checkPixels && (width * height < 409600 || width * height > 927408)) {
     return { code: 'resolution', message: '视频分辨率不符合要求' };
   }
   return null;
 }
 
-async function validateImage(file, extension) {
-  if (file.size >= IMAGE_MAX_BYTES) return { error: '图片大小必须小于 30MB' };
+async function validateImage(file) {
+  if (file.size > IMAGE_MAX_BYTES) return { error: '图片大小不能超过 20MiB' };
   try {
     const metadata = await loadImageMetadata(file);
-    const error = validateRatioAndDimensions(metadata.width, metadata.height, { inclusive: false });
+    const error = validateRatioAndDimensions(metadata.width, metadata.height, { inclusive: true });
     return error ? { error: error.message, errorCode: error.code } : { type: 'image' };
   } catch {
-    return { error: extension === 'heic' ? '当前浏览器无法读取 HEIC 尺寸，请转换为 JPG 或 PNG 后上传' : '无法读取图片尺寸，请更换文件后重试' };
+    return { error: '无法读取图片尺寸，请更换文件后重试' };
   }
 }
 
 async function validateVideo(file) {
-  if (file.size > VIDEO_MAX_BYTES) return { error: '视频大小不能超过 50MB' };
+  if (file.size > VIDEO_MAX_BYTES) return { error: '视频大小不能超过 50MiB' };
   try {
     const metadata = await loadMediaMetadata(file, 'video');
     if (metadata.duration < 2 || metadata.duration > 15) return { error: '视频时长需在 2 到 15 秒之间' };
@@ -174,21 +172,9 @@ async function validateVideo(file) {
   }
 }
 
-async function validateAudio(file) {
-  if (file.size > AUDIO_MAX_BYTES) return { error: '音频大小不能超过 15MB' };
-  try {
-    const metadata = await loadMediaMetadata(file, 'audio');
-    if (metadata.duration < 2 || metadata.duration > 15) return { error: '音频时长需在 2 到 15 秒之间' };
-    return { type: 'audio' };
-  } catch {
-    return { error: '无法读取音频信息，请更换文件后重试' };
-  }
-}
-
 export async function validateSeedanceUpload(file) {
   const extension = getExtension(file);
-  if (IMAGE_EXTENSIONS.has(extension)) return validateImage(file, extension);
+  if (IMAGE_EXTENSIONS.has(extension)) return validateImage(file);
   if (VIDEO_EXTENSIONS.has(extension)) return validateVideo(file, extension);
-  if (AUDIO_EXTENSIONS.has(extension)) return validateAudio(file, extension);
-  return { error: '仅支持 JPEG、JPG、PNG、WEBP、GIF、HEIC、MP4 或 MOV 格式' };
+  return { error: '仅支持 JPEG、JPG、PNG、WebP 图片或 MP4、MOV 视频，不支持 GIF、HEIC 和音频' };
 }

@@ -16,15 +16,13 @@ test('排除画布，保留工作流及历史空类型，并按创建时间倒�
   ]);
   assert.deepEqual(result.map(p => p.id), ['video', 'old', 'missing', 'empty']);
 });
-test('整页都是画布仍继续读取，跨页项目不遗漏且去重', async () => {
-  const offsets = [];
-  const result = await load(async ({ limit, offset }) => {
-    offsets.push(offset);
-    assert.equal(limit, 200);
-    if (offset === 0) return Array.from({ length: 200 }, (_, id) => ({ id, project_type: 'canvas' }));
-    return [{ id: 'old' }, { id: 'old' }, { id: 'video', project_type: 'video' }];
+test('复用漫剧域完整分页读取，不重复扫描所有游标且项目去重', async () => {
+  let calls = 0;
+  const result = await load(async () => {
+    calls++;
+    return [...Array.from({ length: 200 }, (_, id) => ({ id, project_type: 'canvas' })), { id: 'old' }, { id: 'old' }, { id: 'video', project_type: 'video' }];
   });
-  assert.deepEqual(offsets, [0, 200]);
+  assert.equal(calls, 1);
   assert.deepEqual(result.map(p => p.id), ['old', 'video']);
 });
 test('退出后不再继续分页，接口失败不当作空列表', async () => {

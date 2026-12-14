@@ -8,8 +8,15 @@ export function isDownloadLinkExpired(error) {
   return expiredCodes.has(String(code || '').toUpperCase());
 }
 
+function fetchDownloadFile(url, options) {
+  const currentOrigin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+  const target = new URL(url, currentOrigin);
+  return target.origin === currentOrigin ? authFetch(url, options)
+    : fetch(url, { ...options, credentials: 'omit' });
+}
+
 /** Resolve on click; renew once only for an explicit expiry response. No preview fallback. */
-export async function downloadResolvedAsset(resolve, { filename = '下载文件', signal, fetchFile = authFetch, save = downloadBlob } = {}) {
+export async function downloadResolvedAsset(resolve, { filename = '下载文件', signal, fetchFile = fetchDownloadFile, save = downloadBlob } = {}) {
   const generation = getAuthSessionGeneration();
   const check = () => {
     if (signal?.aborted || generation !== getAuthSessionGeneration()) throw new DOMException('下载已取消或账号已切换', 'AbortError');
@@ -27,7 +34,7 @@ export async function downloadResolvedAsset(resolve, { filename = '下载文件'
         ? '下载文件已不存在或已清理，请重新导出或打包' : result.status === 403 ? '没有下载权限或下载凭证不可用' : '文件下载失败，请重试');
       const blob = await result.blob();
       check();
-      save(blob, value.archive_name || filename);
+      save(blob, value.name || value.archive_name || filename);
       return;
     } catch (error) {
       if (attempt === 0 && isDownloadLinkExpired(error)) continue;

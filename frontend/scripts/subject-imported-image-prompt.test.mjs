@@ -20,9 +20,9 @@ test('主体资产回填不透传画布或创作资产提示词', () => {
   assert.doesNotMatch(mapSubjectAssetsBlock, /prompt: asset.prompt/);
 });
 
-test('主体详情保留来源兜底，防止后端旧数据误显', async () => {
-  const listSource = await readFile(new URL('../src/components/subject/SubjectImageList.jsx', import.meta.url), 'utf8');
-  const modalSource = await readFile(new URL('../src/components/MediaDetailModal.jsx', import.meta.url), 'utf8');
-  assert.match(listSource, /hidePromptForImportedSource/);
-  assert.match(modalSource, /hidePromptForImportedSource && currentSource === 'asset-library'/);
+test('主体详情只展示资产提示词，不回退当前主体表单', async () => {
+  const source = await readFile(new URL('../src/components/subject/SubjectImageList.jsx', import.meta.url), 'utf8');
+  assert.ok(source.includes('useSubjectImagePrompt(detailImages[detailIndex], mediaDetailOpen)'));
+  assert.ok(!source.includes('? promptText'));
+  assert.ok(!source.includes('hidePromptForImportedSource'));
 });

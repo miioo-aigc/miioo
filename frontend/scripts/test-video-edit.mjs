@@ -6,14 +6,15 @@ const calls = [];
 let responses = [];
 let task = {};
 const context = vm.createContext({ console });
-const dependency = new vm.SyntheticModule(['authFetch', 'getDisplayErrorMessage', 'waitForImageEditTask', 'validateSourceAsset'], function () {
+const dependency = new vm.SyntheticModule(['authFetch', 'getDisplayErrorMessage', 'readResponsePayload', 'waitForImageEditTask', 'validateSourceAsset'], function () {
   this.setExport('authFetch', async (url, options) => {
     calls.push({ url, body: options?.body && JSON.parse(options.body) });
     assert.ok(responses.length, `未预期请求 ${url}`);
     const response = responses.shift();
     return { ok: response.status < 400, status: response.status, json: async () => response.data };
   });
-  this.setExport('getDisplayErrorMessage', (data) => data.detail);
+  this.setExport('getDisplayErrorMessage', (data, fallback) => data?.detail || fallback);
+  this.setExport('readResponsePayload', async (response) => response.json());
   this.setExport('waitForImageEditTask', async () => task);
   this.setExport('validateSourceAsset', (source) => { if (!source.asset_id) throw new Error('缺少源资产'); return source.asset_id; });
 }, { context });
@@ -103,3 +104,10 @@ for (const options of canvasModes) {
   assert.equal(Object.hasOwn(calls.at(-1).body, 'canvasEditScope'), false);
 }
 console.log('视频编辑测试通过：时长门槛、模型、剪辑边界、抽帧参数、异步回读、失败响应、下载与保存分离');
+for (const data of ['Internal Server Error', '<html>Bad Gateway</html>']) {
+  responses = [{ status: 500, data }];
+  await assert.rejects(submitVideoEdit(source, canvasModes[2]), error =>
+    error.status === 500 && /服务暂时异常/.test(error.message) && !error.rejected);
+}
+responses = [{ status: 200, data: 'Internal Server Error' }];
+await assert.rejects(submitVideoEdit(source, canvasModes[2]), /无效结果/);

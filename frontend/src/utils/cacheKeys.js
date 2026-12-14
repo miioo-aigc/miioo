@@ -18,15 +18,15 @@ export const TTL = {
 // ── L1 静态配置（medium: 'local'，长缓存 + SWR）────────────────────────────────
 export const K = {
   // 模型列表，按 category 区分
-  models: (category) => `models:${category || 'all'}`,
+  models: (category) => `models:mio-v1-video-modes-v2:${category || 'all'}`,
   // 仅可用模型（availableOnly）单独成键，与后台管理用的全量列表互不覆盖
-  modelsAvailable: (category) => `models:${category || 'all'}:available`,
+  modelsAvailable: (category) => `models:mio-v1-video-modes-v2:${category || 'all'}:available`,
   defaultModels: () => 'models:defaults',
   visualStyles: () => 'visual-styles',
-  voiceLibrary: (params = {}) => `voices-library:${stable(params)}`,
+  voiceLibrary: (params = {}) => `voices-library:mio-v1:${stable(params)}`,
   voiceLibraryPrefix: () => 'voices-library:',
-  voices: (params = {}) => `voices:${stable(params)}`,
-  officialVoices: (params = {}) => `voices-official:${stable(params)}`,
+  voices: (params = {}) => `voices:mio-v1:${stable(params)}`,
+  officialVoices: (params = {}) => `voices-official:mio-v1:${stable(params)}`,
   officialVoicesPrefix: () => 'voices-official:',
   cardVisibility: () => 'card-visibility',
   banner: () => 'banner',

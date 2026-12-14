@@ -39,7 +39,7 @@ function NarrationItem({ item, onEdit, onDelete }) {
         </span>
       )}
       {item.lines && (
-        <span style={{ fontSize: '14px', lineHeight: '20px', color: 'rgba(255,255,255,0.60)', fontFamily: FONT, wordBreak: 'break-all' }}>
+        <span style={{ fontSize: '14px', lineHeight: '20px', color: 'rgba(255,255,255,0.80)', fontFamily: FONT, wordBreak: 'break-all' }}>
           {item.role ? ' ' : ''}{item.lines}
         </span>
       )}

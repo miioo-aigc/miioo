@@ -77,8 +77,10 @@
     </script>
     <title>miioo AI - AI 漫剧创作应用</title>
   </head>
-  <body class="bg-black text-white antialiased">
-    <div id="root">
+  <body class="bg-black text-white antialiased" style="margin:0;background:#161616">
+    <div id="root"></div>
+    <!-- 备用说明仅在禁用脚本时展示，避免应用启动前闪现宣传内容。 -->
+    <noscript>
       <main aria-labelledby="miioo-app-title" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060606;color:#fff;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;text-align:center">
         <section style="padding:24px">
           <h1 id="miioo-app-title" style="margin:0 0 16px;font-size:32px;font-weight:500">miioo AI</h1>
@@ -89,7 +91,7 @@
           </nav>
         </section>
       </main>
-    </div>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

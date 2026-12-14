@@ -18,6 +18,7 @@ export default function StoryboardEmptyState({
   timeline,
   onContentBlankClick,
   onStart,
+  onRefresh,
   onResetActiveShot,
   storyboardPageRef,
 }) {
@@ -43,7 +44,7 @@ export default function StoryboardEmptyState({
               <span>{errorMessage || '抱歉，加载数据失败，请'}</span>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() => onRefresh ? onRefresh() : window.location.reload()}
                 style={{ margin: 0, padding: 0, border: 0, background: 'transparent', color: '#2DC3E1', font: 'inherit', cursor: 'pointer' }}
               >
                 刷新

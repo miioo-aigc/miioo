@@ -22,6 +22,7 @@ function homeHarness() {
   const state = { calls: [], locked: false };
   const noop = () => {};
   const deps = {
+    recoverStoryboardGeneration: async () => null,
     captureStoryboardScope: () => () => true,
     activeProject: { id: 'p' }, extractionOwnerId: 'u', scriptContent: '',
     generatingStoryboardsRef: { current: false },
@@ -30,6 +31,7 @@ function homeHarness() {
     setGenerateError: value => { state.error = value; }, setGenerateErrorProjectId: noop,
     readPendingStoryboardGeneration: store.read, writePendingStoryboardGeneration: store.write,
     clearPendingStoryboardGeneration: store.clear,
+    supersedePendingStoryboardGeneration: store.supersede,
     apiGetEpisodes: async () => { state.calls.push('episodes'); return [{ id: 'e' }]; },
     apiGenerateStoryboardsFromFinalScript: async () => { state.calls.push('submit'); return { task_id: 'original', status: 'completed' }; },
     apiGetTask: async id => { state.calls.push(`query:${id}`); return { task_id: id, status: 'completed' }; },
@@ -49,7 +51,7 @@ test('首页损坏记录与归属缺失在任何请求前阻止生成', async ()
     else h.data.set(key, '{');
     await h.run();
     assert.deepEqual(h.state.calls, []);
-    assert.equal(h.state.locked, true);
+    assert.equal(h.state.locked, false);
     assert.equal(h.deps.generatingStoryboardsRef.current, false);
   }
 });
@@ -59,7 +61,7 @@ test('首页提交前落盘失败不发生成请求且保留保护锁', async ()
   h.storage.setItem = () => { throw new Error('quota'); };
   await h.run();
   assert.deepEqual(h.state.calls, ['episodes']);
-  assert.equal(h.state.locked, true);
+  assert.equal(h.state.locked, false);
 });
 
 test('首页编号落盘失败后重试只查原任务，成功回读清理后解锁', async () => {
@@ -181,3 +183,26 @@ for (const mode of ['throw', 'silent']) {
     assert.equal(store.read('p', 'u'), null);
   });
 }
+
+test('未知占位只有找回原任务才继续查询，不调用新生成入口', async () => {
+ const h=homeHarness();h.store.write('p','u',{status:'unknown'});
+ h.deps.recoverStoryboardGeneration=async()=>({id:'original'});
+ await h.run();assert.equal(h.state.calls.includes('query:original'),true);assert.equal(h.state.calls.includes('submit'),false);
+});
+test('缺少原请求身份保留占位、结束加载，不误重抽', async () => {
+ const h=homeHarness();h.store.write('p','u',{status:'unknown'});await h.run();
+ assert.equal(h.state.locked,false);assert.equal(h.state.calls.length,0);assert.equal(h.store.read('p','u').status,'unknown');assert.match(h.state.error,/没有可恢复/);
+});
+
+test('主体页明确确认重抽后归档无编号旧占位并提交，普通刷新不得替代提交',async()=>{
+ const h=homeHarness();h.store.write('p','u',{status:'unknown',error:'legacy'});
+ await h.run(async()=>{h.state.calls.push('confirmed-submit');return{task_id:'new',status:'completed'};});
+ assert.equal(h.state.calls.includes('confirmed-submit'),true);
+ assert.equal(h.store.read('p','u'),null);
+ const archive=[...h.data.entries()].find(([name])=>name.includes(':superseded:'));
+ assert.equal(JSON.parse(archive[1]).error,'legacy');
+});
+test('归档写入失败不清旧记录、不重新提交',async()=>{
+ const h=homeHarness();h.store.write('p','u',{status:'unknown'});h.storage.setItem=()=>{throw new Error('存储失败');};
+ await h.run(async()=>assert.fail('不得提交'));assert.equal(h.store.read('p','u').status,'unknown');
+});

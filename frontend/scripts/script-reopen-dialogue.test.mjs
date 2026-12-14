@@ -56,9 +56,9 @@ test('查看旧解构后返回仅切换视图，不覆盖对话', async () => {
 });
 const apiBody = api.slice(api.indexOf('export async function apiReopenScriptDialogue'), api.indexOf('export async function apiConfirmScriptWorkspace')).replace('export ', '');
 test('接口拒绝错误项目和未解锁的成功响应', async () => {
-  for (const script of [{ project_id: 'other', workflow_stage: 'dialogue' }, { project_id: 'p', workflow_stage: 'structured' }]) {
-    const run = new Function('authFetch', 'invalidate', 'K', 'readScriptWorkspaceResponse', 'BASE', apiBody + ';return apiReopenScriptDialogue;')(
-      async () => ({}), () => {}, { script: x => x, projectOverview: x => x }, async () => ({ script }), '');
+  for (const [project_id, stage] of [['other', 'dialogue'], ['p', 'structured']]) {
+    const run = new Function('writeScriptOperation', apiBody + ';return apiReopenScriptDialogue;')(
+      async () => ({ script: { project_id }, stage }));
     await assert.rejects(run('p'), /尚未确认恢复对话/);
   }
 });

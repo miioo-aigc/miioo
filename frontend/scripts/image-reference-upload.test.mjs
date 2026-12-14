@@ -41,13 +41,13 @@ test('接口防线拒绝临时地址，主体兼容真实资产编号',()=>{
 });
 const apiSource=readFileSync(new URL('../src/api/creation.js',import.meta.url),'utf8').replace(/^import .*;$/mg,'').replace(/export /g,'').replaceAll('import.meta.env.VITE_API_BASE_URL',JSON.stringify('https://test.invalid'));
 function loadApi(fetcher) {
- return runInNewContext(apiSource+String.fromCharCode(10)+'({apiGenerateCreation})',{authFetch:fetcher,File,Blob,FormData,URLSearchParams,URL,setTimeout,clearTimeout,console,buildImageReferences,assertImageReferenceUrls,throwResponseError:async()=>{throw Error('上传失败');}});
+ return runInNewContext(apiSource+String.fromCharCode(10)+'({apiGenerateCreation})',{apiUploadMediaAsset: async () => { await fetcher('/api/v1/assets/uploads'); throw Error('上传失败'); },authFetch:fetcher,File,Blob,FormData,URLSearchParams,URL,setTimeout,clearTimeout,console,buildImageReferences,assertImageReferenceUrls,throwResponseError:async()=>{throw Error('上传失败');}});
 }
 test('公共生成实际请求：上传失败不得创建任务',async()=>{
  const calls=[];
  const api=loadApi(async(url)=>{calls.push(url);return Response.json({}, {status:500});});
  await assert.rejects(api.apiGenerateCreation({genType:'image',files:[new File(['x'],'x.png')]}),/上传失败/);
- assert.equal(calls.length,1);assert.ok(calls[0].includes('images/upload'));
+ assert.equal(calls.length,1);assert.ok(calls[0].includes('/api/v1/assets/uploads'));
 });
 test('公共生成实际请求：真实资产绑定、原图地址和数量',async()=>{
  let body;

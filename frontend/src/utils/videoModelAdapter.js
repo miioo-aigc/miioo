@@ -111,6 +111,8 @@ function mergeCapabilities(items) {
     const values = items.flatMap((item) => Array.isArray(capabilitiesOf(item)[field]) ? capabilitiesOf(item)[field] : []);
     if (values.length > 0) merged[field] = [...new Set(values)];
   }
+  const perMode = items.map(item => capabilitiesOf(item).video_mode_capabilities).filter(Boolean);
+  if (perMode.length) merged.video_mode_capabilities = Object.assign({}, ...perMode);
   const maps = items
     .map((item) => capabilitiesOf(item).generation_reference_mode_map)
     .filter((map) => map && typeof map === 'object' && !Array.isArray(map));

@@ -45,7 +45,7 @@ for (const scenario of ['离页', '账号切换', '编号保存失败']) {
       getToken: () => true, saveSession: 1,
       getAuthSessionGeneration: () => scenario === '账号切换' ? 2 : 1,
       showToast: (...args) => notices.push(args),
-      handleGenError: () => { failures++; },
+      handleGenError: () => { failures++; }, pendingGenerations: new Map(),
     };
     await new Function(...Object.keys(bindings), `return (async () => { ${code} })();`)(...Object.values(bindings));
     assert.equal(saved.length, 1);
@@ -74,8 +74,9 @@ async function recover(query, { detail = async () => null, cancelDuringQuery = f
     getAuthSessionGeneration: () => 1, getToken: () => true,
     setBatchLoadingSubjects: update => { state.loading = update(state.loading); },
     setSubjectDetailRefreshToken: update => update(0),
-    apiGetTask: async () => { calls++; await Promise.resolve(); if (cancelDuringQuery) cleanup(); return query(calls); },
-    apiGetSubjectDetail: detail,
+    readSubjectGenerationTask: async () => { calls++; await Promise.resolve(); if (cancelDuringQuery) cleanup(); return query(calls); },
+    apiGetSubjectDetail: async (...args) => (await detail(...args)) || { primary_image: null },
+    saveAutomaticPrimary: async (_p, _s, _v, save) => save(), apiUpdateSubject: async () => ({}),
     getSubjectTaskResult: response => response?.item,
     extractSubjectImageResult: response => ({ rawUrl: response?.url }),
     getSubjectGenerationErrorMessage: response => response?.error || '',

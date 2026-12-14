@@ -37,8 +37,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
-import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
-import { waitForAssetOperation } from '../../utils/assetOperations';
+
+
 import { publishAssetChange } from '../../utils/assetManagementEvents';
 import Tabs from '../ui/Tabs';
 import { Button, CreateCard } from '../ui';
@@ -57,7 +57,7 @@ import SeedanceResolutionDialog from './SeedanceResolutionDialog';
 import SeedanceAssetPreviewModal from './SeedanceAssetPreviewModal';
 import AssetPickerModal from '../AssetPickerModal';
 import { apiDownloadAsset } from '../../api/assets';
-import { authFetch } from '../../api/request';
+import { authFetch, getAuthSessionUserId } from '../../api/request';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import { downloadBlob } from '../../utils/downloadBlob';
 import { startDownloadFeedback } from '../../utils/downloadFeedback';
@@ -79,7 +79,7 @@ function getBadRequestDetail(error) {
 function getStoredVideoPoster(assetId) {
   if (!assetId) return null;
   try {
-    const posters = JSON.parse(localStorage.getItem(VIDEO_POSTER_STORAGE_KEY) || '{}');
+    const posters = JSON.parse(localStorage.getItem(VIDEO_POSTER_STORAGE_KEY + ':' + getAuthSessionUserId()) || '{}');
     return posters[assetId] || null;
   } catch {
     return null;
@@ -89,8 +89,8 @@ function getStoredVideoPoster(assetId) {
 function storeVideoPoster(assetId, posterUrl) {
   if (!assetId || !posterUrl) return;
   try {
-    const posters = JSON.parse(localStorage.getItem(VIDEO_POSTER_STORAGE_KEY) || '{}');
-    localStorage.setItem(VIDEO_POSTER_STORAGE_KEY, JSON.stringify({ ...posters, [assetId]: posterUrl }));
+    const posters = JSON.parse(localStorage.getItem(VIDEO_POSTER_STORAGE_KEY + ':' + getAuthSessionUserId()) || '{}');
+    localStorage.setItem(VIDEO_POSTER_STORAGE_KEY + ':' + getAuthSessionUserId(), JSON.stringify({ ...posters, [assetId]: posterUrl }));
   } catch {
     // 本地存储空间不足时仍使用当前会话中的首帧和视频原生首帧。
   }
@@ -146,7 +146,7 @@ function isLiveAssetPending(asset) {
 export default function SeedanceAssetLibraryPanel({
   initialTab = 'virtual',
   api = defaultLiveMaterialsApi,
-  assetManagementApi = defaultAssetManagementApi,
+
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const capturePanel = useAssetAsyncScope(api);
@@ -202,7 +202,7 @@ export default function SeedanceAssetLibraryPanel({
   const mapGroupToFolder = useCallback(async (group) => {
     let assets = [];
     try {
-      assets = await api.listAssets(group.id, { refresh: true });
+      assets = await api.listAssets(group.id);
     } catch (error) {
       console.warn('[SeedanceAssetLibraryPanel] 获取素材组预览失败', error);
     }
@@ -350,6 +350,7 @@ export default function SeedanceAssetLibraryPanel({
     stopAssetStatusPolling();
     assetPollTargetRef.current = { groupId, assetIds: new Set(targetAssetId ? [targetAssetId] : []) };
     const target = assetPollTargetRef.current;
+    let pollingAttempts = 0, pollingFailures = 0;
     const version = folderReadVersion.current;
     const ticket = capturePanel();
     target.ticket = ticket;
@@ -358,10 +359,12 @@ export default function SeedanceAssetLibraryPanel({
     const refreshStatus = async () => {
       if (!isCurrent()) { stopAssetStatusPolling(); return; }
       if (assetPollRequestRef.current) return;
+      if (++pollingAttempts > 150) { stopAssetStatusPolling(); showToast('审核结果尚未确认，请稍后重新打开素材组查看'); return; }
       assetPollRequestRef.current = true;
       try {
-        const assets = await api.listAssets(groupId, { refresh: true });
+        const assets = await api.listAssets(groupId, { refresh: true, signal: ticket.signal });
         if (!isCurrent()) return;
+        pollingFailures = 0;
         const targetsFinished = target.assetIds.size > 0 && [...target.assetIds].every((id) => {
           const asset = assets.find((item) => item.id === id);
           return asset && (isLiveAssetApproved(asset) || isLiveAssetRejected(asset));
@@ -376,6 +379,7 @@ export default function SeedanceAssetLibraryPanel({
         }
       } catch (error) {
         console.warn('[SeedanceAssetLibraryPanel] 刷新真人素材审核状态失败', error);
+        if (isCurrent() && ++pollingFailures >= 3) { stopAssetStatusPolling(); showToast('审核状态读取失败，原登记仍保留，请稍后重新打开素材组查看'); }
       } finally {
         if (isCurrent()) assetPollRequestRef.current = false;
       }
@@ -456,7 +460,7 @@ export default function SeedanceAssetLibraryPanel({
       const current = payload?.asset || payload?.data || payload?.result || payload;
       const url = normalizeImageUrl(current.download_url || current.downloadUrl || current.original_url || current.source_url || current.file_url || current.url || current.preview_url);
       if (!url || url.startsWith("asset://")) throw new Error("素材暂不可下载");
-      const response = await authFetch(url);
+      const response = await fetch(url, { credentials: 'omit' });
       if (!response.ok) throw new Error("下载失败，请重试");
       const blob = await response.blob();
       if (!blob.size || blob.type.includes("application/json") || blob.type.startsWith("text/")) throw new Error("未获取到有效素材文件");
@@ -713,15 +717,13 @@ export default function SeedanceAssetLibraryPanel({
     authenticationAttempts.current.set(asset.id, ticket);
     try {
       setFolderAssets((current) => current.map((item) => item.id === asset.id ? { ...item, status: 'pending' } : item));
-      const started = await assetManagementApi.certification.reauthenticate(asset.id);
+      const replacement = await api.reauthenticate(asset.id, { signal: ticket.signal });
       if (!isCurrent()) return;
-      const attemptId = started?.attempt_id || started?.id;
-      if (started?.next_action?.url) window.open(started.next_action.url, '_blank', 'noopener,noreferrer');
-      if (attemptId) await waitForAssetOperation(attemptId, assetManagementApi.certification.getAttempt, { signal: ticket.signal, interval: 2000, attempts: 150 });
-      if (!isCurrent()) return;
+      setFolderAssets(current => [replacement, ...current.filter(item => item.id !== replacement.id)]);
+      startAssetStatusPolling(folder.id, replacement.id);
       publishAssetChange('certification');
       if (!batch) {
-        showToast('重新认证已完成', 'success');
+        showToast('已重新提交审核', 'success');
         void handleOpenFolder(folder);
       }
       return { success: true };

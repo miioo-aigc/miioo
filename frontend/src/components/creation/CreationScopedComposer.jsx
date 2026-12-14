@@ -7,7 +7,7 @@ import { adaptModels, getModelParams } from '../../utils/modelAdapter';
 import RemoteReadStatus from '../feedback/RemoteReadStatus';
 
 /** Key by owner/session at the caller. Keep the current editor visible while the next type loads. */
-export default function CreationScopedComposer({ ownerId, sessionKey, genType, onRegisterSaveDraft, previewModels = null, preserveGuestDraft = false, onBeforeGenerate, ...props }) {
+export default function CreationScopedComposer({ ownerId, sessionKey, genType, onRegisterSaveDraft, previewModels = null, preserveGuestDraft = false, hideLoadingStatus = false, appearClassName = '', onBeforeGenerate, ...props }) {
   const previousScope = useRef({ ownerId, sessionKey });
   const reeditModel = props.prefillData?.model;
   const [loaded, setLoaded] = useState(null);
@@ -44,11 +44,14 @@ export default function CreationScopedComposer({ ownerId, sessionKey, genType, o
   }, [ownerId, sessionKey, genType, reeditModel, attempt, previewModels, preserveGuestDraft]);
   useEffect(() => () => loaded?.storage.dispose(), [loaded]);
   const params = useMemo(() => loaded ? getModelParams(loaded.genType, model, loaded.capabilitiesMap) : null, [loaded, model]);
-  if (!loaded) return <RemoteReadStatus loading={!error} error={error} onRetry={() => setAttempt((value) => value + 1)} />;
+  if (!loaded) {
+    if (!error && hideLoadingStatus) return null;
+    return <RemoteReadStatus loading={!error} error={error} onRetry={() => setAttempt((value) => value + 1)} />;
+  }
   const switching = loaded.genType !== genType || loaded.reeditModel !== reeditModel || loaded.previewModels !== previewModels || loaded.ownerId !== ownerId;
   return <>
     {error && <RemoteReadStatus error={error} onRetry={() => setAttempt((value) => value + 1)} />}
-    <div inert={switching || undefined} aria-busy={switching || undefined}
+    <div className={appearClassName || undefined} inert={switching || undefined} aria-busy={switching || undefined}
       style={{ height: props.dubbingParamsExpanded && loaded.genType === 'dubbing' ? '100%' : 'auto' }}>
     <CreationInputCard key={JSON.stringify([loaded.genType, loaded.reeditModel || null, loaded.previewModels ? 'preview' : 'live', loaded.ownerId])} {...props}
     onBeforeGenerate={onBeforeGenerate}

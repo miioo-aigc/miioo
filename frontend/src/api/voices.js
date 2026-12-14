@@ -3,8 +3,7 @@ const BASE = import.meta.env.VITE_API_BASE_URL;
 import { cached, invalidate } from '../utils/cache.js';
 import { K, TTL, MEDIUM } from '../utils/cacheKeys.js';
 import { normalizeImageUrl } from '../utils/imageUrl.js';
-import { authFetch, authFetchForm } from './request.js';
-import { VOICE_PREVIEW_TEXT, VOICE_PREVIEW_VERSION, VOICE_SCRIPT_VERSION } from '../utils/VoiceClonePolicy.js';
+import { authFetch, authFetchForm, requestJson } from './request.js';
 
 const GENDER_ALIAS_MAP = new Map([
   ['male', '男'],
@@ -609,24 +608,6 @@ function normalizeVoiceItem(voice) {
   };
 }
 
-function normalizeVoiceListResponse(payload) {
-  const response = payload?.data ?? payload?.result ?? payload;
-  const list = Array.isArray(response) ? response : response?.list ?? response?.items ?? response?.voices ?? [];
-  return list.map(normalizeVoiceItem);
-}
-
-function normalizeVoiceLibraryPageResponse(payload, paramsModel) {
-  const response = payload?.data ?? payload?.result ?? payload;
-  return {
-    list: normalizeVoiceListResponse(response),
-    total: Number(response?.total || 0),
-    enabledTotal: Number(response?.enabled_total || response?.enabledTotal || 0),
-    page: Number(response?.page || paramsModel.page) || paramsModel.page,
-    pageSize: Number(response?.page_size || response?.pageSize || paramsModel.pageSize) || paramsModel.pageSize,
-    hasMore: Boolean(response?.has_more ?? response?.hasMore ?? false),
-  };
-}
-
 function getErrorMessage(payload, fallback = '请求失败') {
   if (!payload) return fallback;
   if (typeof payload?.detail === 'string') return payload.detail;
@@ -668,40 +649,111 @@ export function matchesVoiceQueryFilters(voice, {
   return true;
 }
 
-export async function apiGetVoices({ tab, gender, age_group, emotion_type, language } = {}) {
+const AUDIO_VOICES = '/api/v1/audio/voices';
+const voicePath = voiceRef => `${AUDIO_VOICES}/${encodeURIComponent(String(voiceRef || ''))}`;
+
+export function apiListAudioVoices({ search, source, favorite, limit, cursor, signal } = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries({ search, source, favorite, limit, cursor })) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
+  }
+  return requestJson(query.size ? `${AUDIO_VOICES}?${query}` : AUDIO_VOICES, { signal });
+}
+
+export function apiGetAudioVoice(voiceRef, { signal } = {}) {
+  return requestJson(voicePath(voiceRef), { signal });
+}
+
+export function apiSetVoiceFavorite(voiceRef, favorite, { signal } = {}) {
+  return requestJson(voicePath(voiceRef), {
+    method: 'PATCH',
+    body: { favorite },
+    signal,
+  });
+}
+
+export function apiRefreshVoices({ signal } = {}) {
+  return requestJson(`${AUDIO_VOICES}/refresh`, {
+    method: 'POST',
+    body: {},
+    signal,
+  });
+}
+
+export async function apiResolveVoicePreview(previewAssetId, { signal } = {}) {
+  if (!previewAssetId) throw new Error('该音色暂未提供试听');
+  const asset = await requestJson(`/api/v1/assets/${encodeURIComponent(previewAssetId)}`, { signal });
+  const url = asset?.playbackUrl || asset?.downloadUrl;
+  if (!url) throw new Error('音色试听暂不可用，请稍后重试');
+  return url;
+}
+
+function normalizeLegacyVoice(voice) {
+  if (!voice || typeof voice !== 'object') return null;
+  const source = voice.source ?? 'system';
+  const isSystem = source === 'system';
+  const tags = Array.isArray(voice.tags) ? voice.tags.filter(Boolean) : [];
+  const descriptions = Array.isArray(voice.descriptions) ? voice.descriptions.join(' ') : voice.descriptions;
+  return normalizeVoiceItem({
+    ...voice,
+    id: voice.voiceRef,
+    voice_id: voice.voiceRef,
+    provider_voice_id: voice.providerVoiceId ?? voice.provider_voice_id,
+    display_name: voice.displayName ?? voice.name,
+    preview_asset_id: voice.previewAssetId,
+    is_favorite: voice.favorite === true,
+    is_custom: !isSystem,
+    supports_favorite: true,
+    supports_generate: voice.generationAvailable === true,
+    is_enabled: voice.available === true,
+    clone_status: voice.cloneStatus,
+    source_label: isSystem ? 'OneLinkAI 系统音色' : '我的音色',
+    description: voice.notes ?? descriptions ?? (tags.length ? tags.join(' · ') : (isSystem ? 'OneLinkAI 系统音色' : '个人音色')),
+    sort_order: voice.createdAt ? Date.parse(voice.createdAt) || 0 : 0,
+  });
+}
+
+async function readAllVoices(query = {}) {
+  const items = [];
+  let cursor;
+  do {
+    const page = await apiListAudioVoices({ ...query, limit: 100, cursor });
+    if (!Array.isArray(page?.items)) throw new Error('音色目录响应异常，请重试');
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return items;
+}
+
+async function loadLegacyVoices(query = {}) {
+  const items = await readAllVoices(query);
+  return items.map(normalizeLegacyVoice).filter(Boolean);
+}
+
+export async function apiGetVoices({ tab, gender, age_group, language } = {}) {
   return cached(
-    K.voices({ tab, gender, age_group, emotion_type, language }),
+    K.voices({ tab, gender, age_group, language }),
     async () => {
-      const params = new URLSearchParams();
-      if (tab) params.append('tab', tab);
-      if (gender) params.append('gender', gender);
-      if (age_group) params.append('age_group', age_group);
-      if (emotion_type) params.append('emotion_type', emotion_type);
-      if (language) params.append('language', language);
-      const query = params.toString();
-      const url = query ? `${BASE}/api/voices?${query}` : `${BASE}/api/voices`;
-      const res = await authFetch(url, { headers: { 'Content-Type': 'application/json' } });
-      const data = await res.json();
-      return normalizeVoiceListResponse(data);
+      const source = tab === 'official' ? 'system' : undefined;
+      const items = await loadLegacyVoices({ source });
+      const customOnly = tab === 'custom' ? items.filter(item => item.source !== 'system') : items;
+      return customOnly.filter(item => matchesVoiceQueryFilters(item, { gender, age_group, language }));
     },
     { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
   );
 }
 
 export async function apiGetVoiceLibrary({
-  provider = 'miioo',
   gender,
   age_group,
   ageGroup,
   language,
-  emotion,
   keyword,
   is_enabled,
   isEnabled,
-  include_disabled,
   page,
   pageSize,
-  skipCache,
+  skipCache = false,
 } = {}) {
   const enabledValue = typeof is_enabled === 'boolean'
     ? is_enabled
@@ -709,40 +761,30 @@ export async function apiGetVoiceLibrary({
       ? isEnabled
       : undefined;
   const paramsModel = {
-    provider,
     gender,
     age_group: age_group || ageGroup,
     language,
-    emotion,
     keyword,
     is_enabled: enabledValue,
-    include_disabled: include_disabled !== undefined ? Boolean(include_disabled) : undefined,
     page: page ? Number(page) : undefined,
     pageSize: pageSize ? Number(pageSize) : undefined,
   };
   const fetcher = async () => {
-    const params = new URLSearchParams();
-    if (provider) params.append('provider', provider);
-    if (gender) params.append('gender', gender);
-    if (age_group || ageGroup) params.append('age_group', age_group || ageGroup);
-    if (language) params.append('language', language);
-    if (emotion) params.append('emotion', emotion);
-    if (keyword) params.append('keyword', keyword);
-    if (enabledValue !== undefined) params.append('is_enabled', String(enabledValue));
-    if (include_disabled !== undefined) params.append('include_disabled', String(Boolean(include_disabled)));
-    if (page) params.append('page', String(Number(page)));
-    if (pageSize) params.append('page_size', String(Number(pageSize)));
-    const query = params.toString();
-    const url = query ? `${BASE}/api/voices/library?${query}` : `${BASE}/api/voices/library`;
-    const res = await authFetch(url, { headers: { 'Content-Type': 'application/json' } });
-    const data = await res.json();
-    if (page || pageSize) {
-      return normalizeVoiceLibraryPageResponse(data, {
-        page: Number(page) || 1,
-        pageSize: Number(pageSize) || 20,
-      });
-    }
-    return normalizeVoiceListResponse(data);
+    const items = await loadLegacyVoices({ search: keyword });
+    const filtered = items.filter(item =>
+      (enabledValue == null || item.is_enabled === enabledValue)
+      && matchesVoiceQueryFilters(item, { gender, age_group, ageGroup, language }));
+    if (page == null && pageSize == null) return filtered;
+    const number = Number(page ?? 1);
+    const size = Number(pageSize ?? 20);
+    return {
+      list: filtered.slice((number - 1) * size, number * size),
+      total: filtered.length,
+      enabledTotal: filtered.filter(item => item.is_enabled).length,
+      page: number,
+      pageSize: size,
+      hasMore: filtered.length > number * size,
+    };
   };
   if (skipCache) return fetcher();
   return cached(
@@ -752,87 +794,55 @@ export async function apiGetVoiceLibrary({
   );
 }
 
-export async function apiGetOfficialVoices({
-  provider,
-  language,
-  skipCache = false,
-} = {}) {
+export async function apiGetOfficialVoices({ language, skipCache = false } = {}) {
   const fetcher = async () => {
-    const params = new URLSearchParams();
-    if (provider) params.append('provider', provider);
-    if (language) params.append('language', language);
-    const query = params.toString();
-    const url = query ? `${BASE}/api/voices/official?${query}` : `${BASE}/api/voices/official`;
-    const res = await authFetch(url, { headers: { 'Content-Type': 'application/json' } });
-    const data = await res.json();
-    return normalizeVoiceListResponse(data);
+    const items = await loadLegacyVoices({ source: 'system' });
+    return items.filter(item => matchesVoiceQueryFilters(item, { language }));
   };
-
   if (skipCache) return fetcher();
-
   return cached(
-    K.officialVoices({ provider, language }),
+    K.officialVoices({ language }),
     fetcher,
     { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
   );
 }
 
 export async function apiAddVoiceFavorite(voiceId) {
-
-  const encodedVoiceId = encodeURIComponent(String(voiceId || ''));
-  const res = await authFetch(`${BASE}/api/voices/${encodedVoiceId}/favorite`, {
-    method: 'POST',
-  });
-  const payload = await parseVoiceJsonResponse(res, '收藏音色失败');
+  const payload = await apiSetVoiceFavorite(voiceId, true);
   invalidate(K.officialVoicesPrefix());
+  invalidate('voices:');
   return payload;
 }
 
 export async function apiRemoveVoiceFavorite(voiceId) {
-
-  const encodedVoiceId = encodeURIComponent(String(voiceId || ''));
-  const res = await authFetch(`${BASE}/api/voices/${encodedVoiceId}/favorite`, {
-    method: 'DELETE',
-  });
-  const payload = await parseVoiceJsonResponse(res, '取消收藏音色失败');
+  const payload = await apiSetVoiceFavorite(voiceId, false);
   invalidate(K.officialVoicesPrefix());
+  invalidate('voices:');
   return payload;
 }
 
 export async function apiGetCustomVoices({ skipCache = false } = {}) {
-
-  if (skipCache) {
-    const res = await authFetch(`${BASE}/api/voices?tab=custom`);
-    return normalizeVoiceListResponse(await parseVoiceJsonResponse(res, '我的音色加载失败'));
-  }
-  return apiGetVoices({ tab: 'custom' });
+  const fetcher = async () => {
+    const items = await loadLegacyVoices();
+    return items.filter(item => item.source !== 'system');
+  };
+  if (skipCache) return fetcher();
+  return cached(
+    K.voices({ tab: 'custom' }),
+    fetcher,
+    { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
+  );
 }
 
-export async function apiCloneRecordedVoice({ name, file, model, text, tags = [], notes = '', scriptId, requestId, signal }) {
-
-  const formData = new FormData();
-  formData.append('name', name);
-  formData.append('file', file);
-  formData.append('model_id', model);
-  formData.append('audition_text', VOICE_PREVIEW_TEXT);
-  formData.append('preview_text_version', VOICE_PREVIEW_VERSION);
-  formData.append('recording_text', text);
-  formData.append('script_id', scriptId || '');
-  formData.append('script_version', VOICE_SCRIPT_VERSION);
-  formData.append('tags', JSON.stringify(tags));
-  formData.append('notes', notes);
-  formData.append('request_id', requestId);
-  const res = await authFetchForm(`${BASE}/api/voices/clone-gateway`, { method: 'POST', body: formData, signal });
-  const payload = await parseVoiceJsonResponse(res, '音色生成失败');
-  const voice = normalizeVoiceItem(payload?.data ?? payload?.result ?? payload);
-  invalidate('voices:');
-  return voice;
+export async function apiCloneRecordedVoice() {
+  throw Object.assign(
+    new Error('音色创建与录音上传将在后续音频批次接入'),
+    { code: 'AUDIO_CLONE_DEFERRED' },
+  );
 }
 
 export async function apiDeleteCustomVoice(voiceId) {
-
-  const res = await authFetch(`${BASE}/api/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
-  if (!res.ok) await parseVoiceJsonResponse(res, '删除音色失败');
+  await requestJson(voicePath(voiceId), { method: 'DELETE' });
   invalidate('voices:');
 }
 

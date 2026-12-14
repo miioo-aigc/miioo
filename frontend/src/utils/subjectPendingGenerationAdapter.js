@@ -19,6 +19,8 @@ export function findPendingSubjectImage(detail, pendingInfo) {
   );
 
   return [...candidateImages, ...primaryImages].find((image) => {
+    // 仅恢复确切原任务，其他标签新上传的候选不能冒充任务结果。
+    if (!pendingInfo?.taskId || (image.taskId || image.task_id) !== pendingInfo.taskId) return false;
     const { rawUrl } = extractSubjectImageResult(image);
     const normalizedUrl = rawUrl ? normalizeImageUrl(rawUrl) : null;
     if (image?.id && !knownIds.has(image.id)) return true;

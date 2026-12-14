@@ -4,6 +4,9 @@ import { ActionButton, TextInput, FieldLabel, SectionShell, EmptyState } from '.
 import { formatDateTime } from './adminSharedUtils';
 import { getAuthSessionGeneration } from '../../api/request';
 
+const MAX_PHONE_INPUT_LENGTH = 20;
+const normalizePhoneInput = (value) => String(value).replace(/\s+/g, '').slice(0, MAX_PHONE_INPUT_LENGTH);
+
 /** 超级管理员核对手机号并确认领取，不处理 Key 内容。 */
 export default function AdminNewUserBenefitsPage({ currentUser }) {
   const [phone, setPhone] = useState('');
@@ -20,7 +23,7 @@ export default function AdminNewUserBenefitsPage({ currentUser }) {
   useEffect(() => () => { sequence.current++; controller.current?.abort(); }, []);
 
   const run = async (claim = false) => {
-    const normalized = phone.trim();
+    const normalized = normalizePhoneInput(phone);
     if (!allowed || locked.current) return;
     if (!/^1\d{10}$/.test(normalized)) { setError('请输入11位中国大陆手机号'); return; }
     locked.current = true;
@@ -62,8 +65,8 @@ export default function AdminNewUserBenefitsPage({ currentUser }) {
       </div>
       <form onSubmit={(event) => { event.preventDefault(); run(); }} className="flex flex-wrap items-end gap-[12px]">
         <label className="w-full max-w-[340px]"><FieldLabel>用户手机号</FieldLabel>
-          <TextInput type="tel" value={phone} disabled={busy} maxLength={11} placeholder="请输入用户上报的11位手机号"
-            onChange={(value) => { setPhone(value); setAccount(null); setConfirming(false); setError(''); setNotice(''); }} />
+          <TextInput type="tel" value={phone} disabled={busy} maxLength={MAX_PHONE_INPUT_LENGTH} placeholder="请输入用户上报的11位手机号"
+            onChange={(value) => { setPhone(normalizePhoneInput(value)); setAccount(null); setConfirming(false); setError(''); setNotice(''); }} />
         </label>
         <ActionButton type="submit" disabled={busy}>{busy ? '处理中…' : '查询账号'}</ActionButton>
       </form>

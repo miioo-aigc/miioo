@@ -1,67 +1,47 @@
-import { authFetch } from './request.js';
-import { cached, invalidate } from '../utils/cache.js';
-import { K, TTL, MEDIUM } from '../utils/cacheKeys.js';
-
-const BASE = import.meta.env.VITE_API_BASE_URL;
-
-
-function normalizeVisualStyleOption(option) {
-  return {
-    ...option,
-    id: option.id ?? option.style_id ?? option.styleId ?? option.value,
-    value: option.value ?? option.style_id ?? option.styleId ?? option.id,
-    label: option.label ?? option.name ?? option.value ?? '',
-    prompt: option.prompt ?? '',
-    category: option.category ?? null,
-    sort_order: option.sort_order ?? option.sortOrder ?? null,
-    preview_key: option.preview_key ?? option.previewKey ?? null,
-    is_builtin: option.is_builtin ?? option.isBuiltin ?? false,
-    is_custom: option.is_custom ?? option.isCustom ?? false,
-  };
+import { requestJson, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
+import { createProjectResource } from './projectWriteJournal.js';
+import { invalidate } from '../utils/cache.js';
+import { K } from '../utils/cacheKeys.js';
+const revisions = new Map();
+const key = id => getAuthSessionGeneration() + ':' + id;
+function normalize(style) {
+  if (!style?.id || !Number.isSafeInteger(style.revision)) throw new Error('视觉风格响应异常');
+  revisions.set(key(style.id), style.revision);
+  return { ...style, value: 'custom:' + style.id, label: style.name, prompt: style.profile, is_custom: true, is_builtin: false };
 }
-
 export async function apiGetVisualStyleOptions() {
-
-  return cached(
-    K.visualStyles(),
-    async () => {
-      const res = await authFetch(`${BASE}/api/user-styles/options`, {
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await res.json();
-      return (Array.isArray(data) ? data : data?.items ?? data?.options ?? []).map(normalizeVisualStyleOption);
-    },
-    { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
-  );
+  const generation = getAuthSessionGeneration();
+  const data = await requestJson('/api/v1/visual-styles');
+  assertAuthSessionGeneration(generation);
+  if (!Array.isArray(data?.items)) throw new Error('视觉风格列表响应异常');
+  return data.items.map(normalize);
 }
-
-export async function apiCreateUserStyle({ name, prompt, color }) {
-
-  const res = await authFetch(`${BASE}/api/user-styles`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, prompt, color }),
-  });
+export async function apiCreateUserStyle({ name, prompt, requestId }) {
+  const generation = getAuthSessionGeneration();
+  const style = await createProjectResource('style-create', '/api/v1/visual-styles', { name, profile: prompt }, requestId);
+  assertAuthSessionGeneration(generation);
   invalidate(K.visualStyles());
-  return res.json();
+  return normalize(style);
 }
-
-export async function apiUpdateUserStyle(styleId, { name, prompt, color }) {
-
-  const res = await authFetch(`${BASE}/api/user-styles/${styleId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, prompt, color }),
-  });
-  invalidate(K.visualStyles());
-  return res.json();
+function revision(id, supplied) {
+  const value = supplied ?? revisions.get(key(id));
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error('请重新读取风格后再修改');
+  return value;
 }
-
-export async function apiDeleteUserStyle(styleId) {
-
-  await authFetch(`${BASE}/api/user-styles/${styleId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
+export async function apiUpdateUserStyle(id, { name, prompt, baseRevision }) {
+  const generation = getAuthSessionGeneration();
+  const style = await requestJson('/api/v1/visual-styles/' + encodeURIComponent(id), { method: 'PATCH', body: { baseRevision: revision(id, baseRevision), ...(name !== undefined ? { name } : {}), ...(prompt !== undefined ? { profile: prompt } : {}) } });
+  assertAuthSessionGeneration(generation);
+  if (style?.id !== id) throw new Error('视觉风格响应归属异常');
   invalidate(K.visualStyles());
+  return normalize(style);
+}
+export async function apiDeleteUserStyle(id, { baseRevision } = {}) {
+  const generation = getAuthSessionGeneration();
+  const result = await requestJson('/api/v1/visual-styles/' + encodeURIComponent(id), { method: 'DELETE', body: { baseRevision: revision(id, baseRevision) } });
+  assertAuthSessionGeneration(generation);
+  if (result?.id !== id || result.deleted !== true) throw new Error('视觉风格删除结果未确认');
+  revisions.delete(key(id));
+  invalidate(K.visualStyles());
+  return result;
 }

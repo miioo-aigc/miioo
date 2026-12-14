@@ -18,6 +18,7 @@ function fixture(callback, canvasAsset = null) {
     setConfirmError: value => { error = value; }, setConfirming: value => { confirming = value; },
     projectAssetsMap: { project: { chars: [asset] } }, creativeAssets: {}, seedanceAssets: [],
     canvasAssetsRef: { current: new Map(canvasAsset ? [[canvasAsset.id, canvasAsset]] : []) },
+    managedAssetsRef: { current: new Map() },
     selected: new Set([canvasAsset?.id || 'asset']), preSelectedSet: new Set(),
     apiGetLiveMaterialAsset: () => request.promise, unwrapLiveMaterialAsset: value => value,
     toSeedancePickerAsset: value => value, validateSelection: () => true,

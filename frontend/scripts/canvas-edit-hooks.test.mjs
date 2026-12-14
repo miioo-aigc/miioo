@@ -52,7 +52,7 @@ test('画布图片保存使用账号范围，业务目标保留源资产，裁�
     });
     hook.result.open('source', mode);
     assert.equal(hook.editor.onSave.scope, `creation:owner:account-a:${oldId}`);
-    assert.equal(hook.editor.onSave.destinationScope, `creation:${oldId}`);
+    assert.equal(hook.editor.onSave.destinationScope, 'canvas:canvas');
     assert.equal(hook.editor.onSave.canvasId, 'canvas');
     const pending = { image: { asset_id: newId } };
     await hook.editor.onSave.pending(pending);

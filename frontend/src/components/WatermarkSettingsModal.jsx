@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import Toggle from './Toggle';
+import { getAuthSessionGeneration } from '../api/request';
 import { apiGetWatermarkSettings, apiUpdateWatermarkSettings } from '../api/settings';
 
 function CloseIcon({ hovered, pressed }) {
@@ -19,10 +20,12 @@ function CloseIcon({ hovered, pressed }) {
 }
 
 export default function WatermarkSettingsModal({ onClose, showToast }) {
+  const ownerGeneration = useRef(getAuthSessionGeneration());
   const [imageWatermark, setImageWatermark] = useState(false);
   const [videoWatermark, setVideoWatermark] = useState(false);
   const [loading, setLoading] = useState(false);
-  const dirty = useRef({ image: false, video: false });
+  const [revision, setRevision] = useState(null);
+  const [readError, setReadError] = useState('');
   const saving = useRef(false);
   const [readState, setReadState] = useState('loading');
   const [closeHovered, setCloseHovered] = useState(false);
@@ -34,41 +37,52 @@ export default function WatermarkSettingsModal({ onClose, showToast }) {
   const [imageCardHovered, setImageCardHovered] = useState(false);
   const [videoCardHovered, setVideoCardHovered] = useState(false);
 
+  const applyProvider = (provider) => {
+    setRevision(provider?.revision ?? null);
+    setImageWatermark(provider?.defaultImageWatermark ?? false);
+    setVideoWatermark(provider?.defaultVideoWatermark ?? false);
+    setReadError('');
+    setReadState(provider === null ? 'unconfigured' : 'ready');
+  };
+
   useEffect(() => {
-    let active = true;
-    apiGetWatermarkSettings().then((data) => {
-      if (!active) return;
-      if (!dirty.current.image) setImageWatermark(data.imageWatermark);
-      if (!dirty.current.video) setVideoWatermark(data.videoWatermark);
-      setReadState('ready');
+    const controller = new AbortController();
+    apiGetWatermarkSettings({ signal: controller.signal }).then((provider) => {
+      if (!controller.signal.aborted) applyProvider(provider);
     }).catch(() => {
-      if (active) setReadState('error');
+      if (!controller.signal.aborted) {
+        setReadError('读取水印设置失败，请关闭后重试');
+        setReadState('error');
+      }
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, []);
 
   const handleImageWatermarkChange = (newValue) => {
-    if (saving.current) return;
-    dirty.current.image = true;
+    if (saving.current || readState !== 'ready') return;
     setImageWatermark(newValue);
   };
 
   const handleVideoWatermarkChange = (newValue) => {
-    if (saving.current) return;
-    dirty.current.video = true;
+    if (saving.current || readState !== 'ready') return;
     setVideoWatermark(newValue);
   };
 
   const handleSave = async () => {
-    if (saving.current || readState !== 'ready') return;
+    if (saving.current || readState !== 'ready'
+      || ownerGeneration.current !== getAuthSessionGeneration()) return;
     saving.current = true;
     setLoading(true);
     try {
-      await apiUpdateWatermarkSettings({ imageWatermark, videoWatermark });
+      await apiUpdateWatermarkSettings({
+        expectedRevision: revision,
+        defaultImageWatermark: imageWatermark,
+        defaultVideoWatermark: videoWatermark,
+      });
       showToast('水印设置已保存', 'success');
       onClose();
     } catch (error) {
-      showToast(error.message || '保存失败，请重试', 'error');
+      if (error.name !== 'AbortError') showToast(error.message || '保存失败，请重试', 'error');
     } finally {
       saving.current = false;
       setLoading(false);
@@ -106,7 +120,15 @@ export default function WatermarkSettingsModal({ onClose, showToast }) {
 
         {/* Body */}
         <div className="items-start flex flex-col gap-[12px] py-[8px] w-[400px] bg-[#161616] px-[24px]">
-          {readState !== 'ready' && <div role="status">{readState === 'loading' ? '正在读取设置…' : '读取失败，请关闭后重新打开'}</div>}
+          {readState !== 'ready' && (
+            <div role="status">
+              {readState === 'loading'
+                ? '正在读取设置…'
+                : readState === 'unconfigured'
+                  ? '请先配置 OneLinkAI API Key'
+                  : readError}
+            </div>
+          )}
           {/* 图片 AI 水印 */}
           <div
             className="items-start self-stretch flex justify-between rounded-[8px] py-[12px] px-[16px] gap-[8px] flex-col transition-colors duration-150"

@@ -94,6 +94,7 @@ function normalizeOfficialVoice(voice) {
     gender: voice.gender || "",
     ageGroup: voice.age_group || voice.ageGroup || "",
     audioUrl: voice.preview_url || voice.previewUrl || (!voice.is_custom ? voice.source_audio_url || voice.sourceAudioUrl : undefined),
+    previewAssetId: voice.preview_asset_id || voice.previewAssetId || null,
     sortOrder: Number(voice.sort_order ?? voice.sortOrder ?? 0),
     source: voice.source_label || voice.sourceLabel || voice.source || voice.provider || voice.provider_name || "MiniMax 官方音色库",
     isFavorite: Boolean(voice.is_favorite ?? voice.isFavorite),

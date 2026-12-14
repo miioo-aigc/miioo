@@ -1,13 +1,23 @@
+import { submitSubjectBatch, observeSubjectBatch } from './SubjectBatchGeneration.js';
+import { apiResolveMediaAssets } from './MediaAssets.js';
+import { generateSubject } from './SubjectGeneration.js';
+import { readSubjectList, readSubjectEditor, readSubjectCandidates, createSubjectRecord, updateSubjectRecord, deleteSubjectRecord, writeSubjectMedia, addSubjectCandidate, uploadSubjectMedia, setSubjectPrimaryByUrl, setSubjectPrimaryByCandidate } from './DramaSubjects.js';
+import { runProjectWrite } from './projectWriteJournal.js';
+import { requestJson } from './request.js';
+import { importScriptSource, downloadScriptSource } from './ScriptImports.js';
+import { streamScriptDialogue, stopScriptDialogue } from './ScriptDialogue.js';
+import { apiListModels } from './config.js';
+import { readScriptWorkspace, writeScriptText, readScriptStructure, writeScriptOperation, readScriptTask, projectScriptTask } from './ScriptWorkspace.js';
 const BASE = import.meta.env.VITE_API_BASE_URL;
-import { assertImageReferenceUrls } from './ImageReferences.js';
+
 
 // 确认接口当前由后端 script_structure_service 支持的结构协议版本。
 export const SCRIPT_SCHEMA_VERSION = 'script_structure.v1';
 
-import { authFetch, authFetchForm, authFetchStream } from './request.js';
-import { getDisplayErrorMessage, readResponsePayload, throwResponseError } from './error.js';
-import { cached, invalidate } from '../utils/cache.js';
-import { K, TTL, MEDIUM } from '../utils/cacheKeys.js';
+import { authFetch, authFetchForm } from './request.js';
+
+import { invalidate } from '../utils/cache.js';
+import { K, MEDIUM } from '../utils/cacheKeys.js';
 import { readResponseBlobWithProgress } from '../utils/responseBlobProgress';
 
 // 主体写操作后统一失效该项目的主体缓存 + 概览（概览含主体进度）
@@ -22,163 +32,27 @@ function invalidateSubjects(projectId) {
   invalidate(K.storyboardPagePrefix(projectId));
 }
 
-export async function apiGetSubjects(projectId, { type, episode_id, limit } = {}) {
-  const fetchFn = async () => {
-    const params = new URLSearchParams();
-    if (type) params.append('type', type);
-    if (episode_id) params.append('episode_id', episode_id);
-    if (limit) params.append('limit', limit);
-    const query = params.toString();
-    const url = query ? `${BASE}/api/projects/${projectId}/subjects?${query}` : `${BASE}/api/projects/${projectId}/subjects`;
-    const res = await authFetch(url, { headers: { 'Content-Type': 'application/json' } });
-    const data = await res.json();
-    // 后端返回 SubjectListResponse: { list: [...], total, limit, offset, has_more }
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data?.list)) return data.list;
-    if (Array.isArray(data?.items)) return data.items;
-    if (Array.isArray(data?.data)) return data.data;
-    return [];
-  };
-
-  // 有 limit 时跳过缓存直接请求；无 limit 时走正常缓存路径
-  if (limit) {
-    const raw = await fetchFn();
-    if (Array.isArray(raw)) return raw;
-    if (Array.isArray(raw?.list)) return raw.list;
-    return [];
-  }
-
-  const raw = await cached(
-    K.subjects(projectId, type, episode_id),
-    fetchFn,
-    { medium: MEDIUM.CONTENT, ttl: TTL.CONTENT },
-  );
-  // 兼容旧缓存：SWR 命中时直接返回旧缓存值，可能还是 SubjectListResponse 对象
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray(raw?.list)) return raw.list;
-  if (Array.isArray(raw?.items)) return raw.items;
-  if (Array.isArray(raw?.data)) return raw.data;
-  return [];
+export async function apiGetSubjects(projectId, options = {}) { return readSubjectList(projectId, options); }
+export async function apiGetSubjectsPage(projectId, options = {}) {
+  const list = await readSubjectList(projectId, options);
+  return { list, nextOffset: null, hasMore: false, total: list.length };
 }
-
-export async function apiGetSubjectsPage(projectId, { type, episode_id, limit = 20, offset } = {}) {
-  const params = new URLSearchParams();
-  if (type) params.append('type', type);
-  if (episode_id) params.append('episode_id', episode_id);
-  if (limit) params.append('limit', limit);
-  if (offset != null) params.append('offset', offset);
-  const query = params.toString();
-  const url = query ? `${BASE}/api/projects/${projectId}/subjects?${query}` : `${BASE}/api/projects/${projectId}/subjects`;
-  const res = await authFetch(url, { headers: { 'Content-Type': 'application/json' } });
-  const data = await res.json();
-  if (Array.isArray(data)) return { list: data, nextOffset: null, hasMore: false, total: data.length };
-  // 兼容网关或统一响应包装：{ data: { list: [...] } } / { result: { list: [...] } }。
-  const payload = data?.data && typeof data.data === 'object' ? data.data
-    : data?.result && typeof data.result === 'object' ? data.result
-      : data;
-  const list = Array.isArray(payload) ? payload : payload?.list ?? payload?.items ?? (Array.isArray(payload?.data) ? payload.data : []);
-  const currentOffset = offset ?? 0;
-  const hasMore = payload?.has_more ?? payload?.hasMore ?? false;
-  const nextOffset = hasMore ? currentOffset + limit : null;
-  return {
-    list,
-    nextOffset,
-    hasMore,
-    // 旧对象响应若没有 total，不能把当前页长度误当成全量总数。
-    // 交给页面以已加载列表长度降级展示；标准分页响应直接使用后端 total。
-    total: payload?.total ?? null,
-  };
-}
-
-
-export async function apiGetSubjectDetail(projectId, subjectId, { fresh = false } = {}) {
-  const fetchDetail = async () => {
-    const res = await authFetch(`${BASE}/api/projects/${projectId}/subjects/${subjectId}`, {
-      headers: { 'Content-Type': 'application/json' },
-    });
-    return res.json();
-  };
-
-  if (fresh) return fetchDetail();
-  return cached(
-    K.subjectDetail(projectId, subjectId),
-    fetchDetail,
-    { medium: MEDIUM.CONTENT, ttl: TTL.CONTENT },
-  );
-}
+export async function apiGetSubjectDetail(projectId, subjectId) { return readSubjectEditor(projectId, subjectId); }
 
 export async function apiCreateSubject(projectId, data) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/subjects`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  invalidateSubjects(projectId);
-  return res.json();
+  const result = await createSubjectRecord(projectId, data); invalidateSubjects(projectId); return result;
 }
-
 export async function apiUpdateSubject(projectId, subjectId, data) {
-  const url = `${BASE}/api/projects/${projectId}/subjects/${subjectId}`;
-  const body = JSON.stringify(data);
-  const res = await authFetch(url, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body,
-  });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const body = await res.json();
-        detail = body?.detail || body?.message || '';
-        if (typeof detail === 'object') detail = JSON.stringify(detail);
-      } else {
-        detail = await res.text();
-      }
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    const statusMessages = {
-      502: '主体保存服务暂时不可用，请稍后重试',
-      504: '主体保存服务响应超时，请稍后重试',
-    };
-    const err = new Error(statusMessages[res.status] || detail || `更新主体失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
+  if (data.candidate_id && Object.keys(data).every(key => ['candidate_id', 'image_url'].includes(key))) {
+    const result = await setSubjectPrimaryByCandidate(projectId, subjectId, data.candidate_id); invalidateSubjects(projectId); return result;
   }
-  const result = await res.json();
-  invalidateSubjects(projectId);
-  // 重新拉取主体列表以更新缓存，触发订阅者同步最新主图。
-  // 读取 PATCH 响应后再启动刷新，避免响应体读取与缓存刷新竞态。
-  Promise.all([
-    apiGetSubjects(projectId, { type: 'character' }),
-    apiGetSubjects(projectId, { type: 'scene' }),
-    apiGetSubjects(projectId, { type: 'prop' }),
-  ]).catch(() => {});
-  return result;
+  if (Object.keys(data).length === 1 && data.image_url) {
+    const result = await setSubjectPrimaryByUrl(projectId, subjectId, data.image_url); invalidateSubjects(projectId); return result;
+  }
+  const result = await updateSubjectRecord(projectId, subjectId, data); invalidateSubjects(projectId); return result;
 }
-
 export async function apiDeleteSubject(projectId, subjectId) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/subjects/${subjectId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const payload = await res.json();
-        detail = payload?.detail || payload?.message || '';
-        if (typeof detail === 'object') detail = JSON.stringify(detail);
-      } else {
-        detail = await res.text();
-      }
-    } catch { /* 忽略无法读取的错误响应 */ }
-    const error = new Error(detail || `删除主体失败（${res.status}）`);
-    error.status = res.status;
-    throw error;
-  }
-  invalidateSubjects(projectId);
+  const result = await deleteSubjectRecord(projectId, subjectId); invalidateSubjects(projectId); return result;
 }
 
 export async function apiDuplicateSubject(projectId, subjectId, { target_episode_id, as_global } = {}) {
@@ -195,436 +69,52 @@ export async function apiDuplicateSubject(projectId, subjectId, { target_episode
 // ── 主体图片 ──────────────────────────────────────────────────────────────────
 
 export async function apiGetSubjectImages(projectId, subjectId) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/subjects/${subjectId}/images`, {
-    headers: { 'Content-Type': 'application/json' },
-  });
-  return res.json();
+  return (await readSubjectCandidates(projectId, subjectId)).items;
 }
 
-function safeUploadFileName(file) {
-  const name = file?.name || 'upload';
-  const extensionIndex = name.lastIndexOf('.');
-  const extension = extensionIndex > 0 ? name.slice(extensionIndex) : '';
-  const base = extensionIndex > 0 ? name.slice(0, extensionIndex) : name;
-  const safeBase = Array.from(base, (char) => char.codePointAt(0) < 128 ? char : '_').join('') || 'upload';
-  return `${safeBase}${extension}`;
-}
-
-function readSubjectImagePayload(data) {
-  return data?.subject_image || data?.subjectImage || data?.image || data?.data || data?.result || data;
-}
-
-/** 主体候选图专用本地上传，不经过通用创作上传或资产归属 PATCH。 */
 export async function apiUploadSubjectCandidateImage(projectId, subjectId, file) {
-  const form = new FormData();
-  form.append('file', file, safeUploadFileName(file));
-  const res = await authFetchForm(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/images/upload`,
-    { method: 'POST', body: form },
-  );
-  if (!res.ok) {
-    const payload = await readResponsePayload(res).catch(() => null);
-    throw new Error(getDisplayErrorMessage(payload) || `上传主体候选图失败（${res.status}）`);
-  }
-  invalidateSubjects(projectId);
-  return readSubjectImagePayload(await res.json());
+  const result = await uploadSubjectMedia(projectId, subjectId, file); invalidateSubjects(projectId); return result;
 }
-
-/** 将资产库图片登记为主体候选图，不修改源资产归属、分类或主图状态。 */
 export async function apiAddSubjectImageFromAsset(projectId, subjectId, assetId) {
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/images/from-asset`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ asset_id: assetId }),
-    },
-  );
-  if (!res.ok) {
-    const payload = await readResponsePayload(res).catch(() => null);
-    throw new Error(getDisplayErrorMessage(payload) || `添加主体候选图失败（${res.status}）`);
-  }
-  invalidateSubjects(projectId);
-  return readSubjectImagePayload(await res.json());
+  const result = await addSubjectCandidate(projectId, subjectId, assetId, 'library_selected'); invalidateSubjects(projectId); return result;
 }
 
 export async function apiGenerateSubjectImage(projectId, subjectId, params) {
-  assertImageReferenceUrls(params.reference_images, { allowAssetIds: true });
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/subjects/${subjectId}/generate-image`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = body?.detail || body?.message || '';
-    } catch {
-      // 502 等返回 HTML，无法解析 JSON
-    }
-    const statusMessages = {
-      502: 'AI 绘图服务暂时不可用，请稍后重试',
-      504: 'AI 绘图服务响应超时，请简化提示词后重试',
-      500: '服务器内部错误，请稍后重试',
-    };
-    const msg = detail || statusMessages[res.status] || `图片生成失败（${res.status}）`;
-    const err = new Error(msg);
-    err.status = res.status;
-    throw err;
-  }
-  invalidateSubjects(projectId);
-  const data = await res.json();
-  // 后端改为异步任务模式时，返回 task_id 供前端轮询恢复
-  return { ...data, _taskId: data.task_id || data.taskId || null };
+  const result = await generateSubject(projectId, subjectId, params); invalidateSubjects(projectId); return result;
 }
 
 export async function apiDeleteSubjectImage(projectId, subjectId, imageId) {
-  await authFetch(`${BASE}/api/projects/${projectId}/subjects/${subjectId}/images/${imageId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  invalidateSubjects(projectId);
+  const result = await writeSubjectMedia(projectId, subjectId, '/candidates/' + encodeURIComponent(imageId), 'DELETE'); invalidateSubjects(projectId); return result;
 }
-
 export async function apiSetPrimarySubjectImage(projectId, subjectId, imageId) {
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/images/${imageId}/set-primary`,
-    { method: 'PATCH', headers: { 'Content-Type': 'application/json' } }
-  );
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const body = await res.json();
-        detail = body?.detail || body?.message || '';
-        if (typeof detail === 'object') detail = JSON.stringify(detail);
-      } else {
-        detail = await res.text();
-      }
-    } catch { /* 忽略无法读取的错误响应 */ }
-    const err = new Error(detail || `设置定稿图失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-  invalidateSubjects(projectId); // 主图变化影响列表展示
-  // 重新拉取主体列表以更新缓存，触发订阅者（如 StoryboardPage）同步最新主图
-  apiGetSubjects(projectId, { type: "character" }).catch(() => {});
-  apiGetSubjects(projectId, { type: "scene" }).catch(() => {});
-  apiGetSubjects(projectId, { type: "prop" }).catch(() => {});
-  return res.json();
+  const result = await writeSubjectMedia(projectId, subjectId, '/primary', 'PUT', { candidateId: imageId }); invalidateSubjects(projectId); return result;
 }
-
-// 取消定稿 / 清除主图（后端方案 B：语义化接口）
-// 后端会同时清空主体记录级 primary_image_url / image_url，并把候选图 is_primary 全部置 false，
-// 且不删除候选图本身。取消后重拉列表，卡片封面自然回到空占位。
 export async function apiUnsetPrimarySubjectImage(projectId, subjectId) {
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/unset-primary`,
-    { method: 'PATCH', headers: { 'Content-Type': 'application/json' } }
-  );
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = body?.detail || body?.message || '';
-      if (typeof detail === 'object') detail = JSON.stringify(detail);
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    const err = new Error(detail || `取消定稿失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-  invalidateSubjects(projectId); // 主图清空影响列表展示
-  // 重新拉取主体列表以更新缓存，触发订阅者同步（封面回到空占位）
-  apiGetSubjects(projectId, { type: "character" }).catch(() => {});
-  apiGetSubjects(projectId, { type: "scene" }).catch(() => {});
-  apiGetSubjects(projectId, { type: "prop" }).catch(() => {});
-  return res.json().catch(() => ({}));
+  const result = await writeSubjectMedia(projectId, subjectId, '/primary', 'DELETE'); invalidateSubjects(projectId); return result;
 }
-
 export async function apiUploadSubjectReferenceImage(projectId, subjectId, file) {
-  const form = new FormData();
-  form.append('file', file);
-  const res = await authFetchForm(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/reference-images/upload`,
-    { method: 'POST', body: form }
-  );
-  invalidateSubjects(projectId);
-  return res.json();
+  const result = await uploadSubjectMedia(projectId, subjectId, file, true); invalidateSubjects(projectId); return result;
 }
-
-export async function apiBindSubjectReferenceImages(projectId, subjectId, { asset_ids, primary_asset_id }) {
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/reference-images/bind`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // 后端实际校验会要求绑定列表有明确的主参考图；清空时显式传 null。
-      body: JSON.stringify({
-        asset_ids: Array.isArray(asset_ids) ? asset_ids : [],
-        primary_asset_id: primary_asset_id ?? null,
-      }),
-    }
-  );
-  if (!res.ok) {
-    const responseText = await res.text().catch(() => '');
-    const payload = (() => {
-      try {
-        return responseText ? JSON.parse(responseText) : null;
-      } catch {
-        return null;
-      }
-    })();
-    let detail = payload?.detail || payload?.message || payload?.error || responseText;
-    if (Array.isArray(detail)) {
-      detail = detail.map((item) => item?.msg || item?.message || String(item)).join('；');
-    }
-    if (typeof detail === 'object') detail = JSON.stringify(detail);
-    const error = new Error(detail || `绑定主体参考图失败（${res.status}）`);
-    error.status = res.status;
-    throw error;
-  }
-  invalidateSubjects(projectId);
-  // 重新拉取主体列表以更新缓存，触发订阅者同步最新主图
-  apiGetSubjects(projectId, { type: "character" }).catch(() => {});
-  apiGetSubjects(projectId, { type: "scene" }).catch(() => {});
-  apiGetSubjects(projectId, { type: "prop" }).catch(() => {});
-  return res.json();
+export async function apiBindSubjectReferenceImages(projectId, subjectId, { asset_ids = [], primary_asset_id = null }) {
+  const result = await writeSubjectMedia(projectId, subjectId, '/references', 'PUT', { assetIds: asset_ids, primaryAssetId: primary_asset_id }); invalidateSubjects(projectId); return result;
 }
 
 export async function apiDownloadSubjectImage(projectId, subjectId, imageId, { onProgress } = {}) {
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/subjects/${subjectId}/images/${imageId}/download`,
-    { headers: { 'Content-Type': 'application/json' } }
-  );
-  return readResponseBlobWithProgress(res, onProgress);
+  const candidate = (await readSubjectCandidates(projectId, subjectId)).items.find(item => item.id === imageId);
+  if (!candidate?.assetId) throw new Error('候选图片不存在');
+  const resolved = await apiResolveMediaAssets({ dramaProjectId: projectId, assetIds: [candidate.assetId] });
+  const asset = resolved.assets?.find(item => item.assetId === candidate.assetId && item.available);
+  if (!asset?.downloadUrl) throw new Error('候选图片下载地址尚未就绪');
+  const response = await fetch(asset.downloadUrl, { credentials: 'omit' });
+  if (!response.ok) throw new Error('图片下载失败，请重试');
+  return readResponseBlobWithProgress(response, onProgress);
 }
 
 // ── 批量生成 ──────────────────────────────────────────────────────────────────
 
-const BATCH_TERMINAL_STATUSES = new Set([
-  'completed',
-  'partial',
-  'failed',
-  'cancelled',
-  'done',
-  'success',
-  'error',
-]);
-
-function isBatchSubjectTaskTerminal(status) {
-  return BATCH_TERMINAL_STATUSES.has(String(status || '').trim().toLowerCase());
-}
-
-export async function apiBatchGenerate(projectIdOrParams, maybeParams) {
-  let projectId, params;
-  if (maybeParams !== undefined) {
-    projectId = projectIdOrParams;
-    params = maybeParams;
-  } else {
-    console.warn('[api] apiBatchGenerate 需要 projectId 作为第一个参数，当前调用将在真实接口下失败');
-    projectId = undefined;
-    params = projectIdOrParams;
-  }
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/subjects/batch-generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = body?.detail || body?.message || '';
-      // FastAPI 422 返回 detail 为数组 [{msg, loc, ...}]
-      if (Array.isArray(detail)) {
-        detail = detail.map(d => d.msg || JSON.stringify(d)).join('; ');
-      }
-    } catch {
-      // 非 JSON 响应
-    }
-    const err = new Error(detail || `批量生成失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-  invalidateSubjects(projectId);
-  return res.json();
-}
-
-// 流式批量生成：后端通过 SSE 逐个返回每个主体的生成结果
-// onSubjectImage(subjectId, imageUrl, result) — 单个主体生成成功，result 保留后端图片 ID
-// onSubjectError(subjectId, errorMsg)   — 单个主体生成失败
-// onComplete()                          — 全部完成
-// 如果后端尚未支持 SSE，会自动降级为普通 JSON 响应
-export async function apiBatchGenerateStream(projectId, params, { onTaskCreated, onSubjectImage, onSubjectError, onComplete: rawOnComplete, signal } = {}) {
-  const throwIfAborted = () => {
-    if (signal?.aborted) throw new DOMException('请求已取消', 'AbortError');
-  };
-  const waitForTask = async (taskId) => {
-    const processedIds = new Set();
-    let failures = 0;
-    for (let poll = 0; poll < 200; poll++) {
-      throwIfAborted();
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      throwIfAborted();
-      let task;
-      try {
-        const response = await authFetch(`${BASE}/api/tasks/${taskId}`, {
-          headers: { 'Content-Type': 'application/json' }, signal,
-        });
-        if (!response.ok) throw new Error(`任务查询失败（${response.status}）`);
-        task = await response.json();
-        failures = 0;
-      } catch (error) {
-        throwIfAborted();
-        if (error?.name === 'AbortError') throw error;
-        if (++failures >= 3) throw new Error('任务查询连续失败，已暂停等待；生成可能仍在后台进行，请勿重复提交', { cause: error });
-        continue;
-      }
-      throwIfAborted();
-      for (const item of Array.isArray(task.results) ? task.results : []) {
-        const sid = item.subject_id || item.id;
-        if (!sid || processedIds.has(sid)) continue;
-        const imageUrl = item.image_url || item.imageUrl || item.url;
-        const error = item.error_msg || item.errorMsg || item.error;
-        if (error || item.success === false || item.status === 'error') {
-          processedIds.add(sid);
-          onSubjectError?.(sid, error || item.message || '生成失败');
-        } else if (imageUrl) {
-          processedIds.add(sid);
-          onSubjectImage?.(sid, imageUrl, item);
-        }
-      }
-      if (isBatchSubjectTaskTerminal(task.status || task.raw_status || '')) {
-        onComplete();
-        return;
-      }
-    }
-    throw new Error('等待生成结果超时，任务可能仍在后台进行，请勿重复提交');
-  };
-  // 包装 onComplete：全部完成后先失效主体缓存，再触发调用方回调
-  const onComplete = (...args) => {
-    throwIfAborted();
-    invalidateSubjects(projectId);
-    return rawOnComplete?.(...args);
-  };
-  throwIfAborted();
-  const res = await authFetchStream(`${BASE}/api/projects/${projectId}/subjects/batch-generate`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'text/event-stream',
-    },
-    body: JSON.stringify(params),
-    signal,
-  });
-
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const body = await res.json();
-      detail = body?.detail || body?.message || '';
-      if (Array.isArray(detail)) {
-        detail = detail.map(d => d.msg || JSON.stringify(d)).join('; ');
-      }
-    } catch {
-      // 非 JSON 响应
-    }
-    const err = new Error(detail || `批量生成失败（${res.status}）`);
-    err.status = res.status;
-    throw err;
-  }
-
-  const contentType = res.headers.get('content-type') || '';
-
-  // ── 非流式降级：后端返回普通 JSON ────────────────────────────────
-  if (!contentType.includes('text/event-stream')) {
-    const data = await res.json();
-    throwIfAborted();
-
-    // ── 任务模式：后端返回 task_id → 轮询等待结果 ──────────────────
-    if (data && (data.task_id || (data.id && data.status && (data.status === 'pending' || data.status === 'running')))) {
-      const taskId = data.task_id || data.id;
-      onTaskCreated?.(taskId);
-      await waitForTask(taskId);
-      return data;
-    }
-
-    // ── 同步模式：直接返回结果数组 ──────────────────────────────────
-    const results = Array.isArray(data) ? data : (data?.results || data?.items || data?.data || []);
-    if (Array.isArray(results)) {
-      for (const item of results) {
-        const sid = item.subject_id || item.id;
-        const imgUrl = item.image_url || item.imageUrl || item.url;
-        if (item.status === 'error' || item.error_msg || item.errorMsg || item.error || item.success === false) {
-          onSubjectError?.(sid, item.error_msg || item.errorMsg || item.error || item.message || '生成失败');
-        } else if (imgUrl) {
-          onSubjectImage?.(sid, imgUrl, item);
-        }
-      }
-    }
-    const firstError = Array.isArray(results) && results.find(r => r.error || r.status === 'error' || r.success === false);
-    if (firstError && !results.some(r => r.image_url || r.imageUrl || r.url)) {
-      const err = new Error(firstError.error || firstError.message || '批量生成失败');
-      err.status = res.status;
-      throw err;
-    }
-    onComplete?.();
-    return data;
-  }
-
-  // ── SSE 流式读取 ────────────────────────────────────────────────
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  try {
-    while (true) {
-      throwIfAborted();
-      const { done, value } = await reader.read();
-      throwIfAborted();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const payload = line.slice(6).trim();
-
-        if (payload === '[DONE]') {
-          onComplete?.();
-          return;
-        }
-
-        let parsed;
-        try { parsed = JSON.parse(payload); } catch { continue; }
-
-        // SSE 中检测到任务模式后复用同一查询和收尾规则。
-        if (parsed.type === 'task' && (parsed.task_id || (parsed.id && parsed.status))) {
-          const taskId = parsed.task_id || parsed.id;
-          onTaskCreated?.(taskId);
-          await waitForTask(taskId);
-          return;
-        }
-
-        const sid = parsed.subject_id || parsed.id;
-        const errMsg = parsed.error_msg || parsed.errorMsg || parsed.error;
-        const imgUrl = parsed.image_url || parsed.imageUrl || parsed.url;
-
-        if (errMsg || parsed.success === false) {
-          onSubjectError?.(sid, errMsg || parsed.message || '生成失败');
-        } else if (imgUrl) {
-          onSubjectImage?.(sid, imgUrl, parsed);
-        }
-      }
-    }
-    throw new Error('生成结果连接已中断，未确认任务完成，请勿重复提交');
-  } finally {
-    reader.releaseLock();
-  }
+export async function apiBatchGenerate(projectId, params) { return submitSubjectBatch(projectId, params); }
+export async function apiBatchGenerateStream(projectId, params, callbacks) {
+  const result = await observeSubjectBatch(projectId, params, callbacks); invalidateSubjects(projectId); return result;
 }
 
 export async function apiUpdateSubjectCompat(subjectId, data) {
@@ -652,20 +142,9 @@ export function normalizeEpisodeListResponse(payload) {
 }
 
 export async function apiGetEpisodes(projectId) {
-  // 分集状态由服务器持久化；editing/edited 解锁当前集剪辑，见分集进度契约。
-
-  const payload = await cached(
-    K.episodes(projectId),
-    async () => {
-      const res = await authFetch(`${BASE}/api/projects/${projectId}/episodes`, {
-        headers: { 'Content-Type': 'application/json' },
-      });
-      if (!res.ok) await throwResponseError(res, '读取分集进度失败');
-      return res.json();
-    },
-    { medium: MEDIUM.CONTENT, ttl: TTL.CONTENT },
-  );
-  return normalizeEpisodeListResponse(payload);
+  const result = await requestJson('/api/v1/drama-projects/' + encodeURIComponent(projectId) + '/episodes');
+  if (!Array.isArray(result?.items)) throw new Error('分集列表响应异常');
+  return result.items.map(item => ({ ...item, project_id: item.projectId, episode_number: item.episodeNumber, content: item.text }));
 }
 
 export async function apiCreateEpisode(projectId, { title, episode_number, content, summary }) {
@@ -730,254 +209,92 @@ export async function apiUploadEpisodeScript(projectId, episodeId, file) {
 
 // ── 剧本工作区 ────────────────────────────────────────────────────────────────
 
-export async function apiGetScriptWorkspace(projectId, { fresh = false, signal } = {}) {
-  const fetchWorkspace = async () => {
-    const isFreshRequest = fresh === true;
-    const res = await authFetch(
-      `${BASE}/api/projects/${projectId}/script-workspace${isFreshRequest ? `?_workspace_check=${Date.now()}` : ''}`,
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          ...(isFreshRequest
-            ? {
-                'Cache-Control': 'no-cache',
-                'X-Miioo-Workspace-Check': 'send-preflight',
-              }
-            : {}),
-        },
-        ...(isFreshRequest ? { cache: 'no-store' } : {}),
-        signal,
-      }
-    );
-    return res.json();
-  };
-
-  if (fresh) return fetchWorkspace();
-  return cached(
-    K.script(projectId),
-    fetchWorkspace,
-    { medium: MEDIUM.CONTENT, ttl: TTL.CONTENT },
-  );
+export async function apiGetScriptWorkspace(projectId, { signal, includeHistory = true } = {}) {
+  return readScriptWorkspace(projectId, { signal, includeHistory });
 }
 
 export async function apiReopenScriptDialogue(projectId, { expected_draft_revision, client_request_id } = {}) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/reopen-dialogue`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expected_draft_revision, client_request_id }),
-  });
-  invalidate(K.script(projectId));
-  invalidate(K.projectOverview(projectId));
-  const workspace = await readScriptWorkspaceResponse(res);
-  if (workspace?.script?.project_id !== projectId || workspace?.script?.workflow_stage !== 'dialogue') {
-    throw new Error('服务端尚未确认恢复对话，请重新读取后再试');
-  }
-  return workspace;
+  const result = await writeScriptOperation(projectId, '/reopen', {}, { baseRevision: expected_draft_revision, requestId: client_request_id });
+  if (result?.script?.project_id !== projectId || result?.stage !== 'dialogue') throw new Error('服务端尚未确认恢复对话，请重新读取后再试');
+  return result;
 }
-
-export async function apiConfirmScriptWorkspace(projectId, { expected_draft_revision, schema_version, client_request_id, idempotency_key } = {}) {
-  const body = { expected_draft_revision, schema_version };
-  if (client_request_id) body.client_request_id = client_request_id;
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/confirm`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(idempotency_key ? { 'Idempotency-Key': idempotency_key } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  invalidate(K.script(projectId));
-  return readScriptWorkspaceResponse(res);
+export async function apiConfirmScriptWorkspace(projectId, { expected_draft_revision, model, modelRef, client_request_id } = {}) {
+  try {
+    return await writeScriptOperation(projectId, '/confirm', { modelRef: await resolveScriptModel(modelRef || model) }, { baseRevision: expected_draft_revision, requestId: client_request_id, task: true });
+  } catch (error) {
+    if (error.code === 'MODEL_CONTEXT_WINDOW_REQUIRED') error.message = '所选模型缺少上下文窗口配置，暂时无法解构剧本。请由后端补齐该模型的上下文窗口配置，或选择已配置的模型后重试';
+    if (error.code === 'MODEL_CONTEXT_BUDGET_INSUFFICIENT') error.message = '所选模型的上下文容量不足以完成本次剧本解构，请选择上下文容量更大的模型后重试';
+    throw error;
+  }
+}
+async function resolveScriptModel(model) {
+  const models = await apiListModels({ category: 'chat', availableOnly: true, fresh: true });
+  const selected = model ? models.find(item => item.modelRef === model || item.model_id === model || item.id === model)
+    : models.find(item => item.is_default);
+  if (!selected?.modelRef) throw new Error('请先在 API 配置中设置可用的默认文本模型');
+  return selected.modelRef;
 }
 
 export async function apiGetScriptStructure(projectId) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/structure`, {
-    headers: { 'Content-Type': 'application/json' },
+  return readScriptStructure(projectId);
+}
+
+export async function apiResplitScriptStructure(projectId, { episode_count, instruction = '', model } = {}) {
+  return writeScriptOperation(projectId, '/structure/resplit', { modelRef: await resolveScriptModel(model),
+    episodeCount: episode_count == null ? null : Number(episode_count), instruction }, { task: true });
+}
+export async function apiRegenerateScriptEpisode(projectId, itemId, { instruction = '', model } = {}) {
+  return writeScriptOperation(projectId, '/structure/items/' + encodeURIComponent(itemId) + '/regenerate',
+    { modelRef: await resolveScriptModel(model), instruction }, { task: true });
+}
+export async function apiPatchScriptStructure(projectId, { expected_revision, operations = [], client_request_id, after_item_id } = {}) {
+  return runProjectWrite('script-structure-patch:' + projectId, { operations, after_item_id }, async (record, save) => {
+  if (!record.body) {
+  const current = await readScriptWorkspace(projectId);
+  if (expected_revision != null && current.structure?.revision !== expected_revision) throw Object.assign(new Error('结构已变化，请刷新后重试'), { status: 409, code: 'REVISION_CONFLICT' });
+  const items = current.structure?.data?.items || [];
+  const mapped = operations.map(operation => {
+    if (operation.op) return operation;
+    if (operation.type === 'replace_field' && operation.target === 'episode_plots') return { op: 'update', itemId: operation.item_id,
+      changes: { [operation.field === 'content' ? 'text' : operation.field]: operation.value } };
+    if (operation.type === 'delete_item' && operation.target === 'episode_plots') return { op: 'remove', itemId: operation.item_id };
+    if (operation.type === 'reorder_items' && operation.target === 'episode_plots') return { op: 'reorder', itemIds: operation.ordered_item_ids };
+    if (operation.type === 'add_item' && operation.target === 'episode_plots') return { op: 'add', index: after_item_id ? items.findIndex(item => item.itemId === after_item_id) + 1 : items.length,
+      item: { itemId: crypto.randomUUID(), title: operation.value?.title || '未命名', text: operation.value?.content || '', summary: operation.value?.summary || '' } };
+    throw new Error('尚未映射的剧本结构操作，未提交修改');
   });
-  if (res.status === 404) {
-    let payload;
-    try {
-      payload = await res.json();
-    } catch {
-      payload = undefined;
-    }
-    const detail = payload?.detail;
-    const code = typeof detail === 'object' ? detail?.code : payload?.code;
-    if (code === 'STRUCTURE_NOT_FOUND') return { _notFound: true, payload: {} };
-    const error = new Error(getDisplayErrorMessage(payload, `读取剧本结构失败（${res.status}）`));
-    error.status = res.status;
-    error.code = typeof detail === 'object' ? detail?.code : payload?.code;
-    error.rawPayload = payload;
-    throw error;
+  record.body = { operations: mapped, baseRevision: current.revision, requestId: client_request_id || record.requestId };
+  save();
   }
-  return readScriptWorkspaceResponse(res);
-}
-
-/** 保留脚本工作区错误响应，便于页面从 409 冲突中恢复已有任务。 */
-async function readScriptWorkspaceResponse(res) {
-  let payload;
-  try {
-    payload = await res.json();
-  } catch {
-    payload = undefined;
-  }
-  if (res.ok) return payload;
-
-  const error = new Error(getDisplayErrorMessage(payload, `请求失败（${res.status}）`));
-  const detail = payload?.detail;
-  error.status = res.status;
-  error.code = typeof detail === 'object' ? detail?.code : payload?.code;
-  error.validationErrors = Array.isArray(detail)
-    ? detail
-    : Array.isArray(payload?.errors) ? payload.errors : null;
-  error.rawPayload = payload;
-  error.payload = payload;
-  return Promise.reject(error);
-}
-
-function scriptClientRequestId(prefix) {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${prefix}-${Date.now()}`;
-}
-
-/** 归一化异步剧本任务受理响应，保证调用方能拿到 task_id 用于轮询。 */
-function normalizeScriptOperationAccepted(payload) {
-  const taskId = payload?.task_id
-    || payload?.taskId
-    || payload?.task?.task_id
-    || payload?.task?.taskId
-    || null;
-  if (!taskId) {
-    throw new Error('剧本任务已受理但未返回任务 ID，请刷新后重试');
-  }
-  return { ...payload, taskId };
-}
-
-async function scriptStructureWrite(projectId, path, body) {
-  const clientRequestId = body?.client_request_id;
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/structure${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(clientRequestId ? { 'Idempotency-Key': clientRequestId } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  const accepted = await readScriptWorkspaceResponse(res);
-  invalidate(K.script(projectId));
-  invalidate(K.episodes(projectId));
-  invalidate(K.projectOverview(projectId));
-  return normalizeScriptOperationAccepted(accepted);
-}
-
-export async function apiResplitScriptStructure(projectId, { base_revision, episode_count, instruction = '', model } = {}) {
-  const normalizedEpisodeCount = episode_count == null
-    ? null
-    : Number.parseInt(String(episode_count).trim(), 10);
-  return scriptStructureWrite(projectId, '/resplit', {
-    base_revision,
-    episode_count: Number.isInteger(normalizedEpisodeCount) && normalizedEpisodeCount > 0 ? normalizedEpisodeCount : null,
-    instruction,
-    model: model || null,
-    client_request_id: scriptClientRequestId('script-resplit'),
+  const result = await requestJson('/api/v1/drama-projects/' + encodeURIComponent(projectId) + '/script/structure', { method: 'PATCH', body: record.body });
+  if (!Number.isSafeInteger(result?.revision) || !result.structure) throw new Error('结构保存结果尚未确认，请使用原输入重试');
+  invalidate(K.script(projectId)); invalidate(K.projectOverview(projectId));
+  return result;
   });
 }
+export async function apiGetScriptTask(projectId, taskId, options) { return readScriptTask(projectId, taskId, options); }
 
-export async function apiRegenerateScriptEpisode(projectId, itemId, { base_revision, instruction = '', model } = {}) {
-  return scriptStructureWrite(projectId, `/episodes/${encodeURIComponent(itemId)}/regenerate`, {
-    base_revision,
-    instruction,
-    model: model || null,
-    client_request_id: scriptClientRequestId('script-episode-rewrite'),
-  });
-}
-
-export async function apiPatchScriptStructure(projectId, { expected_revision, operations, client_request_id, after_item_id } = {}) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/structure`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      expected_revision: expected_revision ?? null,
-      operations: Array.isArray(operations) ? operations : [],
-      client_request_id: client_request_id || scriptClientRequestId('script-structure-patch'),
-      after_item_id: after_item_id || null,
-    }),
-  });
-  invalidate(K.script(projectId));
-  return readScriptWorkspaceResponse(res);
-}
-
-export async function apiGetScriptTask(projectId, taskId, { signal } = {}) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/tasks/${taskId}`, {
-    headers: { 'Content-Type': 'application/json' },
-    signal,
-  });
-  return readScriptWorkspaceResponse(res);
-}
-
-/** 发布结构化剧本，后端异步把结构草稿物化为正式分集。 */
-export async function apiPublishScriptStructure(projectId, {
-  expected_revision = null,
-  impact_policy = 'reject',
-  base_revision = null,
-  publish_target = ['episodes'],
-  client_request_id,
-} = {}) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/structure/publish`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      expected_revision,
-      impact_policy,
-      base_revision,
-      publish_target: Array.isArray(publish_target) && publish_target.length > 0 ? publish_target : ['episodes'],
-      client_request_id: client_request_id || scriptClientRequestId('script-structure-publish'),
-    }),
-  });
-  if (!res.ok) {
-    let payload;
-    try { payload = await res.json(); } catch { payload = undefined; }
-    const error = new Error(getDisplayErrorMessage(payload, `发布剧本结构失败（${res.status}）`));
-    error.status = res.status;
-    error.rawPayload = payload;
-    throw error;
-  }
-  invalidate(K.episodes(projectId));
-  invalidate(K.script(projectId));
-  const data = await res.json();
-  return { ...data, _async: res.status === 202, _status: res.status };
+/** 发布结构化剧本，同步返回工作区；保留已有下游。 */
+export async function apiPublishScriptStructure(projectId, { expected_revision, impact_policy = 'reject', client_request_id } = {}) {
+  const current = await readScriptWorkspace(projectId);
+  if (expected_revision != null && current.structure?.revision !== expected_revision) throw Object.assign(new Error('结构已变化，请刷新后重试'), { status: 409, code: 'REVISION_CONFLICT' });
+  if (current.stage === 'published') return current;
+  if (!['reject', 'preserve_downstream', 'archive_removed'].includes(impact_policy)) throw new Error('未确认的下游影响策略');
+  return writeScriptOperation(projectId, '/structure/publish', { impactPolicy: impact_policy === 'reject' ? 'preserve_downstream' : impact_policy },
+    { baseRevision: current.revision, requestId: client_request_id });
 }
 
 /** 按正式分集异步提取角色、场景和道具主体。 */
-export async function apiExtractSubjectsByEpisodes(projectId, {
-  episode_ids = [],
-  source_revision = null,
-  model = null,
-  force_retry = true,
-  client_request_id,
-} = {}) {
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/extract-subjects/episodes`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      episode_ids: Array.isArray(episode_ids) ? episode_ids : [],
-      source_revision,
-      model,
-      force_retry,
-      client_request_id: client_request_id || scriptClientRequestId('script-subject-extraction'),
-    }),
+export async function apiExtractSubjectsByEpisodes(projectId, { episode_ids = [], model, client_request_id } = {}) {
+  const workspace = await readScriptWorkspace(projectId);
+  const episodes = episode_ids.length ? episode_ids : (await apiGetEpisodes(projectId)).map(item => item.id);
+  const modelRef = await resolveScriptModel(model);
+  return runProjectWrite('script-extract-subjects:' + projectId, { episodes, modelRef }, async (record, save) => {
+    if (record.sourceRevision === undefined) { record.sourceRevision = workspace.revision; save(); }
+    const value = await requestJson('/api/v1/drama-projects/' + encodeURIComponent(projectId) + '/script/extract-subjects', { method: 'POST',
+      body: { requestId: client_request_id || record.requestId, sourceRevision: record.sourceRevision, episodeIds: episodes, modelRef } });
+    return projectScriptTask(value);
   });
-  if (!res.ok) {
-    let payload;
-    try { payload = await res.json(); } catch { payload = undefined; }
-    const error = new Error(getDisplayErrorMessage(payload, `提交主体抽取任务失败（${res.status}）`));
-    error.status = res.status;
-    error.rawPayload = payload;
-    throw error;
-  }
-  const data = await res.json();
-  return { ...data, _async: res.status === 202, _status: res.status };
 }
 
 function firstValue(source, keys) {
@@ -1008,7 +325,7 @@ function normalizeStructureItem(item) {
   if (typeof item === 'string') return { id: null, name: item, description: '' };
   if (!item || typeof item !== 'object') return null;
   return {
-    id: firstValue(item, ['item_id', 'id']) || null,
+    id: firstValue(item, ['item_id', 'itemId', 'id']) || null,
     name: firstValue(item, ['name', 'title', 'label', 'key']),
     description: firstValue(item, ['description', 'content', 'summary', 'value']),
   };
@@ -1020,16 +337,16 @@ function normalizeEpisode(item, index) {
   }
   if (!item || typeof item !== 'object') return null;
   return {
-    id: firstValue(item, ['item_id', 'id']) || null,
+    id: firstValue(item, ['item_id', 'itemId', 'id']) || null,
     name: firstValue(item, ['name', 'title', 'episode_name', 'episode_title']) || `第${index + 1}集`,
     title: firstValue(item, ['title', 'name', 'episode_name', 'episode_title']) || `第${index + 1}集`,
     episode_number: firstValue(item, ['episode_number', 'episodeNumber', 'number', 'index']) ?? index + 1,
     status: firstValue(item, ['status', 'episode_status', 'episodeStatus']) || 'pending',
     description: firstValue(item, ['description', 'summary', 'synopsis', 'plot', 'content']),
-    content: firstValue(item, ['content', 'script', 'full_script', 'description', 'plot']),
+    content: firstValue(item, ['content', 'text', 'script', 'full_script', 'description', 'plot']),
     synopsis: firstValue(item, ['synopsis', 'summary', 'description']),
-    storyPoints: firstValue(item, ['story_points', 'storyPoints', 'plot_points']) || [],
-    subjects: firstValue(item, ['subjects', 'cast']) || {},
+    storyPoints: firstValue(item, ['story_points', 'storyPoints', 'keyPlotPoints', 'plot_points']) || [],
+    subjects: firstValue(item, ['subjects', 'cast']) || { characters: item.characters || [], scenes: item.scenes || [], props: item.props || [] },
     hook: firstValue(item, ['hook', 'ending_hook', 'cliffhanger']),
   };
 }
@@ -1053,13 +370,13 @@ export function normalizeScriptStructure(structure) {
     payload,
   ];
   const design = normalizeStructureFields(payload, ['script_design', 'scriptDesign', 'design']);
-  const subjects = normalizeStructureFields(payload, ['subjects', 'subject']);
-  const rawEpisodes = firstValue(payload, ['episodes', 'episode_plots', 'episodePlots']);
+  const subjects = Array.isArray(payload.subjects) ? { characters: payload.subjects.filter(item => item.kind === 'character'), scenes: payload.subjects.filter(item => item.kind === 'scene'), props: payload.subjects.filter(item => item.kind === 'prop') } : normalizeStructureFields(payload, ['subjects', 'subject']);
+  const rawEpisodes = firstValue(payload, ['episodes', 'items', 'episode_plots', 'episodePlots']);
   const episodes = Array.isArray(rawEpisodes) ? rawEpisodes.map(normalizeEpisode).filter(Boolean) : [];
 
   return {
     revision: structure?.revision ?? payload?.revision ?? 0,
-    schemaVersion: structure?.schema_version || payload?.schema_version || '',
+    schemaVersion: structure?.schema_version || payload?.schema_version || payload?.schema || '',
     overallSettings: {
       visualStyle: firstTextValueFromSources(overallSources, ['visual_style', 'visualStyle', 'style']),
       visualStyleLabel: firstTextValueFromSources(overallSources, ['visual_style_label', 'visualStyleLabel', 'style_label', 'styleLabel']),
@@ -1067,7 +384,7 @@ export function normalizeScriptStructure(structure) {
       creationType: firstTextValueFromSources(overallSources, ['creation_type', 'creationType', 'type']),
     },
     scriptDesign: {
-      synopsis: firstValue(design, ['synopsis', 'story_summary', 'storySummary', 'summary']),
+      synopsis: firstValue(design, ['synopsis', 'storySynopsis', 'story_summary', 'storySummary', 'summary']),
       background: firstValue(design, ['background', 'story_background', 'storyBackground']),
       world: firstTextValue(design, [
         'world',
@@ -1118,287 +435,26 @@ export function normalizeScriptMessages(messages) {
 }
 
 export async function apiSaveScriptWorkspace(projectId, data) {
-  const MAX_RETRIES = 3;
-  const RETRY_DELAYS = [2000, 4000, 8000];
-
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      console.warn(`save script workspace 失败，第 ${attempt} 次重试中...`);
-      await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS[attempt - 1]));
-    }
-
-    let res;
-    try {
-      res = await authFetch(
-        `${BASE}/api/projects/${projectId}/script-workspace`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-        }
-      );
-    } catch (err) {
-      if (err.isNetworkError && attempt < MAX_RETRIES) {
-        continue;
-      }
-      throw err;
-    }
-
-    if (res.status >= 500 && attempt < MAX_RETRIES) {
-      continue;
-    }
-
-    if (!res.ok) {
-      const err = new Error(`HTTP ${res.status}`);
-      err.status = res.status;
-      throw err;
-    }
-
-    invalidate(K.script(projectId));
-    return res.json();
-  }
+  return writeScriptText(projectId, { text: data.text ?? data.content,
+    baseRevision: data.baseRevision ?? data.expected_draft_revision, requestId: data.requestId ?? data.client_request_id });
 }
 
-export async function apiChatScriptWorkspace(projectId, { message, model, episode_count, episode_duration_seconds, apply_to_script = true, client_request_id } = {}) {
-  const body = { message, apply_to_script };
-  if (model) body.model = model;
-  if (episode_count != null) body.episode_count = episode_count;
-  if (episode_duration_seconds != null) body.episode_duration_seconds = episode_duration_seconds;
-  if (client_request_id) body.client_request_id = client_request_id;
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  invalidate(K.script(projectId)); // chat 会改写剧本内容
-  return res.json();
-}
+export async function apiChatScriptWorkspace(projectId, input) { return streamScriptDialogue(projectId, input); }
 
-/**
- * 确认暂停当前活动的剧本对话 turn。
- * 仅关闭浏览器 SSE 连接不会停止后端任务，必须调用该接口收口 turn。
- */
-export async function apiInterruptScriptChatTurn(projectId) {
-  if (!projectId) throw new Error('缺少项目编号');
-  const res = await authFetch(
-    `${BASE}/api/projects/${projectId}/script-workspace/chat/turns/active/interrupt`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    }
-  );
-  invalidate(K.script(projectId));
-  const payload = await readScriptWorkspaceResponse(res);
-  if (String(payload?.status || '').toLowerCase() !== 'interrupted') {
-    const error = new Error(payload?.message || '后端未确认剧本已暂停');
-    error.status = res.status;
-    error.rawPayload = payload;
-    throw error;
-  }
-  return payload;
-}
-
-// 流式版本：SSE 逐 chunk 回调，完成后返回完整内容字符串
-// onChunk(accumulated: string) 每次收到新内容时触发
-// signal 用于 AbortController 取消
-export async function apiChatScriptWorkspaceStream(
-  projectId,
-  { message, model, episode_count, episode_duration_seconds, apply_to_script = true, client_request_id } = {},
-  { onChunk, onEvent, signal } = {}
-) {
-  const body = { message, apply_to_script };
-  if (model) body.model = model;
-  if (episode_count != null) body.episode_count = episode_count;
-  if (episode_duration_seconds != null) body.episode_duration_seconds = episode_duration_seconds;
-  if (client_request_id) body.client_request_id = client_request_id;
-
-  const res = await authFetchStream(
-    `${BASE}/api/projects/${projectId}/script-workspace/chat/stream`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-      },
-      body: JSON.stringify(body),
-      signal,
-    }
-  );
-
-  // 504 / 524 网关超时 → 抛出带标记的错误，由调用方统一处理
-  // 504: nginx 网关超时；524: Cloudflare 源站超时（~100s 内无响应）
-  if (res.status === 504 || res.status === 524) {
-    const err = new Error('Gateway Timeout');
-    err.isGatewayTimeout = true;
-    throw err;
-  }
-
-  // 非 2xx 响应 → 读取错误体并抛出，避免静默吞错
-  if (!res.ok) {
-    const payload = await readResponsePayload(res);
-    const errorDetail = getDisplayErrorMessage(payload, `请求失败（HTTP ${res.status}）`);
-    const err = new Error(errorDetail);
-    err.status = res.status;
-    err.rawPayload = payload;
-    throw err;
-  }
-
-  // 后端当前 OpenAPI 将该接口声明为 application/json，但运行时可能仍返回
-  // SSE。不能只依赖 Content-Type，否则会把整段响应当成 JSON 一次性展示。
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let rawResponse = '';
-  let accumulated = '';
-  let sawSseLine = false;
-
-  const appendChunk = (value, payload = null) => {
-    const chunk = typeof value === 'string' ? value : '';
-    if (!chunk) return;
-    accumulated += chunk;
-    onChunk?.(accumulated);
-    onEvent?.({ type: 'chunk', content: chunk, accumulated, payload });
-  };
-
-  const processSsePayload = (payload) => {
-    const trimmed = payload.trim();
-    if (!trimmed) return false;
-    if (trimmed === '[DONE]') {
-      onEvent?.({ type: 'done' });
-      return true;
-    }
-
-    let parsed = null;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
-      // SSE 允许直接传输纯文本内容。
-    }
-
-    if (parsed) onEvent?.({ type: 'payload', payload: parsed });
-
-    if (parsed?.error || parsed?.type === 'error' || parsed?.event === 'error') {
-      const error = parsed.error || parsed;
-      const eventError = new Error(getDisplayErrorMessage(error, '剧本生成失败'));
-      eventError.code = error?.code || parsed?.code || null;
-      eventError.status = error?.status || parsed?.status;
-      eventError.rawPayload = parsed;
-      onEvent?.({ type: 'error', error: eventError, payload: parsed });
-      throw eventError;
-    }
-    if (parsed?.type === 'done' || parsed?.event === 'done') {
-      onEvent?.({ type: 'done', payload: parsed });
-      return true;
-    }
-
-    const chunk = parsed
-      ? parsed?.choices?.[0]?.delta?.content
-        ?? parsed?.delta
-        ?? parsed?.content
-        ?? parsed?.chunk
-        ?? ''
-      : trimmed;
-    appendChunk(chunk, parsed);
-    return false;
-  };
-
-  const processLine = (line) => {
-    const normalized = line.endsWith('\r') ? line.slice(0, -1) : line;
-    if (!normalized.startsWith('data:')) return false;
-    sawSseLine = true;
-    return processSsePayload(normalized.slice(5).replace(/^ /, ''));
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const decoded = decoder.decode(value, { stream: true });
-      buffer += decoded;
-      rawResponse += decoded;
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? ''; // 保留最后一段不完整行
-
-      for (const line of lines) processLine(line);
-    }
-
-    const tail = decoder.decode();
-    buffer += tail;
-    rawResponse += tail;
-
-    // 处理没有以换行结尾的最后一条 SSE data 行。
-    if (buffer) processLine(buffer);
-
-    // 如果后端确实返回的是完整 JSON，这里保留兼容性；这种情况下网络层
-    // 本身没有增量数据，前端无法凭空制造真正的流式接收。
-    if (!sawSseLine && !accumulated && rawResponse.trim()) {
-      try {
-        const data = JSON.parse(rawResponse);
-        const content = data?.script?.content || data?.content || '';
-        appendChunk(content, data);
-      } catch {
-        // 非 SSE、非 JSON 的响应交给页面层按空响应处理。
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  invalidate(K.script(projectId)); // 流式 chat 完成后剧本已改写
-  return accumulated;
-}
+export async function apiInterruptScriptChatTurn(projectId) { return stopScriptDialogue(projectId); }
+export async function apiChatScriptWorkspaceStream(projectId, input, callbacks) { return streamScriptDialogue(projectId, input, callbacks); }
 
 export async function apiUploadScriptWorkspace(projectId, file) {
-  if (!projectId) {
-    throw new Error('上传剧本前未获取到项目 ID，请先完成项目创建');
-  }
-  const form = new FormData();
-  form.append('file', file);
-  const res = await authFetchForm(
-    `${BASE}/api/projects/${projectId}/script-workspace/upload`,
-    { method: 'POST', body: form }
-  );
-  if (!res.ok) {
-    await throwResponseError(res, `上传剧本失败（${res.status}）`);
-  }
-  invalidate(K.script(projectId));
-  return res.json();
+  const result = await importScriptSource(projectId, file);
+  invalidate(K.script(projectId)); return { ...result, script: { content: result.text, draft_revision: result.revision } };
 }
-
-/**
- * 导入分镜脚本 Excel。该接口创建后台导入任务，页面需要继续轮询任务状态。
- * 后端文档尚未同步到本地 OpenAPI，本函数按后端工作流记录接入正式路径。
- */
-export async function apiImportStoryboardXlsx(projectId, file, idempotencyKey) {
-  const form = new FormData();
-  form.append('file', file);
-  const key = idempotencyKey || scriptClientRequestId('storyboard-xlsx-import');
-  const res = await authFetchForm(
-    `${BASE}/api/projects/${projectId}/script-workspace/import-storyboard-xlsx`,
-    { method: 'POST', headers: { 'Idempotency-Key': key }, body: form },
-  );
-  const payload = await readScriptWorkspaceResponse(res);
-  invalidate(K.script(projectId));
-  invalidate(K.episodes(projectId));
-  invalidate(K.projectOverview(projectId));
-  invalidate(K.storyboardsPrefix(projectId));
-  invalidate(K.storyboardPagePrefix(projectId));
-  return normalizeStoryboardImportResult(payload);
+export async function apiImportStoryboardXlsx(projectId, file) {
+  const result = await importScriptSource(projectId, file, true);
+  invalidate(K.script(projectId)); invalidate(K.episodes(projectId)); invalidate(K.projectOverview(projectId));
+  return { ...result, isStoryboardImport: true, status: 'completed', workflowStage: result.stage,
+    storyboard_file: { file_name: result.source?.filename, file_id: result.source?.assetId } };
 }
-
-/**
- * 下载当前项目持久化的分镜脚本原文件。
- * 工作区响应可能只返回 file_id/file_name，前端仍通过稳定项目接口完成下载。
- */
-export async function apiDownloadStoryboardFile(projectId, { onProgress } = {}) {
-  if (!projectId) throw new Error('下载分镜脚本前未获取到项目 ID');
-  const res = await authFetch(`${BASE}/api/projects/${projectId}/script-workspace/storyboard-file/download`);
-  if (!res.ok) {
-    await throwResponseError(res, `下载分镜脚本失败（${res.status}）`);
-  }
-  return readResponseBlobWithProgress(res, onProgress);
-}
+export async function apiDownloadStoryboardFile(projectId, options) { return downloadScriptSource(projectId, options); }
 
 function firstDefined(source, keys) {
   if (!source || typeof source !== 'object') return undefined;
@@ -1476,63 +532,9 @@ export function normalizeStoryboardImportResult(payload) {
   };
 }
 
-export async function apiFinalizeScriptWorkspace(projectId, { episode_count, model, split_mode = 'rule_first', apply_split = true, auto_extract_subjects = true } = {}) {
-  const body = { split_mode, apply_split, auto_extract_subjects };
-  if (model) body.model = model;
-  if (episode_count != null) body.episode_count = episode_count;
-
-  const MAX_RETRIES = 3;
-  const RETRY_DELAYS = [2000, 4000, 8000];
-
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      console.warn(`finalize 请求失败，第 ${attempt} 次重试中...`);
-      await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS[attempt - 1]));
-    }
-
-    let res;
-    try {
-      res = await authFetch(
-        `${BASE}/api/projects/${projectId}/script-workspace/finalize`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      );
-    } catch (err) {
-      // Cloudflare 524 在浏览器侧表现为网络错误（net::ERR_ABORTED），
-      // authFetch 会 catch 并包装为 isNetworkError，不会返回 Response 对象
-      if (err.isNetworkError && attempt < MAX_RETRIES) {
-        continue;
-      }
-      throw err;
-    }
-
-    // nginx 504 等 5xx 网关错误：重试
-    if (res.status >= 500 && attempt < MAX_RETRIES) {
-      continue;
-    }
-
-    if (!res.ok) {
-      let errorDetail = `HTTP ${res.status}`;
-      try {
-        const errBody = await res.json();
-        errorDetail = errBody?.message || errBody?.detail || errBody?.error || JSON.stringify(errBody);
-      } catch {
-        try { errorDetail = await res.text(); } catch { /* keep HTTP status */ }
-      }
-      const err = new Error(errorDetail);
-      err.status = res.status;
-      throw err;
-    }
-
-    invalidate(K.script(projectId));
-    invalidate(K.episodes(projectId));
-    invalidate(K.projectOverview(projectId));
-    const data = await res.json();
-    return res.status === 202
-      ? { ...data, _async: true, _status: res.status }
-      : { ...data, _async: false, _status: res.status };
-  }
+export async function apiFinalizeScriptWorkspace(projectId) {
+  const current = await readScriptWorkspace(projectId);
+  if (!current.structure) throw new Error('请先完成剧本解构后发布正式分集');
+  await apiPublishScriptStructure(projectId, { expected_revision: current.structure.revision });
+  return { episodes: await apiGetEpisodes(projectId), _async: false };
 }

@@ -28,11 +28,14 @@ export default function StoryboardShotRow({
   const [hovered, setHovered] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const dragFromHandle = useRef(false);
+  const [dragArmed, setDragArmed] = useState(false);
 
   function armDragHandle() {
     dragFromHandle.current = true;
+    setDragArmed(true);
     window.addEventListener('mouseup', () => {
       dragFromHandle.current = false;
+      setDragArmed(false);
     }, { once: true });
   }
 
@@ -47,7 +50,7 @@ export default function StoryboardShotRow({
           if (isStoryboardRowInteractiveTarget(event.target)) return;
           onSelect?.();
         }}
-        draggable={!isSelectMode}
+        draggable={!isSelectMode && dragArmed}
         onDragStart={(event) => {
           if (isSelectMode || !dragFromHandle.current) {
             event.preventDefault();
@@ -55,7 +58,7 @@ export default function StoryboardShotRow({
           }
           onDragStart?.();
         }}
-        onDragEnd={() => { dragFromHandle.current = false; }}
+        onDragEnd={() => { dragFromHandle.current = false; setDragArmed(false); }}
         onDragOver={(event) => {
           event.preventDefault();
           onDragOver?.();

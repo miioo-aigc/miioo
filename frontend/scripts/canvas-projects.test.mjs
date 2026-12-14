@@ -40,7 +40,7 @@ test('项目裸数组按offset读完再筛选，不漏掉第二页画布项目',
       : [{ id: 'canvas-project', project_type: 'canvas' }];
   } });
   assert.equal((await api.apiListCanvasProjects())[0].id, 'canvas-project');
-  assert.deepEqual(calls, [{ limit: 200, offset: 0 }, { limit: 200, offset: 200 }]);
+  assert.deepEqual(calls, [{ limit: 200, offset: 0, projectType: 'canvas' }, { limit: 200, offset: 200, projectType: 'canvas' }]);
 });
 
 test('异常分页及格式显式失败，失效会话不再读取后续页', async () => {

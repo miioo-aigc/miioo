@@ -22,6 +22,7 @@ export default function SubjectEditForm({
   subjectId,
   tabLabel = '角色',
   name,
+  nameError,
   description,
   prompt,
   imageModels,
@@ -51,6 +52,7 @@ export default function SubjectEditForm({
     <div style={{ width: 'round(70%, 1px)', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '20px', paddingLeft: '24px', paddingRight: '12px', paddingTop: '8px', paddingBottom: '80px', background: '#161616', height: '100%', boxSizing: 'border-box' }}>
       <SubjectTextFields
         name={name}
+        nameError={nameError}
         description={description}
         prompt={prompt}
         onNameChange={onNameChange}

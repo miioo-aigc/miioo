@@ -116,11 +116,12 @@ function isReferenceImage(image, referenceKeys) {
     || identities.urls.some((url) => referenceKeys.urls.has(normalizeImageUrl(url) || String(url)));
 }
 
-function toImageItem({ id, historyId = null, rawUrl, thumbnailUrl = null, previewUrl = null, downloadUrl = null, settled = false, isReference = false, refImages = [], assetId = null, sourceAssetId = null, source = null, assetSource = null, taskId = null, generationId = null, resultIndex = null, contentHash = null, detailSource = null, prompt = null, inputPrompt = null, model = null, size = null, ratio = null, resolution = null, createdAt = null }) {
+function toImageItem({ id, historyId = null, rawUrl, originalUrl = null, thumbnailUrl = null, previewUrl = null, downloadUrl = null, settled = false, isReference = false, refImages = [], assetId = null, sourceAssetId = null, source = null, assetSource = null, taskId = null, generationId = null, resultIndex = null, contentHash = null, detailSource = null, prompt = null, inputPrompt = null, model = null, size = null, ratio = null, resolution = null, createdAt = null }) {
   return {
     id,
     ...(historyId ? { historyId } : {}),
     rawUrl,
+    originalUrl: normalizeImageUrl(originalUrl),
     thumbnailUrl: normalizeImageUrl(thumbnailUrl || rawUrl),
     previewUrl: normalizeImageUrl(previewUrl || rawUrl),
     downloadUrl: normalizeImageUrl(downloadUrl),
@@ -171,6 +172,7 @@ export function mapCandidateImages(images) {
     id: image.id,
     historyId: image.history_id ?? image.historyId,
     rawUrl: image.image_url || image.imageUrl || image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.thumbnail_url || image.thumbnailUrl,
+    originalUrl: image.image_url || image.imageUrl,
     thumbnailUrl: image.thumbnail_url || image.thumbnailUrl,
     previewUrl: image.preview_url || image.previewUrl || image.large_url || image.largeUrl || image.image_url || image.imageUrl,
     downloadUrl: image.download_url || image.downloadUrl,
@@ -229,6 +231,7 @@ export function mapSubjectAssets(assets) {
       id: asset.id || asset.asset_id || asset.assetId,
       historyId: asset.history_id ?? asset.historyId,
       rawUrl: asset.file_url || asset.original_url || asset.originalUrl || asset.url || asset.thumbnail_url || asset.thumbnailUrl,
+      originalUrl: asset.file_url || asset.original_url || asset.originalUrl,
       settled: asset.is_primary ?? false,
       refImages: detailSource === 'local-upload' ? [] : (asset.refImages?.length > 0 ? asset.refImages : getReferenceImages(metadata)),
       assetId: asset.asset_id ?? asset.assetId ?? asset.id,

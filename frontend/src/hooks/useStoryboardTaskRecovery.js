@@ -105,10 +105,10 @@ export default function useStoryboardTaskRecovery({
       callbacksRef.current.setEpisodeGenerationError(false);
       try {
         if (task.submissionUnknown) throw new Error('提交结果尚未确认，请先核对后台任务，勿重复生成');
-        const current = await apiGetTask(task.taskId);
+        const current = await apiGetTask(task.taskId, projectId);
         if (!isCurrent()) return;
         const finalTask = isStoryboardTaskInProgress(current)
-          ? await callbacks.pollTask(task.taskId, undefined, 1000, isCurrent)
+          ? await callbacks.pollTask(task.taskId, undefined, 1000, isCurrent, projectId)
           : current;
         if (!isCurrent()) return;
         const partialFailure = ['partial', 'completed_with_errors', 'completed_with_failures'].includes(getStoryboardTaskStatus(finalTask))

@@ -17,6 +17,7 @@
  *   不负责生成请求、任务轮询、Creation Store 或页面 Toast
  *
  * ─── 更新记录 ─────────────────────────────────────────────────────
+ *   2026-12-14  上传复用素材校验，图片20MiB及尺寸边界；布局不变。
  *   2026-12-07  关闭和新尝试撤销旧扫码回调，上传／审核轮询按弹窗代次隔离，轮询禁止重叠。
  *   2026-07-16  从 CreationPage.jsx 抽离真人素材入口及弹窗组合
  *   2026-10-29  真人录入遮罩补充20px背景模糊；仅扫码模式避免叠加模糊，成功状态保持一致。
@@ -25,6 +26,7 @@
  */
 
 import ListLoading from '../feedback/ListLoading';
+import { validateSeedanceUpload } from '../assets/SeedanceUploadValidation';
 import { useEffect, useRef, useState } from 'react';
 import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
 import { createPortal } from 'react-dom';
@@ -408,11 +410,18 @@ export default function CreationLiveMaterialModal({
     const ticket = captureModal();
     authAttemptRef.current = ticket;
     const isCurrent = () => ticket.isCurrent() && authAttemptRef.current === ticket;
-    let querying = false;
+    let querying = false, pollingFailures = 0;
     setAuthError(null);
     try {
       const session = await api.createAuthSession({ source: qrOnly ? 'assets' : 'creation' });
       if (!isCurrent()) return;
+      if (session.state === 'completed' && session.groupId) {
+        const status = await api.getAuthSessionStatus(session.session_id);
+        if (!isCurrent()) return;
+        setPendingGroupName(status.group?.name || '默认姓名');
+        setQrState({ phase: 'success', newGroup: status.group });
+        return;
+      }
       const prevIds = new Set(groups.map(g => g.id));
       setQrState({ phase: 'scanning', launchUrl: session.launch_url, sessionId: session.session_id });
       pollTimerRef.current = setInterval(async () => {
@@ -421,6 +430,7 @@ export default function CreationLiveMaterialModal({
         querying = true;
         try {
           const { status, group: statusGroup } = await api.getAuthSessionStatus(session.session_id);
+          pollingFailures = 0;
           if (!isCurrent()) return;
           if (status === 'completed') {
             clearInterval(pollTimerRef.current);
@@ -444,7 +454,12 @@ export default function CreationLiveMaterialModal({
             clearInterval(pollTimerRef.current);
             setQrState(null);
           }
-        } catch (error) { if (isCurrent()) console.warn('[CreationLiveMaterialModal] operation failed', error); }
+        } catch (error) {
+          if (isCurrent()) {
+            console.warn('[CreationLiveMaterialModal] operation failed', error);
+            if (++pollingFailures >= 3) { clearInterval(pollTimerRef.current); showGlobalToast('认证状态暂不可读取，请重新打开原认证入口恢复', 'error'); }
+          }
+        }
         finally { querying = false; }
       }, 3000);
     } catch (error) {
@@ -549,21 +564,15 @@ export default function CreationLiveMaterialModal({
   const handleUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !activeGroup) return;
-    // 仅允许图片格式
-    if (!file.type.startsWith('image/')) {
-      showGlobalToast('仅支持上传图片格式', 'error');
-      e.target.value = '';
-      return;
-    }
-    // 30MB 限制
-    if (file.size > 30 * 1024 * 1024) {
-      showGlobalToast('图片大小不能超过 30MB', 'error');
-      e.target.value = '';
-      return;
-    }
     setUploading(true);
     const ticket = captureModal();
     try {
+      const validation = await validateSeedanceUpload(file);
+      if (!ticket.isCurrent()) return;
+      if (validation.error || validation.type !== 'image') {
+        showGlobalToast(validation.error || '此入口仅支持 JPEG、JPG、PNG、WebP 图片', 'error');
+        return;
+      }
       const asset = await api.uploadAsset(activeGroup.id, file, 'image');
       if (!ticket.isCurrent()) return;
       setAssetsMap(prev => ({ ...prev, [activeGroup.id]: [asset, ...(prev[activeGroup.id] || [])] }));
@@ -573,8 +582,8 @@ export default function CreationLiveMaterialModal({
     } finally {
       if (ticket.isCurrent()) setUploading(false);
       ticket.release();
+      e.target.value = '';
     }
-    e.target.value = '';
   };
 
   // 轮询该组内所有 pending/processing 资产的审核状态，直到全部终态
@@ -719,7 +728,7 @@ export default function CreationLiveMaterialModal({
             /* Assets view */
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: GAP }}>
               {/* Upload card */}
-              <input ref={fileInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUpload} />
+              <input ref={fileInputRef} type="file" accept=".jpeg,.jpg,.png,.webp,image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={handleUpload} />
               <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading}
                 style={{ width: CELL, height: CELL_H, borderRadius: '8px', border: '1px dashed #FFFFFF33', background: '#FFFFFF08', cursor: uploading ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexShrink: 0, transition: 'background 0.15s' }}
                 onMouseEnter={(e) => { if (!uploading) { e.currentTarget.style.background = '#FFFFFF14'; e.currentTarget.style.borderColor = '#FFFFFF55'; } }}

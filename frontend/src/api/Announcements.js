@@ -1,4 +1,4 @@
-import { authFetch } from './request.js';
+import { authFetch, requestJson } from './request.js';
 import { getDisplayErrorMessage } from './error.js';
 import { invalidate } from '../utils/cache.js';
 import { K } from '../utils/cacheKeys.js';
@@ -18,12 +18,12 @@ export async function readAnnouncementResponse(response, fallback) {
 export function normalizeAnnouncement(item) {
   if (!item?.id) return null;
   return {
-    id: String(item.id), title: item.title || '', content: item.content || '',
+    id: String(item.id), title: item.title || '', content: item.body ?? item.content ?? '',
     announcementType: item.announcement_type || 'all',
     popupEnabled: item.popup_enabled !== false, isActive: item.is_active !== false,
-    publishedAt: item.published_at || null, createdAt: item.created_at || null,
-    updatedAt: item.updated_at || null, isRead: Boolean(item.is_read),
-    kind: 'announcement', unread: !item.is_read, created_at: item.published_at || '',
+    publishedAt: item.publishedAt ?? item.published_at ?? null, createdAt: item.created_at || null,
+    updatedAt: item.updated_at || null, isRead: Boolean(item.isRead ?? item.is_read),
+    kind: 'announcement', unread: !(item.isRead ?? item.is_read), created_at: item.publishedAt ?? item.published_at ?? '',
   };
 }
 
@@ -59,7 +59,11 @@ async function listAnnouncements(path, { page = 1, pageSize = 20, page_size, key
 }
 
 export const apiGetAdminAnnouncements = (params) => listAnnouncements('/api/admin/announcements', params);
-export const apiGetUserAnnouncements = (params) => listAnnouncements('/api/announcements', params);
+export async function apiGetUserAnnouncements({ page = 1, pageSize = 10, signal } = {}) {
+  const data = await requestJson('/api/v1/announcements?' + new URLSearchParams({ page, pageSize }), { signal });
+  if (!Array.isArray(data?.items)) throw new Error('公告列表响应异常');
+  return { list: data.items.map(normalizeAnnouncement).filter(Boolean), page: data.page, pageSize: data.pageSize, hasMore: data.hasMore };
+}
 
 async function writeAnnouncement(path, method, body, fallback) {
   const response = await authFetch(`${BASE}${path}`, {
@@ -88,12 +92,11 @@ export function apiDeleteAdminAnnouncement(id) {
   return writeAnnouncement(`/api/admin/announcements/${encodeURIComponent(id)}`, 'DELETE', null, '删除公告失败');
 }
 
-export async function apiGetLatestAnnouncementPopup({ force = false, signal } = {}) {
-  const response = await authFetch(`${BASE}/api/announcements/latest-popup?force=${Boolean(force)}`, { signal });
-  const data = await readAnnouncementResponse(response, '获取系统公告失败');
+export async function apiGetLatestAnnouncementPopup({ signal } = {}) {
+  const data = await requestJson('/api/v1/announcements/latest-popup', { signal });
   return normalizeAnnouncement(data.announcement);
 }
 
 export function apiMarkAnnouncementRead(id) {
-  return writeAnnouncement(`/api/announcements/${encodeURIComponent(id)}/read`, 'POST', null, '标记公告已读失败');
+  return requestJson('/api/v1/announcements/' + encodeURIComponent(id) + '/read', { method: 'POST', body: {} });
 }

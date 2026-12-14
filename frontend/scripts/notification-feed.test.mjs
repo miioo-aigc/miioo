@@ -70,3 +70,18 @@ test('在途重复触发不重复请求，卸载取消且不回写', async () =>
   await flush();
   assert.equal(h.states[0].length, 0);
 });
+
+test('创作日志续页传回不透明游标，失败后保留同一游标重试', async () => {
+  let attempts = 0;
+  const h = await mount(async ({ page }) => {
+    if (page === 2 && attempts++ === 0) throw new Error('offline');
+    return { list: [{ id: String(page) }], hasMore: page === 1, nextCursor: page === 1 ? 'opaque-microseconds' : null };
+  }, 'creation');
+  await flush();
+  await h.feed.loadNotifications();
+  await h.feed.loadNotifications();
+  assert.equal(h.calls[1].cursor, 'opaque-microseconds');
+  assert.equal(h.calls[2].cursor, 'opaque-microseconds');
+  assert.equal(h.states[0].length, 2);
+  h.cleanup();
+});

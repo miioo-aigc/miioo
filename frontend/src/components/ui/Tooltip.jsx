@@ -20,16 +20,18 @@
  *   2026-09-29  支持可选显示延迟，移开及卸载时清理定时器
  *   2026-11-25  支持为触发容器追加类名，便于在弹性布局中保持占位
  *   2026-12-08  支持上报展示状态及关闭按下即隐藏，供宿主延迟启用高风险操作
+ *   2026-12-09  支持可选的 Toast 浮窗外观
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
-export default function Tooltip({ label, children, offset, color, borderColor, multiline = false, placement = 'top', fontSize = 12, lineHeight = 16, maxWidth, followCursor = false, delay, className = '', onVisibleChange, hideOnPointerDown = true }) {
+export default function Tooltip({ label, children, offset, color, borderColor, multiline = false, placement = 'top', fontSize = 12, lineHeight = 16, maxWidth, followCursor = false, delay, className = '', surface = 'tooltip', onVisibleChange, hideOnPointerDown = true }) {
   offset ??= 8;
   delay ??= 300;
   color ??= 'rgba(255,255,255,0.90)';
+  const isToastSurface = surface === 'toast';
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState(null);
   const timerRef = useRef(null);
@@ -95,12 +97,14 @@ export default function Tooltip({ label, children, offset, color, borderColor, m
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            padding: '6px 10px',
-            borderRadius: '6px',
-            backgroundColor: 'var(--color-tooltip-bg)',
-            border: borderColor ? `1px solid ${borderColor}` : '1px solid rgba(255,255,255,0.10)',
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)',
+            padding: isToastSurface ? '8px 16px' : '6px 10px',
+            borderRadius: isToastSurface ? 'var(--radius-medium)' : '6px',
+            backgroundColor: isToastSurface ? 'var(--color-toast-bg)' : 'var(--color-tooltip-bg)',
+            border: isToastSurface
+              ? 'none'
+              : borderColor ? `1px solid ${borderColor}` : '1px solid rgba(255,255,255,0.10)',
+            backdropFilter: isToastSurface ? 'blur(20px)' : 'blur(10px)',
+            WebkitBackdropFilter: isToastSurface ? 'blur(20px)' : 'blur(10px)',
             maxWidth: maxWidth ? `${maxWidth}px` : undefined,
             whiteSpace: multiline ? 'pre-line' : maxWidth ? 'normal' : 'nowrap',
             color,

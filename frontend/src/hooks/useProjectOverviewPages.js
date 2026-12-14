@@ -1,40 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { assetManagementApi } from '../api/assetManagement';
+import { apiReadOverviewCategory } from '../api/ProjectOverviewMedia.js';
+import { getAuthSessionGeneration } from '../api/request.js';
 import { subscribeAssetChanges } from '../utils/assetManagementEvents';
-import { overviewCategories, overviewCategoryPage, mergeOverviewItems } from '../utils/projectOverviewPagination';
+import { createOverviewPageController } from '../utils/projectOverviewPageController.js';
 
-/** Independent category chains preserve loaded cards when loading or retrying another page. */
-export function useProjectOverviewPages(projectId) {
-  const [pages, setPages] = useState({});
-  const generation = useRef(0);
-  const pending = useRef(new Set());
-  const cursors = useRef({});
-  const read = useCallback(async (section, cursor = null) => {
-    const version = generation.current;
-    const key = version + ':' + section;
-    if (!projectId || pending.current.has(key)) return;
-    pending.current.add(key);
-    setPages(old => ({ ...old, [section]: { ...old[section], loading: true, error: '' } }));
-    try {
-      const result = await assetManagementApi.projects.assetOverview(projectId, { category: overviewCategories[section], cursor, limit: 50 });
-      if (generation.current !== version) return;
-      const next = overviewCategoryPage(result, section);
-      if (next.cursor && (next.cursor === cursor || cursors.current[section]?.has(next.cursor))) throw new Error('分页游标重复，请刷新后重试');
-      if (cursor) (cursors.current[section] ||= new Set()).add(cursor);
-      setPages(old => ({ ...old, [section]: { items: mergeOverviewItems(cursor ? old[section]?.items || [] : [], next.items), cursor: next.cursor, loading: false, error: '', initialized: true } }));
-    } catch (error) {
-      if (generation.current === version) setPages(old => ({ ...old, [section]: { ...old[section], loading: false, error: error.message || '获取失败' } }));
-    } finally { pending.current.delete(key); }
-  }, [projectId]);
-  const reload = useCallback(() => {
-    generation.current += 1; cursors.current = {};
-    setPages({});
-    for (const section of Object.keys(overviewCategories)) void read(section);
-  }, [read]);
+export function useProjectOverviewPages(projectId, episodeId) {
+  const auth = getAuthSessionGeneration();
+  const scope = projectId + ':' + (episodeId || '') + ':' + auth;
+  const [state, setState] = useState({ scope: null, pages: {} });
+  const controller = useRef(null);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
-    reload();
-    return () => { generation.current += 1; };
-  }, [reload]);
-  useEffect(() => subscribeAssetChanges(({ domain }) => { if (domain === 'focus') reload(); }), [reload]);
-  return { pages, read };
+    const instance = createOverviewPageController({ projectId, episodeId, readPage: apiReadOverviewCategory,
+      isCurrent: () => auth === getAuthSessionGeneration(), onChange: pages => setState({ scope, pages }) });
+    controller.current = instance;
+    for (const section of ['storyboards', 'audio', 'exports']) void instance.read(section);
+    return () => { instance.dispose(); if (controller.current === instance) controller.current = null; };
+  }, [projectId, episodeId, auth, scope, version]);
+  useEffect(() => subscribeAssetChanges(({ domain }) => { if (domain === 'focus') setVersion(value => value + 1); }), []);
+  const read = useCallback((section, cursor) => controller.current?.read(section, cursor), []);
+  return { pages: state.scope === scope ? state.pages : {}, read };
 }

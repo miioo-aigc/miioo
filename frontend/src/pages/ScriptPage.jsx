@@ -1,3 +1,4 @@
+import { resumeScriptDialogue } from '../api/ScriptDialogue.js';
 /**
  * @file ScriptPage.jsx
  * @structure-index
@@ -19,6 +20,8 @@
  *     └─ [副作用] 工作区加载、编排任务恢复与轮询、流式请求、剧本和分集同步
  *
  * ─── 更新记录 ────────────────────────────────────────────────────────
+ *   2026-12-14  恢复仅接受剧本结构任务，主体提取及生图均不遮盖已有剧本。
+ *   2026-12-10  对齐 v1 任务终态，生成后正文以服务端采纳结果回填；展示保持不变。
  *   2026-10-27  按项目保存最后停留页面，无记录时优先解构；恢复读取不覆盖偏好。
  *   2026-10-27  返回对话保留上次解构，刷新恢复入口；允许编辑旧结构并继续生成。
  *   2026-10-12  工作区读取增加错误提示、重试与卸载/切项目失效保护。
@@ -66,6 +69,9 @@ import { InputCard, ScriptEmptyState, ScriptMessageArea, ScriptOutlineLoading, S
 import { showGlobalToast } from '../stores/toastStore';
 import { downloadBlob } from '../utils/downloadBlob';
 import { startDownloadFeedback, triggerAnchorDownload } from '../utils/downloadFeedback';
+
+const outlineReturnSnapshots = new Map();
+const outlineSnapshotKey = projectId => getAuthSessionGeneration() + ':' + projectId;
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
@@ -261,21 +267,27 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   const reopenScopeRef = useRef(null);
   const workspaceReadVersionRef = useRef(0);
   const [activeMessageId, setActiveMessageId] = useState(null);
-  const [scriptOutlineMode, setScriptOutlineModeRaw] = useState(false);
+  const [scriptOutlineMode, setScriptOutlineModeRaw] = useState(() => restoreScriptView(projectId, Boolean(outlineReturnSnapshots.get(outlineSnapshotKey(projectId)))));
   const setScriptOutlineMode = useCallback((outline) => {
     rememberScriptView(projectId, outline);
     setScriptOutlineModeRaw(outline);
   }, [projectId]);
   const [scriptOutlineLoading, setScriptOutlineLoading] = useState(false);
   const [scriptOutlineError, setScriptOutlineError] = useState('');
-  const [scriptOutlineData, setScriptOutlineData] = useState(null);
+  const [scriptOutlineData, setScriptOutlineDataRaw] = useState(() => outlineReturnSnapshots.get(outlineSnapshotKey(projectId)) || null);
+  const structureWriteVersionRef = useRef(0);
+  const setScriptOutlineData = useCallback(value => {
+    structureWriteVersionRef.current++;
+    if (value) outlineReturnSnapshots.set(outlineSnapshotKey(projectId), value);
+    else outlineReturnSnapshots.delete(outlineSnapshotKey(projectId));
+    setScriptOutlineDataRaw(value);
+  }, [projectId]);
   const [outlineIsSnapshot, setOutlineIsSnapshot] = useState(false);
   const [scriptOutlineTaskId, setScriptOutlineTaskId] = useState(null);
   const [scriptOutlineType, setScriptOutlineType] = useState('script');
   const [storyboardFileName, setStoryboardFileName] = useState('');
   const [storyboardDownloadUrl, setStoryboardDownloadUrl] = useState('');
   const [modifyConfirmOpen, setModifyConfirmOpen] = useState(false);
-  const [scriptModificationMode, setScriptModificationMode] = useState(false);
   const [episodeActionLoading, setEpisodeActionLoading] = useState(false);
   const [episodeActionError, setEpisodeActionError] = useState('');
   const stopReasonRef = useRef(null); // 'user-thinking' | 'user-streaming' | null
@@ -324,13 +336,14 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       try {
         accepted = await apiConfirmScriptWorkspace(projectId, {
           expected_draft_revision: draftRevision,
+          model: selectedModel,
           // 确认时提交后端当前支持的结构协议版本。
           schema_version: SCRIPT_SCHEMA_VERSION,
           client_request_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `script-outline-${Date.now()}`,
           idempotency_key: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `script-outline-key-${Date.now()}`,
         });
       } catch (error) {
-        if (error?.status !== 409) throw error;
+        if (error?.status !== 409 || !['SCRIPT_ALREADY_CONFIRMED', 'SCRIPT_REVISION_CONFLICT', 'REVISION_CONFLICT', 'OPERATION_ACTIVE'].includes(error?.code)) throw error;
 
         // 项目已进入结构化阶段时，confirm 不允许重复调用；直接读取已有结构即可恢复页面。
         if (error?.code === 'SCRIPT_ALREADY_CONFIRMED') {
@@ -360,10 +373,10 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
           setScriptOutlineLoading(false);
           return;
         }
-        if (error?.code === 'SCRIPT_REVISION_CONFLICT') {
+        if (['SCRIPT_REVISION_CONFLICT', 'REVISION_CONFLICT'].includes(error?.code)) {
           throw new Error('剧本版本已更新，请重新加载后再确认初稿', { cause: error });
         }
-        throw new Error('当前剧本正在处理中，请稍后重试', { cause: error });
+        throw error;
       }
 
       const taskId = getScriptTaskId(accepted);
@@ -400,7 +413,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
         : error?.message || '剧本解析失败，请重试';
       setScriptOutlineError(message);
     }
-  }, [projectId, scriptOutlineLoading, setScriptOutlineMode]);
+  }, [projectId, scriptOutlineLoading, setScriptOutlineMode, selectedModel, setScriptOutlineData]);
 
   const waitForScriptOperation = useCallback(async (taskId) => {
     if (!taskId) throw new Error('剧本操作未返回任务编号');
@@ -409,7 +422,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       const task = await apiGetScriptTask(projectId, taskId);
       const status = String(task?.status || '').toLowerCase();
       if (['completed', 'success', 'succeeded'].includes(status)) return task;
-      if (['failed', 'error', 'cancelled', 'canceled'].includes(status)) {
+      if (['failed', 'error', 'cancelled', 'canceled', 'conflicted', 'unknown'].includes(status)) {
         const error = task?.error;
         throw new Error(typeof error === 'string' ? error : error?.message || error?.detail || '剧本结构操作失败');
       }
@@ -466,7 +479,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       scope.pending = false;
       if (isCurrent()) setReopeningDialogue(false);
     }
-  }, [projectId, episodeActionLoading, setScriptContent, setHasStarted, setPhase, outlineIsSnapshot, setScriptOutlineMode]);
+  }, [projectId, episodeActionLoading, setScriptContent, setHasStarted, setPhase, outlineIsSnapshot, setScriptOutlineMode, setScriptOutlineData]);
 
   const handleBackToScriptOutline = useCallback(() => {
     setScriptOutlineMode(true);
@@ -477,7 +490,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
     const normalizedStructure = normalizeScriptStructure(structure);
     setScriptOutlineData(normalizedStructure);
     return normalizedStructure;
-  }, [projectId]);
+  }, [projectId, setScriptOutlineData]);
 
   const runEpisodeOperation = useCallback(async (operation) => {
     if (!projectId || episodeActionLoading) return false;
@@ -591,7 +604,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
     })();
 
     return clientTempId;
-  }, [projectId, refreshScriptOutline, runStructurePatch, scriptOutlineData]);
+  }, [projectId, refreshScriptOutline, runStructurePatch, scriptOutlineData, setScriptOutlineData]);
   const handleDeleteEpisode = useCallback((itemId, revision) => runStructurePatch(() => apiPatchScriptStructure(projectId, {
     expected_revision: revision,
     operations: [{ type: 'delete_item', target: 'episode_plots', item_id: itemId, impact_policy: 'cascade' }],
@@ -601,13 +614,29 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   useEffect(() => {
     if (!projectId) return;
     let active = true;
+    const recoveryController = new AbortController();
     setOutlineIsSnapshot(false);
-    setScriptOutlineData(null);
+    const snapshot = outlineReturnSnapshots.get(outlineSnapshotKey(projectId)) || null;
+    setScriptOutlineData(snapshot);
+    setScriptOutlineLoading(false);
+    setScriptOutlineTaskId(null);
+    setScriptOutlineModeRaw(restoreScriptView(projectId, Boolean(snapshot)));
     const readVersion = ++workspaceReadVersionRef.current;
-    apiGetScriptWorkspace(projectId)
-      .then((data) => {
+    const structureVersion = structureWriteVersionRef.current;
+    apiGetScriptWorkspace(projectId, { includeHistory: false, signal: recoveryController.signal })
+      .then(async (data) => {
         if (!active || readVersion !== workspaceReadVersionRef.current) return;
+        if (structureWriteVersionRef.current !== structureVersion) return;
         setWorkspaceError('');
+        if (data.structure) {
+          setScriptOutlineData(normalizeScriptStructure(data.structure));
+          setScriptOutlineModeRaw(restoreScriptView(projectId, true));
+          setScriptOutlineLoading(false);
+        }
+        if (data.conversationId) void apiGetScriptWorkspace(projectId, { signal: recoveryController.signal })
+          .then(latest => {
+            if (active && readVersion === workspaceReadVersionRef.current) setMessages(normalizeScriptMessages(latest.messages));
+          }).catch(error => { if (active && error.name !== 'AbortError') console.warn('[ScriptPage] 对话历史读取失败', error); });
         const content = data?.script?.content || data?.content;
         const sourceType = data?.script?.source_type || data?.script?.sourceType || data?.source_type || data?.sourceType || '';
         const isStoryboardUpload = isStoryboardScriptSource(data)
@@ -619,9 +648,25 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
         if (restoredStoryboard.fileName) setStoryboardFileName(restoredStoryboard.fileName);
         if (restoredStoryboard.downloadUrl) setStoryboardDownloadUrl(restoredStoryboard.downloadUrl);
         const restoredMessages = normalizeScriptMessages(data?.messages);
+        const recovery = resumeScriptDialogue(projectId, { signal: recoveryController.signal });
+        if (recovery) {
+          setHasStarted(true);
+          setPhase('thinking');
+          void recovery.then(async () => {
+            const latest = await apiGetScriptWorkspace(projectId, { signal: recoveryController.signal });
+            if (!active || readVersion !== workspaceReadVersionRef.current) return;
+            setMessages(normalizeScriptMessages(latest.messages));
+            setScriptContent(latest.script.content);
+            setPhase('view');
+          }).catch(error => {
+            if (!active || error.name === 'AbortError') return;
+            setPhase('view');
+            setWorkspaceError(error.message || '原剧本任务恢复失败，请稍后重试');
+          });
+        }
         if (restoredMessages.length > 0) {
           setMessages(restoredMessages);
-        } else if (content && !isUploadedScript) {
+        } else if (content && !isUploadedScript && !data.conversationId) {
           // 兼容早期只保存整稿、尚未持久化消息列表的工作区，统一转为消息区展示。
           setMessages([{
             id: `assistant-restored-${Date.now()}`,
@@ -632,10 +677,24 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
           }]);
         }
         const activeTask = data?.active_task || data?.active_operation;
-        const activeTaskId = getScriptTaskId(activeTask);
+        let activeTaskId = getScriptTaskId(activeTask);
         const hasStoryboardFile = Boolean(restoredStoryboard.fileName || restoredStoryboard.downloadUrl || restoredStoryboard.fileId);
-        const storedTaskId = readStoredScriptOperationTaskId(projectId);
-        setScriptOutlineModeRaw(false);
+        let storedTaskId = readStoredScriptOperationTaskId(projectId);
+        // 仅剧本结构任务进入本页恢复；主体提取、生图等任务不遮盖已有剧本。
+        const outlineActions = new Set(['script_confirm', 'script_resplit', 'episode_regenerate',
+          'script_blueprint_refresh', 'episode_script_generate']);
+        const isOutlineTask = async (taskId, summary) => {
+          const task = summary?.action ? summary
+            : await apiGetScriptTask(projectId, taskId, { signal: recoveryController.signal });
+          return outlineActions.has(task.action);
+        };
+        if (activeTaskId && !await isOutlineTask(activeTaskId, activeTask)) activeTaskId = null;
+        if (storedTaskId && storedTaskId !== activeTaskId && !await isOutlineTask(storedTaskId)) storedTaskId = null;
+        if (!active || readVersion !== workspaceReadVersionRef.current) return;
+        if (!activeTaskId && !storedTaskId) {
+          setScriptOutlineTaskId(null);
+          setScriptOutlineLoading(false);
+        }
         if (data?.script?.workflow_stage === 'dialogue') {
           setHasStarted(Boolean(content || restoredMessages.length));
           setPhase(content || restoredMessages.length ? 'view' : 'initial');
@@ -651,7 +710,6 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
           setOutlineType(isStoryboardUpload || storedOutlineType === 'storyboard' ? 'storyboard' : 'script');
           setScriptOutlineError('');
           if (data?.structure) {
-            setScriptOutlineData(normalizeScriptStructure(data.structure));
             setScriptOutlineLoading(false);
           } else if (hasStoryboardFile && !activeTaskId) {
             setScriptOutlineData(normalizeScriptStructure({}));
@@ -691,8 +749,8 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       // 这里不能再自动调用旧 finalize，否则会在用户点击确认前改写
       // script.draft_revision，导致 confirm 使用旧版本号返回 409。
       ;
-    return () => { active = false; };
-  }, [projectId, isControlled, setScriptContent, setPhase, setHasStarted, setOutlineType, workspaceRetry]);
+    return () => { active = false; recoveryController.abort(); };
+  }, [projectId, isControlled, setScriptContent, setPhase, setHasStarted, setOutlineType, workspaceRetry, setScriptOutlineData]);
 
   // 编排确认任务轮询：页面卸载、任务终态或超过最大等待时间时立即清理。
   useEffect(() => {
@@ -758,12 +816,12 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
           setScriptOutlineError(typeof partialError === 'string' ? partialError : partialError?.message || partialError?.detail || '分镜脚本导入部分失败，暂时没有可展示的结构');
           return;
         }
-        if (['failed', 'error', 'cancelled', 'canceled'].includes(status)) {
+        if (['failed', 'error', 'cancelled', 'canceled', 'conflicted', 'unknown'].includes(status)) {
           const error = task?.error;
           const message = getScriptOutlineTaskErrorMessage(error);
           setScriptOutlineLoading(false);
           setScriptOutlineTaskId(null);
-          clearStoredScriptOperation(projectId);
+          if (status !== 'unknown') clearStoredScriptOperation(projectId);
           setScriptOutlineError(message);
           return;
         }
@@ -783,7 +841,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       window.clearTimeout(timerId);
       abortController.abort();
     };
-  }, [projectId, scriptOutlineMode, scriptOutlineTaskId, scriptOutlineType, setOutlineType]);
+  }, [projectId, scriptOutlineMode, scriptOutlineTaskId, scriptOutlineType, setOutlineType, setScriptOutlineData]);
 
   // 剧本解析先写入结构工作区，正式 episodes 物化前也要让项目总览即时显示分集卡片。
   // 解析完成、部分完成或刷新恢复结构时都通过同一个回调同步到 Home。
@@ -1047,6 +1105,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       if (!isCurrent()) return false;
       const latestMessages = normalizeScriptMessages(latestWorkspace?.messages);
       if (latestMessages.length > 0) setMessages(latestMessages);
+      setScriptContent(latestWorkspace?.script?.content ?? latestWorkspace?.content ?? '');
     } catch (err) {
       if (!isCurrent()) return false;
       // 504 网关超时
@@ -1146,11 +1205,12 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   const handleConfirmModifyScript = useCallback(async () => {
     setModifyConfirmOpen(false);
     onScriptSubjectConfirmedChange?.(false);
-    setScriptModificationMode(true);
     setScriptOutlineMode(true);
     setScriptOutlineError('');
     setScriptOutlineLoading(true);
     try {
+      const workspace = await apiGetScriptWorkspace(projectId, { fresh: true });
+      if (workspace.stage === 'published') await apiReopenScriptDialogue(projectId, { expected_draft_revision: workspace.revision });
       const latestStructure = normalizeScriptStructure(await apiGetScriptStructure(projectId));
       setScriptOutlineData(latestStructure);
     } catch (error) {
@@ -1159,7 +1219,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
     } finally {
       setScriptOutlineLoading(false);
     }
-  }, [projectId, setScriptOutlineMode, onScriptSubjectConfirmedChange]);
+  }, [projectId, setScriptOutlineMode, onScriptSubjectConfirmedChange, setScriptOutlineData]);
 
   const handleDownloadScript = useCallback(async () => {
     const feedback = startDownloadFeedback();
@@ -1189,7 +1249,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       console.error('[ScriptPage] 下载分集剧本失败:', error);
       await feedback.fail(error?.message || '下载剧本失败，请重试');
     }
-  }, [projectId, projectName]);
+  }, [projectId, projectName, setScriptOutlineData]);
 
   const handleDownloadStoryboard = useCallback(async () => {
     const feedback = startDownloadFeedback();
@@ -1249,7 +1309,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               onDeleteEpisode={handleDeleteEpisode}
               episodeActionLoading={episodeActionLoading || reopeningDialogue}
               episodeActionError={episodeActionError}
-              hideEpisodeActions={!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode}
+              hideEpisodeActions={scriptSubjectConfirmed}
               outlineType={scriptOutlineType}
               storyboardFileName={storyboardFileName || storyboardInputFile?.name || ''}
               storyboardDownloadUrl={storyboardDownloadUrl}
@@ -1262,7 +1322,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               <div style={{ position: 'absolute', top: 0, left: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start' }}>
                 <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} disabled={reopeningDialogue || episodeActionLoading} onClick={handleBackToConversation}>{reopeningDialogue ? '正在返回…' : '返回对话'}</Button>
               </div>
-              {!outlineIsSnapshot && scriptSubjectConfirmed && !scriptModificationMode ? (
+              {scriptSubjectConfirmed ? (
                 <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
                   <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} onClick={handleDownloadScript}>下载剧本</Button>
                   <Button type="button" variant="accent" size="large" style={{ height: '32px' }} disabled={reopeningDialogue} onClick={handleRequestModifyScript}>修改剧本</Button>

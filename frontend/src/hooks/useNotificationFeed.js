@@ -18,9 +18,10 @@ export default function useNotificationFeed({ open, userId, activeTab, confirmed
     try {
       const data = current.tab === 'system'
         ? await apiGetUserAnnouncements({ page: current.page, pageSize: 10, signal: current.controller.signal })
-        : await apiGetNotifications({ type: 'creation_log', page: current.page, pageSize: 10, signal: current.controller.signal });
+        : await apiGetNotifications({ type: 'creation_log', page: current.page, pageSize: 10, cursor: current.cursor, signal: current.controller.signal });
       if (session.current !== current) return;
       current.more = data.list.length > 0 && (data.hasMore ?? current.page * 10 < data.total);
+      current.cursor = data.nextCursor;
       current.page++;
       setNotifications((items) => {
         const merged = new Map(items.map((item) => [notificationKey(item), item]));

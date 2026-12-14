@@ -1,4 +1,5 @@
 /**
+ * 2026-12-10：对齐交接 #38/#23，项目资产排除画布，视频提示词恢复优先服务端并保护首尾帧独立文本。
  * @file AssetPickerModal.jsx
  * @description 生成历史、我的资产与 Seedance 素材的统一选择弹窗。
  * 2026-12-07：生成历史隐藏名称搜索，其他来源保留原搜索。
@@ -26,6 +27,7 @@
  *   2026-08-20  Seedance 视频对齐资产库，通过原生视频短暂解码后停帧展示封面
  */
 
+import { apiRefreshPickerSelection } from '../api/PickerMedia';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import CanvasAssetPickerPanel from './assets/CanvasAssetPickerPanel';
 import AssetManagementPickerPanel from './assets/AssetManagementPickerPanel';
@@ -37,7 +39,7 @@ import AsyncImagePreview from './AsyncImagePreview';
 import { reportImagePreviewReady } from '../utils/ImagePreviewLoad';
 import RemoteReadStatus from './feedback/RemoteReadStatus';
 import { generationsToFlatList } from '../utils/creativeDaysAdapter';
-import { apiGetProjects } from '../api/project';
+import { apiGetWorkflowProjects } from '../api/project';
 import { apiGetAssetsPage, enrichWithStoryboards } from '../api/assets';
 import { apiListCreationImages, apiListCreationVideos, apiListCreationAudios } from '../api/creation';
 import { normalizeImageUrl } from '../utils/imageUrl';
@@ -989,8 +991,8 @@ function AccountAssetPickerModal({
     setProjectsError('');
     (async () => {
       try {
-        // 拉取所有项目列表
-        const projList = await apiGetProjects();
+        // 分页读取普通项目，排除画布项目，并在会话失效后停止读取。
+        const projList = await apiGetWorkflowProjects({ isCurrent });
         if (!isCurrent()) return;
         const projs = Array.isArray(projList) ? projList.map(p => ({ id: p.id, name: p.name })) : [];
         setApiProjects(projs);
@@ -1305,6 +1307,13 @@ function AccountAssetPickerModal({
       })
       .filter(Boolean);
 
+    const managed = selectedAssets.filter(asset => ['generation_history', 'library_item'].includes(asset.resource_type));
+    if (managed.length) {
+      const refreshed = await apiRefreshPickerSelection(managed);
+      if (!isCurrent()) return;
+      const byPicker = new Map(refreshed.map(asset => [asset.pickerId, asset]));
+      selectedAssets = selectedAssets.map(asset => byPicker.get(asset.pickerId) || asset);
+    }
     const selectedSeedanceAssets = selectedAssets.filter((asset) => asset.isSeedanceMaterial);
     if (selectedSeedanceAssets.length > 0) {
         // 素材列表可能只返回 asset:// 身份或旧审核状态。确认前获取详情，

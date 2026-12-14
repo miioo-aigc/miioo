@@ -1,4 +1,7 @@
+import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
 /**
+ * 2026-12-10 首次启动等待项目列表及详情恢复；模块等待接入统一品牌动画，后续局部加载不变。
+ * 第 01 批：Cookie 恢复 restoreAuth、跨标签通知和退出失败反馈；保留页面级认证与任务编排，待用户手验。
  * 2026-12-04 项目列表标题统一为故事板项目、画布项目。
  * 2026-11-23 剪辑独立保存服务器确认的分集列表，避免剧本结构恢复覆盖或阻止进度确认。
  * 2026-11-03 剪辑只依赖当前项目分集读取成功，其他请求错误不再锁住入口；页面保留请求编排。
@@ -33,6 +36,7 @@
  *   buildEpisodeStatusMap(overview, episodes) 剧集完成状态适配     utils/episodeStatusAdapter.js
  *
  * ─── 主页面入口 ─────────────────────────────────────────────────
+ *   2026-12-10 发布剧本接受同步 published 回执，任务恢复编排仍集中在页面；未修改 JSX。
  *   2026-10-09 画布项目菜单返回自由画布列表，保留品牌图标返回首页；仅新增导航接线
  *   export default function Home()                               L259
  *     ├─ [懒加载] 页面业务模块按需加载                             L147–L153
@@ -98,13 +102,12 @@
 import { apiStartEpisodeEditing } from '../api/EpisodeEditing';
 import { prepareOnlineEditing } from '../api/CompositionDraftCreation';
 import { resolveEpisodeSteps, isEpisodeEditingUnlocked } from '../utils/EpisodeEditingProgress';
-import { createWechatCallbackNotice } from '../utils/WechatCallbackMessage';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import useStoryboardGenerationScope from '../hooks/useStoryboardGenerationScope';
 import { apiGetProjects, apiUpdateProject, apiCopyProject, apiDeleteProject, apiGetProject, apiGetProjectOverview } from '../api/project';
 import { useCanvasProjects } from '../components/canvas/UseCanvasProjects';
-import { getToken, getAuthSessionGeneration } from '../api/request';
-import { clearTokens, apiLogout, apiCompleteWechatCallback } from '../api/auth';
+import { getToken, getAuthSessionGeneration, getAuthSessionUserId } from '../api/request';
+import { clearTokens, apiLogout } from '../api/auth';
 import { apiListProviders } from '../api/config';
 import { apiAcknowledgeStorageReminder, apiGetCurrentUser, apiGetNotifications, apiGetStorageUsage } from '../api/user';
 import { apiGetSubjects, apiGetSubjectsPage, apiGetEpisodes, apiGetScriptWorkspace, apiGetScriptStructure, apiFinalizeScriptWorkspace, apiPublishScriptStructure, apiExtractSubjectsByEpisodes, apiGetScriptTask } from '../api/subject';
@@ -138,6 +141,8 @@ import WatermarkSettingsModal from '../components/WatermarkSettingsModal';
 import NotificationCenterModal from '../components/NotificationCenterModal';
 import SystemAnnouncementModal from '../components/announcements/SystemAnnouncementModal';
 import DotsLoading from '../components/DotsLoading';
+import { StartupSuspense as Suspense } from '../components/feedback/AppStartupLoading';
+import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import PageErrorBoundary from '../components/feedback/PageErrorBoundary';
 import { showGlobalToast } from '../stores/toastStore';
 import { clearCreationDrafts } from '../components/creation/CreationDraftStorage';
@@ -164,6 +169,7 @@ const CreationPage = lazy(() => import('./CreationPage'));
 
 const SUBJECT_EXTRACTION_TASK_KEY_PREFIX = 'miioo:pending_subject_extraction:';
 const {
+  supersede: supersedePendingStoryboardGeneration,
   read: readPendingStoryboardGeneration,
   write: writePendingStoryboardGeneration,
   clear: clearPendingStoryboardGeneration,
@@ -284,12 +290,11 @@ function readScriptSubjectConfirmed(projectId, unlockedSteps = new Set()) {
 }
 
 export default function Home({ onGoToAdmin }) {
-  const [wechatCallbackBinding, setWechatCallbackBinding] = useState(null);
-  const callbackCancelled = useRef(false);
-
   const [enqueueProjectSave] = useState(createProjectSaveQueue);
   const initialRoute = readWorkspaceRoute();
-  const [projectRouteRestore] = useState(() => createProjectRouteRestore(initialRoute, localStorage, getAuthSessionGeneration()));
+  const [projectRouteRestore] = useState(() => createProjectRouteRestore(
+    initialRoute, localStorage, getAuthSessionGeneration(), getAuthSessionUserId(),
+  ));
   const routeSyncReadyRef = useRef(false);
   const projectDetailVersion = useRef(0);
   const projectDetailOwner = useRef(null);
@@ -337,7 +342,7 @@ export default function Home({ onGoToAdmin }) {
   const [noModelNoticeOpen, setNoModelNoticeOpen] = useState(false);
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
   // 检查登录凭证，退出登录后显示未登录状态
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(getToken());
   const [apiConfigured, setApiConfigured] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -356,7 +361,7 @@ export default function Home({ onGoToAdmin }) {
   });
   const [activeProject, setActiveProject] = useState(null);
   const [isLoadingProject, setIsLoadingProject] = useState(false);
-  const [projectsLoaded, setProjectsLoaded] = useState(() => !getToken());
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [projectsError, setProjectsError] = useState('');
   const projectListVersion = useRef(0);
   const [projectListSession, setProjectListSession] = useState(null);
@@ -491,8 +496,10 @@ export default function Home({ onGoToAdmin }) {
 
   const refreshStorageUsage = useCallback(async () => {
     if (!getToken()) return null;
+    const generation = getAuthSessionGeneration();
     try {
       const usage = await apiGetStorageUsage();
+      if (generation !== getAuthSessionGeneration()) return null;
       setStorageUsage(usage);
       return usage;
     } catch {
@@ -502,8 +509,8 @@ export default function Home({ onGoToAdmin }) {
 
   const getStorageReminderType = useCallback((usage) => {
     if (!usage) return null;
-    if (usage.status === 'full' || usage.writeBlocked) return 'full';
-    if (Number(usage.availableBytes) < 1024 ** 3) return 'threshold';
+    if (usage.status === 'full') return 'full';
+    if (usage.status === 'warning') return 'threshold';
     return null;
   }, []);
 
@@ -534,8 +541,8 @@ export default function Home({ onGoToAdmin }) {
 
   useEffect(() => {
     const handleStorageWrite = async () => {
-      const usage = await refreshStorageUsage();
-      if (usage?.status === 'full' || usage?.writeBlocked) setStorageReminder('full');
+      await refreshStorageUsage();
+      // 提醒由服务端版本和 pending 标记统一控制，写入回调只刷新计量。
     };
     window.addEventListener('storage:write-success', handleStorageWrite);
     return () => window.removeEventListener('storage:write-success', handleStorageWrite);
@@ -560,7 +567,8 @@ export default function Home({ onGoToAdmin }) {
       // 调用后端退出登录接口
       await apiLogout();
     } catch (error) {
-      console.error('退出登录接口调用失败:', error);
+      showGlobalToast(error.message || '退出失败，请重试', 'error');
+      return;
     }
 
     // 清除登录凭证
@@ -926,96 +934,63 @@ export default function Home({ onGoToAdmin }) {
     updateWorkspaceUrl({ key: activeKey });
   }, [activeKey, activeProject?.id, activeStep, canvasRouteId]);
 
-  // 回调完成：iframe只通知会话，顶层通过显式数据进入绑定流程。
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code'), state = params.get('state');
-    if (!code || !state) return undefined;
-    let disposed = false;
-    const generation = getAuthSessionGeneration();
-    const current = () => !disposed && !callbackCancelled.current;
-    const embedded = window.self !== window.top;
-    const clean = () => window.history.replaceState({}, document.title, window.location.pathname);
-    void (async () => {
-      try {
-        const result = await apiCompleteWechatCallback({ code, state }, { isCurrent: current, commitTokens: !embedded });
-        if (!current()) return;
-        if (embedded) {
-          const notice = createWechatCallbackNotice(result);
-          if (notice) window.parent.postMessage(notice, window.location.origin);
-        } else if (result.status === 'confirmed' && result.access_token) {
-          window.location.replace('/');
-        } else if (result.status === 'need_bind_mobile' && result.session_id) {
-          setWechatCallbackBinding({ sessionId: result.session_id, bindToken: result.bind_token || result.session_id });
-          setLoginOpen(true);
+  const authReadVersion = useRef(0);
+  useEffect(() => () => { authReadVersion.current++; }, []);
+  const restoreAuth = useCallback(async ({ retry = true } = {}) => {
+    const version = ++authReadVersion.current;
+    try {
+      let user;
+      for (let attempt = 0; attempt < (retry ? 3 : 1); attempt++) {
+        try { user = await apiGetCurrentUser(); break; }
+        catch (error) {
+          if (!(error?.isNetworkError || error?.status >= 500) || attempt === (retry ? 2 : 0)) throw error;
+          await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
         }
-        clean();
-      } catch (error) {
-        if (!current() || error.name === 'AbortError' || generation !== getAuthSessionGeneration()) return;
-        if (!embedded) showGlobalToast('error', '微信登录失败，请重新扫码');
-        clean();
       }
-    })();
-    return () => { disposed = true; };
-  }, []);
-
-  useEffect(() => {
-    // 没有 token → 跳过所有鉴权请求，避免 401
-    if (!getToken()) {
-      return;
-    }
-
-    // 验证现有凭证；过期时由请求层刷新，避免新标签页主动轮换凭证。
-    const doAuth = async () => {
-      // 凭证已被清除时跳过鉴权请求
-      if (!getToken()) {
-        setProjectsLoaded(true);
+      if (version !== authReadVersion.current || (user && user.id !== getAuthSessionUserId())) return;
+      if (!user) {
+        setIsLoggedIn(false); setCurrentUser({}); setProjects([]); setProjectsLoaded(true); setProjectListSession(null);
         return;
       }
-
-      let user;
-      try {
-        // EdgeOne/开发代理短暂断开时，给当前会话几次恢复机会。
-        // 仅对网络错误和 5xx 重试，明确的 401/403 仍立即按失效会话处理。
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-          try {
-            user = await apiGetCurrentUser();
-            break;
-          } catch (error) {
-            const temporaryFailure = error?.isNetworkError || error?.status >= 500;
-            if (!temporaryFailure || attempt === 2) throw error;
-            await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
-          }
-        }
-        setIsLoggedIn(true);
-        setCurrentUser({ ...user, avatar_url: normalizeImageUrl(user.avatar_url) ?? '' });
-        refreshStorageUsage();
-      } catch (error) {
-        // 网络/网关临时失败时保留本地会话，不能把“无法验证”显示成“已退出”。
-        // 只有 request 层明确清除 token 并发出 auth:logout 时，才进入登录态。
-        if (getToken() && (error?.isNetworkError || error?.status >= 500)) {
-          // 保留 token 和当前页面，不弹出登录框；下一次刷新或用户操作时继续验证。
-          setIsLoggedIn(true);
-          setProjectsError('暂时无法验证登录状态，请重试读取项目');
-          setProjectsLoaded(true);
-          return;
-        }
-        setProjectsLoaded(true);
-        return; // 阻止后续加载
-      }
-      // 仅在验证成功时加载鉴权数据（此时 token 必然有效）
-      if (!getToken()) return;
+      // Cookie 会话恢复会推进代次；项目列表读取前先让待恢复路由跟随已确认的新会话。
+      projectRouteRestore.adoptSession(getAuthSessionGeneration(), getAuthSessionUserId());
+      setIsLoggedIn(true);
+      setCurrentUser({ ...user, avatar_url: normalizeImageUrl(user.avatar_url) ?? '' });
+      refreshStorageUsage();
       void readProjects();
-      apiGetNotifications().then(setNotifications).catch(() => {});
-      apiListProviders().then((data) => {
-        const providers = Array.isArray(data) ? data : (data?.providers || []);
-        if (providers.length > 0) setApiConfigured(true);
+      const ownerGeneration = getAuthSessionGeneration();
+      apiGetNotifications().then(data => { if (ownerGeneration === getAuthSessionGeneration()) setNotifications(data); }).catch(() => {});
+      apiListProviders().then(data => {
+        if (ownerGeneration === getAuthSessionGeneration() && (Array.isArray(data) ? data : data?.providers || []).length) setApiConfigured(true);
       }).catch(() => {});
+    } catch (error) {
+      if (version !== authReadVersion.current || error.name === 'AbortError') return;
+      if (error?.isNetworkError || error?.status >= 500) {
+        setProjectsError('暂时无法验证登录状态，请重试读取项目'); setProjectsLoaded(true); return;
+      }
+      setIsLoggedIn(false); setCurrentUser({}); setProjects([]); setProjectsLoaded(true);
+    }
+  }, [projectRouteRestore, readProjects, refreshStorageUsage]);
+
+  useEffect(() => {
+    Promise.resolve().then(() => restoreAuth());
+  }, [restoreAuth]);
+  useEffect(() => {
+    const handleSessionChange = () => {
+      if (!getToken()) {
+        authReadVersion.current++;
+        cancelProjectRead(); projectListVersion.current++;
+        setCurrentUser({}); setIsLoggedIn(false); setProjects([]); setActiveProject(null);
+        setSharedChars([]); setSharedScenes([]); setSharedProps([]); setApiConfigured(false);
+        setStorageUsage(null); setNotifications([]); setProfileOpen(false); setApiConfigOpen(false);
+      }
+      void restoreAuth();
     };
-    doAuth(); // 启动鉴权流程
-      // 鉴权初始化只执行一次，避免 loadProjectDetails 重建后重复请求项目数据。
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- 启动 effect 的生命周期由 token 初始化控制
-  }, []);
+    window.addEventListener('auth:shared-cookie-changed', handleSessionChange);
+    return () => {
+      window.removeEventListener('auth:shared-cookie-changed', handleSessionChange);
+    };
+  }, [restoreAuth, cancelProjectRead]);
 
   // 订阅项目列表后台更新
   useEffect(() => {
@@ -1356,7 +1331,7 @@ export default function Home({ onGoToAdmin }) {
           });
         assertCurrent();
         const taskId = taskResponse?.task_id || taskResponse?.taskId || pendingExtraction?.taskId;
-        if (!taskId) throw new Error('发布剧本结构接口未返回任务 ID');
+        if (!taskId && taskResponse?.stage !== 'published') throw new Error('发布剧本结构结果尚未确认');
         savePending({
           phase: 'publish',
           taskId,
@@ -1370,7 +1345,7 @@ export default function Home({ onGoToAdmin }) {
         if (storageUsage?.writeBlocked) {
           throw new Error('当前存储空间不足，无法生成主体，请先清理项目资产');
         }
-        await pollScriptTask(taskResponse, taskId, '剧本发布任务超时，请稍后重试');
+        if (taskId) await pollScriptTask(taskResponse, taskId, '剧本发布任务超时，请稍后重试');
       }
 
       assertCurrent();
@@ -1546,11 +1521,27 @@ export default function Home({ onGoToAdmin }) {
     let settled = false;
     let submitted = Boolean(taskId);
     if (['unknown', 'submitting'].includes(pendingGeneration?.status) && !taskId) {
-      setGenerateError(pendingGeneration.error || '上次提交结果尚未确认，请先核对后台任务，勿重复生成');
-      setGenerateErrorProjectId(projectId);
-      setIsGeneratingStoryboards(true);
-      generatingStoryboardsRef.current = false;
-      return;
+      try {
+        if (pendingGeneration.blocked) throw new Error(pendingGeneration.error);
+        const recovered = await recoverStoryboardGeneration(projectId);
+        if (!isCurrent()) return;
+        if (!recovered?.id) {
+          if (!submitOverride) throw new Error('旧抽取记录没有可恢复的任务编号。请返回主体页，使用重新抽分镜并确认；旧记录将保留归档');
+          supersedePendingStoryboardGeneration(projectId, ownerId);
+        } else {
+          taskId = recovered.id;
+          submitted = true;
+          writePendingStoryboardGeneration(projectId, ownerId, { taskId, status: 'running', createdAt: pendingGeneration.createdAt || Date.now() });
+        }
+      } catch (error) {
+        if (isCurrent()) {
+          setGenerateError(error.message);
+          setGenerateErrorProjectId(projectId);
+          setIsGeneratingStoryboards(false);
+          generatingStoryboardsRef.current = false;
+        }
+        return;
+      }
     }
     if (pendingGeneration?.status === 'failed' && !submitOverride && !retryFailed) {
       setGenerateError(pendingGeneration.error || '分镜生成失败，请重试');
@@ -1597,7 +1588,7 @@ export default function Home({ onGoToAdmin }) {
         submitted = true;
       }
       const taskResp = taskId
-        ? await apiGetTask(taskId)
+        ? await apiGetTask(taskId, projectId)
         : await (submitOverride ? submitOverride(freshEpisodes) : apiGenerateStoryboardsFromFinalScript(projectId, { first_episode_only: true }));
       taskId = getStoryboardTaskId(taskResp) || taskId;
       const initialStatus = String(getStoryboardTaskStatus(taskResp) || '').toLowerCase();
@@ -1644,7 +1635,7 @@ export default function Home({ onGoToAdmin }) {
         if (!isCurrent()) return;
         pollCount += 1;
         if (Date.now() - pollStartTime >= TIMEOUT_MS) break;
-        const t = await apiGetTask(taskId);
+        const t = await apiGetTask(taskId, projectId);
         if (!isCurrent()) return;
         setStoryboardStatusMessage(getStoryboardTaskStatusMessage(t));
 
@@ -1670,7 +1661,7 @@ export default function Home({ onGoToAdmin }) {
 
       if (!finalTask) throw new Error('POLL_TIMEOUT');
       const finalStatus = String(getStoryboardTaskStatus(finalTask) || '').toLowerCase();
-      if (['failed', 'error', 'cancelled', 'canceled'].includes(finalStatus)) {
+      if (['failed', 'conflicted', 'error', 'cancelled', 'canceled'].includes(finalStatus)) {
         settled = true;
         const msg = getStoryboardTaskErrorMessage(finalTask) || '分镜生成失败';
         throw new Error(msg);
@@ -1714,6 +1705,7 @@ export default function Home({ onGoToAdmin }) {
       if (!isCurrent()) return;
       console.error('智能分镜生成失败:', err);
       const status = err?.status;
+      if (status >= 400 && status < 500 && ![408,429].includes(status)) settled = true;
       const msg = err?.message || String(err);
       let errorMsg;
       if (msg === 'POLL_TIMEOUT') {
@@ -1747,7 +1739,7 @@ export default function Home({ onGoToAdmin }) {
     } finally {
       if (isCurrent() && generatingStoryboardsRef.current === run) {
         const remaining = readPendingStoryboardGeneration(projectId, ownerId);
-        setIsGeneratingStoryboards(Boolean(remaining && remaining.status !== 'failed'));
+        setIsGeneratingStoryboards(Boolean(remaining?.taskId && remaining.status === 'running'));
         setStoryboardStatusMessage('');
         generatingStoryboardsRef.current = false;
       }
@@ -1787,7 +1779,7 @@ export default function Home({ onGoToAdmin }) {
       const frameId = requestAnimationFrame(() => {
         setGenerateError(pending.error || '提交结果尚未确认，请先核对后台任务，勿重复生成');
         setGenerateErrorProjectId(projectId);
-        setIsGeneratingStoryboards(pending.status !== 'failed');
+        setIsGeneratingStoryboards(false);
       });
       return () => cancelAnimationFrame(frameId);
     }
@@ -1895,6 +1887,7 @@ export default function Home({ onGoToAdmin }) {
   };
 
   const handleProjectCreated = (project) => {
+    showToast('项目新建成功', 'success');
     // 新项目插入到列表最前面，统一字段映射：cover_url -> cover
     const normalized = { ...project, cover: project.cover ?? project.cover_url };
     setProjects((prev) => [normalized, ...prev]);
@@ -1916,6 +1909,8 @@ export default function Home({ onGoToAdmin }) {
     setActiveKey('project');
     projectDetailOwner.current = { id: normalized.id, session: getAuthSessionGeneration() };
   };
+
+  useStartupLoading(!projectsLoaded || isLoadingProject || Boolean(projectRead?.loading) || (activeKey === 'canvas' && canvasProjects.loading));
 
   // 在 iframe 内（微信 redirect 回调）不渲染完整 UI，只执行 useEffect 回调逻辑
   if (window.self !== window.top) {
@@ -2038,9 +2033,9 @@ export default function Home({ onGoToAdmin }) {
                 onDeleteProject={canvasProjects.remove}
               />
             )}
-            {activeKey === 'project' && projectRead && (
-              <RemoteReadStatus loading={projectRead.loading} centered error={projectRead.error}
-                onRetry={() => loadProjectDetails(projectRead.projectId, projectRead.requestedStep)} />
+            {activeKey === 'project' && projectRead?.loading && (
+              <RemoteReadStatus loading centered
+              />
             )}
             {activeKey === 'project' && isLoadingProject && !projectRead && (
               <div style={{ width: '100%', height: '100%', minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -2064,20 +2059,35 @@ export default function Home({ onGoToAdmin }) {
                   loadProjectDetails(p.id);
                 }}
                 onRenameProject={(projectId, newName) => {
-                  return apiUpdateProject(projectId, { name: newName }).then(() => {
-                    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, name: newName } : p)));
+                  const session = getAuthSessionGeneration();
+                  return apiUpdateProject(projectId, { name: newName }).then((saved) => {
+                    if (session !== getAuthSessionGeneration()) return;
+                    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, name: saved.name, revision: saved.revision } : p)));
+                    showToast('项目重命名成功', 'success');
                   });
                 }}
                 onCopyProject={(project) => {
-                  apiCopyProject(project.id).then((created) => {
+                  const session = getAuthSessionGeneration();
+                  return apiCopyProject(project.id).then((created) => {
+                    if (session !== getAuthSessionGeneration()) return;
                     if (!created || !created.id) return;
                     const normalized = { ...created, cover: created.cover ?? created.cover_url };
-                    setProjects((prev) => [normalized, ...prev]);
+                    setProjects((prev) => [normalized, ...prev.filter(p => p.id !== normalized.id)]);
+                    showToast('项目复制成功', 'success');
+                  }).catch(error => {
+                    if (session === getAuthSessionGeneration() && error.name !== 'AbortError') showToast(error.message || '复制项目失败', 'error');
                   });
                 }}
                 onDeleteProject={(projectId) => {
-                  apiDeleteProject(projectId).then(() => {
+                  const session = getAuthSessionGeneration();
+                  return apiDeleteProject(projectId).then(() => {
+                    if (session !== getAuthSessionGeneration()) return;
                     setProjects((prev) => prev.filter((p) => p.id !== projectId));
+                    showToast('项目删除成功', 'success');
+                  }).catch((error) => {
+                    if (session === getAuthSessionGeneration() && error.name !== 'AbortError') {
+                      showToast(error.message || '删除项目失败，请重试', 'error');
+                    }
                   });
                 }}
               />
@@ -2097,7 +2107,12 @@ export default function Home({ onGoToAdmin }) {
                 projectCreationType={activeProject.creation_type || activeProject.creation_mode || activeProject.project_type}
                 onProjectUpdate={(updates) => {
                   const projectId = activeProject.id;
-                  return enqueueProjectSave(projectId, () => apiUpdateProject(projectId, updates)).then(() => {
+                  const session = getAuthSessionGeneration();
+                  return enqueueProjectSave(projectId, () => {
+                    if (session !== getAuthSessionGeneration()) throw new DOMException('登录状态已变化', 'AbortError');
+                    return apiUpdateProject(projectId, updates);
+                  }).then(() => {
+                    if (session !== getAuthSessionGeneration()) return;
                     // 字段映射：cover_url -> cover
                     const mappedUpdates = { ...updates };
                     if (updates.cover_url !== undefined) {
@@ -2293,22 +2308,9 @@ export default function Home({ onGoToAdmin }) {
         </div>
       </div>
 
-      <LoginModal key={wechatCallbackBinding?.sessionId || 'normal-login'} initialWechatBinding={wechatCallbackBinding} onInvalidateCallback={() => { callbackCancelled.current = true; }} open={loginOpen} onClose={() => { callbackCancelled.current = true; setWechatCallbackBinding(null); setLoginOpen(false); }} onSuccess={async () => {
+      <LoginModal key="normal-login" open={loginOpen} onClose={() => setLoginOpen(false)} onRecheckSession={restoreAuth} onSuccess={async () => {
         setLoginOpen(false);
-        setIsLoggedIn(true);
-        // 登录成功后立即拉取用户信息，确保头像菜单中手机号等绑定状态即时正确显示
-        try {
-          const user = await apiGetCurrentUser();
-          setCurrentUser({ ...user, avatar_url: normalizeImageUrl(user.avatar_url) ?? '' });
-          await refreshStorageUsage();
-        } catch (error) {
-          console.warn('[Home] 登录后拉取用户信息失败:', error);
-        }
-        readProjects();
-        apiListProviders().then((data) => {
-          const providers = Array.isArray(data) ? data : (data?.providers || []);
-          if (providers.length > 0) setApiConfigured(true);
-        }).catch(() => {});
+        await restoreAuth();
       }} />
       <ApiConfigModal open={apiConfigOpen} onClose={() => setApiConfigOpen(false)} onConfigured={() => setApiConfigured(true)} />
       {noModelNoticeOpen && (
@@ -2334,7 +2336,17 @@ export default function Home({ onGoToAdmin }) {
         onClose={() => setProfileOpen(false)}
         onLogout={handleLogout}
         currentUser={currentUser}
-        onProfileUpdated={(updated) => setCurrentUser(prev => ({ ...prev, ...updated, avatar_url: normalizeImageUrl(updated.avatar_url ?? prev.avatar_url) ?? '' }))}
+        onProfileUpdated={(updated) => setCurrentUser(prev => ({
+          ...prev,
+          ...updated,
+          nickname: updated.name ?? updated.nickname ?? prev.nickname,
+          avatar_url: normalizeImageUrl(updated.avatarUrl ?? updated.avatar_url ?? prev.avatar_url) ?? '',
+          phone: updated.maskedPhoneNumber ?? updated.phone ?? prev.phone,
+          phone_bound: updated.phoneNumberVerified ?? updated.phone_bound ?? prev.phone_bound,
+          wechat_bound: updated.wechatBound ?? updated.wechat_bound ?? prev.wechat_bound,
+          onelink_bound: updated.onelinkBound ?? updated.onelink_bound ?? prev.onelink_bound,
+          display_id: updated.displayId ?? updated.display_id ?? prev.display_id,
+        }))}
       />
       <NewProjectModal
         open={newProjectOpen}

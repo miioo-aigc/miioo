@@ -1,4 +1,6 @@
 /**
+ * 2026-12-14：用户授权新建空白分镜默认4秒；历史数据读取时长保持原值。
+ * 2026-12-10：对齐交接 #38/#23，项目资产排除画布，视频提示词恢复优先服务端并保护首尾帧独立文本。
  * Storyboard 前后端数据映射与主体参考图补全。
  * 仅处理纯数据，不读取 React 状态，也不执行 API 或缓存副作用。
  *
@@ -259,7 +261,7 @@ export function makeStoryboardShot(number, overrides = {}) {
     id: `shot-${number}-${Date.now()}-${Math.random()}`,
     number,
     description: '',
-    params: { framing: '全景', cameraMotion: '固定机位', angle: '平视拍摄', composition: '三分法构图', duration: '3s' },
+    params: { framing: '全景', cameraMotion: '固定机位', angle: '平视拍摄', composition: '三分法构图', duration: '4s' },
     lightShadow: '',
     ambientSound: '',
     narration: { segments: [] },
@@ -271,8 +273,23 @@ export function makeStoryboardShot(number, overrides = {}) {
 }
 
 /**
- * 后端 StoryboardResponse (snake_case flat) → 前端 shot 模型 (camelCase nested)
+ * 恢复服务端视频提示词，同时兼容生成接口写入首尾帧输入的行为。
  */
+export function resolvePersistedVideoPrompt(be, videoForm = {}) {
+  const savedPrompt = be.video_prompt ?? be.videoPrompt;
+  const framePrompt = be.video_frame_prompt ?? be.videoFramePrompt ?? videoForm.frame_prompt;
+  // 生成接口会将首尾帧输入也写入 video_prompt；已知的独立首尾帧文本
+  // 不能覆盖全能参考快照。缺字段才回退旧表单，空字符串是有效编辑。
+  if (typeof savedPrompt === 'string'
+    && (videoForm.referenceMode || videoForm.tab) === 'frame'
+    && typeof framePrompt === 'string'
+    && savedPrompt === framePrompt
+    && typeof videoForm.prompt === 'string'
+    && videoForm.prompt !== savedPrompt) return videoForm.prompt;
+  return savedPrompt ?? videoForm.prompt ?? be.video_prompt_generation;
+}
+
+/** 后端分镜响应转换为前端镜头模型。 */
 export function normalizeStoryboard(be, fallbackContext = {}) {
   if (!be || typeof be !== 'object') return be;
   const parseObject = (value) => {
@@ -453,6 +470,9 @@ export function normalizeStoryboard(be, fallbackContext = {}) {
     video: persistedCreationForm?.video && typeof persistedCreationForm.video === 'object'
       ? {
           ...withFallbackReferenceImages(persistedCreationForm.video),
+          // 服务端最新提示词优先；首尾帧生成会把其输入写到统一 video_prompt，
+          // 与独立首尾帧文本相同时保留全能参考快照，避免两个模式互相覆盖。
+          prompt: resolvePersistedVideoPrompt(be, persistedCreationForm.video),
           // 首尾帧提示词优先读后端顶层字段，回退旧版内嵌 frame_prompt，兼容两种存储形态。
           frame_prompt: be.video_frame_prompt ?? be.videoFramePrompt ?? persistedCreationForm.video.frame_prompt,
           video_prompt_generation: persistedCreationForm.video.video_prompt_generation
@@ -485,6 +505,10 @@ export function normalizeStoryboard(be, fallbackContext = {}) {
     : ((episodeId || shotNumber) ? `storyboard-${episodeId || 'episode'}-shot-${shotNumber}` : null);
   return {
     id: storyboardId,
+    revision: be.revision,
+    setId: be.setId,
+    _v1: be._v1,
+    episodeId,
     // id 可能是前端为了渲染生成的稳定兜底值；backendId 才是可以传给后端接口的真实 ID。
     backendId: hasBackendId ? storyboardId : null,
     isSyntheticId: !hasBackendId,
@@ -602,6 +626,7 @@ export function normalizeStoryboardList(data, chars = [], numberOffset = 0, proj
       index,
       episodeId: shot?.episode_id ?? shot?.episodeId,
     }), chars);
+    if (shot._v1) return { ...normalized, number: numberOffset + index + 1 };
     return applyStoryboardSubjectSnapshot(
       { ...normalized, number: numberOffset + index + 1 },
       projectId,
@@ -648,6 +673,8 @@ export function toBackendStoryboard(shot) {
         voice_name: segment?.voice_name ?? segment?.voiceName ?? segment?.voice?.voice_name ?? null,
         voice_preview_url: segment?.voice_preview_url ?? segment?.voicePreviewUrl ?? segment?.voice?.voice_preview_url ?? null,
         lines: segment?.lines ?? '',
+        ...(segment?.emotion != null ? { emotion: segment.emotion } : {}),
+        ...(segment?.speed != null ? { speed: segment.speed } : {}),
       }))
     : [];
   // 主体引用是覆盖语义，显式提交空数组/null，不能让后端沿用旧快照。

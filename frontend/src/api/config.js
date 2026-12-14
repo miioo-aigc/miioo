@@ -1,250 +1,320 @@
-const BASE = import.meta.env.VITE_API_BASE_URL;
-
-import { authFetch as requestConfig, getAuthSessionGeneration } from './request.js';
+import {
+  assertAuthSessionGeneration,
+  getAuthSessionGeneration,
+  requestJson,
+} from './request.js';
 import { publishModelConfig } from './ModelConfigEvents.js';
 import { cached, invalidate } from '../utils/cache.js';
 import { K, TTL, MEDIUM } from '../utils/cacheKeys.js';
+import {
+  getUsageDefaultEntry,
+  normalizeDefaultEntries,
+  normalizeProviderModels,
+  resolveEffectiveDefaultModel,
+} from '../utils/ModelDirectoryAdapter.js';
 
-async function authFetch(url, options) {
+const PROVIDER_URL = '/api/v1/providers/onelink';
+const AUDIO_MODELS_URL = '/api/v1/audio/models';
+
+function invalidateModelDirectory() {
+  invalidate('models:');
+}
+
+async function attachConflictProvider(error, generation, signal) {
+  if (error?.status !== 409 || error?.code !== 'PROVIDER_REVISION_CONFLICT') return;
+  try {
+    error.currentProvider = await apiGetProvider({ signal });
+    assertAuthSessionGeneration(generation);
+  } catch (readError) {
+    if (readError?.status === 401 || readError?.name === 'AbortError') throw readError;
+    error.providerReadError = readError;
+  }
+}
+
+async function writeProvider(path, options) {
   const generation = getAuthSessionGeneration();
-  const response = await requestConfig(url, options);
-  if (response.ok && options?.method && options.method !== 'GET'
-    && !url.endsWith('/test') && generation === getAuthSessionGeneration()) {
-    invalidate('models:');
-    publishModelConfig(generation);
-  }
-  return response;
-}
-
-// ── Providers ─────────────────────────────────────────────────────────────────
-
-export async function apiListProviders() {
-  const res = await authFetch(`${BASE}/api/providers`, {
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) {
-    let message = `请求失败 (${res.status})`;
-    try {
-      const err = await res.json();
-      if (err?.detail) message = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    throw new Error(message);
-  }
-  return res.json();
-}
-
-export async function apiCreateProvider({ name, provider_type, base_url, api_key }) {
-  const res = await authFetch(`${BASE}/api/providers`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, provider_type, base_url, api_key }),
-  });
-  if (!res.ok) {
-    let message = `请求失败 (${res.status})`;
-    try {
-      const err = await res.json();
-      if (err?.detail) message = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    throw new Error(message);
-  }
-  invalidate('models:'); // provider 变化会影响可用模型列表
-  return res.json();
-}
-
-export async function apiUpdateProvider(providerId, data) {
-  const res = await authFetch(`${BASE}/api/providers/${providerId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    let message = `请求失败 (${res.status})`;
-    try {
-      const err = await res.json();
-      if (err?.detail) message = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    throw new Error(message);
-  }
-  invalidate('models:');
-  return res.json();
-}
-
-export async function apiDeleteProvider(providerId) {
-  await authFetch(`${BASE}/api/providers/${providerId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  invalidate('models:');
-}
-
-export async function apiTestConnection(providerId) {
-  const res = await authFetch(`${BASE}/api/providers/${providerId}/test`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) {
-    let message = `请求失败 (${res.status})`;
-    try {
-      const err = await res.json();
-      if (err?.detail) message = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    throw new Error(message);
-  }
-  return res.json();
-}
-
-export async function apiOneClickSetup({ api_key }) {
-  const res = await authFetch(`${BASE}/api/providers/oneclick-setup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ api_key }),
-  });
-  if (!res.ok) {
-    let message = `请求失败 (${res.status})`;
-    try {
-      const err = await res.json();
-      if (err?.detail) message = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
-    } catch { /* 忽略非 JSON 错误响应 */ }
-    throw new Error(message);
-  }
-  invalidate('models:'); // 一键配置会批量创建 provider/model
-  return res.json();
-}
-
-export async function apiOneClickCleanup() {
-  const res = await authFetch(`${BASE}/api/providers/oneclick-cleanup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  invalidate('models:');
-  return res.json();
-}
-
-// ── Models ────────────────────────────────────────────────────────────────────
-
-export async function apiListModels({ category, fresh = false, availableOnly = false } = {}) {
-  const unwrapModelResponse = (data) => {
-    if (Array.isArray(data)) return data;
-    if (!data || typeof data !== 'object') throw new Error('模型列表响应异常，请重试');
-    for (const key of ['items', 'models', 'data', 'd', 'results']) {
-      if (Array.isArray(data[key])) return data[key];
+  let succeeded = false;
+  try {
+    const result = await requestJson(`${PROVIDER_URL}${path}`, options);
+    assertAuthSessionGeneration(generation);
+    succeeded = true;
+    return result;
+  } catch (error) {
+    await attachConflictProvider(error, generation, options?.signal);
+    throw error;
+  } finally {
+    if (succeeded && generation === getAuthSessionGeneration()) {
+      invalidateModelDirectory();
+      publishModelConfig(generation);
     }
-    throw new Error('模型列表响应异常，请重试');
-  };
+  }
+}
 
+export function apiGetProvider({ signal } = {}) {
+  return requestJson(PROVIDER_URL, { signal });
+}
+
+export function apiSaveProviderCredential({ apiKey, expectedRevision }, { signal } = {}) {
+  return writeProvider('/credential', {
+    method: 'PUT',
+    body: { apiKey, expectedRevision },
+    signal,
+  });
+}
+
+export function apiUpdateProvider(input, legacyData) {
+  if (input && typeof input === 'object' && legacyData === undefined) {
+    const {
+      expectedRevision,
+      enabled,
+      defaultImageWatermark,
+      defaultVideoWatermark,
+    } = input;
+    return writeProvider('', {
+      method: 'PATCH',
+      body: {
+        expectedRevision,
+        ...(enabled !== undefined ? { enabled } : {}),
+        ...(defaultImageWatermark !== undefined ? { defaultImageWatermark } : {}),
+        ...(defaultVideoWatermark !== undefined ? { defaultVideoWatermark } : {}),
+      },
+      signal: input.signal,
+    });
+  }
+
+  // 兼容 ProviderEnableQueue 和尚未迁移的旧调用；新代码应传完整 expectedRevision。
+  return apiGetProvider().then(async provider => {
+    if (!provider) throw new Error('请先配置 OneLinkAI API Key');
+    const updated = await apiUpdateProvider({
+      expectedRevision: legacyData?.expectedRevision ?? provider.revision,
+      enabled: legacyData?.enabled ?? legacyData?.is_enabled,
+      defaultImageWatermark: legacyData?.defaultImageWatermark
+        ?? legacyData?.default_image_watermark,
+      defaultVideoWatermark: legacyData?.defaultVideoWatermark
+        ?? legacyData?.default_video_watermark,
+    });
+    return {
+      ...updated,
+      provider_type: 'onelink',
+      name: 'OneLinkAI',
+      is_enabled: updated.enabled,
+      createdAt: updated.catalog?.succeededAt,
+      api_key_masked: updated.masked,
+    };
+  });
+}
+
+export function apiTestConnection(_providerId, { signal } = {}) {
+  return writeProvider('/test', {
+    method: 'POST',
+    body: {},
+    signal,
+  });
+}
+
+export function apiGetProviderModels({ category, signal } = {}) {
+  const query = category === undefined ? '' : `?${new URLSearchParams({ category })}`;
+  return requestJson(`${PROVIDER_URL}/models${query}`, { signal });
+}
+
+export function apiUpdateProviderModel(
+  {
+    modelRef,
+    expectedRevision,
+    name,
+    description,
+    usage,
+    enabled,
+    isDefault,
+  },
+  { signal } = {},
+) {
+  return writeProvider('/models', {
+    method: 'PATCH',
+    body: {
+      modelRef,
+      expectedRevision,
+      ...(name !== undefined ? { name } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(usage !== undefined ? { usage } : {}),
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(isDefault !== undefined ? { isDefault } : {}),
+    },
+    signal,
+  });
+}
+
+async function listAudioGenerationModels({ signal } = {}) {
+  const data = await requestJson(`${AUDIO_MODELS_URL}?${new URLSearchParams({ operation: 'tts' })}`, { signal });
+  if (!Array.isArray(data?.items)) throw new Error('配音模型目录响应异常，请重试');
+  return data.items.map(item => ({
+    ...item,
+    id: item.modelRef,
+    modelRef: item.modelRef,
+    model_id: item.modelRef,
+    provider_model_id: item.modelId ?? null,
+    provider_id: 'onelink',
+    category: 'voice',
+    usage: 'voice',
+    name: item.name ?? item.modelId ?? item.modelRef,
+    description: '',
+    is_enabled: true,
+    is_default: false,
+    runnable: true,
+    unavailable_reason: null,
+    capabilities: {
+      ...(item.parameters || {}),
+      supported_emotions: item.parameters?.emotions ?? [],
+      supported_speeds: item.parameters?.speed
+        ? [item.parameters.speed.min, item.parameters.speed.default, item.parameters.speed.max].filter(value => value != null)
+        : [],
+      defaults: {
+        speed: item.parameters?.speed?.default,
+        volume: item.parameters?.volume?.default,
+        pitch: item.parameters?.pitch?.default,
+      },
+    },
+  }));
+}
+
+export async function apiListModels({
+  category,
+  fresh = false,
+  availableOnly = false,
+  signal,
+} = {}) {
   const fetchModels = async () => {
-    const params = new URLSearchParams();
-    if (category) params.append('category', category);
-    if (availableOnly) params.append('available_only', 'true');
-    const query = params.toString();
-    const url = query ? `${BASE}/api/models?${query}` : `${BASE}/api/models`;
-    const res = await authFetch(url, { headers: { 'Content-Type': 'application/json' } });
-    if (!res.ok) throw new Error('读取模型列表失败，请重试');
-    return unwrapModelResponse(await res.json());
+    if (category === 'voice' && availableOnly) {
+      return listAudioGenerationModels({ signal });
+    }
+    const directory = await apiGetProviderModels({ category, signal });
+    if (!Array.isArray(directory?.items)) throw new Error('模型列表响应异常，请重试');
+    const defaults = normalizeDefaultEntries(directory.defaults);
+    const models = normalizeProviderModels(directory.items, { category, defaults });
+    return availableOnly ? models.filter(model => model.runnable === true) : models;
   };
 
-  // fresh 是显式强制刷新；availableOnly 只是筛选维度，单独成键后同样可以缓存。
   if (fresh) return fetchModels();
-
-  const cachedModels = await cached(
+  return cached(
     availableOnly ? K.modelsAvailable(category) : K.models(category),
     fetchModels,
     { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
   );
-  return unwrapModelResponse(cachedModels);
 }
 
-export async function apiCreateModel(data) {
-  const res = await authFetch(`${BASE}/api/models`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('新增模型失败，请重试');
-  const model = await res.json();
-  if (!model || typeof model.id !== 'string' || !model.id.trim()) {
-    invalidate('models:');
-    throw new Error('新增结果无法确认，请重新读取列表核对');
-  }
-  invalidate('models:');
-  return model;
-}
-
-export async function apiUpdateModel(modelId, data) {
-  const res = await authFetch(`${BASE}/api/models/${modelId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('更新模型失败，请重试');
-  invalidate('models:');
-  return res.json();
-}
-
-export async function apiDeleteModel(modelId) {
-  const res = await authFetch(`${BASE}/api/models/${modelId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  if (!res.ok) throw new Error('删除模型失败，请重试');
-  invalidate('models:');
-}
-
-export async function apiGetDefaultModels() {
-  return cached(
-    K.defaultModels(),
-    async () => {
-      const res = await authFetch(`${BASE}/api/models/defaults`, {
-        headers: { 'Content-Type': 'application/json' },
-      });
-      return res.json();
-    },
-    { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
+export async function apiCreateModel() {
+  throw Object.assign(
+    new Error('平台模型目录由管理端维护，普通用户不能新增模型'),
+    { code: 'MODEL_CATALOG_MANAGED' },
   );
 }
 
-// ── Card Visibility ───────────────────────────────────────────────────────────
+export async function apiUpdateModel(modelRef, data) {
+  const provider = await apiGetProvider();
+  if (!provider) throw new Error('请先配置 OneLinkAI API Key');
+  const usage = data.usage ?? data.category;
+  return apiUpdateProviderModel({
+    modelRef,
+    expectedRevision: data.expectedRevision ?? provider.revision,
+    usage,
+    enabled: data.enabled ?? data.is_enabled,
+    isDefault: data.isDefault ?? data.is_default,
+    name: data.name,
+    description: data.description,
+  });
+}
+
+export async function apiDeleteModel() {
+  throw Object.assign(
+    new Error('平台模型不能由普通用户删除；请使用停用操作'),
+    { code: 'MODEL_CATALOG_MANAGED' },
+  );
+}
+
+export async function apiGetDefaultModels() {
+  const directory = await apiGetProviderModels();
+  return normalizeDefaultEntries(directory?.defaults);
+}
+
+export async function apiListProviders() {
+  const provider = await apiGetProvider();
+  if (!provider) return [];
+  return [{
+    ...provider,
+    provider_type: 'onelink',
+    name: 'OneLinkAI',
+    is_enabled: provider.enabled,
+    createdAt: provider.catalog?.succeededAt,
+    api_key_masked: provider.masked,
+  }];
+}
+
+export async function apiCreateProvider() {
+  throw Object.assign(
+    new Error('当前只支持在 OneLinkAI 卡片中保存 API Key'),
+    { code: 'PROVIDER_CREATE_UNSUPPORTED' },
+  );
+}
+
+export async function apiDeleteProvider() {
+  throw Object.assign(
+    new Error('当前不支持删除 OneLinkAI 配置'),
+    { code: 'PROVIDER_DELETE_UNSUPPORTED' },
+  );
+}
+
+export async function apiOneClickSetup({ apiKey, api_key } = {}) {
+  const existing = await apiGetProvider();
+  const provider = await apiSaveProviderCredential({
+    apiKey: apiKey ?? api_key,
+    expectedRevision: existing?.revision ?? 0,
+  });
+  const discovery = await apiTestConnection();
+  return {
+    provider,
+    discovery,
+    test_success: discovery?.status === 'connected',
+    success: discovery?.status === 'connected',
+  };
+}
+
+export async function apiOneClickCleanup() {
+  throw Object.assign(
+    new Error('OneLinkAI 配置不提供普通用户清理入口'),
+    { code: 'PROVIDER_DELETE_UNSUPPORTED' },
+  );
+}
 
 export async function apiGetCardVisibility() {
   return cached(
     K.cardVisibility(),
     async () => {
-      const res = await authFetch(`${BASE}/api/api-config/card-visibility`, {
-        headers: { 'Content-Type': 'application/json' },
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      return Array.isArray(data) ? data : (data.items ?? []);
+      try {
+        const data = await requestJson('/api/api-config/card-visibility');
+        return Array.isArray(data) ? data : (data?.items ?? []);
+      } catch {
+        return [];
+      }
     },
     { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
   );
 }
-
-// ── Banner ────────────────────────────────────────────────────────────────────
 
 export async function apiGetBanner() {
-  return cached(
-    K.banner(),
-    async () => {
-      const res = await authFetch(`${BASE}/api/api-config/banner`, {
-        headers: { 'Content-Type': 'application/json' },
-      });
-      return res.json();
-    },
-    { medium: MEDIUM.STATIC, ttl: TTL.STATIC },
-  );
+  const data = await requestJson('/api/v1/site-display', { sessionScoped: false, anonymous: true });
+  return { image_url: data.banner.imageUrl, is_enabled: data.banner.isEnabled };
 }
-
-// ── Legacy aliases ────────────────────────────────────────────────────────────
 
 export async function apiGetApiConfig() {
-  const [providers, models] = await Promise.all([
-    apiListProviders(),
+  const [provider, models] = await Promise.all([
+    apiGetProvider(),
     apiListModels(),
   ]);
-  return { providers, models };
+  return { provider, providers: provider ? [provider] : [], models };
 }
 
-export async function apiSaveApiConfig({ name, provider_type, base_url, api_key }) {
-  return apiCreateProvider({ name, provider_type, base_url, api_key });
-}
+export {
+  getUsageDefaultEntry,
+  normalizeDefaultEntries,
+  resolveEffectiveDefaultModel,
+};

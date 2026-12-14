@@ -1,3 +1,4 @@
+import { apiUploadMediaAsset } from './MediaAssets.js';
 import { assertImageReferenceUrls, buildImageReferences } from './ImageReferences.js';
 import { buildDubbingVoiceModify } from '../utils/DubbingVoiceSettings.js';
 const BASE = import.meta.env.VITE_API_BASE_URL;
@@ -1044,6 +1045,11 @@ function safeFileName(file) {
 }
 
 export async function apiUploadCreationImage({ file, category, asset_name, session_id, shot_id, project_id, signal }) {
+  if (category === 'reference') {
+    const asset = await apiUploadMediaAsset(file, { signal });
+    return { ...asset, asset_id: asset.assetId, uploaded_url: asset.playbackUrl || asset.downloadUrl, url: asset.playbackUrl || asset.downloadUrl };
+  }
+
   const params = new URLSearchParams();
   if (category) params.append('category', category);
   if (asset_name) params.append('asset_name', asset_name);
@@ -1062,6 +1068,11 @@ export async function apiUploadCreationImage({ file, category, asset_name, sessi
 }
 
 export async function apiUploadCreationVideo({ file, category, asset_name, session_id, shot_id, project_id, signal }) {
+  if (category === 'reference') {
+    const asset = await apiUploadMediaAsset(file, { signal });
+    return { ...asset, asset_id: asset.assetId, uploaded_url: asset.playbackUrl || asset.downloadUrl, url: asset.playbackUrl || asset.downloadUrl };
+  }
+
   const params = new URLSearchParams();
   if (category) params.append('category', category);
   if (asset_name) params.append('asset_name', asset_name);
@@ -1080,6 +1091,11 @@ export async function apiUploadCreationVideo({ file, category, asset_name, sessi
 }
 
 export async function apiUploadCreationAudio({ file, category, asset_name, session_id, shot_id, project_id, signal }) {
+  if (category === 'reference') {
+    const asset = await apiUploadMediaAsset(file, { signal });
+    return { ...asset, asset_id: asset.assetId, uploaded_url: asset.playbackUrl || asset.downloadUrl, url: asset.playbackUrl || asset.downloadUrl };
+  }
+
   const params = new URLSearchParams();
   if (category) params.append('category', category);
   if (asset_name) params.append('asset_name', asset_name);

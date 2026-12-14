@@ -1,3 +1,4 @@
+import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import { useEffect, useState } from 'react';
 import { apiGetSharedCanvas } from '../api/canvas';
 import { readCanvasShareDocument, prepareCanvasShareMedia } from '../components/canvas/CanvasShareDocument';
@@ -9,6 +10,7 @@ import { showGlobalToast } from '../stores/toastStore';
 export default function SharedCanvasPage({ token }) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ loading: true });
+  useStartupLoading(state.loading);
   const [copying, setCopying] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const download = async () => {

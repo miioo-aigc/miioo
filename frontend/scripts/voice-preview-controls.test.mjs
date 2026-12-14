@@ -7,9 +7,9 @@ const source = (await readFile(new URL('../src/components/creation/DubbingVoiceC
 const { code } = await transformWithOxc(source, 'Card.jsx', { jsx: { runtime: 'classic', pragma: 'element' } });
 const element = (type, props, ...children) => ({ type, props, children });
 function setup(status) {
-  const playback = { key: 'v:/v.mp3', status };
+  const playback = { key: 'v:preview', status };
   let toggles = 0, retries = 0, selections = 0;
-  const env = { element, useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, getVoicePreviewState: () => playback, stopVoicePreview: () => {}, subscribeVoicePreviewState: () => {}, toggleVoicePreview: () => { toggles++; }, retryVoicePreview: () => { retries++; }, FavoriteIcon: 'favorite', LoaderCircle: 'loader', RefreshCw: 'refresh' };
+  const env = { element, useRef: value => ({ current: value }), useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, getVoicePreviewState: () => playback, stopVoicePreview: () => {}, subscribeVoicePreviewState: () => {}, toggleVoicePreview: () => { toggles++; }, retryVoicePreview: () => { retries++; }, FavoriteIcon: 'favorite', LoaderCircle: 'loader', RefreshCw: 'refresh' };
   env.getClonePresentation = getClonePresentation;
   const Card = new Function(...Object.keys(env), code + '\nreturn DubbingVoiceCard;')(...Object.values(env));
   const tree = Card({ voice: { id: 'v', audioUrl: '/v.mp3', tags: [] }, onSelect: () => { selections++; } });
@@ -42,4 +42,30 @@ test('渲染后已开始加载的快速重复点击也不调用暂停', async ()
   const h = setup('idle'); h.playback.status = 'loading';
   await h.tree.children[0].props.onClick({ stopPropagation() {} });
   assert.equal(h.counts().toggles, 0);
+});
+
+test('试听签名请求互斥且卸载后忽略迟到响应', async () => {
+  const cleanups = [], calls = [], toggles = [];
+  const env = {
+    element, AbortController, getClonePresentation,
+    FavoriteIcon: 'favorite', LoaderCircle: 'loader', RefreshCw: 'refresh',
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useRef: value => ({ current: value }),
+    useEffect: effect => cleanups.push(effect()),
+    getVoicePreviewState: () => ({ key: '', status: 'idle' }),
+    subscribeVoicePreviewState: () => () => {}, stopVoicePreview: () => {},
+    retryVoicePreview: () => {}, toggleVoicePreview: async value => toggles.push(value),
+    apiResolveVoicePreview: (_id, options) => new Promise(resolve => calls.push({ ...options, resolve })),
+  };
+  const Card = new Function(...Object.keys(env), code + ';return DubbingVoiceCard;')(...Object.values(env));
+  const tree = Card({ voice: { id: 'v', previewAssetId: 'asset', tags: [] } });
+  const click = () => tree.children[0].props.onClick({ stopPropagation() {} });
+  const pending = click();
+  await click();
+  assert.equal(calls.length, 1);
+  cleanups.forEach(cleanup => cleanup?.());
+  assert.equal(calls[0].signal.aborted, true);
+  calls[0].resolve('/late');
+  await pending;
+  assert.deepEqual(toggles, []);
 });

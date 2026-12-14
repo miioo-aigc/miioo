@@ -1,5 +1,6 @@
 /**
  * Seedance 素材库文件夹详情。
+ * 2026-12-14：上传文件选择范围对齐素材接口，保留布局和菜单。
  * 2026-12-08：组内素材支持多选下载和删除；未选中时点击查看详情。
  * 负责图片/视频展示和上传入口，数据请求与页面状态由父面板编排。
  * 2026-11-06 本地上传支持多选，onUpload 接收文件数组；保留 CreateCard 242×160px 尺寸及上传菜单。
@@ -112,7 +113,7 @@ export default function SeedanceFolderDetail({ folder, assets = [], loading = fa
         <AssetFolderGrid className={loading || error ? 'hidden' : 'content-start'}>
         <input
           ref={inputRef}
-          accept=".jpeg,.jpg,.png,.webp,.gif,.heic,.mp4,.mov,.mp3,.wav,image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,audio/mpeg,audio/wav"
+          accept=".jpeg,.jpg,.png,.webp,.mp4,.mov,image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
           type="file"
           multiple
           style={{ display: 'none' }}

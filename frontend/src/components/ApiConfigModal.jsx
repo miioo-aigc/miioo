@@ -14,6 +14,7 @@
  *   saveOneLinkConfig()      OneLinkAI 等待写入后保存退出             L1662
  *
  * ─── 更新记录 ───────────────────────────────────────────────────
+ *   2026-12-10  按用户 01–13 决策恢复控件与反馈；排序待确认。
  *   2026-10-29  推荐横幅独立为动态背景、本地客服二维码及标题官网链接。
  *   2026-10-23  乙方案：服务商开关排队核对，其他模型写入隔离及补读版本保护。
  *   2026-10-22  其他服务商严格测试结果，保存失败停止，输入与会话隔离在途结果。
@@ -32,10 +33,29 @@ import ApiRecommendationBanner from './apiConfig/ApiRecommendationBanner';
 import ConfirmDialog from './ConfirmDialog';
 import Tooltip from './ui/Tooltip';
 import RemoteReadStatus from './feedback/RemoteReadStatus';
-import { apiOneClickSetup, apiCreateModel, apiCreateProvider, apiListModels, apiUpdateModel, apiDeleteModel, apiListProviders, apiTestConnection, apiUpdateProvider, apiGetCardVisibility } from '../api/config';
+import {
+  apiCreateModel,
+  apiCreateProvider,
+  apiDeleteModel,
+  apiGetCardVisibility,
+  apiGetProvider,
+  apiGetProviderModels,
+  apiListModels,
+  apiListProviders,
+  apiSaveProviderCredential,
+  apiTestConnection,
+  apiUpdateModel,
+  apiUpdateProvider,
+  apiUpdateProviderModel,
+} from '../api/config';
 import { getToken, getAuthSessionGeneration } from '../api/request.js';
 import { createProviderEnableQueue } from '../api/ProviderEnableQueue.js';
 import { applyModelResult, validateModelResult } from '../utils/ModelConfigState.js';
+import {
+  normalizeDefaultEntries,
+  normalizeProviderModels,
+} from '../utils/ModelDirectoryAdapter.js';
+import { getProviderModelMessage } from './apiConfig/ProviderModelMessages';
 // 全局 API 卡片背景图（本地打包，保证离线可用）
 import globalApiBg from '../assets/api-global-bg.png';
 import { showGlobalToast } from '../stores/toastStore';
@@ -80,15 +100,7 @@ const pendingOtherModels = () => [
   ...(getPrimaryPending() ? [getPrimaryPending().done] : []),
 ];
 const TAB_SLIDE_DURATION = 220;
-
-const CARD_KEY_NAMES = {
-  onelink: 'OneLinkAI',
-  minimax: 'MiniMax',
-  aiping: 'AIPing',
-  volcengine: 'Volcengine',
-  vidu: 'Vidu',
-  fal: 'Fal',
-};
+const CARD_KEY_NAMES = { onelink: 'OneLinkAI', minimax: 'MiniMax', aiping: 'AIPing', volcengine: 'Volcengine', vidu: 'Vidu', fal: 'Fal' };
 
 // 将后端 category 映射到前端 tab
 function getCategoryTab(category) {
@@ -147,6 +159,25 @@ function sortModels(models) {
   });
 }
 
+function projectProviderDirectory(directory) {
+  if (!Array.isArray(directory?.items)) throw new Error('模型目录响应异常');
+  const defaults = normalizeDefaultEntries(directory.defaults);
+  const models = normalizeProviderModels(directory.items, { defaults });
+  const modelsByTab = createEmptyModelsByTab();
+  models.forEach((model) => {
+    const tab = getCategoryTab(model.category);
+    if (tab) modelsByTab[tab].push(model);
+  });
+  return {
+    modelsByTab: Object.fromEntries(
+      Object.entries(modelsByTab).map(([tab, list]) => [tab, sortModels(list)]),
+    ),
+    defaults,
+    stale: Boolean(directory.provider?.catalog?.stale),
+    total: models.length,
+  };
+}
+
 function createEmptyModelsByTab() {
   return Object.fromEntries(MODEL_TABS.map((tab) => [tab, []]));
 }
@@ -163,6 +194,10 @@ function createDefaultState() {
     onelinkApiKeyActual: '',
     onelinkKeyIsFromServer: false,
     apiTested: false,
+    onelinkRevision: 0,
+    onelinkCatalogStale: false,
+    onelinkDefaults: [],
+    onelinkTotalModels: 0,
     onelinkModelsByTab: createEmptyModelsByTab(),
     onelinkModelDraft: createEmptyModelDraft(),
     // Other providers from backend
@@ -659,7 +694,47 @@ function ModelTabs({ activeTab, onChange }) {
   );
 }
 
-const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onSetDefault, animating = false }, ref) {
+function ClampedModelDescription({ children }) {
+  return (
+    <Tooltip label={children} placement="bottom" multiline maxWidth={420} className="w-full" surface="toast" delay={1000}>
+      <div
+        className="line-clamp-2 w-full cursor-help whitespace-pre-line text-[#FFFFFF99] text-xs/4"
+        style={{ fontFamily: FONT }}
+      >
+        {children}
+      </div>
+    </Tooltip>
+  );
+}
+
+function ModelEmptyIcon() {
+  return (
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M37 22L34 25L23 14L26 11C28 9 33 7 37 11C41 15 38.5 20 37 22Z" fill="#2D2D2D" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M42 6L37 11" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M11 26L14 23L25 34L22 37C20 39 15 41 11 37C7 33 9.5 28 11 26Z" fill="#2D2D2D" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M23 32L27 28" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M6 42L11 37" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M16 25L20 21" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+const ModelCard = forwardRef(function ModelCard({
+  model,
+  onToggle,
+  onDelete,
+  onSetDefault,
+  animating = false,
+}, ref) {
+  const defaultLabel = model.isDefault ? '默认中' : '设为默认';
+  const unavailableMessage = model.runnable || !model.unavailableReason
+    ? ''
+    : getProviderModelMessage(model.unavailableReason, '当前不可运行');
+  const modelDetail = [
+    model.description,
+    unavailableMessage,
+  ].filter(Boolean).join('；');
   return (
     <div
       ref={ref}
@@ -671,22 +746,24 @@ const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onS
           <div className="w-fit shrink-0 font-medium text-white text-sm/4.5" style={{ fontFamily: FONT_MEDIUM }}>
             {model.name}
           </div>
-          <button
-            type="button"
-            onClick={onSetDefault}
-            className={`flex h-[24px] shrink-0 items-center justify-center rounded-[6px] border px-[8px] text-xs/4 transition-colors disabled:pointer-events-none disabled:opacity-50 ${
-              model.isDefault
-                ? 'border-[#2DC3E133] bg-[#2DC3E11A] text-[#2DC3E1]'
-                : 'border-[#FFFFFF14] bg-[#FFFFFF08] text-[#FFFFFFCC] hover:bg-[#FFFFFF10] active:bg-[#FFFFFF08]'
-            }`}
-            style={{ fontFamily: model.isDefault ? FONT_MEDIUM : FONT }}
-          >
-            {model.isDefault ? '默认中' : '设为默认'}
-          </button>
+          {(
+            <button
+              type="button"
+              onClick={onSetDefault}
+              className={`flex h-[24px] shrink-0 items-center justify-center rounded-[6px] border px-[8px] text-xs/4 transition-colors disabled:pointer-events-none disabled:opacity-50 ${
+                model.isDefault
+                  ? 'border-[#2DC3E133] bg-[#2DC3E11A] text-[#2DC3E1]'
+                  : 'border-[#FFFFFF14] bg-[#FFFFFF08] text-[#FFFFFFCC] hover:bg-[#FFFFFF10] active:bg-[#FFFFFF08]'
+              }`}
+              style={{ fontFamily: model.isDefault ? FONT_MEDIUM : FONT }}
+            >
+              {defaultLabel}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-[12px] justify-end">
           <StatusSwitch on={model.enabled} onClick={onToggle} onLabel="启用" />
-          {!model.enabled && (
+          {!model.enabled && onDelete && (
             <button
               type="button"
               onClick={onDelete}
@@ -698,9 +775,7 @@ const ModelCard = forwardRef(function ModelCard({ model, onToggle, onDelete, onS
           )}
         </div>
       </div>
-      <div className="self-stretch text-[#FFFFFF99] text-xs/4" style={{ fontFamily: FONT }}>
-        {model.description}
-      </div>
+      <ClampedModelDescription>{modelDetail}</ClampedModelDescription>
     </div>
   );
 });
@@ -710,6 +785,7 @@ function ConfigModelModal({
   apiValue,
   apiPlaceholder,
   onApiChange,
+  onApiFocus,
   apiDisabled = false,
   activeTab,
   onChangeTab,
@@ -730,11 +806,14 @@ function ConfigModelModal({
   const cardRefs = useRef({});
   const pendingFlip = useRef(false);
   const prevPositions = useRef({});
+  const listViewport = useRef(null);
 
   const activeModels = useMemo(() => modelsByTab[activeTab] ?? [], [modelsByTab, activeTab]);
 
   const snapshotPositions = useCallback(() => {
     prevPositions.current = {};
+    const container = Object.values(cardRefs.current).find(Boolean)?.parentElement;
+    listViewport.current = container ? { container, scrollTop: container.scrollTop } : null;
     for (const [id, el] of Object.entries(cardRefs.current)) {
       if (el) prevPositions.current[id] = el.getBoundingClientRect().top;
     }
@@ -743,18 +822,17 @@ function ConfigModelModal({
   useLayoutEffect(() => {
     if (!pendingFlip.current) return;
     pendingFlip.current = false;
+    if (listViewport.current) listViewport.current.container.scrollTop = listViewport.current.scrollTop;
     for (const [id, el] of Object.entries(cardRefs.current)) {
       if (!el || prevPositions.current[id] == null) continue;
       const delta = prevPositions.current[id] - el.getBoundingClientRect().top;
       if (Math.abs(delta) < 1) continue;
-      el.style.transition = 'none';
-      el.style.transform = `translateY(${delta}px)`;
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          el.style.transition = 'transform 320ms cubic-bezier(0.4, 0, 0.2, 1)';
-          el.style.transform = 'translateY(0)';
-      });
-      });
+      el.getAnimations().filter(animation => animation.id === 'model-list-reorder').forEach(animation => animation.cancel());
+      const animation = el.animate([
+        { transform: 'translateY(' + delta + 'px)' },
+        { transform: 'translateY(0)' },
+      ], { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+      animation.id = 'model-list-reorder';
     }
   }, [activeModels]);
 
@@ -766,15 +844,21 @@ function ConfigModelModal({
       setDisablingId(modelId);
       setTimeout(() => {
         pendingFlip.current = true;
-        setDisablingId(null);
-        onToggleModel(modelId);
+        Promise.resolve(onToggleModel(modelId, () => {
+          snapshotPositions();
+          pendingFlip.current = true;
+          setDisablingId(null);
+        })).finally(() => setDisablingId(null));
       }, 260);
     } else {
       // 打开启用 → 上移动画
       snapshotPositions();
       setTimeout(() => {
         pendingFlip.current = true;
-        onToggleModel(modelId);
+        onToggleModel(modelId, () => {
+          snapshotPositions();
+          pendingFlip.current = true;
+        });
       }, 0);
     }
   }, [activeModels, onToggleModel, snapshotPositions]);
@@ -819,6 +903,7 @@ function ConfigModelModal({
             type="text"
             value={apiValue}
             onChange={apiDisabled ? undefined : onApiChange}
+            onFocus={onApiFocus}
             placeholder={apiPlaceholder}
             disabled={apiDisabled}
             className="h-[36px] min-w-0 flex-1 rounded-full border border-solid border-[#71E0FA66] bg-[#00000066] px-[18px] text-xs text-[#FFFFFFE6] shadow-[inset_0px_2px_3px_#00000066] outline-none placeholder:text-[#FFFFFF80] disabled:cursor-not-allowed"
@@ -853,23 +938,24 @@ function ConfigModelModal({
               const tabModels = modelsByTab[tab] ?? [];
               const tabShowEmptyState = !apiTested && tabModels.length === 0;
               return (
-                <div key={tab} className="flex shrink-0 flex-col gap-[2px] overflow-y-auto" style={{ width: `${100 / MODEL_TABS.length}%`, height: '100%' }}>
+                <div key={tab} className="flex shrink-0 flex-col gap-[2px] overflow-y-auto" style={{ width: `${100 / MODEL_TABS.length}%`, height: '100%', overflowAnchor: 'none' }}>
                   {tabShowEmptyState ? (
                     <div className="flex flex-1 flex-col items-center justify-center gap-[8px]">
-                      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M37 22L34 25L23 14L26 11C28 9 33 7 37 11C41 15 38.5 20 37 22Z" fill="#2D2D2D" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M42 6L37 11" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M11 26L14 23L25 34L22 37C20 39 15 41 11 37C7 33 9.5 28 11 26Z" fill="#2D2D2D" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M23 32L27 28" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M6 42L11 37" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M16 25L20 21" stroke="#2D2D2D" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
+                      <ModelEmptyIcon />
                       <div className="text-xs text-[#FFFFFF66]" style={{ fontFamily: FONT }}>
                         请先配置API Key
                       </div>
                     </div>
                   ) : (
                     <>
+                      {tabModels.length === 0 && (
+                        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-[8px]">
+                          <ModelEmptyIcon />
+                          <span className="text-xs text-[#FFFFFF66]" style={{ fontFamily: FONT }}>
+                            暂无可见模型
+                          </span>
+                        </div>
+                      )}
                       {tabModels.map((model) => (
                         <ModelCard
                           key={model.id ?? model.modelId}
@@ -881,7 +967,9 @@ function ConfigModelModal({
                           onSetDefault={() => handleSetDefaultModel(model.id)}
                         />
                       ))}
-                      {apiTested && tabModels.length < 30 && (
+
+                    </>
+                  )}
                         <div className="flex shrink-0 flex-col self-stretch py-[6px]">
                           <button
                             type="button"
@@ -895,9 +983,7 @@ function ConfigModelModal({
                             </div>
                           </button>
                         </div>
-                      )}
-                    </>
-                  )}
+
                 </div>
               );
               })}
@@ -996,33 +1082,33 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     showGlobalToast(type, message);
   }, []);
 
-  const loadModelsFromBackend = useCallback(async (providerId, guard = () => true, reportFailure = false) => {
-    if (primaryMutation.current?.isCurrent()) return;
+  const loadModelsFromBackend = useCallback(async (providerId, guard = () => true, reportFailure = false, mutationOwner = null) => {
+    if (primaryMutation.current?.isCurrent() && primaryMutation.current !== mutationOwner) return;
     const isCurrent = captureModelScope();
     const revision = ++modelRevision.current;
-    return apiListModels({ fresh: true }).then((models) => {
+    return apiGetProviderModels().then((directory) => {
       if (!guard() || !isCurrent() || revision !== modelRevision.current) return;
+      const projected = projectProviderDirectory(directory);
+      mutationOwner?.beforeApply?.();
       setState((current) => {
         if (!guard() || !isCurrent() || revision !== modelRevision.current) return current;
-        const modelsByTab = createEmptyModelsByTab();
-        models.forEach((model) => {
-          if (model.provider_id !== (providerId || current.onelinkProviderId)) return;
-          const tab = getCategoryTab(model.category);
-          if (!tab) return;
-          modelsByTab[tab].push({
-            id: model.id,
-            name: model.name || model.model_id,
-            description: model.description || MODEL_DESCRIPTION,
-            enabled: model.is_enabled ?? false,
-            isDefault: model.is_default ?? false,
-            modelId: model.model_id,
-          });
-      });
         return {
           ...current,
-          onelinkModelsByTab: Object.fromEntries(
-            Object.entries(modelsByTab).map(([tab, list]) => [tab, sortModels(list)])
-          ),
+          onelinkModelsByTab: Object.fromEntries(Object.entries(projected.modelsByTab).map(([tab, incoming]) => {
+            const previous = current.onelinkModelsByTab?.[tab] || [];
+            const positions = new Map(previous.map((model, index) => [model.id, index]));
+            const ordered = [...incoming].sort((a, b) => (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity));
+            return [tab, sortModels(ordered.map(model => {
+              const old = previous.find(item => item.id === model.id);
+              return { ...model, isNew: old?.isNew,
+                justDisabled: !model.enabled && (old?.enabled || old?.justDisabled) };
+            }))];
+          })),
+          onelinkDefaults: projected.defaults,
+          onelinkCatalogStale: projected.stale,
+          onelinkTotalModels: projected.total,
+          onelinkRevision: directory.provider?.revision ?? current.onelinkRevision,
+          onelinkProviderId: providerId || current.onelinkProviderId || 'onelink',
         };
       });
       return true;
@@ -1047,119 +1133,34 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
       return;
     }
     Promise.all([
-      (providerEnableQueue.hasPending() || pendingOtherModels().length
-        ? Promise.all([providerEnableQueue.wait(), ...pendingOtherModels()]).then(() => {
-        if (!isCurrent()) throw new Error('配置会话已失效');
-        return apiListProviders();
-        }) : apiListProviders()),
-      (pendingOtherModels().length
-        ? Promise.all(pendingOtherModels()).then(() => {
-          if (!isCurrent()) throw new Error('配置会话已失效');
-          return apiListModels({ fresh: true });
-        }) : apiListModels({ fresh: true })),
+      apiGetProvider(),
+      apiGetProviderModels(),
       apiGetCardVisibility().catch(() => []),
-    ]).then(([providersData, allModels, cardVisibility]) => {
+    ]).then(([provider, directory, cardVisibility]) => {
       if (!getToken() || !isCurrent() || revision !== modelRevision.current) return;
-
-      const rawList = Array.isArray(providersData) ? providersData : (providersData?.items ?? providersData?.providers);
-      if (!Array.isArray(rawList)) throw new Error('服务商响应异常');
-      const onelinkProvider = rawList.find(p => p.provider_type === 'onelink' || p.name === 'OneLinkAI');
-      const otherProvidersList = rawList.filter(p => p !== onelinkProvider);
-
-      // card-visibility 返回的可见卡片键（去掉 onelink，单独处理）
-      const visibleKeys = cardVisibility.length > 0
-        ? cardVisibility.filter(c => c.is_visible !== false).map(c => c.card_key)
-        : ['onelink', ...otherProvidersList.map(p => p.provider_type).filter(Boolean)];
-      const visibleCardKeys = visibleKeys.length > 0 ? visibleKeys : ['onelink'];
-
-      // Group models by provider_id
-      const groupedByProvider = {};
-      (allModels || []).forEach(model => {
-        const tab = getCategoryTab(model.category);
-        if (!tab) return;
-        const pid = model.provider_id;
-        if (!groupedByProvider[pid]) groupedByProvider[pid] = createEmptyModelsByTab();
-        groupedByProvider[pid][tab].push({
-          id: model.id,
-          name: model.name || model.model_id,
-          description: model.description || MODEL_DESCRIPTION,
-          enabled: model.is_enabled ?? false,
-          isDefault: model.is_default ?? false,
-          modelId: model.model_id,
-      });
-      });
-      Object.values(groupedByProvider).forEach(byTab => {
-        MODEL_TABS.forEach(tab => { if (byTab[tab]) byTab[tab] = sortModels(byTab[tab]); });
-      });
-
-      const defaults = createDefaultState();
-      let onelinkUpdate = {
-        mainConfigured: false, onelinkEnabled: false, onelinkProviderId: null,
-        onelinkCreatedAt: defaults.onelinkCreatedAt, onelinkApiKey: '', onelinkApiKeyActual: '',
-        onelinkKeyIsFromServer: false, apiTested: false, onelinkModelsByTab: createEmptyModelsByTab(),
-      };
-      if (onelinkProvider) {
-        const maskedKey = onelinkProvider.api_key_masked || '';
-        onelinkUpdate = {
-          mainConfigured: true,
-          onelinkEnabled: onelinkProvider.is_enabled ?? false,
-          onelinkProviderId: onelinkProvider.id,
-          onelinkCreatedAt: onelinkProvider.created_at ? onelinkProvider.created_at.slice(0, 10) : '---',
-          onelinkApiKey: maskedKey,
-          onelinkApiKeyActual: maskedKey,
-          onelinkKeyIsFromServer: true,
-          apiTested: true,
-          ...(Array.isArray(allModels)
-            ? { onelinkModelsByTab: groupedByProvider[onelinkProvider.id] || createEmptyModelsByTab() }
-            : {}),
-        };
-      }
-
-      // 所有非 onelink 的配置好的服务商，key 为 provider_type
-      const configuredByType = {};
-      otherProvidersList.forEach(p => {
-        if (p.provider_type) configuredByType[p.provider_type] = p;
-      });
-
-      // 按 card-visibility 顺序构建 otherProviders（含未配置的可见服务商）
-      const formattedOtherProviders = visibleCardKeys
-        .filter(key => key !== 'onelink')
-        .map(key => {
-          const p = configuredByType[key];
-          if (p) {
-            return {
-              id: p.id,
-              cardKey: key,
-              name: p.name || CARD_KEY_NAMES[key] || key,
-              configured: true,
-              enabled: p.is_enabled ?? false,
-              createdAt: p.created_at ? p.created_at.slice(0, 10) : '---',
-              apiKeyMasked: p.api_key_masked || '',
-              modelsByTab: groupedByProvider[p.id] || createEmptyModelsByTab(),
-            };
-          }
-          // 未配置但可见的服务商
-        return {
-            id: key,
-            cardKey: key,
-            name: CARD_KEY_NAMES[key] || key,
-            configured: false,
-            enabled: false,
-            createdAt: '---',
-            apiKeyMasked: '',
-            modelsByTab: createEmptyModelsByTab(),
-        };
-      });
-
+      const projected = projectProviderDirectory(directory);
       setState(current => !isCurrent() ? current : ({
         ...current,
-        ...onelinkUpdate,
-        otherProviders: formattedOtherProviders.map((provider) => {
-          if (Array.isArray(allModels)) return provider;
-          const previousProvider = current.otherProviders.find((item) => item.cardKey === provider.cardKey);
-          return previousProvider ? { ...provider, modelsByTab: previousProvider.modelsByTab } : provider;
-        }),
-        visibleCardKeys,
+        mainConfigured: provider !== null,
+        onelinkEnabled: provider?.enabled ?? false,
+        onelinkProviderId: provider?.id ?? 'onelink',
+        onelinkCreatedAt: provider?.catalog?.succeededAt
+          ? String(provider.catalog.succeededAt).slice(0, 10)
+          : '---',
+        onelinkApiKey: provider?.masked ?? '',
+        onelinkApiKeyActual: '',
+        onelinkKeyIsFromServer: Boolean(provider?.hasKey),
+        onelinkRevision: provider?.revision ?? 0,
+        onelinkCatalogStale: projected.stale,
+        onelinkDefaults: projected.defaults,
+        onelinkTotalModels: projected.total,
+        onelinkModelsByTab: projected.modelsByTab,
+        apiTested: provider?.catalog?.current === true,
+        otherProviders: cardVisibility.filter(card => card.is_visible !== false && card.card_key !== 'onelink').map(card => ({
+          id: card.card_key, cardKey: card.card_key, name: CARD_KEY_NAMES[card.card_key] || card.card_key,
+          configured: false, enabled: false, createdAt: '---', apiKeyMasked: '', modelsByTab: createEmptyModelsByTab(),
+        })),
+        visibleCardKeys: cardVisibility.filter(card => card.is_visible !== false).map(card => card.card_key),
       }));
       setReadStatus('ready');
 
@@ -1183,53 +1184,84 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     const request = acquirePrimaryRequest(isCurrent);
     if (!request) return;
     modelRevision.current += 1;
-    const fromServer = state.onelinkKeyIsFromServer && state.onelinkProviderId;
-    let stage = fromServer ? 'test' : 'setup';
+    let stage = 'test';
     setState((current) => ({ ...current, apiTested: false }));
     try {
-      // key 来自后端（脱敏值），直接让后端用已存的 key 测试
-      if (state.onelinkKeyIsFromServer && state.onelinkProviderId) {
-        const result = await apiTestConnection(state.onelinkProviderId);
+      const apiKey = state.onelinkApiKeyActual.trim();
+      let revision = state.onelinkRevision;
+      if (!state.mainConfigured && !apiKey) {
+        showToast('error', '请先输入 API Key');
+        return;
+      }
+      if (apiKey) {
+        stage = 'save';
+        const provider = await apiSaveProviderCredential({
+          apiKey,
+          expectedRevision: revision,
+        });
         if (!isCurrent()) return;
-        const passed = result?.success === true;
-        setState((current) => !isCurrent() ? current : ({ ...current, apiTested: passed }));
-        showToast(passed ? 'success' : 'error', passed ? '连接成功！' : '当前key不可用');
-        return;
-      }
-
-      const keyToTest = state.onelinkApiKeyActual.trim();
-      if (!keyToTest) {
-        showToast('error', '请先输入API');
-        return;
-      }
-      const result = await apiOneClickSetup({ api_key: keyToTest });
-      if (!isCurrent()) return;
-      if (typeof result?.provider?.id !== 'string' || !result.provider.id.trim()
-        || typeof result?.test_success !== 'boolean') throw new Error('配置响应异常');
-      const passed = result.test_success === true;
-
-      // oneclick-setup 已将模型写入后端，直接从 /api/models 拉取带真实 id 的完整数据
-      if (passed) {
-        setState((current) => !isCurrent() ? current : ({
+        revision = provider.revision;
+        setState(current => !isCurrent() ? current : ({
           ...current,
-          apiTested: true,
-          onelinkProviderId: result.provider.id,
+          mainConfigured: true,
+          onelinkProviderId: provider.id ?? current.onelinkProviderId,
+          onelinkRevision: provider.revision,
+          onelinkEnabled: provider.enabled,
+          onelinkApiKey: provider.masked ?? '',
+          onelinkApiKeyActual: '',
+          onelinkKeyIsFromServer: true,
         }));
-        stage = 'models';
-        await loadModelsFromBackend(result.provider.id, isCurrent, true);
-        if (isCurrent()) dispatchProviderCredentialChanged(result.provider.provider_type || 'onelink');
+        dispatchProviderCredentialChanged('onelink');
       }
 
-      if (isCurrent()) showToast(passed ? 'success' : 'error', passed ? '连接成功！' : '当前key不可用');
-    } catch {
+      stage = 'test';
+      const discovery = await apiTestConnection();
       if (!isCurrent()) return;
-      showToast('error', stage === 'setup' ? '配置结果未能确认，请重新打开配置核对后重试'
-        : stage === 'models' ? '连接已通过，但模型列表读取失败，请重新打开配置核对'
-          : '连接测试失败，请稍后重试');
+      const provider = await apiGetProvider();
+      if (!isCurrent()) return;
+      const passed = discovery?.status === 'connected';
+      setState(current => !isCurrent() ? current : ({
+        ...current,
+        mainConfigured: provider !== null,
+        onelinkEnabled: provider?.enabled ?? false,
+        onelinkProviderId: provider?.id ?? current.onelinkProviderId,
+        onelinkRevision: provider?.revision ?? revision,
+        onelinkApiKey: provider?.masked ?? current.onelinkApiKey,
+        onelinkApiKeyActual: '',
+        onelinkKeyIsFromServer: Boolean(provider?.hasKey),
+        onelinkCatalogStale: Boolean(provider?.catalog?.stale),
+        apiTested: passed,
+      }));
+      stage = 'models';
+      await loadModelsFromBackend(provider?.id, isCurrent, true);
+      if (isCurrent()) {
+        showToast(passed ? 'success' : 'error', passed
+          ? `连接成功，发现 ${discovery?.ids?.length ?? 0} 个模型`
+          : getProviderModelMessage(discovery?.error, '连接测试失败，请稍后重试'));
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error.code === 'PROVIDER_REVISION_CONFLICT') {
+        showToast('error', error.message || '保存失败，请重试');
+        return;
+      }
+      showToast('error', stage === 'save'
+        ? 'API Key 保存结果未能确认，请重新打开配置核对后重试'
+        : stage === 'models'
+          ? '连接已通过，但模型列表读取失败，请重新打开配置核对'
+          : getProviderModelMessage(error.code, '连接测试失败，请稍后重试'));
     } finally {
       request.finish();
     }
-  }, [captureModelScope, showToast, state.onelinkApiKeyActual, state.onelinkKeyIsFromServer, state.onelinkProviderId, loadModelsFromBackend]);
+  }, [
+    captureModelScope,
+    showToast,
+    state.mainConfigured,
+    state.onelinkApiKeyActual,
+    state.onelinkProviderId,
+    state.onelinkRevision,
+    loadModelsFromBackend,
+  ]);
 
   const requestDelete = useCallback((type, id) => {
     setConfirmDelete({ type, id });
@@ -1439,7 +1471,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     }, message => { if (isCurrent()) showToast('error', message); });
   };
 
-  const toggleOneLinkProvider = () => {
+  const toggleOneLinkProvider = async () => {
     const providerId = state.onelinkProviderId;
     if (!providerId || !state.mainConfigured) return;
     if (getPrimaryPending()) {
@@ -1447,11 +1479,24 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
       return;
     }
     const isCurrent = captureProviderScope();
-    providerEnableQueue.toggle(providerId, state.onelinkEnabled, enabled => {
+    try {
+      const provider = await apiUpdateProvider({
+        expectedRevision: state.onelinkRevision,
+        enabled: !state.onelinkEnabled,
+      });
       if (!isCurrent()) return;
       setState(current => !isCurrent() || current.onelinkProviderId !== providerId
-        ? current : { ...current, onelinkEnabled: enabled });
-    }, message => { if (isCurrent()) showToast('error', message); });
+        ? current
+        : {
+            ...current,
+            onelinkEnabled: provider.enabled,
+            onelinkRevision: provider.revision,
+          });
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error.code === 'PROVIDER_REVISION_CONFLICT') showToast('error', error.message || '保存失败，请重试');
+      else showToast('error', getProviderModelMessage(error.code, '服务状态更新失败，请稍后重试'));
+    }
   };
 
   const runOtherProviderTest = async (providerId, fromCard = false) => {
@@ -1667,7 +1712,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
       showToast('warning', '主服务商仍在处理请求，请稍候再保存');
       return;
     }
-    if (!state.onelinkApiKeyActual.trim() || !state.apiTested) return;
+    if (!state.mainConfigured && !state.apiTested) return;
     modelScope.current += 1;
     setState((current) => ({ ...current, mainConfigured: true, childView: null }));
     onConfigured?.();
@@ -1770,7 +1815,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     } catch (error) {
       if (!isCurrent()) return;
       console.error('添加模型失败:', error);
-      showToast('error', '新增结果未能确认，请重新打开配置核对后重试');
+      showToast('error', error?.code === 'MODEL_CATALOG_MANAGED' ? error.message : '新增结果未能确认，请重新打开配置核对后重试');
     } finally {
       if (isCurrent()) modelRevision.current += 1;
       if (primaryMutation.current === request) primaryMutation.current = null;
@@ -1795,7 +1840,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
   //     };
   //   });
 
-  const mutateOnelinkModel = async (modelId, action) => {
+  const mutateOnelinkModel = async (modelId, action, beforeApply) => {
     if (pendingOtherModels().length) {
       showToast('warning', '模型配置仍在保存，请稍候再试');
       return;
@@ -1812,33 +1857,41 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     const request = acquirePrimaryRequest(isCurrent);
     if (!request) return;
     primaryMutation.current = request;
+    request.beforeApply = beforeApply;
     modelRevision.current += 1;
-    const enabled = !target.enabled;
-    const isDefault = !target.isDefault;
-    const update = action === 'toggle'
-      ? { is_enabled: enabled, ...(!enabled ? { is_default: false } : {}) }
-      : { is_default: isDefault, ...(isDefault && !target.enabled ? { is_enabled: true } : {}) };
     try {
-      let result = null;
-      if (action === 'delete') await apiDeleteModel(modelId);
-      else result = await apiUpdateModel(modelId, update);
-      if (!isCurrent()) return;
-      if (action !== 'delete') validateModelResult(result, providerId, getTabCategory(tab), modelId);
-      setState(current => {
-        if (!isCurrent() || current.onelinkProviderId !== providerId) return current;
-        return applyModelResult(current, tab, providerId, modelId, result, sortModels);
+      if (!target.can_set_preference) {
+        showToast('warning', '当前用途的模型偏好由平台目录维护');
+        return;
+      }
+      if (action === 'default' && !target.isPersonalDefault && !target.runnable) {
+        showToast('warning', getProviderModelMessage(target.unavailableReason, '当前模型不可设为默认'));
+        return;
+      }
+      const provider = await apiUpdateProviderModel({
+        modelRef: target.modelRef,
+        expectedRevision: state.onelinkRevision,
+        usage: target.usage || getTabCategory(tab),
+        ...(action === 'toggle' ? { enabled: !target.enabled } : {}),
+        ...(action === 'default' ? { isDefault: !target.isPersonalDefault } : {}),
       });
-    } catch {
-      if (isCurrent()) showToast('error', '模型操作未能确认，请重新打开配置核对后重试');
+      if (!isCurrent()) return;
+      setState(current => !isCurrent() || current.onelinkProviderId !== providerId
+        ? current
+        : { ...current, onelinkRevision: provider.revision });
+      await loadModelsFromBackend(providerId, isCurrent, true, request);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error.code === 'PROVIDER_REVISION_CONFLICT') showToast('error', error.message || '保存失败，请重试');
+      else showToast('error', getProviderModelMessage(error.code, '模型操作未能确认，请重新打开配置核对后重试'));
     } finally {
-      if (isCurrent()) modelRevision.current += 1;
+      // 目录回填的 React 更新可能延后执行；释放锁不能使已确认的回填版本失效。
       if (primaryMutation.current === request) primaryMutation.current = null;
       request.finish();
     }
   };
 
-  const deleteOnelinkModel = modelId => mutateOnelinkModel(modelId, 'delete');
-  const toggleOnelinkModel = modelId => mutateOnelinkModel(modelId, 'toggle');
+  const toggleOnelinkModel = (modelId, beforeApply) => mutateOnelinkModel(modelId, 'toggle', beforeApply);
   const setDefaultOnelinkModel = modelId => mutateOnelinkModel(modelId, 'default');
 
   // const setDefaultCustomProviderModel = (modelId) =>
@@ -1868,8 +1921,8 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
   const handleConfirmDelete = () => {
     if (!confirmDelete) return;
     const { type, id } = confirmDelete;
-    if (type === 'onelinkModel') deleteOnelinkModel(id);
-    else if (type === 'editProviderModel') deleteEditProviderModel(id);
+    if (type === 'editProviderModel') deleteEditProviderModel(id);
+    if (type === 'onelinkModel') void apiDeleteModel(id).catch(error => showToast('error', error.message || '删除失败，请重试'));
     setConfirmDelete(null);
   };
 
@@ -1895,16 +1948,21 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
                 apiTested: false,
               }));
             }}
+            onApiFocus={(event) => {
+              if (state.onelinkKeyIsFromServer && !state.onelinkApiKeyActual) event.target.select();
+            }}
             activeTab={state.activeModelTab}
             onChangeTab={(tab) => updateState('activeModelTab', tab)}
             modelsByTab={state.onelinkModelsByTab}
             onAddModel={() => updateState('childView', 'edit-onelink-model')}
+            onDeleteModel={(id) => requestDelete('onelinkModel', id)}
             onCancel={closeChild}
             onSave={saveOneLinkConfig}
-            saveDisabled={!state.onelinkApiKeyActual.trim() || !state.apiTested}
-            saveDisabledTooltip={state.onelinkApiKeyActual.trim() ? '请先测试连接并通过后保存' : 'API Key不允许为空'}
+            saveDisabled={!state.mainConfigured && !state.apiTested}
+            saveDisabledTooltip={state.mainConfigured
+              ? ''
+              : '请先保存 API Key 并完成连接测试'}
             onToggleModel={toggleOnelinkModel}
-            onDeleteModel={(id) => requestDelete('onelinkModel', id)}
             onSetDefaultModel={setDefaultOnelinkModel}
             onTest={testConnection}
             apiTested={state.apiTested}

@@ -1,4 +1,5 @@
 /**
+ * 2026-12-10 初次数据恢复接入统一启动动画，失败结束等待并保留错误入口。
  * 结构索引（2026-10-30）
  * 导入与常量：L9–L28；素材归一化：L30–L73；页面入口与数据恢复：L75–L185；视图编排：L187–L226。
  * 2026-10-29 导出弹窗关闭仅收起，不触发页面返回。
@@ -6,6 +7,7 @@
  * 更新：保留原文件身份与导出来源；中央视频预览由 PreviewCanvas 独立请求轻量预览；图片使用原图。
  * 页面仅负责加载、草稿恢复和面板编排；媒体鉴权由 API 与播放 Hook 承担。
  */
+import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import { useCallback, useEffect, useState } from 'react';
 import { apiGetCompositions } from '../api/compositions';
 import { getErrorMessage } from '../api/error';
@@ -162,6 +164,8 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
       cancelled = true;
     };
   }, [projectId, compId, draftEpisodeId, init, fetchAlbum, loadAlbum]);
+
+  useStartupLoading(Boolean(projectId) && !loadError && (!initialized || !isLoaded));
 
   if (!projectId) {
     return (

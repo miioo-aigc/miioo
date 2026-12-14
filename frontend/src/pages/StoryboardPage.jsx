@@ -1,4 +1,6 @@
 /**
+ * 2026-12-14 当前定位：const loadShotCandidates = L889；const refreshCandidateForShot = L1018；async function handleFinalizeToggle L2179；function copyShot L2455；function addNewShot L2508；export default function L291。
+ * 2026-12-14：镜头读写/排序/全候选复制切至v1，保留原UI；版本入口未新增。
  * @structure-index 2026-12-08：候选加载 L907；候选回读 L1035；定稿保存 L2250；候选展示 L2676。
  * 更新：统一唯一候选定稿、取消状态及请求互斥；页面继续保留 API 与状态编排。
  * 2026-10-30 分集剪辑进度以服务器 editing/edited 为准；页面保留会话、请求及跳转编排。
@@ -56,6 +58,7 @@
  *   [边界] 页面保留 API、轮询循环、状态写回、缓存、持久化和页面编排；任务恢复由 useStoryboardTaskRecovery 负责流程，页面通过显式回调接收结果
  *   [外部上传] ReferenceMediaEditor 直接引入 StoryboardUploadSlots，页面不转发上传槽位
  *
+ *   2026-12-14  整集分镜提交与恢复轮询显式传项目身份，媒体任务查询维持原类型边界
  * ─── 更新记录 ───────────────────────────────────────────────
  *   2026-12-07  历史事件重新读取候选，保持 adopted media 独立；页面暂保留 API/任务/缓存编排，后续按候选生命周期拆 Hook。
  *   2026-10-20  共用任务存储读写异常显式提示；提交前门禁，编号写失败保留会话记录，清理失败保留占位；批量中断不报全部完成。页面超规模因 API、缓存及持久化集中编排暂不拆；验证提交/恢复/收尾，视频恢复只入候选。
@@ -118,7 +121,7 @@ import { ModalCloseBtn } from '../components/storyboard/StoryboardControls';
 import { showGlobalToast } from '../stores/toastStore';
 import StoryboardHeader from '../components/storyboard/StoryboardHeader';
 import { getEpisodeId } from '../components/storyboard/storyboardControlUtils';
-import { apiUploadStoryboardImage, apiUploadStoryboardVideo, apiGenerateStoryboardImage, apiGenerateStoryboardVideo, apiGenerateStoryboardsFromEpisode, apiGenerateStoryboardsFromFinalScript, apiCreateStoryboard, apiUpdateStoryboard, apiUpdateStoryboardCreationForm, apiDeleteStoryboard, apiReorderStoryboards, apiGetStoryboards, apiBatchDownloadStoryboardImages, apiBatchDownloadStoryboardVideos, apiGetTask, apiListStoryboardMediaCandidates, apiCreateStoryboardMediaCandidate, apiUpdateStoryboardMediaCandidate, apiDownloadStoryboardMediaCandidate } from '../api/storyboard';
+import { apiUploadStoryboardImage, apiUploadStoryboardVideo, apiGenerateStoryboardImage, apiGenerateStoryboardVideo, apiGenerateStoryboardsFromEpisode, apiGenerateStoryboardsFromFinalScript, apiCreateStoryboard, apiCopyStoryboard, apiUpdateStoryboard, apiUpdateStoryboardCreationForm, apiDeleteStoryboard, apiReorderStoryboards, apiGetStoryboards, apiBatchDownloadStoryboardImages, apiBatchDownloadStoryboardVideos, apiGetTask, apiListStoryboardMediaCandidates, apiCreateStoryboardMediaCandidate, apiUpdateStoryboardMediaCandidate, apiDownloadStoryboardMediaCandidate } from '../api/storyboard';
 import { apiGetEpisodes, normalizeEpisodeListResponse, apiUpdateSubject } from '../api/subject';
 import { apiGetProjectVoiceSettings, apiUpdateProjectVoiceSettings } from '../api/project';
 import { apiUploadCreationImage } from '../api/creation';
@@ -435,7 +438,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
     const episodeId = getEpisodeId(episode);
     if (!episodeId || isGenerating || homeIsGenerating) return undefined;
     let cancelled = false;
-    setStoryboardStats(null);
+    // 旧统计由episodeId隔离；异步回读后更新，避免effect同步回填。
 
     (async () => {
       const all = [];
@@ -676,40 +679,20 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
     const subjectRefs = Array.isArray(mainRefs)
       ? mainRefs
       : (Array.isArray(videoState?.refSubjects) ? videoState.refSubjects : shot?.mainRefs);
-    const shouldForceSubjectPatch = Array.isArray(mainRefs);
     const persistedVideoState = Array.isArray(subjectRefs) && videoState && typeof videoState === 'object'
       ? { ...videoState, refSubjects: subjectRefs }
       : videoState;
     if (!creationFormSaveQueuesRef.current.has(shotId)) {
-      creationFormSaveQueuesRef.current.set(shotId, createLatestPersistenceQueue((value) => (
-        (async () => {
-          const result = await apiUpdateStoryboardCreationForm(projectId, shotId, value);
-          if (!value.forceSubjectPatch) return result;
-
-          // 主体删除是覆盖语义。创作表单接口成功后，再用同一份完整镜头快照
-          // 写标准分镜字段，确保后端不会继续保留旧 subject_references/character_ids。
-          const latestShot = shotsRef.current.find((item) => item.id === shotId) || shot;
-          const subjectShot = {
-            ...latestShot,
-            mainRefs: value.mainRefs,
-            creationForm: {
-              ...(latestShot?.creationForm || {}),
-              image: value.image,
-              video: value.video,
-            },
-          };
-          return apiUpdateStoryboard(projectId, shotId, toBackendStoryboard(subjectShot));
-        })()
-      )));
+      creationFormSaveQueuesRef.current.set(shotId, createLatestPersistenceQueue(value => apiUpdateStoryboardCreationForm(projectId, shotId, value)));
     }
     creationFormSaveQueuesRef.current.get(shotId).enqueue({
       image: imageState,
       video: persistedVideoState,
       genParams: shot?.genParams,
       mainRefs: subjectRefs,
-      forceSubjectPatch: shouldForceSubjectPatch,
     }).catch((error) => {
       console.error('[StoryboardPage] 保存创作面板状态失败:', error);
+      showGlobalToast(error.message || '创作面板修改尚未保存，请重试', 'error');
     });
   }, [projectId]);
 
@@ -765,6 +748,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
     }
     storyboardSaveQueuesRef.current.get(shotId).enqueue(shot).catch((error) => {
       console.error(`[StoryboardPage] ${errorLabel}失败:`, error);
+      showGlobalToast(error.message || '分镜修改尚未保存，请重试', 'error');
     });
   }, [projectId]);
 
@@ -907,7 +891,7 @@ function hasStoryboardMediaHint(shot = {}) {
   const loadShotCandidates = useCallback(async (currentShots) => {
     const validShots = (currentShots || []).filter((shot) => isBackendStoryboardId(shot?.backendId || shot?.id));
     const shotsWithoutMedia = validShots.filter((shot) => (
-      !hasStoryboardMediaHint(shot)
+      !shot._v1 && !hasStoryboardMediaHint(shot)
       && !Object.prototype.hasOwnProperty.call(candidateMediaMapRef.current, shot.id)
       && !pendingCandidateMapRef.current[shot.id]?.length
       && !generatingImageShotIdsRef.current.has(shot.id)
@@ -1108,50 +1092,6 @@ function hasStoryboardMediaHint(shot = {}) {
     showGlobalToast('选帧图片已添加到当前分镜候选列表', 'success');
   }
 
-  async function copyPersistedCandidateMedia(sourceShot, targetShotId) {
-    const sourceShotId = sourceShot?.backendId || sourceShot?.id;
-    let persistedCandidates = [];
-    if (isBackendStoryboardId(sourceShotId)) {
-      try {
-        persistedCandidates = await apiListStoryboardMediaCandidates(projectId, sourceShotId);
-      } catch (error) {
-        console.warn('[StoryboardPage] 读取待复制分镜候选媒体失败，使用当前页面缓存:', error);
-      }
-    }
-
-    const fallbackMedia = [sourceShot?.storyboardImage, sourceShot?.storyboardVideo]
-      .filter((media) => media?.url)
-      .map((media) => ({
-        ...media,
-        media_type: media.type?.startsWith('video') ? 'video' : 'image',
-        source: media.source || 'storyboard-existing',
-        is_finalized: true,
-      }));
-    const candidates = mergeStoryboardMediaItems(
-      mergeStoryboardMediaItems(persistedCandidates, candidateMediaMapRef.current[sourceShot?.id] || []),
-      fallbackMedia,
-    ).filter((candidate) => !candidate?.pending && candidate?.url);
-
-    const copiedCandidates = [];
-    for (const candidate of candidates) {
-      const copied = await saveCandidateMedia(targetShotId, candidate);
-      if (copied) copiedCandidates.push({ source: candidate, copied });
-    }
-
-    const finalized = copiedCandidates.find(({ source }) => source.is_finalized || source.isFinalized);
-    if (!finalized?.copied?.id) return;
-    await apiUpdateStoryboardMediaCandidate(projectId, targetShotId, finalized.copied.id, { is_finalized: true });
-    setCandidateMediaMap((prev) => ({
-      ...prev,
-      [targetShotId]: (prev[targetShotId] || []).map((candidate) => ({
-        ...candidate,
-        is_finalized: candidate.id === finalized.copied.id,
-      })),
-    }));
-    setFinalizedMediaMap((prev) => ({ ...prev, [targetShotId]: finalized.copied }));
-  }
-
-  // 从剧本分集接口兜底同步列表。分镜接口只用于读取镜头，不负责提供分集选择项。
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
@@ -1259,16 +1199,7 @@ function hasStoryboardMediaHint(shot = {}) {
       });
       if (currentData.length > 0) return currentData;
 
-      // 当前集返回空数组不能直接判定为“未生成”：缓存失效、分集 ID 切换，
-      // 或后端按集过滤异常时，都可能只让按集请求返回空结果。再查一次项目级
-      // 轻量分镜列表，避免已有数据被误判为空态；生成参数由创作弹窗按需读取。
-      const allData = await apiGetStoryboards(projectId, {
-        limit: 200,
-        offset: 0,
-        include_gen_params: false,
-        skipCache: true,
-      });
-      return allData.filter((item) => (item.episode_id ?? item.episodeId) === episodeId);
+      return currentData;
     };
 
     loadStoryboardData()
@@ -1276,7 +1207,7 @@ function hasStoryboardMediaHint(shot = {}) {
         if (cancelled || !Array.isArray(data)) return;
         // 重新分镜期间保持加载态，避免请求完成后把旧缓存再次显示出来。
         // 任务结束后 homeIsGenerating 变化会重新触发本 effect，再读取最新结果。
-        if (isGenerating || homeIsGenerating) return;
+        if ((isGenerating || homeIsGenerating) && !generateError && !episodeGenerationError) return;
         const normalized = normalizeStoryboardList(data, storyboardSubjects, 0, projectId);
         setHasMoreShots(data.length >= STORYBOARD_PAGE_SIZE);
         if (normalized.length > 0) {
@@ -1562,7 +1493,7 @@ function hasStoryboardMediaHint(shot = {}) {
 
   // 轮询任务直到完成或超时；视频创作允许等待 3600 秒，分镜生成保持 3000 秒。
   // isSuccessPayload: 可选谓词，若返回 true 则即使 status 为 running 也停止轮询
-  async function pollTask(taskId, isSuccessPayload, maxPolls = 1000, isCurrent = () => true) {
+  async function pollTask(taskId, isSuccessPayload, maxPolls = 1000, isCurrent = () => true, taskProjectId) {
     const MAX_POLLS = maxPolls;
     const INTERVAL = 3000;
     for (let i = 0; i < MAX_POLLS; i++) {
@@ -1570,7 +1501,7 @@ function hasStoryboardMediaHint(shot = {}) {
       // 没有任何网络活动；后续请求再按固定间隔进行。
       if (i > 0) await new Promise(r => setTimeout(r, INTERVAL));
       if (!isCurrent()) throw new Error('已离开原生成页面，任务保留待恢复');
-      const t = await apiGetTask(taskId);
+      const t = await apiGetTask(taskId, taskProjectId);
       if (!isCurrent()) throw new Error('已离开原生成页面，任务保留待恢复');
       // 终态
       if (!isStoryboardTaskInProgress(t)) return t;
@@ -2118,7 +2049,7 @@ function hasStoryboardMediaHint(shot = {}) {
       }
       submitted = true;
       const outcome = await runStoryboardEpisodeGeneration({
-        submit, isCurrent, poll: pollTask,
+        submit, isCurrent, poll: (taskId, predicate, maxPolls, scope) => pollTask(taskId, predicate, maxPolls, scope, projectId),
         persist: (taskId) => {
           addPendingTask(projectId, { taskId, shotId: null, episodeId, ownerId, type: 'storyboard' });
           if (!getPendingTasks(projectId, episodeId).some((task) => task.taskId === taskId)) {
@@ -2295,17 +2226,13 @@ function hasStoryboardMediaHint(shot = {}) {
       }));
       if (nextFinalized) {
         const isVideo = nextFinalized.media_type === 'video';
-        updateShot(shot.id, {
-          ...shot,
+        setShots(prev => prev.map(item => item.id === shot.id ? {
+          ...item,
           storyboardImage: isVideo ? null : { ...nextFinalized, type: 'image/jpeg' },
           storyboardVideo: isVideo ? { ...nextFinalized, type: 'video/mp4' } : null,
-        });
+        } : item));
       } else {
-        updateShot(shot.id, {
-          ...shot,
-          storyboardImage: null,
-          storyboardVideo: null,
-        });
+        setShots(prev => prev.map(item => item.id === shot.id ? { ...item, storyboardImage: null, storyboardVideo: null } : item));
       }
       // 以后端返回的状态为准，确保互斥定稿和兼容字段回写完成后页面一致。
       await refreshCandidateForShot(shot);
@@ -2455,7 +2382,7 @@ function hasStoryboardMediaHint(shot = {}) {
       .then((result) => {
         const url = normalizeImageUrl(result.url || result.image_url || result.imageUrl);
         if (url) {
-          const next = { id: url, url, name: media.name, type: media.type, source };
+          const next = { ...result, asset_id: result.assetId, url, name: media.name, type: media.type, source };
           updateShot(shot.id, { ...shot, storyboardImage: next });
           return saveCandidateMedia(shot.id, { ...next, media_type: 'image', source });
         }
@@ -2471,7 +2398,7 @@ function hasStoryboardMediaHint(shot = {}) {
       .then((result) => {
         const url = normalizeImageUrl(result.video_url || result.videoUrl || result.url);
         if (url) {
-          const next = { id: url, url, name: media.name, type: media.type, source: 'local-upload' };
+          const next = { ...result, asset_id: result.assetId, url, name: media.name, type: media.type, source: 'local-upload' };
           updateShot(shot.id, { ...shot, storyboardVideo: next });
           return saveCandidateMedia(shot.id, { ...next, media_type: 'video', source: 'local-upload' });
         }
@@ -2488,7 +2415,7 @@ function hasStoryboardMediaHint(shot = {}) {
 
   async function persistShotOrder(next, scope) {
     try {
-      await apiReorderStoryboards(projectId, next.map((shot) => shot.id));
+      await apiReorderStoryboards(projectId, next.map((shot) => shot.id), getEpisodeId(episode));
       if (scope !== orderingScope.current) return;
       const byId = new Map(shotsRef.current.map((shot) => [shot.id, shot]));
       const merged = next.map((shot) => byId.get(shot.id) || shot);
@@ -2542,7 +2469,7 @@ function hasStoryboardMediaHint(shot = {}) {
       storyboardVideo: original.storyboardVideo?.url ? original.storyboardVideo : null,
     };
 
-    apiCreateStoryboard(projectId, { ...toBackendStoryboard(copy), episode_id: getEpisodeId(episode) })
+    apiCopyStoryboard(projectId, getEpisodeId(episode), id)
       .then(async (created) => {
         if (scope !== orderingScope.current) return;
         // 合并原始富数据 + 后端生成的 ID
@@ -2553,7 +2480,7 @@ function hasStoryboardMediaHint(shot = {}) {
         setShots(shotsRef.current);
         await persistShotOrder(reordered, scope);
         // 仅复制已持久化的候选媒体；正在生成中的本地占位不含 URL，不会写入新分镜。
-        await copyPersistedCandidateMedia(original, shotWithRealId.id);
+        await refreshCandidateForShot(shotWithRealId);
       })
       .catch((err) => {
         console.error('[StoryboardPage] 复制分镜失败:', err);
@@ -2716,7 +2643,7 @@ function hasStoryboardMediaHint(shot = {}) {
   if (showStoryboardLoadError || showGeneratingError || showEpisodeStart) {
     return (
       <StoryboardEmptyState
-        showError={showStoryboardLoadError || (showGeneratingError && (isGenerating || homeIsGenerating))}
+        showError={showStoryboardLoadError || showGeneratingError}
         errorMessage={generateError || (episodeGenerationError ? regenerateModalError || '任务结果尚未确认，请重新进入当前分集恢复查询，请勿重复生成' : '')}
         header={storyboardHeader}
         projectRatio={projectRatio}
@@ -2724,6 +2651,7 @@ function hasStoryboardMediaHint(shot = {}) {
         onContentBlankClick={() => setActiveShotId(null)}
         onResetActiveShot={() => setActiveShotId(null)}
         onStart={handleEmptyEpisodeStart}
+        onRefresh={showGeneratingError ? handleEmptyEpisodeStart : undefined}
         storyboardPageRef={storyboardPageRef}
       />
     );

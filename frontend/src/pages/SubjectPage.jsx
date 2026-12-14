@@ -1,3 +1,5 @@
+import { recoverSubjectBatchSubmission } from '../api/SubjectBatchGeneration.js';
+import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/SubjectGeneration.js';
 /**
  * @file SubjectPage.jsx
  * @structure-index
@@ -56,6 +58,7 @@
  *     └─ [渲染] SubjectWorkspace 和弹窗组合                       L2372
  *
  * ─── 更新记录 ──────────────────────────────────────────────────────
+ *   2026-12-11  单次生成任务查询切换 v1；主体删除解除持有，不清理个人历史。
  *   2026-12-07  历史事件仅刷新候选，不回填编辑字段、不写封面；独立 primary_image 保留定稿。任务/缓存/保存编排暂集中；后续按任务恢复边界拆分。
  *   2026-10-20  主体独立缓存校验及读写确认，损坏保留、提交前阻断；清理失败保留任务，完成结果保存失败留会话并提示。任务/认证/缓存/分页副作用集中编排暂保留；验证提交/恢复/收尾，未作视觉修改。
  *   2026-10-20  共用存储异常阻止提交；读取失败提示并暂停恢复，清理传入账号；编号写失败保留保护，离页迟到编号仍登记原归属。页面超规模因任务/缓存/分页集中编排暂保留；验证生成/恢复/收尾，主体独立缓存待下一项。
@@ -139,9 +142,9 @@ import BatchGenerateModal from '../components/BatchGenerateModal';
 import { SubjectGenerationAction, SubjectPanelHeader, SubjectEmptyIcons, SubjectExtractionLoading, SubjectDataLoading, SubjectExtractionError, SubjectEditorSlot, SubjectWorkspace, SubjectEditForm, buildSubjectGenerationParams, createSubjectImageActionHandlers, createSubjectImageItem, extractSubjectImageResult, getSubjectGenerationErrorMessage, isSubjectTaskTerminal, getSubjectTaskResults, getSubjectTaskResult, mapReferenceImageIdsForModal, mergeSubjectImages, filterSubjectImagesByReferences, getSubjectCandidateImagesFromResponse, buildSubjectCertificationMap, getCurrentSubjectCertification } from '../components/subject';
 import { DubbingVoiceModal } from '../components/creation';
 import { showGlobalToast } from '../stores/toastStore';
-import { apiCreateSubject, apiUpdateSubject, apiDeleteSubject, apiGenerateSubjectImage, apiGetSubjects, apiBatchGenerateStream, apiGetSubjectDetail, apiGetSubjectImages, apiDownloadSubjectImage, apiBindSubjectReferenceImages } from '../api/subject';
-import { apiGetTask } from '../api/storyboard';
-import { apiGetSubjectAssets, apiDeleteSubjectAssets } from '../api/assets';
+import { apiDeleteSubjectImage, apiCreateSubject, apiUpdateSubject, apiDeleteSubject, apiGenerateSubjectImage, apiGetSubjects, apiBatchGenerateStream, apiGetSubjectDetail, apiGetSubjectImages, apiDownloadSubjectImage } from '../api/subject';
+
+
 // 模型能力直接从后端 capabilities 获取
 import { useAvailableModels } from '../hooks/useAvailableModels';
 import ModelReadStatus from '../components/feedback/ModelReadStatus';
@@ -227,6 +230,7 @@ function getGeneratedSubjectImageId(result) {
     || result?.candidateImageId
     || result?.subject_image_id
     || result?.subjectImageId
+    || result?.id
     || nestedImage?.id
     || nestedImage?.image_id
     || nestedImage?.imageId
@@ -299,10 +303,12 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
     queueMicrotask(() => {
       if (!active) return;
     const first = imageModels.find(model => model.is_default) || imageModels[0];
-    if (first) setSelectedModel(first.value);
+    const restored = char?.gen_config?.model;
+    if (restored && imageModels.some(model => model.value === restored)) setSelectedModel(restored);
+    else if (first) setSelectedModel(first.value);
     });
     return () => { active = false; };
-  }, [modelsLoading, imageModels, char?.model, char?.default_image_model]);
+  }, [modelsLoading, imageModels, char?.model, char?.default_image_model, char?.gen_config?.model]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -446,10 +452,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
         setGeneratedImages((prev) => filterSubjectImagesByReferences(prev, nextRefImageIds));
       }
 
-      // 参考图状态已经可以立即渲染，候选资产在后台补充。
-      const subjectAssets = await apiGetSubjectAssets(projectId, char.id, {
-        category: tabLabel === '场景' ? 'scene' : tabLabel === '道具' ? 'prop' : 'character',
-      }).catch(() => []);
+      // v1 的候选已包含在详情快照，不再扫描个人资产并猜测主体归属。
+      const subjectAssets = [];
       if (cancelled || !isSaveCurrent()) return;
 
       // 检查是否有进行中/已完成的跨弹窗生成
@@ -539,7 +543,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       void (async () => {
         const [detail, subjectAssets] = await Promise.all([
           apiGetSubjectDetail(projectId, char.id, { fresh: true }),
-          apiGetSubjectAssets(projectId, char.id, { category: tabLabel === '场景' ? 'scene' : tabLabel === '道具' ? 'prop' : 'character' }),
+          Promise.resolve([]),
         ]);
         if (!active || request !== version || !isSaveCurrent()) return;
         const incoming = mergeSubjectImages({
@@ -701,6 +705,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
     showGlobalToast(msg, type);
   }, []);
   const [charName, setCharName] = useState(char?.name ?? '');
+  const [nameConflict, setNameConflict] = useState(null);
   const [charDesc, setCharDesc] = useState(char?.desc ?? '');
   useEffect(() => {
     draftRef.current = {
@@ -725,6 +730,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       try {
         await onCommit?.(draft, fields, isSaveCurrent);
         if (!isSaveCurrent()) return;
+        if (fields.has('name')) setNameConflict(current => current?.name === draft.name ? null : current);
         // 仅确认本次快照：请求期间的新输入仍需保存。
         fields.forEach((field) => {
           if (draftVersionsRef.current[field] === versions[field]) draftFieldsRef.current.delete(field);
@@ -732,6 +738,10 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
         draftDirtyRef.current = draftFieldsRef.current.size > 0;
       } catch (error) {
         if (!isSaveCurrent()) return;
+        if (error?.code === 'SUBJECT_NAME_CONFLICT' && fields.has('name')) {
+          setNameConflict({ name: draft.name });
+          return;
+        }
         console.error('[SubjectPage] 保存主体编辑内容失败:', error);
         showToast('主体修改尚未保存，请重试关闭面板或继续编辑', 'error');
       }
@@ -810,6 +820,32 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
     [getImageActionHandlers]
   );
 
+  const candidateDeleteRef = useRef(false);
+  const handleCandidateDelete = async (imageId) => {
+    if (candidateDeleteRef.current || !isSaveCurrent()) return false;
+    const image = generatedImages.find(item => String(item.id) === String(imageId));
+    if (!image || image.uploading || image.pending) return false;
+    candidateDeleteRef.current = true;
+    try {
+      const previousWrite = beginManualPrimary(projectId, char.id);
+      if (previousWrite) await previousWrite;
+      await apiDeleteSubjectImage(projectId, char.id, imageId);
+      if (!isSaveCurrent()) return false;
+      deletedAssetIdsRef.current.add(String(imageId));
+      setGeneratedImages(previous => previous.filter(item => String(item.id) !== String(imageId)));
+      if (image.settled) {
+        setPrimaryImageUrl(null); setPrimaryImageId(null);
+        onCoverChange?.(null, { persist: false });
+      }
+      setMediaDetailOpen(false);
+      showToast('候选图片已删除', 'success');
+      return true;
+    } catch (error) {
+      if (isSaveCurrent()) showToast(error.message || '删除候选图片失败，请刷新后重试', 'error');
+      return false;
+    } finally { candidateDeleteRef.current = false; }
+  };
+
   if (!char) return null;
 
   return (
@@ -856,7 +892,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
           referencePersistenceRef={referencePersistenceRef}
           maxRefImages={maxRefImages}
           genMode={genMode}
-          onNameChange={(event) => { const value = event.target.value; setCharName(value); updateDraftField('name', value); }}
+          nameError={nameConflict?.name === charName ? `新建${tabLabel}名称不能与现存${tabLabel}名称重复` : null}
+          onNameChange={(event) => { const value = event.target.value; setNameConflict(null); setCharName(value); updateDraftField('name', value); }}
           onDescriptionChange={(event) => { const value = event.target.value; setCharDesc(value); updateDraftField('description', value); }}
           onPromptChange={(event) => { const value = event.target.value; setPromptText(value); updateDraftField('prompt', value); }}
           onNameBlur={scheduleDraftSave}
@@ -888,6 +925,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
           onCloseDetail={() => setMediaDetailOpen(false)}
           onUpload={handleImageUpload}
           onDownload={handleImageDownload}
+          onDeleteImage={handleCandidateDelete}
           onSettledChange={handleSettledChange}
         />
         </div>
@@ -932,7 +970,9 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
               return;
             }
 
+            await flushDraftSave();
             if (!isSaveCurrent()) return;
+            if (draftDirtyRef.current) { showToast('主体修改尚未保存，请先完成保存后生成', 'error'); return; }
             if (!ownerId) { showToast('登录信息尚未就绪，请稍后重试', 'error'); return; }
             try {
               assertPendingTaskStorageReady(projectId, ownerId);
@@ -1055,6 +1095,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
               // 迟到编号仍登记原账号和项目；页面/登录边界只决定是否回填与轮询。
               if (taskId && !rawUrl) {
                 acceptedTaskId = taskId;
+                const pending = pendingGenerations.get(char.id);
+                if (pending) pendingGenerations.set(char.id, { ...pending, taskId });
                 addPendingTask(projectId, { taskId, shotId: '', episodeId: '', type: 'subject-single', subjectId: char.id, tab, placeholderId: placeholder, primaryVersion, ownerId });
               }
               if (!isGenerationPageCurrent() || !getToken() || saveSession !== getAuthSessionGeneration()) return;
@@ -1079,7 +1121,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
                       if (!isGenerationPageCurrent() || !getToken() || saveSession !== getAuthSessionGeneration()) return;
                       if (Date.now() - startedAt > PENDING_GEN_STALE_MS) { pause(); return; }
                       try {
-                      const t = await apiGetTask(taskId);
+                      const t = await readSubjectGenerationTask(projectId, taskId);
                       if (!isGenerationPageCurrent() || !getToken() || saveSession !== getAuthSessionGeneration()) return;
                       // 找到当前主体对应的结果
                       const item = getSubjectTaskResult(t, char.id);
@@ -1110,7 +1152,12 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
                         return;
                       }
                       failures = 0;
-                      } catch {
+                      } catch (error) {
+                        if (error.taskTerminal) {
+                          handleGenError(error);
+                          removePendingTask(projectId, taskId, ownerId);
+                          return;
+                        }
                         if (!isGenerationPageCurrent() || !getToken() || saveSession !== getAuthSessionGeneration()) return;
                         failures += 1;
                         if (failures >= 3) { pause(); return; }
@@ -1222,6 +1269,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
 
   const refreshCertificationBindings = useCallback(async (refreshPending = false) => {
     if (!projectId) return { available: false, hasPending: false };
+    const session = getAuthSessionGeneration();
+    const scope = batchScopeRef.current;
+    const current = () => scope === batchScopeRef.current && session === getAuthSessionGeneration();
     try {
       let payload = await apiListLiveMaterialSubjectBindings(projectId);
       let certificationMap = buildSubjectCertificationMap(payload);
@@ -1241,6 +1291,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
             .filter((certification) => certification?.status === 'pending');
         }
       }
+      if (!current()) return { available: false, hasPending: false };
       setCertificationBySubject(certificationMap);
       return { available: true, hasPending: pendingCertifications.length > 0 };
     } catch (error) {
@@ -1262,7 +1313,10 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
 
   const loadCertificationGroups = useCallback(async () => {
     try {
+      const session = getAuthSessionGeneration();
+      const scope = batchScopeRef.current;
       const payload = await apiListLiveMaterialGroups();
+      if (scope !== batchScopeRef.current || session !== getAuthSessionGeneration()) return;
       const groups = Array.isArray(payload) ? payload : (payload?.list ?? payload?.items ?? payload?.data ?? []);
       setCertificationGroups(groups.filter((group) => String(group?.group_type ?? group?.groupType ?? '').toUpperCase() !== 'AIGC'));
     } catch (error) {
@@ -1295,6 +1349,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
 
   const handleCertificationGroupSelect = useCallback(async (subject, group) => {
     if (!projectId || !subject?.id || !group?.id) return;
+    const session = getAuthSessionGeneration();
+    const scope = batchScopeRef.current;
+    const current = () => scope === batchScopeRef.current && session === getAuthSessionGeneration();
     const primaryAssetId = subject.primary_asset_id ?? subject.primaryAssetId;
     const pendingCertification = {
       status: 'pending',
@@ -1313,18 +1370,21 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
       }));
     try {
       await apiBindSubjectFinalAsset(group.id, { project_id: projectId, subject_id: subject.id });
+      if (!current()) return;
       const { hasPending } = await refreshCertificationBindings();
       if (hasPending) startCertificationPolling();
     } catch (error) {
+      if (!current()) return;
       setCertificationBySubject((previous) => ({
         ...previous,
         [subject.id]: {
           ...pendingCertification,
-          status: 'failed',
-          records: [{ ...pendingCertification, status: 'failed' }, ...(previous[subject.id]?.records ?? []).slice(1)],
+          status: error.certificationPending ? 'pending' : 'failed',
+          records: [{ ...pendingCertification, status: error.certificationPending ? 'pending' : 'failed' }, ...(previous[subject.id]?.records ?? []).slice(1)],
         },
       }));
-      showGlobalToast(error?.message || '真人认证提交失败，请重试', 'error');
+      if (error.certificationPending) startCertificationPolling();
+      else showGlobalToast(error?.message || '真人认证提交失败，请重试', 'error');
     }
   }, [projectId, refreshCertificationBindings, startCertificationPolling]);
 
@@ -1336,8 +1396,20 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
     catch (error) { showGlobalToast(error.message, 'error'); return; }
     const batchTasks = pending.filter(t => t.type === 'batch-subject' && t.taskId
       && ['char', 'scene', 'prop'].includes(t.tab) && belongsToSubjectOwner(t, projectId, ownerId));
-    if (batchTasks.length === 0) return;
     let cancelled = false;
+    if (batchTasks.length === 0) {
+      const session = getAuthSessionGeneration();
+      void recoverSubjectBatchSubmission(projectId).then(async recovered => {
+        if (!recovered || cancelled || session !== getAuthSessionGeneration()) return;
+        const ids = recovered.input.subject_ids || [];
+        addPendingTask(projectId, { taskId: recovered.accepted.id, episodeId: '', shotId: '', type: 'batch-subject',
+          subjectIds: ids, expectedSubjectIds: ids, ownerId,
+          tab: recovered.input.subjectTab || 'char' });
+        await onRefreshSubjects?.(projectId, session);
+        if (!cancelled) showGlobalToast('原批量任务已找回，请重新进入主体页继续查看进度', 'info');
+      }).catch(error => { if (!cancelled && session === getAuthSessionGeneration()) showGlobalToast(error.message, 'error'); });
+      return () => { cancelled = true; };
+    }
     const session = getAuthSessionGeneration();
     const isCurrent = () => !cancelled && !!getToken() && session === getAuthSessionGeneration();
     const active = new Map(batchTasks.map(task => [task.taskId, task]));
@@ -1363,7 +1435,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
           if (Date.now() - startedAt >= PENDING_GEN_STALE_MS) throw new Error('等待生成结果超时');
           let t;
           try {
-            t = await apiGetTask(task.taskId);
+            t = await readSubjectGenerationTask(projectId, task.taskId, { batch: true });
             failures = 0;
           } catch (error) {
             if (!isCurrent()) return;
@@ -1380,6 +1452,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
               const { rawUrl: imgUrl } = extractSubjectImageResult(item);
               const errMsg = getSubjectGenerationErrorMessage(item, '');
               if (imgUrl) {
+                if (task.primaryVersions?.[sid] != null) await saveAutomaticPrimary(projectId, sid, task.primaryVersions[sid],
+                  () => apiUpdateSubject(projectId, sid, { image_url: imgUrl, candidate_id: item.id }));
+                if (!isCurrent()) return;
                 processedIds.add(sid);
                 const fullUrl = normalizeImageUrl(imgUrl);
                 targetSetter(prev => !isCurrent() ? prev : prev.map(s => s.id === sid
@@ -1392,6 +1467,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
               }
             }
           }
+          if (t.state === 'unknown') throw new Error('批量结果尚未确认，保留原任务');
           if (isSubjectTaskTerminal(t)) {
             if (expectedIds.every(id => processedIds.has(id))) {
               removePendingTask(projectId, task.taskId, ownerId);
@@ -1400,8 +1476,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
             if (++incompleteReads >= 5) {
               // 服务端已经明确进入终态时，缺失的逐项结果不再视为仍在执行。
               // 清理历史恢复记录，避免用户每次进入主体页都收到同一条任务状态误报。
-              removePendingTask(projectId, task.taskId, ownerId);
-              break;
+              throw new Error('批量任务逐项结果仍不完整，已保留原任务供后续核对');
             }
           }
           await sleep(3000);
@@ -1467,7 +1542,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
             };
             if (Date.now() - startedAt > PENDING_GEN_STALE_MS) { pause(); return; }
             try {
-              const t = await apiGetTask(task.taskId);
+              const t = await readSubjectGenerationTask(projectId, task.taskId);
               if (!isCurrent()) return;
               // 查找当前主体对应的结果
               const item = getSubjectTaskResult(t, task.subjectId);
@@ -1477,6 +1552,13 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
                 if (imgUrl) {
                   processedIds.add(task.taskId);
                   const fullUrl = normalizeImageUrl(imgUrl);
+                  if (canApplyAutomaticPrimary(projectId, task.subjectId, task.primaryVersion)) {
+                    const detail = await apiGetSubjectDetail(projectId, task.subjectId);
+                    if (!isCurrent()) return;
+                    if (!detail.primary_image) await saveAutomaticPrimary(projectId, task.subjectId, task.primaryVersion,
+                      () => apiUpdateSubject(projectId, task.subjectId, { image_url: imgUrl, candidate_id: item.id }));
+                  }
+                  if (!isCurrent()) return;
                   const targetSetter = getPendingGenTabSetter(task.tab, { setChars, setScenes, setProps });
                   targetSetter(prev => !isCurrent() ? prev : prev.map(s => s.id === task.subjectId && !s.imageUrl && canApplyAutomaticPrimary(projectId, task.subjectId, task.primaryVersion) ? { ...s, imageUrl: fullUrl } : s));
                   setBatchLoadingSubjects(prev => { if (!isCurrent()) return prev; const n = { ...prev }; delete n[task.subjectId]; return n; });
@@ -1525,6 +1607,14 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
             } catch (err) {
               if (!isCurrent()) return;
               console.error('[SubjectPage] 恢复单主体任务失败:', task.subjectId, err);
+              if (err.taskTerminal) {
+                processedIds.add(task.taskId);
+                setBatchLoadingSubjects(prev => { if (!isCurrent()) return prev; const next = { ...prev }; delete next[task.subjectId]; return next; });
+                pendingGenerations.delete(task.subjectId);
+                removePendingTask(projectId, task.taskId, ownerId);
+                showGlobalToast(err.message, 'error');
+                return;
+              }
               const count = (failures.get(task.taskId) || 0) + 1;
               failures.set(task.taskId, count);
               if (count >= 3) pause();
@@ -1601,11 +1691,14 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
           }
 
           try {
+            const recoveredTask = !info.taskId ? await recoverSubjectSubmission(projectId, subjectId) : null;
+            if (!isCurrent()) return;
+            const exactTaskId = info.taskId || recoveredTask?.id;
             const detailRes = await apiGetSubjectDetail(projectId, subjectId);
             if (!isCurrent() || pendingGenerations.get(subjectId) !== info) return;
             failures.delete(subjectId);
 
-            const recoveredImage = findPendingSubjectImage(detailRes, info);
+            const recoveredImage = findPendingSubjectImage(detailRes, { ...info, taskId: exactTaskId });
             if (!recoveredImage) return;
 
             const { rawUrl, imageId } = extractSubjectImageResult(recoveredImage);
@@ -1707,7 +1800,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
     // only_undrafted=true 时，只有没有定稿图（primary_image_url 为空）的主体才会被后端处理
     const loadingMap = {};
     (currentSubjects || []).forEach(s => {
-      const isUndrafted = !s.primary_image_url;
+      const isUndrafted = !(s.primary_image_url || s.imageUrl);
       if (!params.only_undrafted || isUndrafted) {
         loadingMap[s.id] = true;
       }
@@ -1748,8 +1841,11 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
             console.warn('[SubjectPage] 批量任务恢复记录保存失败，继续当前生成:', error);
           }
         },
-        onSubjectImage: (subjectId, imageUrl, result) => {
+        onSubjectImage: async (subjectId, imageUrl, result) => {
           if (!isCurrent() || !allowedIds.has(subjectId) || processedIds.has(subjectId)) return;
+          await saveAutomaticPrimary(projectId, subjectId, primaryVersions[subjectId],
+            () => apiUpdateSubject(projectId, subjectId, { image_url: imageUrl, candidate_id: result.id }));
+          if (!isCurrent()) return;
           processedIds.add(subjectId);
           successCount++;
           const fullUrl = normalizeImageUrl(imageUrl);
@@ -1800,19 +1896,19 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
           if (isCurrent()) completed = true;
         },
       };
-      await apiBatchGenerateStream(projectId, { model: params.model, ratio: params.ratio, resolution: params.resolution, generation_mode: params.mode, only_undrafted: params.only_undrafted, subject_ids: subjectIds }, callbacks);
+      await apiBatchGenerateStream(projectId, { model: params.model, ratio: params.ratio, resolution: params.resolution, generation_mode: params.mode, subjectTab: captureTab, only_undrafted: params.only_undrafted, subject_ids: subjectIds }, callbacks);
       if (!isCurrent()) return;
       // 完成通知不等于逐项结果完整；只按原任务补读，不重新提交生成。
       for (let attempt = 0; completed && !hasAllResults() && batchTaskId && attempt < 5; attempt++) {
         if (attempt > 0) await sleep(3000);
         if (!isCurrent()) return;
-        const task = await apiGetTask(batchTaskId);
+        const task = await readSubjectGenerationTask(projectId, batchTaskId, { batch: true });
         if (!isCurrent()) return;
         for (const item of getSubjectTaskResults(task)) {
           const sid = item.subject_id || item.id;
           const { rawUrl } = extractSubjectImageResult(item);
           const error = getSubjectGenerationErrorMessage(item, '');
-          if (rawUrl) callbacks.onSubjectImage(sid, rawUrl, item);
+          if (rawUrl) await callbacks.onSubjectImage(sid, rawUrl, item);
           else if (error) callbacks.onSubjectError(sid, error);
         }
       }
@@ -2200,33 +2296,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
           : props.some((subject) => String(subject.id) === String(subjectId))
             ? 'prop'
             : undefined;
-      // 参考图只是 B 对图片的引用，不属于 B 的候选图资产。
-      // 先读取参考图快照并传给资产清理函数排除，避免删除 B 时误删被 A 使用的原图。
-      const subjectDetail = await apiGetSubjectDetail(projectId, subjectId).catch(() => null);
-      if (!subjectDetail) {
-        throw new Error('无法读取主体详情，已中止删除，避免误删参考图资产');
-      }
-      const referenceImages = getSubjectReferenceImagesFromResponse(subjectDetail);
-      const { ids: referenceAssetIds, urls: referenceAssetUrls } = getSubjectReferenceImageIdentities(referenceImages);
-      if (referenceAssetIds.length > 0 || referenceAssetUrls.length > 0) {
-        // 参考图是可复用资产，删除主体前只解除 B 的引用关系，不删除资产本体。
-        // 解绑失败时直接中止后续删除，避免主体删除接口级联误删参考图。
-        await apiBindSubjectReferenceImages(projectId, subjectId, {
-          asset_ids: [],
-          primary_asset_id: null,
-        });
-      }
-      const deletedAssetResult = await apiDeleteSubjectAssets(projectId, subjectId, {
-        excludedAssetIds: referenceAssetIds,
-        excludedAssetUrls: referenceAssetUrls,
-        subjectType,
-      });
-      // 主体与项目资产属于同一条数据链：清理候选资产后再删除主体记录。
+      // 删除主体由后端事务性解除候选和参考持有，不删除源资产或个人历史。
       await apiDeleteSubject(projectId, subjectId);
-      const assetIds = [
-        ...(deletedAssetResult?.ownedIds || []),
-        ...(deletedAssetResult?.creationIds || []),
-      ];
+      const assetIds = [];
       const deletionDetail = { projectId, subjectId, subjectType, assetIds };
       window.dispatchEvent(new CustomEvent('subject:deleted', { detail: deletionDetail }));
       // Home 负责跨页面共享主体列表，沿用现有事件让它重新拉取对应分类。

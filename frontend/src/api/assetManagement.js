@@ -1,4 +1,5 @@
-import { authFetch, refreshAccessToken, getAuthSessionGeneration, getAuthSessionUserId } from './request.js';
+import { authFetch, getAuthRequestSignal, getAuthSessionGeneration, getAuthSessionUserId } from './request.js';
+import { personalAssets, writePersonal } from './PersonalAssetsV1.js';
 import { apiResolveMediaDownload } from './MediaAssets.js';
 import { throwResponseError } from './error';
 import { createAssetWriteJournal } from '../utils/assetWriteJournal.js';
@@ -18,7 +19,8 @@ function xhrUpload(url, { method, headers, file, signal, onProgress }) {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
     xhr.open(method, url);
-    xhr.withCredentials = true;
+    xhr.withCredentials = false;
+    signal?.throwIfAborted();
     Object.entries(headers || {}).forEach(([name, value]) => xhr.setRequestHeader(name, value));
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.({ loaded: event.loaded, total: event.total, percent: Math.round((event.loaded / event.total) * 100) });
@@ -60,16 +62,8 @@ async function realRequest(path, { method = 'GET', body, signal, headers } = {})
   return response.json();
 }
 
-async function realUploadContent({ uploadId, uploadUrl, method = 'PUT', headers = {}, file, signal, onProgress }) {
-  const generation = getAuthSessionGeneration();
-  const target = uploadUrl || apiUrl(`/personal-library/uploads/${encodeURIComponent(uploadId)}/content`);
-  try {
-    return await xhrUpload(target, { method, headers, file, signal, onProgress });
-  } catch (error) {
-    if (uploadUrl || error.status !== 401 || signal?.aborted || !(await refreshAccessToken())) throw error;
-    if (generation !== getAuthSessionGeneration() || signal?.aborted) throw new DOMException('上传所属页面或账号已失效', 'AbortError');
-    return xhrUpload(target, { method, headers, file, signal, onProgress });
-  }
+async function realUploadContent({ uploadUrl, headers, file, signal, onProgress }) {
+  return xhrUpload(uploadUrl, { method: 'PUT', headers, file, signal: getAuthRequestSignal(signal), onProgress });
 }
 
 /**
@@ -82,7 +76,8 @@ export function createAssetManagementApi({
   writeStorage = () => { try { return sessionStorage; } catch { return undefined; } },
 } = {}) {
   const journals = new Map();
-  const protectedPaths = new Set(['/personal-library/saves', '/personal-library/copies', '/personal-library/moves', '/personal-library/folders', '/canvas-project-imports']);
+  const protectedPaths = new Set(['/canvas-project-imports', '/v1/asset-history/deletions',
+    ...['saves', 'copies', 'moves', 'deletions'].map(action => '/v1/personal-library/' + action)]);
   const write = (path, body, options = {}) => {
     if (!options.idempotencyKey && protectedPaths.has(path) && (!options.method || options.method === 'POST')) {
       // Session generation prevents a late operation from being resumed under a new login.
@@ -97,6 +92,7 @@ export function createAssetManagementApi({
       return journals.get(scope)(path, body, (frozenBody, key) => write(path, frozenBody, { ...options, idempotencyKey: key }), readOperation, { signal: options.signal });
     }
     const idempotencyKey = options.idempotencyKey || operationKey();
+    if (path.startsWith('/v1/')) return writePersonal(requestImpl, path, body, idempotencyKey, options.signal);
     return requestImpl(path, {
       ...options,
       method: options.method || 'POST',
@@ -106,25 +102,7 @@ export function createAssetManagementApi({
   };
 
   return {
-    history: {
-      list: ({ type = 'all', cursor, limit = 50, signal } = {}) => requestImpl(`/asset-history${queryString({ type: type === 'all' ? undefined : type, cursor, limit })}`, { signal }),
-      remove: (historyIds, options) => write('/asset-history/deletions', { items: historyIds.map((id) => ({ resource_type: 'generation_history', resource_id: id })) }, options),
-    },
-    library: {
-      nodes: ({ folderId, cursor, limit = 50, signal } = {}) => requestImpl(`/personal-library/nodes${queryString({ folder_id: folderId, cursor, limit })}`, { signal }),
-      folder: (id, { signal } = {}) => requestImpl(`/personal-library/folders/${encodeURIComponent(id)}`, { signal }),
-      search: ({ q, cursor, limit = 50, signal } = {}) => requestImpl(`/personal-library/search${queryString({ q, cursor, limit })}`, { signal }),
-      save: (items, targetFolderId = null, options) => write('/personal-library/saves', { items, target_folder_id: targetFolderId }, options),
-      createFolder: ({ name, parentId = null }, options) => write('/personal-library/folders', { name, parent_id: parentId }, options),
-      renameFolder: ({ id, name, version }, options = {}) => write(`/personal-library/folders/${encodeURIComponent(id)}`, { name, version }, { ...options, method: 'PATCH', headers: version ? { 'If-Match': String(version), ...options.headers } : options.headers }),
-      renameItem: ({ id, name, version }, options = {}) => write(`/personal-library/items/${encodeURIComponent(id)}`, { name, version }, { ...options, method: 'PATCH', headers: version ? { 'If-Match': String(version), ...options.headers } : options.headers }),
-      move: (items, targetFolderId, options) => write('/personal-library/moves', { items, target_folder_id: targetFolderId }, options),
-      copy: (items, targetFolderId, options) => write('/personal-library/copies', { items, target_folder_id: targetFolderId }, options),
-      remove: (items, options) => write('/personal-library/deletions', { items }, options),
-      initializeUploads: (files, options) => write('/personal-library/uploads', { items: files }, options),
-      cancelUpload: (uploadId, options = {}) => requestImpl(`/personal-library/uploads/${encodeURIComponent(uploadId)}`, { ...options, method: 'DELETE' }),
-      uploadContent: uploadContentImpl,
-    },
+    ...personalAssets(requestImpl, queryString, write, uploadContentImpl, getAuthRequestSignal),
     recycle: {
       list: ({ type, cursor, limit = 50, signal } = {}) => requestImpl(`/recycle-bin${queryString({ type, cursor, limit })}`, { signal }),
       restore: (ids, options) => write('/recycle-bin/restores', { items: ids.map((id) => ({ recycle_id: id })) }, options),

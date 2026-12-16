@@ -1,3 +1,6 @@
+import { submitCompositionRender } from './CompositionRenderV1';
+import { readCompositionV1 } from './CompositionV1';
+import { listCompositionV1, createCompositionV1, updateCompositionV1, deleteCompositionV1, copyCompositionV1 } from './CompositionV1';
 const BASE = import.meta.env.VITE_API_BASE_URL || '';
 
 import { authFetch } from './request.js';
@@ -67,75 +70,13 @@ export function buildCompositionBody({ name, timeline, resolution, aspectRatio, 
   return body;
 }
 
-export async function apiGetCompositions(projectId, episodeId) {
-  const normalizedProjectId = assertId(projectId, '项目 ID ');
-  const query = episodeId != null ? '?' + new URLSearchParams({ episode_id: assertId(episodeId, '分集 ID ') }) : '';
-  const res = await authFetch(`${BASE}/api/projects/${normalizedProjectId}/compositions${query}`, {
-    headers: { 'Content-Type': 'application/json' },
-  });
-  await ensureOk(res, `加载成片工程列表失败（${res.status}）`);
-  const data = await res.json();
-  const list = Array.isArray(data) ? data : (Array.isArray(data?.list) ? data.list : []);
-  return list.map(normalizeComposition).filter((item) => item && (episodeId == null || String(item.episodeId) === String(episodeId)));
-}
+export async function apiGetCompositions(projectId, episodeId) { return listCompositionV1(projectId, episodeId); }
+export async function apiCreateComposition(projectId, opts = {}) { const result = await createCompositionV1(projectId, opts); invalidateCompositionDependents(projectId); return result; }
+export async function apiUpdateComposition(projectId, compId, opts = {}) { const result = await updateCompositionV1(projectId, compId, opts); invalidateCompositionDependents(projectId); return result; }
+export async function apiCopyComposition(projectId, compId, name) { return copyCompositionV1(projectId, compId, name); }
+export async function apiRenderComposition(projectId,compId) { const draft=await readCompositionV1(projectId,compId); const result=await submitCompositionRender(projectId,compId,draft.revision); return {...result,taskId:result.id}; }
 
-export async function apiCreateComposition(projectId, opts = {}) {
-  const normalizedProjectId = assertId(projectId, '项目 ID ');
-  assertId(opts.episodeId, '分集 ID ');
-  const res = await authFetch(`${BASE}/api/projects/${normalizedProjectId}/compositions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(buildCompositionBody(opts)),
-  });
-  await ensureOk(res, `创建成片工程失败（${res.status}）`);
-  const data = await res.json();
-  invalidateCompositionDependents(normalizedProjectId);
-  const draft = normalizeComposition(data || {});
-  if (String(draft.episodeId) !== String(opts.episodeId)) {
-    throw createDisplayError('后端未正确返回草稿分集归属，请联系后端确认 episode_id 支持后再重试');
-  }
-  return draft;
-}
-
-export async function apiUpdateComposition(projectId, compId, opts = {}) {
-  const normalizedProjectId = assertId(projectId, '项目 ID ');
-  const normalizedCompId = assertId(compId, '成片工程 ID ');
-  const res = await authFetch(`${BASE}/api/projects/${normalizedProjectId}/compositions/${normalizedCompId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(buildCompositionBody(opts)),
-  });
-  await ensureOk(res, `更新成片工程失败（${res.status}）`);
-  const data = await res.json();
-  invalidateCompositionDependents(normalizedProjectId);
-  return normalizeComposition(data || {});
-}
-
-export async function apiRenderComposition(projectId, compId) {
-  const normalizedProjectId = assertId(projectId, '项目 ID ');
-  const normalizedCompId = assertId(compId, '成片工程 ID ');
-  const res = await authFetch(`${BASE}/api/projects/${normalizedProjectId}/compositions/${normalizedCompId}/render`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  await ensureOk(res, `发起成片导出任务失败（${res.status}）`);
-  const data = await res.json();
-  return normalizeComposition(data || {});
-}
-
-export async function apiDeleteComposition(projectId, compId) {
-  const normalizedProjectId = assertId(projectId, '项目 ID ');
-  const normalizedCompId = assertId(compId, '成片工程 ID ');
-  const res = await authFetch(`${BASE}/api/projects/${normalizedProjectId}/compositions/${normalizedCompId}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-  });
-  await ensureOk(res, `删除成片工程失败（${res.status}）`);
-  const data = await res.json();
-  invalidateCompositionDependents(normalizedProjectId);
-  return data || { message: '已删除' };
-}
-
+export async function apiDeleteComposition(projectId, compId) { const result = await deleteCompositionV1(projectId, compId); invalidateCompositionDependents(projectId); return result; }
 /**
  * 导出剪映（JianyingPro）工程包 ZIP。
  *

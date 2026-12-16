@@ -26,6 +26,7 @@ import WorkspaceHeader from '../components/compositionEditor/WorkspaceHeader';
 import ResizableWorkspace from '../components/compositionEditor/ResizableWorkspace';
 import { Button } from '../components/ui';
 import ConfirmDialog from '../components/ConfirmDialog';
+import useCompositionRenderRecovery from '../hooks/useCompositionRenderRecovery';
 
 const FONT = "'AlibabaPuHuiTi 2_55 Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
@@ -89,6 +90,8 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
   const exportState = useCompositionEditorStore((s) => s.exportState);
   const exportModalOpen = useCompositionEditorStore((s) => s.exportModalOpen);
   const storeAlbum = useCompositionEditorStore((s) => s.album);
+  const loadedCompositionId = useCompositionEditorStore(s=>s.compositionId);
+  useCompositionRenderRecovery(projectId, initialized ? loadedCompositionId : null);
   const [pendingRemoval, setPendingRemoval] = useState(null);
   const removeAsset = (asset) => {
     useCompositionEditorStore.getState().removeAsset(asset.id);
@@ -106,7 +109,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
     if (!projectId) return;
     setAlbum({ assets: [], finalized: [], loading: true, error: null });
     try {
-      const finalized = await getFinalizedStoryboardMedia(projectId);
+      const finalized = await getFinalizedStoryboardMedia(projectId, draftEpisodeId);
       const { assets, unavailable } = await resolveFinalizedStoryboardAssets(projectId, finalized);
       const list = [...new Map(assets.map((asset) => [String(asset.id), toEditorAsset(asset)])).values()];
       if (!isCancelled()) setAlbum({ assets: list, finalized, loading: false, error: null, warning: unavailable ? `${unavailable} 个定稿素材缺少可用资产关联或媒体地址，暂不可添加；其他素材可正常使用。` : null });
@@ -115,7 +118,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
       if (!isCancelled()) setAlbum((prev) => ({ ...prev, loading: false, error: getErrorMessage(err, '素材库加载失败') }));
       return [];
     }
-  }, [projectId]);
+  }, [projectId, draftEpisodeId]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -129,7 +132,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
         if (compId && !composition) throw new Error('草稿加载失败或已被删除，请返回列表重试');
         if (!composition?.episodeId && !draftEpisodeId) throw new Error('草稿缺少分集归属，请返回分集列表新建');
         const libraryIds = composition?.libraryAssetIds || [];
-        const missingAssets = await getMissingCompositionAssets(composition?.timeline, assets, libraryIds);
+        const missingAssets = await getMissingCompositionAssets(composition?.timeline, assets, libraryIds, projectId);
         if (cancelled) return;
         const restoredAssets = missingAssets.map(toEditorAsset);
         const byId = new Map([...assets, ...restoredAssets].map((asset) => [String(asset.id), asset]));

@@ -1,3 +1,4 @@
+import { getAuthSessionGeneration } from '../../api/request';
 /**
  * @file MainRefCol.jsx
  * @structure-index
@@ -24,7 +25,7 @@
  * 当前定义定位：IconPlus L36；StoryboardAddSlotButton L44；AddSlotDropdown L79；MainRefCol L154；MainRefColWrapper L320。
  */
 import StoryboardMediaPreview from './StoryboardMediaPreview';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AssetPickerModal from '../AssetPickerModal';
 import NarrationAddButton from './NarrationAddButton';
@@ -151,25 +152,44 @@ function AddSlotDropdown({ anchor, onUpload, onAssetPicker, onClose }) {
   );
 }
 
-function MainRefCol({ shot, onChange, projectId, onUploadFile, onAssetConfirm }) {
+function ReferenceThumbnail({ image, onResolvePreview }) {
+  const latest = useRef(image);
+  useEffect(() => { latest.current = image; }, [image]);
+  const resolveSource = useCallback((url, options) => onResolvePreview ? onResolvePreview(latest.current, options) : url, [onResolvePreview]);
+  return <StoryboardMediaPreview media={image} resolveSrc={resolveSource} recoverOnce />;
+}
+
+function MainRefCol({ shot, onChange, projectId, onUploadFile, onAssetConfirm, onResolvePreview }) {
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownAnchor, setDropdownAnchor] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
+  const [previewVisible, setPreviewVisible] = useState(false);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const hoverTimerRef = useRef(null);
-  const hoverBoundary = useHoverPreviewBoundary(() => setPreviewImage(null));
+  const hoverBoundary = useHoverPreviewBoundary(() => setPreviewVisible(false));
   useEffect(() => () => clearTimeout(hoverTimerRef.current), []);
   const addButtonRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  const previewIdentity = useRef(null);
+  const previewResolver = useRef(onResolvePreview);
+  useEffect(() => { previewResolver.current = onResolvePreview; }, [onResolvePreview]);
+  const resolvePreview = useCallback((url, options) => (
+    previewResolver.current ? previewResolver.current(previewIdentity.current, options) : url
+  ), []);
 
   function handleImageMouseEnter(event, image) {
     hoverBoundary.enter();
     clearTimeout(hoverTimerRef.current);
     setMousePosition({ x: event.clientX, y: event.clientY });
     hoverTimerRef.current = setTimeout(() => {
-      if (image?.url) setPreviewImage(image.url);
+      if (image?.url) {
+        previewIdentity.current = image;
+        setPreviewImage(previous => previous?.url === image.url && previous?.id === image.id && previous?.assetId === image.assetId ? previous : image);
+        setPreviewVisible(true);
+      }
     }, 500);
   }
 
@@ -286,7 +306,7 @@ function MainRefCol({ shot, onChange, projectId, onUploadFile, onAssetConfirm })
             }}
           >
             {image.url ? (
-              <StoryboardMediaPreview media={image} />
+              <ReferenceThumbnail image={image} onResolvePreview={onResolvePreview} />
             ) : (
               <div style={{ width: '100%', height: '100%', backgroundColor: image.bgColor ?? '#252525', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.50)', fontFamily: FONT }}>{(image.name ?? '?')[0]}</span>
@@ -310,22 +330,24 @@ function MainRefCol({ shot, onChange, projectId, onUploadFile, onAssetConfirm })
       </div>
 
       {previewImage && createPortal(
-        <MediaHoverPreview onPinnedChange={hoverBoundary.pin} onDismiss={hoverBoundary.dismiss} url={previewImage} isVideo={false} mouseX={mousePosition.x} mouseY={mousePosition.y} />,
+        <MediaHoverPreview visible={previewVisible} onPinnedChange={hoverBoundary.pin} onDismiss={hoverBoundary.dismiss} url={previewImage.url} resolveSrc={resolvePreview} isVideo={false} mouseX={mousePosition.x} mouseY={mousePosition.y} />,
         document.body,
       )}
     </div>
   );
 }
 
-export default function MainRefColWrapper({ shot, onChange, projectId, onUploadFile, onAssetConfirm }) {
+export default function MainRefColWrapper({ shot, onChange, projectId, onUploadFile, onAssetConfirm, onResolvePreview }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '165px', minWidth: '165px', boxSizing: 'border-box', padding: '12px', borderRight: '1px solid rgba(255,255,255,0.08)', alignItems: 'stretch', flexShrink: 0 }}>
       <MainRefCol
+        key={`${getAuthSessionGeneration()}:${projectId}:${shot?.id}`}
         shot={shot}
         onChange={onChange}
         projectId={projectId}
         onUploadFile={onUploadFile}
         onAssetConfirm={onAssetConfirm}
+        onResolvePreview={onResolvePreview}
       />
     </div>
   );

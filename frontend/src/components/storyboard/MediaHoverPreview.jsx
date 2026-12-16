@@ -9,7 +9,7 @@ export default function MediaHoverPreview(props) {
   return <PreviewSession key={`${props.isVideo}:${props.url}`} {...props} />;
 }
 
-function PreviewSession({ url, isVideo, mouseX, mouseY, onPinnedChange, onDismiss }) {
+function PreviewSession({ url, isVideo, mouseX, mouseY, onPinnedChange, onDismiss, resolveSrc, visible = true }) {
   const src = normalizeImageUrl(url);
   const root = useRef(null);
   const videoRef = useRef(null);
@@ -28,11 +28,11 @@ function PreviewSession({ url, isVideo, mouseX, mouseY, onPinnedChange, onDismis
   useEffect(() => { callbacks.current = { onPinnedChange, onDismiss }; });
   useEffect(() => {
     if (isVideo) return undefined;
-    const session = createImagePreviewLoad({ src, onChange: setImage });
+    const session = createImagePreviewLoad({ src, resolveSrc, onChange: setImage });
     loader.current = session;
     queueMicrotask(session.start);
     return () => session.dispose();
-  }, [isVideo, src]);
+  }, [isVideo, src, resolveSrc]);
   useEffect(() => {
     if (status === 'error') {
       locked.current = true;
@@ -75,7 +75,7 @@ function PreviewSession({ url, isVideo, mouseX, mouseY, onPinnedChange, onDismis
     inside.current = false;
     if (locked.current) callbacks.current.onDismiss?.();
   }} onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()}
-    style={{ position: 'fixed', ...position, zIndex: 99999, pointerEvents: pinned ? 'auto' : 'none', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.7)', border: '1px solid var(--color-stroke-normal)', backgroundColor: 'var(--color-surface-card)' }}>
+    style={{ display: visible ? undefined : 'none', position: 'fixed', ...position, zIndex: 99999, pointerEvents: pinned ? 'auto' : 'none', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.7)', border: '1px solid var(--color-stroke-normal)', backgroundColor: 'var(--color-surface-card)' }}>
     {isVideo ? <video ref={videoRef} src={src} muted loop playsInline preload="metadata" onLoadedMetadata={event => {
       const { videoWidth: w, videoHeight: h } = event.currentTarget;
       if (w && h) setSize({ w, h });

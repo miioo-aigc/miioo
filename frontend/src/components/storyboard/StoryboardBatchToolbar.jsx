@@ -48,9 +48,9 @@ function BatchVideoIcon() {
 function DownloadIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d="M8.003 11.3V2" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 7.333L8 11.333L12 7.333" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 14H12" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.003 11.3V2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 7.333L8 11.333L12 7.333" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 14H12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -92,7 +92,6 @@ export default function StoryboardBatchToolbar({
   downloadMode,
   selectedCount = 0,
   totalCount = 0,
-  generationDisabled = false,
   onOpenImageModal,
   onOpenVideoModal,
   onEnterDownloadMode,
@@ -135,19 +134,19 @@ export default function StoryboardBatchToolbar({
         <>
           {batchExpanded ? (
             <>
-              <Button variant="primary" size="large" icon={<BatchImageIcon />} loading={generationDisabled} disabled={generationDisabled} onClick={() => { closeBatchMenu(); onOpenImageModal?.(); }}>
+              <Button variant="primary" size="large" icon={<BatchImageIcon />} onClick={() => { closeBatchMenu(); onOpenImageModal?.(); }}>
                 批量生成分镜图
               </Button>
-              <Button variant="primary" size="large" icon={<BatchVideoIcon />} loading={generationDisabled} disabled={generationDisabled} onClick={() => { closeBatchMenu(); onOpenVideoModal?.(); }}>
+              <Button variant="primary" size="large" icon={<BatchVideoIcon />} onClick={() => { closeBatchMenu(); onOpenVideoModal?.(); }}>
                 批量生成分镜视频
               </Button>
             </>
           ) : (
-            <Button variant="secondary" size="large" icon={<BatchImageIcon />} loading={generationDisabled} disabled={generationDisabled} onClick={() => setBatchExpanded(true)}>
+            <Button variant="secondary" size="large" icon={<BatchImageIcon />} onClick={() => { setBatchExpanded(true); }}>
               批量生成
             </Button>
           )}
-          <Button variant="secondary" size="large" icon={<DownloadIcon />} disabled={generationDisabled} onClick={onEnterDownloadMode}>批量下载</Button>
+          <Button variant="secondary" size="large" icon={<DownloadIcon />} onClick={onEnterDownloadMode}>批量下载</Button>
           <StoryboardEditMenu {...editContext} icon={<EditIcon />} onStartEdit={onStartEdit} />
         </>
       )}

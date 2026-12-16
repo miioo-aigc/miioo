@@ -10,7 +10,7 @@ import './VideoFrame.css';
 import { resolveFrameOriginalUrl } from './FrameOriginalSource';
 import { showGlobalToast } from '../../stores/toastStore';
 
-export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsset, onClose, onSaved, persistToCreation = true, resultDestination = '' }) {
+export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsset, onClose, onSaved, persistToCreation = true, resultDestination = '', serverExport = false }) {
   const canvasRef = useRef(null);
   const [savingCandidate, setSavingCandidate] = useState(false);
   const destination = useRef(videoFrameDestination(resultDestination || ''));
@@ -29,6 +29,7 @@ export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsse
   const previewUrl = sourceAsset?.preview_video_url || sourceAsset?.previewVideoUrl || videoUrl;
   const originalUrl = resolveFrameOriginalUrl({ originalVideoUrl, videoUrl, sourceAsset });
   const state = useFrameSelection(previewUrl, canvasRef, {
+    serverExport,
     originalUrl,
     onExport: (_blob, _index, timestamp) => submission.submit({ mode: 'frame_extract', timestamp, resultHref: destination.current, persistToCreation, suppressSuccessToast: Boolean(onSaved) }),
   });

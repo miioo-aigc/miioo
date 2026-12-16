@@ -60,7 +60,7 @@ test('详情弹窗实际使用合并函数', async () => {
   assert.match(source, /return mergeStoryboardMediaItems\(candidates.length \? candidates : media \? \[media\] : \[\], edits.images\)/);
 });
 
-test('定稿置前，其余图片和视频统一按时间升序排列', () => {
+test('切换定稿不改变候选原始顺序', () => {
   const items = [
     { id: 'oct-image', media_type: 'image', created_at: '2026-10-12T09:00:00Z' },
     { id: 'aug-video', media_type: 'video', createdAt: '2026-08-03T09:00:00Z' },
@@ -68,23 +68,23 @@ test('定稿置前，其余图片和视频统一按时间升序排列', () => {
     { id: 'oct-earlier', created_at: '2026-10-12T08:00:00Z' },
   ];
   const original = [...items];
-  assert.deepEqual(merge(items).map((item) => item.id), ['final', 'aug-video', 'oct-earlier', 'oct-image']);
+  assert.deepEqual(merge(items).map((item) => item.id), ['oct-image', 'aug-video', 'final', 'oct-earlier']);
   assert.deepEqual(items, original);
 });
 
-test('本地新结果参与时间排序，去重后保留后端定稿状态', () => {
+test('本地新结果追加且去重后保留后端定稿状态', () => {
   const saved = { ...candidate, is_finalized: undefined, isFinalized: true, createdAt: '2026-10-13T09:00:00Z' };
   const newer = { id: 'new', created_at: '2026-10-13T08:00:00Z' };
   const older = { id: 'old', created_at: '2026-08-03T08:00:00Z' };
-  assert.deepEqual(merge([newer, saved], [edit, older]), [saved, older, newer]);
+  assert.deepEqual(merge([newer, saved], [edit, older]), [newer, saved, older]);
 });
 
-test('无效时间置前，同时间和无效时间分别保持原顺序', () => {
+test('时间字段不改变原始顺序', () => {
   const items = [
     { id: 'same-a', created_at: '2026-10-12T09:00:00Z' },
     { id: 'missing' },
     { id: 'same-b', created_at: '2026-10-12T17:00:00+08:00' },
     { id: 'invalid', created_at: 'invalid' },
   ];
-  assert.deepEqual(merge(items).map((item) => item.id), ['missing', 'invalid', 'same-a', 'same-b']);
+  assert.deepEqual(merge(items).map((item) => item.id), ['same-a', 'missing', 'same-b', 'invalid']);
 });

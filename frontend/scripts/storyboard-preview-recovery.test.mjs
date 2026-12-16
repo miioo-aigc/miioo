@@ -5,7 +5,7 @@ import { transformWithOxc } from 'vite';
 
 // 执行真实组件的渲染函数，检查换源身份与媒体路由；不代替浏览器网络验证。
 const source = (await readFile(new URL('../src/components/storyboard/StoryboardMediaPreview.jsx', import.meta.url), 'utf8'))
-  .replace(/^import .*;\n/gm, '').replace('export default function', 'function');
+  .replace(/^import .*;\n/gm, '').replace('export default function', 'function').split('export default memo')[0];
 const { code } = await transformWithOxc(source, 'Preview.jsx', { jsx: { runtime: 'classic', pragma: 'element' } });
 const element = (type, props, ...children) => typeof type === 'function' ? type(props) : ({ type, props, children });
 const preview = new Function('element', 'useState', 'AsyncImagePreview', 'RecoverableVideoPreview', 'normalizeImageUrl', 'storyboardMediaType', code + '\nreturn StoryboardMediaPreview;')(

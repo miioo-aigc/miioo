@@ -1,11 +1,15 @@
+import useCandidateGenerationDetail from '../../hooks/useCandidateGenerationDetail';
+import useCandidatePreviewSource from '../../hooks/useCandidatePreviewSource';
+import useStoryboardMediaEdit from '../../hooks/useStoryboardMediaEdit';
+import { VideoEditSubmissionContext } from '../video-edit/VideoEditSubmissionContext';
+import CandidateMediaPreview from './CandidateMediaPreview';
 import { SubjectMentionContent } from './SubjectMentionText';
 import { showDramaPrompt, writeDramaPrompt } from '../../utils/DramaSubjectMentions';
 import MediaVideoPlayerBar from '../ui/MediaVideoPlayerBar';
-import StoryboardMediaPreview from './StoryboardMediaPreview';
 import AsyncImagePreview from '../AsyncImagePreview';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { VideoEditContext } from '../video-edit/VideoEditContext';
 import VideoUpscaleModal from '../video-edit/VideoUpscaleModal';
 import VideoSubtitleModal from '../video-edit/VideoSubtitleModal';
@@ -498,20 +502,20 @@ function CloseButton({ onClick }) {
   );
 }
 
-function CandidateThumbnail({ media, active, onClick }) {
+function CandidateThumbnail({ projectId, media, active, onClick }) {
   const video = isVideoMedia(media);
   const thumb = mediaPreviewUrl(media);
   const Thumbnail = 'div';
   return (
     <Thumbnail role="button" tabIndex={0} onKeyDown={event => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); onClick(); } }} onClick={onClick} aria-label={`查看${video ? '视频' : '图片'}`} style={{ width: '100px', height: '76px', position: 'relative', flexShrink: 0, overflow: 'hidden', padding: 0, borderRadius: '6px', border: `1px solid ${active ? '#2DC3E1' : '#FFFFFF1F'}`, background: '#1D1E1E', cursor: 'pointer', boxShadow: active ? '0 0 0 1px #2DC3E166' : 'none' }}>
-      <StoryboardMediaPreview media={{ ...media, media_preview_url: thumb, url: video ? media.url || media.preview_video_url || media.previewVideoUrl : mediaImageUrl(media) }} />
+      <CandidateMediaPreview projectId={projectId} media={{ ...media, media_preview_url: thumb, url: video ? media.url || media.preview_video_url || media.previewVideoUrl : mediaImageUrl(media) }} />
       <span style={{ position: 'absolute', top: '4px', right: '4px', padding: '1px 4px', borderRadius: '2px', background: '#00000099', color: '#FFFFFFCC', font: `10px/14px ${FONT}` }}>{video ? '视频' : '图片'}</span>
       {media?.is_finalized && <span style={{ position: 'absolute', top: '4px', left: '4px', padding: '1px 4px', borderRadius: '2px', background: '#2DC3E1', color: '#090909', font: `10px/14px ${FONT}` }}>定稿</span>}
     </Thumbnail>
   );
 }
 
-export default function StoryboardMediaDetailModal({ projectId, subjectsById, shot, candidates = [], media, onClose, onDownload, onDelete, onSaveToAsset, onFrameSaved, visualMedia = true }) {
+export default function StoryboardMediaDetailModal({ projectId, subjectsById, shot, candidates = [], media, onClose, onDownload, onDelete, onSaveToAsset, onFrameSaved, onEditSaved, onFinalizeChange, visualMedia = true }) {
   const edits = useLocalImageEdits(`storyboard:${projectId || shot?.project_id}:${shot?.id}`);
   const [editMode, setEditMode] = useState(null);
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
@@ -525,11 +529,21 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
   const [trimOpen, setTrimOpen] = useState(false);
   const [frameOpen, setFrameOpen] = useState(false);
   const videoRef = useRef(null);
-  const activeMedia = items.find((item) => (item.id || item.url) === activeKey) || items[0] || media;
+  const selectedMedia = items.find((item) => (item.id || item.url) === activeKey) || items[0] || media;
+  const mediaEdit = useStoryboardMediaEdit({ projectId, shotId: shot?.id, candidate: selectedMedia, onResult: onEditSaved });
+  const historyMedia = useCandidateGenerationDetail(projectId, shot?.id, selectedMedia);
+  const preview = useCandidatePreviewSource(projectId, historyMedia);
+  const activeMedia = preview.media;
   const video = isVideoMedia(activeMedia);
   const activePoster = mediaPreviewUrl(activeMedia);
+  const videoEditing = trimOpen || frameOpen || subtitleOpen || upscaleOpen;
 
-  const playback = useMediaPlayback(videoRef, visualMedia && video ? normalizeImageUrl(activeMedia?.url || activeMedia?.preview_video_url || activeMedia?.previewVideoUrl) : null, { autoPlay: true });
+  const playback = useMediaPlayback(videoRef, visualMedia && video && !videoEditing ? normalizeImageUrl(activeMedia?.url || activeMedia?.preview_video_url || activeMedia?.previewVideoUrl) : null, { autoPlay: true });
+  const retryPlayback = playback.retry;
+  useEffect(() => {
+    // 重签仍返回相同 URL 时也必须重载已失败的原生视频元素。
+    if (video && preview.version > 0) retryPlayback();
+  }, [video, preview.version, retryPlayback]);
 
   if (!activeMedia) return null;
 
@@ -547,7 +561,7 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
     || activeMedia?.detail_source;
   const normalizedSource = normalizeMediaSource(sourceValue);
   const activeUrl = activeMedia?.url || activeMedia?.file_url || activeMedia?.fileUrl;
-  if (editMode && !video) return <LocalImageEditor mode={editMode} card={{ ...activeMedia, imageUrl: activeUrl }} onSave={edits.save} onClose={() => setEditMode(null)} onComplete={() => { setEditMode(null); onClose?.(); }} />;
+  if (editMode && !video) return <LocalImageEditor mode={editMode} card={{ ...activeMedia, imageUrl: activeUrl, originalUrl: activeUrl }} onSave={mediaEdit.imageSave} onClose={() => setEditMode(null)} onComplete={() => { setEditMode(null); onClose?.(); }} />;
   const isShotMedia = [shot?.storyboardImage?.url, shot?.storyboardVideo?.url]
     .filter(Boolean)
     .some((url) => url === activeUrl);
@@ -640,7 +654,7 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
   }
 
   return createPortal(
-    <>
+    <VideoEditSubmissionContext.Provider value={mediaEdit.videoHost}>
     <div style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.60)', backdropFilter: 'blur(12px)' }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose?.(); }}>
       <div style={{ width: `${modalW}px`, height: `${modalH}px`, transform: `scale(${modalScale})`, transformOrigin: 'center center', display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: '16px', background: '#161616', border: '1px solid #FFFFFF14', boxShadow: '-10px 24px 64px #00000099' }} onMouseDown={(event) => event.stopPropagation()}>
         <header style={{ height: '60px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', background: '#161616' }}>
@@ -650,12 +664,12 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
           <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', background: '#0D0D0D' }}>
             <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: '#0A0A0A', position: 'relative' }}>
-              {video ? <video ref={videoRef} key={normalizeImageUrl(activeMedia.url || activeMedia.preview_video_url || activeMedia.previewVideoUrl)} src={normalizeImageUrl(activeMedia.url || activeMedia.preview_video_url || activeMedia.previewVideoUrl)} poster={activePoster || undefined} autoPlay={!visualMedia} playsInline style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : visualMedia ? <AsyncImagePreview visual plain src={mediaImageUrl(activeMedia)} imageStyle={{ objectFit: 'contain' }} /> : <img src={mediaImageUrl(activeMedia)} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
-              {visualMedia && video && <MediaLoadStatus visual loadingVariant="spinner" {...playback} onPause={playback.pause} onRetry={playback.retry} onPlay={() => playback.play()} />}
+              {video && videoEditing ? null : video ? <video ref={videoRef} onError={preview.retry} key={normalizeImageUrl(activeMedia.url || activeMedia.preview_video_url || activeMedia.previewVideoUrl)} src={normalizeImageUrl(activeMedia.url || activeMedia.preview_video_url || activeMedia.previewVideoUrl)} poster={activePoster || undefined} autoPlay={!visualMedia} playsInline style={{ width: '100%', height: '100%', minWidth: 0, minHeight: 0, objectFit: 'contain' }} /> : visualMedia ? <AsyncImagePreview key={preview.version} onLoadError={preview.retry} visual plain src={mediaImageUrl(activeMedia)} imageStyle={{ objectFit: 'contain' }} /> : <img src={mediaImageUrl(activeMedia)} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
+              {visualMedia && video && !videoEditing && <MediaLoadStatus visual loadingVariant="spinner" {...playback} onPause={playback.pause} onRetry={() => { preview.retry(); playback.retry(); }} onPlay={() => playback.play()} />}
             </div>
-            {video && <MediaVideoPlayerBar displayScale={modalScale} videoRef={videoRef} src={normalizeImageUrl(activeMedia.url || activeMedia.preview_video_url || activeMedia.previewVideoUrl)} onToggle={visualMedia ? () => { if (videoRef.current?.paused) void playback.play(); else playback.pause(); } : undefined} />}
+            {video && !videoEditing && <MediaVideoPlayerBar displayScale={modalScale} videoRef={videoRef} src={normalizeImageUrl(activeMedia.url || activeMedia.preview_video_url || activeMedia.previewVideoUrl)} onToggle={visualMedia ? () => { if (videoRef.current?.paused) void playback.play(); else playback.pause(); } : undefined} />}
             <div style={{ flexShrink: 0, minHeight: '108px', padding: '16px', display: 'flex', gap: '12px', overflowX: 'auto', borderTop: '1px solid #FFFFFF0F', background: '#161616' }}>
-              {items.map((item) => <CandidateThumbnail visualMedia={visualMedia} key={item.id || item.url} media={item} active={(item.id || item.url) === (activeMedia.id || activeMedia.url)} onClick={() => setActiveKey(item.id || item.url)} />)}
+              {items.map((item) => <CandidateThumbnail projectId={projectId} visualMedia={visualMedia} key={item.id || item.url} media={item} active={(item.id || item.url) === (activeMedia.id || activeMedia.url)} onClick={() => setActiveKey(item.id || item.url)} />)}
             </div>
           </div>
           <VideoEditContext.Provider value={video ? (mode) => {
@@ -671,6 +685,7 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
             key={activeMedia.id || activeMedia.url}
             video={video}
             media={activeMedia}
+            onFinalizeChange={onFinalizeChange}
             onSaveToAsset={onSaveToAsset}
             prompt={showDramaPrompt(prompt, subjectsById)}
             promptContent={<SubjectMentionContent
@@ -697,13 +712,13 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
       onClose={() => setTrimOpen(false)}
       onCloseDetail={onClose}
     />}
-    {video && frameOpen && <VideoFrameModal
+    {video && frameOpen && <VideoFrameModal serverExport
       key={activeMedia.id || activeMedia.url}
       videoUrl={normalizeImageUrl(activeMedia.preview_video_url || activeMedia.previewVideoUrl || activeMedia.url)}
       originalVideoUrl={normalizeImageUrl(activeMedia.download_url || activeMedia.downloadUrl || activeMedia.original_url || activeMedia.originalUrl || activeMedia.video_url || activeMedia.videoUrl || activeMedia.url)}
       sourceAsset={activeMedia}
       onClose={() => setFrameOpen(false)}
-      onSaved={onFrameSaved}
+      onSaved={result => result.candidateId ? true : onFrameSaved?.(result)}
       persistToCreation={!onFrameSaved}
     />}
     {video && subtitleOpen && <VideoSubtitleModal
@@ -720,7 +735,7 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
       sourceAsset={activeMedia}
       onClose={() => setUpscaleOpen(false)}
     />}
-    </>,
+    </VideoEditSubmissionContext.Provider>,
     document.body,
   );
 }

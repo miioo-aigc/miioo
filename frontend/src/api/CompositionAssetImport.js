@@ -1,4 +1,4 @@
-import { apiGetAssetDetail } from './assets';
+import { readCompositionAsset } from './CompositionAssets';
 
 function validateAsset(asset, mediaType) {
   if (!asset?.id || !asset.file_url || asset.asset_type !== mediaType
@@ -8,11 +8,11 @@ function validateAsset(asset, mediaType) {
 }
 
 // 选择素材只建立草稿引用，不创建项目资产或修改原资产归属。
-export async function prepareCompositionAsset(item, projectId, mediaType) {
+export async function prepareCompositionAsset(item, projectId, mediaType, { signal } = {}) {
   if (!projectId) throw new Error('缺少当前项目信息，请重新打开剪辑页面');
   const id = item.assetId || item.asset_id || item.id;
   if (!id) throw new Error('所选素材缺少资产编号，请重新选择');
-  const source = await apiGetAssetDetail(id);
+  const source = await readCompositionAsset(null,id,{signal});
   validateAsset(source, mediaType);
   return source;
 }

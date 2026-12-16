@@ -32,6 +32,7 @@ export default function VideoTrimModal({ videoUrl, posterUrl = '', onClose, onCl
     let frame;
     const tick = () => {
       const video = videoRef.current;
+      if (!video) return;
       if (video.currentTime >= range.end / 10) {
         video.pause();
         video.currentTime = range.end / 10;

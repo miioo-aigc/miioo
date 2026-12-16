@@ -286,7 +286,9 @@ export default function OutpaintModal({ card, onClose, onSave, onComplete = onCl
     };
     try { validateExpansion(expandOptions); }
     catch (error) { showGlobalToast(error.message, 'error'); return; }
-    generate({ mode: 'outpaint', prompt: prompt.trim(), model_requirement: 'Kling v3', expandOptions });
+    generate({ mode: 'outpaint', prompt: prompt.trim(), model_requirement: 'Kling v3', expandOptions,
+      geometry: { left: Math.round(horizontal * source.width), right: Math.round(horizontal * source.width),
+        top: Math.round(vertical * source.height), bottom: Math.round(vertical * source.height) } });
   };
 
   return <ImageEditChrome title="扩图" onClose={onClose} busy={busy} allowCloseWhileBusy footer={<ImageEditFooter onReset={reset} onClose={onClose} onSubmit={submit} busy={busy} allowCloseWhileBusy disabled={!source.width && !comparison.retrySave} label={comparison.retrySave ? '重试任务保存' : 'AI生成'} />}>

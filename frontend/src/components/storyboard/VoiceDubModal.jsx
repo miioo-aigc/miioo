@@ -28,7 +28,7 @@ const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-u
 
 function normalizeVoice(voice) {
   if (!voice) return null;
-  const voiceId = voice.voice_id || voice.voiceId || voice.id;
+  const voiceId = voice.voiceRef || voice.voice_id || voice.voiceId;
   if (!voiceId) return null;
   return {
     voice_id: voiceId,

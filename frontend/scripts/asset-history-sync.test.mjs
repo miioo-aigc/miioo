@@ -49,11 +49,14 @@ test('资产通知只接收同账号跨标签消息，取消订阅后不再响�
   const channel = new EventTarget(); channel.postMessage = () => {};
   globalThis.window = new EventTarget(); window.BroadcastChannel = true;
   globalThis.document = new EventTarget(); document.visibilityState = 'visible';
-  let owner = 'a';
-  globalThis.localStorage = { getItem: () => 'header.' + btoa(JSON.stringify({ sub: owner })) + '.signature' };
+  previous.sessionStorage = globalThis.sessionStorage;
+  globalThis.sessionStorage = { length: 0, getItem: () => null, removeItem() {}, setItem() {} };
+  globalThis.localStorage = { ...globalThis.sessionStorage };
   globalThis.BroadcastChannel = function () { return channel; };
   try {
     const { publishAssetChange, subscribeAssetChanges } = await server.ssrLoadModule('/src/utils/assetManagementEvents.js');
+    const { setAuthSession } = await server.ssrLoadModule('/src/api/request.js');
+    setAuthSession({ userId: 'a', sessionId: 'test-a' });
     const received = []; const stop = subscribeAssetChanges((event) => received.push(event));
     publishAssetChange('history', { action: 'delete', historyIds: ['history-only'] });
     const remote = (ownerId) => { const event = new Event('message'); event.data = { domain: 'history', ownerId }; channel.dispatchEvent(event); };

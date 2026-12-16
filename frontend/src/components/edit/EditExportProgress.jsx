@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Check, ChevronDown, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { useCompositionExportStore } from '../../stores/CompositionExportStore';
 import { showGlobalToast } from '../../stores/toastStore';
+import useCompositionRenderRecovery from '../../hooks/useCompositionRenderRecovery';
+import { getAuthSessionUserId } from '../../api/request';
 
 function ExportRow({ task }) {
   const dismiss = useCompositionExportStore((state) => state.dismiss);
@@ -24,9 +26,10 @@ function ExportRow({ task }) {
 }
 
 export default function EditExportProgress({ projectId }) {
+  useCompositionRenderRecovery(projectId);
   const allTasks = useCompositionExportStore((state) => state.tasks);
   const [expanded, setExpanded] = useState(false);
-  const tasks = allTasks.filter((task) => task.projectId === projectId);
+  const tasks = allTasks.filter((task) => task.projectId === projectId && task.ownerId===getAuthSessionUserId());
   if (!tasks.length) return null;
   const active = tasks.filter((task) => task.status === 'exporting');
   return (

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { classifySubjectExtractionTask } from '../src/utils/SubjectExtractionTask.js';
 
 const source = readFileSync(new URL('../src/pages/Home.jsx', import.meta.url), 'utf8');
 const helpers = source.slice(source.indexOf('function getSubjectExtractionTaskKey'), source.indexOf('function readUnlockedSteps'));
@@ -16,6 +17,7 @@ function harness(saved, overrides = () => ({})) {
   if (saved) store.writePendingSubjectExtraction('p', 'u', saved);
   const setter = key => fn => { state[key] = fn(state[key]); };
   const deps = {
+    localStorage, classifySubjectExtractionTask, scriptSubjectConfirmedKey: id => `confirmed:${id}`, setScriptSubjectConfirmed() {},
     ...store, activeProjectIdForExtraction: 'p', activeProjectNameForExtraction: '项目', extractionOwnerId: 'u',
     getAuthSessionGeneration: () => session, getToken: () => true,
     extractionMountedRef: { current: true }, extractingSubjectsRef: { current: {} },
@@ -174,4 +176,86 @@ test('不完整记录阻止自动重新提交', async () => {
   await h.run();
   assert.equal(h.saved().status, 'unknown');
   assert.deepEqual(h.state.calls, []);
+});
+
+function resultDependencies(state, { empty = false, fail = false } = {}) {
+  const versions = {};
+  return {
+    currentProjectIdRef: { current: 'p' }, invalidate() {},
+    K: { subjectsPrefix: () => '', projectOverview: () => '' },
+    setSharedChars: value => { state.chars = value; }, setSharedScenes() {}, setSharedProps() {},
+    bumpSubjectRequest: key => (versions[key] = (versions[key] || 0) + 1),
+    subjectInFlight: { current: {} }, subjectRequestVersions: { current: versions },
+    setSubjectPageMeta: fn => { state.meta = fn(state.meta || {}); }, isCurrentSubjectRequest: () => true,
+    apiGetSubjectsPage: async () => {
+      state.reads = (state.reads || 0) + 1;
+      if (fail) throw Error('列表读取失败');
+      return { list: empty ? [] : [{ id: 'existing' }], hasMore: false, nextOffset: null };
+    }, normalizeSubjects: list => list, setForceExtract() {},
+  };
+}
+const partialTask = { task_id: 'sub', status: 'partial', result: {
+  success: false, failed_episode_numbers: [1], episode_results: [{ episode_number: 1, status: 'failed', retryable: true, attempts: 4 }],
+} };
+for (const empty of [false, true]) {
+  test(`最终部分完成只读一次列表并退出，不自动重抽（空列表：${empty}）`, async () => {
+    let queries = 0;
+    const h = harness({ phase: 'subject', taskId: 'sub' }, state => ({
+      ...resultDependencies(state, { empty }),
+      apiGetScriptTask: async () => { queries++; return partialTask; },
+      setTimeout() { throw Error('部分完成不得继续等待'); },
+    }));
+    await h.run();
+    assert.equal(queries, 1); assert.equal(h.state.reads, 3);
+    assert.equal(h.saved(), null); assert.deepEqual(h.state.loading, {});
+    assert.deepEqual(h.state.calls, []);
+    assert.match(h.state.toasts.at(-1)[0], /第 1 集抽取失败/);
+    assert.equal(h.state.toasts.at(-1)[1], 'warning');
+    assert.equal(h.state.chars.length, empty ? 0 : 1);
+  });
+}
+test('部分完成列表读取失败保留结果阶段，重试不再查询任务或重新抽取', async () => {
+  let queries = 0; let fail = true;
+  const h = harness({ phase: 'subject', taskId: 'sub' }, state => ({
+    ...resultDependencies(state),
+    apiGetSubjectsPage: async () => { if (fail) throw Error('断网'); return { list: [], hasMore: false }; },
+    apiGetScriptTask: async () => { queries++; return partialTask; },
+  }));
+  await h.run();
+  assert.equal(h.saved().phase, 'results'); assert.match(h.saved().outcomeNotice, /第 1 集/);
+  fail = false; await h.run();
+  assert.equal(queries, 1); assert.equal(h.saved(), null); assert.deepEqual(h.state.calls, []);
+  assert.equal(h.state.toasts.at(-1)[1], 'warning');
+});
+test('运行中的阶段文案或旧结果不能提前结束任务', async () => {
+  let queries = 0; let waits = 0;
+  const h = harness({ phase: 'subject', taskId: 'sub' }, state => ({
+    ...resultDependencies(state),
+    apiGetScriptTask: async () => ++queries === 1
+      ? { ...partialTask, status: 'running', current_stage: 'partial', status_message: '部分完成' } : partialTask,
+    setTimeout: fn => { waits++; queueMicrotask(fn); },
+  }));
+  await h.run(); assert.equal(waits, 1); assert.equal(queries, 2); assert.equal(h.saved(), null);
+});
+for (const status of ['unknown', 'unrecognized', 'conflicted']) {
+  test(`状态 ${status} 停止等待但不自动重新提交`, async () => {
+    const h = harness({ phase: 'subject', taskId: 'sub' }, () => ({
+      apiGetScriptTask: async () => ({ task_id: 'sub', status }),
+      setTimeout() { throw Error('不得继续轮询'); },
+    }));
+    await h.run(); assert.deepEqual(h.state.loading, {}); assert.deepEqual(h.state.calls, []);
+    assert.equal(h.saved().taskId, 'sub');
+    assert.equal(h.saved().status, status === 'conflicted' ? 'failed' : 'paused');
+  });
+}
+test('不匹配的任务编号不能被当成完成结果', async () => {
+  const h = harness({ phase: 'subject', taskId: 'sub' }, () => ({ apiGetScriptTask: async () => ({ ...partialTask, task_id: 'other' }) }));
+  await h.run(); assert.equal(h.saved().phase, 'subject'); assert.equal(h.saved().status, 'paused');
+  assert.deepEqual(h.state.calls, []);
+});
+test('纯判断只依据任务状态，发布阶段不能沿用主体部分完成规则', () => {
+  assert.equal(classifySubjectExtractionTask(partialTask).kind, 'paused');
+  assert.equal(classifySubjectExtractionTask({ status: 'running', result: partialTask.result }, { allowPartial: true }).kind, 'running');
+  assert.equal(classifySubjectExtractionTask({ ...partialTask, result: { episode_results: [{ status: 'running' }] } }, { allowPartial: true }).kind, 'paused');
+  assert.equal(classifySubjectExtractionTask({ current_stage: 'partial', status_message: '已完成', progress: 100 }, { allowPartial: true }).kind, 'paused');
 });

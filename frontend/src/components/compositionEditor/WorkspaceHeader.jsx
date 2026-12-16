@@ -1,6 +1,7 @@
 import CompositionSaveButton from './CompositionSaveButton';
 import { ArrowLeft } from 'lucide-react';
-import { Button, EditExportIcon, IconButton, Tooltip } from '../ui';
+import { IconButton, Tooltip } from '../ui';
+import CompositionExportMenu from './CompositionExportMenu';
 import { useCompositionEditorStore } from '../../stores/compositionEditorStore';
 import { getErrorMessage } from '../../api/error';
 import DraftNameEditor from './DraftNameEditor';
@@ -11,13 +12,7 @@ export default function WorkspaceHeader({ projectName, episode, onBack, showToas
   const dirty = useCompositionEditorStore((state) => state.dirty);
   const saving = useCompositionEditorStore((state) => state.saving);
   const save = useCompositionEditorStore((state) => state.save);
-  const startExport = useCompositionEditorStore((state) => state.startExport);
-  const hasSegments = useCompositionEditorStore((state) => state.segments.length > 0);
   const exporting = useCompositionEditorStore((state) => state.exportState.status === 'exporting');
-  const openExport = useCompositionEditorStore((s) => s.openExport);
-  const exportDisabledReason = exporting ? '' : !ready ? '工程加载中，请稍候'
-      : saving ? '正在保存，请等待保存完成'
-        : !hasSegments ? '请先向轨道添加素材再导出' : '';
   async function handleBack() {
     if (dirty) {
       try { await save(); }
@@ -42,11 +37,7 @@ export default function WorkspaceHeader({ projectName, episode, onBack, showToas
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-[8px]">
-        <Tooltip label={exportDisabledReason || (exporting ? '查看导出进度' : '导出成片')} placement="bottom" offset={8}>
-          <Button size="large" className={exportDisabledReason ? 'cursor-not-allowed' : 'cursor-pointer'} variant="accent" icon={<EditExportIcon />}
-            aria-disabled={Boolean(exportDisabledReason)} aria-description={exportDisabledReason || undefined}
-            onClick={() => { if (exporting) openExport(); else if (!exportDisabledReason) void startExport(); }}>{exporting ? '成片导出中' : '导出成片'}</Button>
-        </Tooltip>
+        <CompositionExportMenu ready={ready} />
       </div>
     </header>
   );

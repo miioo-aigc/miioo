@@ -1,71 +1,121 @@
+/** 第15批：渲染任务与下载独立于弹窗；账号隔离持久保存原任务身份。 */
 import { create } from 'zustand';
-import { waitForAssetTask, apiGetAssetTask } from '../api/tasks';
-import { apiDownloadAsset } from '../api/assets';
-import { downloadBlob } from '../utils/downloadBlob';
-import { getErrorMessage } from '../api/error';
+import { readCompositionRender, resolveCompositionRenderDownload, validateCompositionRender } from '../api/CompositionRenderV1';
+import { getAuthSessionUserId, getAuthSessionGeneration } from '../api/request';
 import { downloadResolvedAsset } from '../api/assetDownload';
+import { getErrorMessage } from '../api/error';
+import { startDownloadFeedback } from '../utils/downloadFeedback';
 
+// 新领域渲染不公开百分比；已有UI保留不确定进度，不能伪造进度。
 export function exportProgress(task) {
   const value = task?.progress ?? task?.progress_percent;
-  return value == null || value === '' || !Number.isFinite(Number(value))
-    ? null : Math.max(0, Math.min(100, Number(value)));
+  return value == null || value === '' || !Number.isFinite(Number(value)) ? null : Math.max(0, Math.min(100, Number(value)));
 }
-
+const observers = new Map();
+const storageKey = owner => 'mio:composition-renders:' + encodeURIComponent(owner);
+const isCurrent = (owner, generation) => owner === getAuthSessionUserId() && generation === getAuthSessionGeneration();
+const delay = () => new Promise(resolve => setTimeout(resolve, 2000));
+function persist(owner, tasks) {
+  if (!owner) return;
+  // 仅存身份和结果状态，不保存短期媒体URL。
+  const records = tasks.filter(task => task.ownerId === owner).map(({ taskId, projectId, compositionId, episodeId, name, status, assetId, error, terminal, downloadStarted }) =>
+    ({ taskId, projectId, compositionId, episodeId, name, status, assetId, error, terminal, downloadStarted, ownerId:owner }));
+  try { localStorage.setItem(storageKey(owner), JSON.stringify(records)); }
+  catch { throw new Error('渲染任务恢复记录保存失败，请保留当前页面并使用原请求重试'); }
+}
 export const useCompositionExportStore = create((set, get) => ({
-  tasks: [],
-  dismiss: (taskId) => set((state) => ({ tasks: state.tasks.filter((task) => task.taskId !== taskId || task.status === 'exporting') })),
-  download: async (taskId) => {
-    const record = get().tasks.find((task) => task.taskId === taskId);
+  tasks: [], ownerId:null,
+  setAccount: ownerId => {
+    if (get().ownerId === ownerId) return;
+    set({ ownerId, tasks:[] });
+  },
+  accept: (record, accepted) => {
+    const ownerId = getAuthSessionUserId();
+    if (!ownerId) throw new Error('请登录后再导出');
+    get().setAccount(ownerId);
+    validateCompositionRender(accepted, record.projectId, record.compositionId);
+    const task = { ...record, ownerId, taskId:accepted.id, episodeId:accepted.episodeId, status:'exporting', progress:null };
+    const tasks = [...get().tasks.filter(item => item.taskId !== task.taskId), task];
+    // 接收任务记录必须落盘，写日志才能清除。
+    persist(ownerId, tasks); set({ tasks }); return task;
+  },
+  dismiss: taskId => {
+    const owner = getAuthSessionUserId();
+    if (get().ownerId !== owner) return;
+    const tasks = get().tasks.filter(task => task.taskId !== taskId || task.status === 'exporting');
+    persist(owner,tasks); set({tasks});
+  },
+  restore: projectId => {
+    const ownerId = getAuthSessionUserId();
+    get().setAccount(ownerId);
+    if (!ownerId) return;
+    let saved;
+    try { saved=JSON.parse(localStorage.getItem(storageKey(ownerId)) || '[]'); } catch { return; }
+    if (!Array.isArray(saved)) return;
+    const valid=saved.filter(task => task.ownerId===ownerId && task.taskId && task.projectId && task.compositionId);
+    const tasks=[...new Map([...valid,...get().tasks].map(task=>[task.taskId,task])).values()];
+    set({tasks});
+    for (const task of tasks) if (task.projectId===projectId && task.status==='exporting') void get().watch(task,undefined,{autoDownload:false});
+  },
+  download: async taskId => {
+    const owner=getAuthSessionUserId(), generation=getAuthSessionGeneration();
+    const record=get().tasks.find(task=>task.taskId===taskId && task.ownerId===owner);
     if (!record || record.downloading) return;
-    const patch = (value) => set((state) => ({ tasks: state.tasks.map((task) => task.taskId === taskId ? { ...task, ...value } : task) }));
-    patch({ downloading: true, downloadError: null });
+    const patch=value=>{
+      if (!isCurrent(owner,generation)) return;
+      const tasks=get().tasks.map(task=>task.taskId===taskId?{...task,...value}:task);
+      persist(owner,tasks);set({tasks});
+    };
+    patch({downloading:true,downloadError:null});
+    const feedback=startDownloadFeedback('正在下载成片');
     try {
-      let blob;
-      if (record.outputUrl) {
-        await downloadResolvedAsset(async () => {
-          const task = await apiGetAssetTask(record.taskId);
-          const result = task.results?.find((item) => item.success !== false && (item.download_url || item.url));
-          const url = result?.download_url || result?.url || task.download_url || task.output_url || task.outputUrl;
-          if (!url) throw new Error('临时成片不可用，请重新导出');
-          return { download_url: url };
-        }, { filename: `${record.name || '未命名成片'}.mp4` });
-        patch({ downloading: false, downloadStarted: true });
-        return;
-      } else if (record.assetId) {
-        // 兼容旧任务响应；临时下载接口与不入库规则需后端同步落实。
-        blob = await apiDownloadAsset(record.assetId);
-      } else throw new Error('暂无可用下载文件');
-      downloadBlob(blob, `${record.name || '未命名成片'}.mp4`);
-      patch({ downloading: false, downloadStarted: true });
-    } catch (error) {
-      patch({ downloading: false, downloadError: getErrorMessage(error, '下载启动失败，请重试下载') });
+      await downloadResolvedAsset(()=>resolveCompositionRenderDownload(record),{filename:(record.name || '未命名成片')+'.mp4'});
+      if (!isCurrent(owner,generation)) { await feedback.complete();return; }
+      patch({downloading:false,downloadStarted:true});await feedback.complete();
+    } catch(error) {
+      patch({downloading:false,downloadError:getErrorMessage(error,'下载失败，请重试下载')});
+      if (isCurrent(owner,generation)) await feedback.fail(getErrorMessage(error,'下载失败，请重试下载'));
+      else await feedback.complete();
     }
   },
-  watch: async (record, onUpdate) => {
-    if (get().tasks.some((task) => task.taskId === record.taskId)) return;
-    const initial = { ...record, status: 'exporting', progress: null };
-    set((state) => ({ tasks: [...state.tasks, initial] }));
-    const update = (patch) => {
-      set((state) => ({ tasks: state.tasks.map((task) => task.taskId === record.taskId ? { ...task, ...patch } : task) }));
-      onUpdate?.(get().tasks.find((task) => task.taskId === record.taskId));
+  watch: async (record,onUpdate,{autoDownload=true}={}) => {
+    const owner=getAuthSessionUserId(),generation=getAuthSessionGeneration();
+    if (!owner || record.ownerId && record.ownerId!==owner) return;
+    const key=generation+':'+record.taskId;
+    if (observers.has(key)) return observers.get(key);
+    if (!get().tasks.some(task=>task.taskId===record.taskId)) return;
+    const update=patch=>{
+      if (!isCurrent(owner,generation)) return;
+      const tasks=get().tasks.map(task=>task.taskId===record.taskId?{...task,...patch}:task);
+      persist(owner,tasks);set({tasks});onUpdate?.(tasks.find(task=>task.taskId===record.taskId));
     };
-    update({});
-    try {
-      const task = await waitForAssetTask(record.taskId, {
-        source: 'composition-export', metadata: { projectId: record.projectId, compositionId: record.compositionId },
-        onUpdate: (value) => update({ progress: exportProgress(value) }),
-      });
-      if (String(task.status).toLowerCase() === 'partial') throw new Error('成片导出未全部完成，请检查任务后重试');
-      const result = task.results?.find((item) => item.success !== false && (item.download_url || item.asset_id || item.url)) || {};
-      const outputUrl = result.download_url || result.url || task.download_url || task.output_url || task.outputUrl;
-      const assetId = result.asset_id || result.assetId || task.asset_id;
-      if (!assetId && !outputUrl) throw new Error('导出任务已结束，但未返回成片文件，请检查任务');
-      update({ status: 'completed', progress: 100, assetId, outputUrl });
-      // 任务级启动下载，关闭导出弹窗不影响完成后的下载。
-      await get().download(record.taskId);
-      onUpdate?.(get().tasks.find((item) => item.taskId === record.taskId));
-    } catch (error) {
-      update({ status: 'failed', error: getErrorMessage(error, '导出状态读取失败，请检查任务') });
-    }
+    const work=(async()=>{
+      update({status:'exporting',error:null,progress:null});
+      try {
+        const started=Date.now();let failures=0;
+        for (;;) {
+          if (!isCurrent(owner,generation)) return;
+          let task;
+          try { task=await readCompositionRender(record.projectId,record.compositionId,record.taskId);failures=0; }
+          catch(error) {
+            if (!isCurrent(owner,generation)) return;
+            if ([401,403,404].includes(error.status)||++failures>=5) throw error;
+            await delay();continue;
+          }
+          if (!isCurrent(owner,generation)) return;
+          if (task.state==='succeeded') {
+            if (!task.assetId) throw new Error('渲染成功但缺少成片资产编号，请继续查询原任务');
+            update({status:'completed',progress:100,assetId:task.assetId});
+            if (autoDownload) { await get().download(record.taskId);if(isCurrent(owner,generation))onUpdate?.(get().tasks.find(item=>item.taskId===record.taskId)); }
+            return;
+          }
+          if (['failed','conflicted'].includes(task.state)) { update({status:'failed',error:'成片渲染失败：'+(task.errorCode || task.state),terminal:true});return; }
+          // unknown保留任务身份继续观察，不创建替代任务。
+          if (Date.now()-started>1800000) throw new Error('等待渲染超时，原任务已保留，请重试查询');
+          await delay();
+        }
+      } catch(error) { if(isCurrent(owner,generation)) update({status:'failed',terminal:false,error:getErrorMessage(error,'渲染状态读取失败，请重试查询原任务')}); }
+    })().finally(()=>observers.delete(key));
+    observers.set(key,work);return work;
   },
 }));

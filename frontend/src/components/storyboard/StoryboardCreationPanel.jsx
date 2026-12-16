@@ -1,3 +1,4 @@
+import CandidateMediaPreview from './CandidateMediaPreview';
 /**
  * @file StoryboardCreationPanel.jsx
  * @structure-index
@@ -25,7 +26,6 @@ import { ModalCloseBtn } from './StoryboardControls';
 import FileUploadButton from '../ui/FileUploadButton';
 import DotsLoading from '../DotsLoading';
 import LoadingAnimation from '../LoadingAnimation';
-import StoryboardMediaPreview from './StoryboardMediaPreview';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
@@ -103,7 +103,7 @@ function getAssetGenerationParams(asset, metadata) {
   return Object.fromEntries(Object.entries({ ...nested, ...direct }).filter(([key, value]) => ASSET_GENERATION_KEYS.has(key) && value !== undefined && value !== null && value !== ''));
 }
 
-function CandidateItem({ item, onSelect, onPreview, onDownload }) {
+function CandidateItem({ projectId, item, onSelect, onPreview, onDownload }) {
   const [hovered, setHovered] = useState(false);
   if (item?.pending) {
     return (
@@ -133,7 +133,7 @@ function CandidateItem({ item, onSelect, onPreview, onDownload }) {
       aria-label={item.is_finalized ? '取消定稿' : '设为定稿'}
       style={{ width: '100px', height: '100px', position: 'relative', overflow: 'hidden', flexShrink: 0, borderRadius: '6px', border: `1px solid ${item.is_finalized ? '#2DC3E1' : hovered ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)'}`, background: '#1D1E1E', padding: 0, cursor: 'pointer', display: 'block', transition: 'border-color 120ms, box-shadow 120ms', boxShadow: hovered ? '0 4px 16px rgba(0,0,0,0.35)' : 'none' }}
     >
-      <StoryboardMediaPreview media={item} showErrorLabel />
+      <CandidateMediaPreview projectId={projectId} media={item} showErrorLabel />
       <span style={{ position: 'absolute', left: '4px', top: '4px', padding: '1px 4px', borderRadius: '2px', background: '#00000099', color: '#FFFFFFCC', fontFamily: FONT, fontSize: '10px', lineHeight: '14px' }}>{isVideo ? '视频' : '图片'}</span>
       <Checkbox
         checked={item.is_finalized}
@@ -259,8 +259,8 @@ export default function StoryboardCreationPanel({ initialTab = 'image', onTabCha
         <section style={{ width: '457px', minWidth: 0, minHeight: 0, overflow: 'hidden', background: '#161616' }}>{children}</section>
         <aside style={{ width: '141px', flex: '0 0 141px', minHeight: 0, display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px 24px 8px 16px', boxSizing: 'border-box', overflowY: 'auto', background: '#161616', borderLeft: '1px solid #FFFFFF14' }}>
           <UploadEntry onUpload={handleUpload} onOpenAssets={() => setAssetPickerOpen(true)} />
-          {candidates.map((item, index) => <CandidateItem key={item.id || item.url || index} item={item} onSelect={() => onFinalizeToggle?.(item)} onPreview={onPreview} onDownload={onDownload} />)}
-          {pendingCandidates.map((item) => <CandidateItem key={item.id} item={item} />)}
+          {candidates.map((item, index) => <CandidateItem projectId={projectId} key={item.id || item.url || index} item={item} onSelect={() => onFinalizeToggle?.(item)} onPreview={onPreview} onDownload={onDownload} />)}
+          {pendingCandidates.map((item) => <CandidateItem projectId={projectId} key={item.id} item={item} />)}
         </aside>
         <AssetPickerModal accept="media" open={assetPickerOpen} onClose={() => setAssetPickerOpen(false)} projectId={projectId} onConfirm={handleAssets} />
       </div>

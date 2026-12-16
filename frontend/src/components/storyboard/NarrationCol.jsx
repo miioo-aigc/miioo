@@ -16,7 +16,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans
 
 function normalizeVoice(voice) {
   if (!voice) return null;
-  const voiceId = voice.voice_id || voice.voiceId || voice.id;
+  const voiceId = voice.voiceRef || voice.voice_id || voice.voiceId;
   if (!voiceId) return null;
   return {
     voice_id: voiceId,

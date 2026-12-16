@@ -28,6 +28,7 @@ import { FrameUploadSlot, PanelUploadSlot } from './StoryboardUploadSlots';
 import CurrentShotImagePickerPopover from './CurrentShotImagePickerPopover';
 
 export default function ReferenceMediaEditor({
+  onResolvePreview,
   referenceMode,
   projectId,
   model = '',
@@ -112,6 +113,7 @@ export default function ReferenceMediaEditor({
             <PanelUploadSlot
               projectId={projectId}
               model={model}
+              onResolvePreview={onResolvePreview}
               label="参考主体"
               countLabel={imageCountLabel}
               accept="image/*"

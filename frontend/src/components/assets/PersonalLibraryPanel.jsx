@@ -8,7 +8,7 @@ import { CreateCard, DropdownMenu, TextField } from '../ui';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { downloadResolvedAsset } from '../../api/assetDownload';
-import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, AutoPage, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
 import ConfirmDialog from '../ConfirmDialog';
 import AssetFolderGrid from './AssetFolderGrid';
 import AssetUploadCard from './AssetUploadCard';
@@ -86,7 +86,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
       if (id !== requestId.current) return;
       const next = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...next] : next);
-      setCursor(page?.next_cursor ?? null);
+      setCursor(append && page?.next_cursor === pageCursor ? null : page?.next_cursor ?? null);
       // 预览独立补齐，不阻塞列表；目录或账号变化后丢弃旧请求结果。
       void (async () => {
         for (const folder of next.filter((item) => item.node_type === 'folder' && (item.images || []).length < 2)) {
@@ -122,7 +122,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
     if (card) { card.scrollIntoView({ block: 'center' }); card.focus(); focusTarget.current = null; }
   }, [items, loading, searchTerm]);
   useEffect(() => subscribeAssetChanges(({ domain }) => {
-    if (domain === 'library' || domain === 'focus') load();
+    if (domain === 'library') load();
   }), [load]);
 
   async function run(action, success) {
@@ -240,10 +240,12 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
     setUploads((current) => [...current, ...accepted, ...rejected]);
     if (!accepted.length) { ticket.release(); return; }
     try {
-      const initialized = await api.library.initializeUploads(accepted.map(({ file, clientId }) => ({ client_file_id: clientId, name: file.name, extension: file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '', declared_content_type: file.type || null, size_bytes: file.size, target_folder_id: targetFolderId })));
-      if (!isCurrent()) return;
-      const results = initialized?.items || [];
       const uploadOne = async (candidate) => {
+        if (!isCurrent()) return;
+        const { file, clientId } = candidate;
+        const { items: results } = await api.library.initializeUploads([{ client_file_id: clientId, name: file.name,
+          extension: file.name.split('.').pop().toLowerCase(), declared_content_type: file.type || null,
+          size_bytes: file.size, target_folder_id: targetFolderId }], { signal: ticket.signal });
         if (!isCurrent()) return;
         const session = results.find((item) => item.client_file_id === candidate.clientId);
         if (!session?.upload_id || session.error) { updateUpload(candidate.clientId, { status: 'failed', error: session?.error?.message || '服务端未创建上传会话' }); return; }
@@ -482,7 +484,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
               );
             })}
           </AssetFolderGrid>
-          <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
+          <AutoPage cursor={cursor} loading={loading || moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
       {dialog?.type === 'folder' && <AssetsProjectRenameModal title={dialog.parentId ? '新建子文件夹' : '新建文件夹'} nameLabel="文件夹名称" value={dialog.name} onChange={(name) => setDialog({ ...dialog, name })} confirming={busy} confirmingText="创建中…" onClose={() => setDialog(null)} onConfirm={() => createFolder(dialog.name, dialog.parentId)} />}

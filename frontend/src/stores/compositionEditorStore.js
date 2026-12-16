@@ -1,3 +1,5 @@
+import { submitCompositionRender, hasPendingCompositionRender } from '../api/CompositionRenderV1';
+import { checkCompositionSourcePreflight } from '../api/CompositionSourcePreflight';
 import { insertSelectionTracks, compactTimelineTracks, insertTimelineTrack, swapTimelineTracks, moveTimelineSelection, cleanEmptyTimelineTracks } from '../utils/TimelineTrackEditing';
 import { create } from 'zustand';
 import { containTransform, fitAxisTransform, canvasRatio } from '../utils/CompositionTransform';
@@ -7,17 +9,14 @@ import {
   apiGetCompositions,
   apiCreateComposition,
   apiUpdateComposition,
-  apiRenderComposition,
 } from '../api/compositions';
 import { useCompositionExportStore } from './CompositionExportStore';
-import { apiDownloadAsset } from '../api/assets';
-import { authFetch } from '../api/request';
+import { getAuthSessionGeneration, assertAuthSessionGeneration } from '../api/request';
 import { getErrorMessage } from '../api/error';
-import { startDownloadFeedback } from '../utils/downloadFeedback';
-import { downloadBlob } from '../utils/downloadBlob';
 
 /**
  * 轻量剪辑工作台 —— 单一事实源 store。
+ * 2026-12-15：音频最短0.001秒；完整源末尾标记随裁剪/拆分更新；新导出前只读核对源窗口。
  * 所有编辑器状态收敛于此，页面与各面板组件只消费 store。
  *
  * 时间线协议：{ type, clip_id, start, duration, offset, track, speed?, transition? }
@@ -31,6 +30,7 @@ import { downloadBlob } from '../utils/downloadBlob';
  */
 
 // ── 基础工具 ────────────────────────────────────────────────────────────────
+const MIN_AUDIO_SEGMENT_DURATION = 0.001;
 
 export function formatTime(seconds, precision = 0) {
   const safe = Math.max(0, Number(seconds) || 0);
@@ -68,7 +68,7 @@ export function clampNewDuration(asset) {
   const duration = asset?.duration && Number(asset.duration) > 0
     ? Number(asset.duration)
     : 3.0;
-  return clampNumber(duration, 0.5, 3600);
+  return clampNumber(duration, assetTypeToSegment(asset) === 'audio' ? MIN_AUDIO_SEGMENT_DURATION : 0.5, 3600);
 }
 
 /**
@@ -187,6 +187,9 @@ export function serializeTimeline(segments = []) {
     if (seg.type === 'video') item.has_audio = seg.hasAudio !== false;
     if ((seg.type === 'image' || seg.type === 'video') && seg.visualTransform) item.visual_transform = seg.visualTransform;
     if (seg.type === 'audio') item.volume = Math.round(clampNumber(seg.volume ?? 1, 0, 2) * 100) / 100;
+    if (seg.type === 'audio' && seg.useSourceEnd === true) item.useSourceEnd = true;
+    if (seg.hidden != null) item.hidden = seg.hidden;
+    if (seg.muted != null) item.muted = seg.muted;
     // transition 仅图片段输出
     if (seg?.type === 'image') {
       item.transition = 'none';
@@ -201,7 +204,7 @@ export function serializeTimeline(segments = []) {
  * video/audio 按源窗口口径：offset + duration × speed ≤ 源时长。
  */
 export function durationClampOf(seg) {
-  const min = 0.5;
+  const min = seg?.type === 'audio' ? MIN_AUDIO_SEGMENT_DURATION : 0.5;
   if (!seg) return { min, max: 30 };
   if (seg.type === 'image') {
     // 图片不受 speed 影响
@@ -239,10 +242,12 @@ export function offsetClampOf(seg) {
  */
 function normalizeSegmentExtras(item, type) {
   if (type === 'image') {
-    return { visualTransform: item.visual_transform ?? null, start: Number.isFinite(Number(item?.start)) ? Math.max(0, Number(item.start)) : undefined, speed: 1, transition: 'none' };
+    return { visualTransform: item.visual_transform ?? null, hidden:item.hidden, muted:item.muted, start: Number.isFinite(Number(item?.start)) ? Math.max(0, Number(item.start)) : undefined, speed: 1, transition: 'none' };
   }
   const speed = Number(item?.speed);
-  const extras = { speed: Number.isFinite(speed) && speed > 0 ? clampNumber(speed, 0.5, 4) : 1 };
+  const extras = { speed: Number.isFinite(speed) && speed > 0 ? clampNumber(speed, 0.5, 4) : 1,
+    ...(type === 'audio' && item.useSourceEnd === true ? { useSourceEnd:true } : {}), ...(item.hidden != null ? {hidden:item.hidden} : {}),
+    ...(item.muted != null ? {muted:item.muted} : {}) };
   if (type === 'video') extras.hasAudio = item.has_audio !== false;
   if (type === 'video') extras.visualTransform = item.visual_transform ?? null;
   if (type === 'audio') extras.volume = clampNumber(item.volume ?? 1, 0, 2);
@@ -375,9 +380,12 @@ export const useCompositionEditorStore = create((rawSet, get) => {
     const duration = state.cursor - window.start;
     const remainder = window.end - state.cursor;
     if (!Number.isFinite(duration) || !Number.isFinite(remainder) || duration <= 0 || remainder <= 0) return;
-    const segment = window.seg;
+    const segment = { ...window.seg };
+    if (segment.type === 'audio' && Math.min(duration, remainder) < MIN_AUDIO_SEGMENT_DURATION) return;
     const right = { ...segment, id: randomId(), duration: remainder, offset: segment.type === 'image' ? 0 : (Number(segment.offset) || 0) + duration * segmentSpeedOf(segment), start: state.cursor };
-    set({ segments: state.segments.flatMap((item) => item.id === segment.id ? [{ ...item, duration }, right] : [item]), selectedId: right.id, dirty: true, dirtyRev: state.dirtyRev + 1, playing: false });
+    // 左片有明确终点；仅右片继续继承原音频的真实源末尾。
+    delete segment.useSourceEnd;
+    set({ segments: state.segments.flatMap((item) => item.id === segment.id ? [{ ...segment, duration }, right] : [item]), selectedId: right.id, dirty: true, dirtyRev: state.dirtyRev + 1, playing: false });
   },
   trimSelected: (side) => {
     const state = get();
@@ -388,10 +396,11 @@ export const useCompositionEditorStore = create((rawSet, get) => {
     const right = window.end - state.cursor;
     if (!(left > 0 && right > 0)) return;
     const segment = window.seg;
+    if (segment.type === 'audio' && (side === 'left' ? right : left) < MIN_AUDIO_SEGMENT_DURATION) return;
     const speed = segmentSpeedOf(segment);
     const patch = side === 'left'
       ? { offset: segment.type === 'image' ? 0 : (Number(segment.offset) || 0) + left * speed, duration: right }
-      : { duration: left };
+      : { duration: left, ...(segment.useSourceEnd && { useSourceEnd: undefined }) };
     // 2026-10-30：裁剪按所在轨道吸附开关排布；关闭时固定原窗口，保留裁剪空隙。
     const track = segmentTrack(segment);
     const snap = Boolean(state.trackSettings[track]?.excludeGaps);
@@ -655,6 +664,10 @@ export const useCompositionEditorStore = create((rawSet, get) => {
   }),
 
   init: async ({ projectId, compId, episodeId, compositions, isCancelled = () => false } = {}) => {
+    set({exportSubmitting:false});
+    const initGeneration = getAuthSessionGeneration();
+    const cancelled = isCancelled;
+    isCancelled = () => cancelled() || initGeneration !== getAuthSessionGeneration();
     set({ saveError: null, saveSequence: 0, compositionId: null, episodeId: episodeId ?? null, segments: [], playing: false, dirty: false, exportModalOpen: false, exportState: { ...initialExportState } });
     if (!projectId) {
       set({ projectId: null, dirty: false, dirtyRev: 0, loaded: true, exportState: { ...initialExportState } });
@@ -678,7 +691,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       let segments = [];
       if (comp) {
         set({
-          compositionId: comp.id,
+          compositionId: comp.id, compositionRevision: comp.revision,
           episodeId: comp.episodeId ?? comp.episode_id ?? episodeId ?? null,
           name: comp.name || '未命名成片',
           resolution: comp.resolution || '1080p',
@@ -703,7 +716,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
               sourceUrl: asset.videoUrl || asset.fileUrl || null,
               posterUrl: asset.posterUrl || null,
               thumbnailUrl: asset.url || asset.thumbnailUrl || null,
-              duration: clampNumber(item.duration, 0.5, 3600),
+              duration: clampNumber(item.duration, type === 'audio' ? MIN_AUDIO_SEGMENT_DURATION : 0.5, 3600),
               offset: Number(item.offset) || 0,
               sourceDuration: asset.duration && Number(asset.duration) > 0 ? Number(asset.duration) : null,
               track: item.track || (type === 'audio' ? 'A1' : 'V1'),
@@ -719,7 +732,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
             sourceUrl: null,
             posterUrl: null,
             thumbnailUrl: null,
-            duration: clampNumber(item.duration, 0.5, 3600),
+            duration: clampNumber(item.duration, type === 'audio' ? MIN_AUDIO_SEGMENT_DURATION : 0.5, 3600),
             offset: Number(item.offset) || 0,
             sourceDuration: null,
             track: item.track || (type === 'audio' ? 'A1' : 'V1'),
@@ -735,7 +748,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
           aspectRatio: get().aspectRatio,
         });
         if (isCancelled()) return;
-        set({ compositionId: created.id, episodeId: created.episodeId, name: created.name || '未命名成片', libraryAssetIds: [] });
+        set({ compositionId: created.id, compositionRevision: created.revision, episodeId: created.episodeId, name: created.name || '未命名成片', libraryAssetIds: [] });
       }
       set({ segments, selectedId: null, dirty: false, dirtyRev: 0, saving: false, loaded: true, cursor: 0, playing: false });
     } catch (err) {
@@ -763,6 +776,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       duration: clampNewDuration(asset),
       offset: 0,
       sourceDuration,
+      ...(type === 'audio' && sourceDuration > 0 && sourceDuration <= 3600 ? { useSourceEnd: true } : {}),
       speed: 1, // 倍速默认 1（图片恒 1）
       transition: type === 'image' ? 'none' : undefined, // 显式关闭后端默认转场
       track: get().mainTracks[type === 'audio' ? 'A' : type === 'subtitle' ? 'S' : 'V'] || (type === 'audio' ? 'A1' : type === 'subtitle' ? 'S1' : 'V1'),
@@ -888,7 +902,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       ? (Number(source.sourceDuration) - offset) / segmentSpeedOf(source)
       : Number(source.duration);
     // 不回退用户选定的入点，也不把不足最小时长的尾部强行扩展到源文件之外。
-    if (remaining < 0.5) return {};
+    if (remaining < (source.type === 'audio' ? MIN_AUDIO_SEGMENT_DURATION : 0.5)) return {};
     const duration = Math.min(Number(source.duration), remaining);
     return {
       segments: state.segments.map((segment) => segment.id === id ? { ...segment, offset, duration } : segment),
@@ -901,6 +915,10 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       let segments = state.segments.map((seg) => {
         if (seg.id !== id) return seg;
         let next = { ...seg, ...patch, offset: seg.type === 'image' ? 0 : (patch.offset ?? seg.offset ?? 0) }; // 图片恒无 offset
+        // 显式修改时长意味着用户指定了源终点；倍速调整仍保留源末尾语义。
+        if (seg.useSourceEnd && patch.speed == null && patch.duration != null && patch.duration !== seg.duration) {
+          delete next.useSourceEnd;
+        }
         // 时长 / offset 相互约束，收敛两轮
         let dc = durationClampOf(next);
         let oc = offsetClampOf(next);
@@ -1112,15 +1130,20 @@ export const useCompositionEditorStore = create((rawSet, get) => {
   buildTimeline: () => serializeTimeline(get().segments),
 
   save: () => {
+    const requested = get();
+    const requestedGeneration = getAuthSessionGeneration();
     set({ saving: true, saveError: null });
     const task = saveQueue.catch(() => {}).then(async () => {
+    assertAuthSessionGeneration(requestedGeneration);
     const state = get();
+    if (state.projectId !== requested.projectId || state.compositionId !== requested.compositionId) return;
+    const generation = getAuthSessionGeneration();
     const timeline = serializeTimeline(state.segments);
     const payload = {
       name: state.name,
       resolution: state.resolution,
       aspectRatio: state.aspectRatio,
-      timeline,
+      timeline, baseRevision: state.compositionRevision,
       libraryAssetIds: state.libraryAssetIds,
       trackSettings: Object.fromEntries([...new Set([...Object.keys(state.trackSettings),
         ...Object.values(state.mainTracks).filter(Boolean)])].map((track) => [track, {
@@ -1136,10 +1159,12 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       } else {
         comp = await apiUpdateComposition(state.projectId, state.compositionId, payload);
       }
+      assertAuthSessionGeneration(generation);
       const current = get();
+      if (current.projectId !== state.projectId || current.compositionId !== state.compositionId) return comp;
       const changedDuringSave = current.dirtyRev !== revAtStart;
       set({
-        compositionId: comp.id,
+        compositionId: comp.id, compositionRevision: comp.revision,
         name: changedDuringSave ? current.name : comp.name || current.name,
         resolution: changedDuringSave ? current.resolution : comp.resolution || current.resolution,
         aspectRatio: changedDuringSave ? current.aspectRatio : comp.aspectRatio || comp.aspect_ratio || current.aspectRatio,
@@ -1152,7 +1177,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       if (changedDuringSave) scheduleAutoSave();
       return comp;
     } catch (err) {
-      set({ saving: false, saveError: getErrorMessage(err, '保存草稿失败') });
+      if(generation === getAuthSessionGeneration() && get().projectId === state.projectId && get().compositionId === state.compositionId) set({ saving: false, saveError: getErrorMessage(err, '保存草稿失败') });
       throw err;
     }
     });
@@ -1161,52 +1186,42 @@ export const useCompositionEditorStore = create((rawSet, get) => {
   },
 
   startExport: async () => {
-    const state = get();
-    if (!state.projectId) return;
-    if (state.exportSubmitting) return;
-    const existing = useCompositionExportStore.getState().tasks.find((task) => task.projectId === state.projectId && task.compositionId === state.compositionId && task.status === 'exporting');
-    if (existing) { set({ exportState: existing, exportModalOpen: true }); return; }
-    set({ exportModalOpen: true });
-    if (state.segments.length === 0) {
-      set({ exportState: { ...initialExportState, status: 'failed', error: '请先添加素材再导出' } });
-      return;
-    }
-    set({ exportSubmitting: true });
-    // 先确保工程已保存
+    const state=get();
+    if(!state.projectId || state.exportSubmitting) return;
+    const generation=getAuthSessionGeneration();
+    const isCurrent=()=>generation===getAuthSessionGeneration() && get().projectId===state.projectId && get().compositionId===state.compositionId;
+    const onUpdate=task=>{ if(isCurrent()) set({exportState:task}); };
+    const exports=useCompositionExportStore.getState();
+    const existing=exports.tasks.find(task=>task.projectId===state.projectId && task.compositionId===state.compositionId && !task.terminal && ["exporting","failed"].includes(task.status));
+    set({exportModalOpen:true});
+    if(existing){ void exports.watch(existing,onUpdate);return; }
+    if(!state.segments.length){set({exportState:{...initialExportState,status:"failed",error:"请先添加素材再导出"}});return;}
+    set({exportSubmitting:true});
+    set({exportState:{...initialExportState,status:'exporting'}});
     try {
-      await state.save();
-      while (get().dirty) await get().save();
-    } catch (error) {
-      set({ exportSubmitting: false, exportState: { ...initialExportState, status: 'failed', error: getErrorMessage(error, '保存工程失败，无法导出') } });
-      return;
-    }
-
-    try {
-      const compositionId = get().compositionId;
-      const comp = await apiRenderComposition(state.projectId, compositionId);
-      const taskId = comp.taskId || comp.task_id || null;
-      if (!taskId) {
-        set({ exportState: { ...initialExportState, status: 'failed', error: '导出任务未创建成功' } });
-        return;
+      if(!hasPendingCompositionRender(state.compositionId)){
+        let checkedRevision;
+        do {
+          await get().save();while(isCurrent() && get().dirty) await get().save();
+          if(!isCurrent())return;
+          checkedRevision=get().compositionRevision;
+          await checkCompositionSourcePreflight(state.projectId,state.compositionId,checkedRevision);
+          if(!isCurrent())return;
+          // 检查期间仍允许编辑，新增修改需要重新保存并检查同一修订。
+        } while (get().dirty || get().compositionRevision !== checkedRevision);
       }
-      set({ playing: false });
-      void useCompositionExportStore.getState().watch({ taskId, projectId: state.projectId, compositionId, name: state.name }, (task) => {
-        if (get().projectId === task.projectId && get().compositionId === task.compositionId) {
-          const completedNow = task.status === 'completed' && get().exportState.status !== 'completed';
-          set({ exportState: task, ...(completedNow ? { exportModalOpen: true } : {}) });
-        }
-      });
-    } catch (error) {
-      set({ exportState: { ...initialExportState, status: 'failed', error: getErrorMessage(error, '导出任务提交失败') } });
-    } finally {
-      set({ exportSubmitting: false });
-    }
+      if(!isCurrent())return;
+      const current=get();
+      const record={projectId:state.projectId,compositionId:current.compositionId,episodeId:current.episodeId,name:current.name};
+      const accepted=await submitCompositionRender(state.projectId,current.compositionId,current.compositionRevision,view=>useCompositionExportStore.getState().accept(record,view));
+      if(!isCurrent())return;
+      set({playing:false});
+      void useCompositionExportStore.getState().watch({...record,taskId:accepted.id},onUpdate);
+    } catch(error) {
+      if(isCurrent())set({exportState:{...initialExportState,status:"failed",error:getErrorMessage(error,"成片渲染提交失败，请重试原操作")}});
+    } finally { if(isCurrent())set({exportSubmitting:false}); }
   },
-
-  retryExport: () => {
-    set({ exportState: { ...initialExportState } });
-    get().startExport();
-  },
+  retryExport: () => get().startExport(),
 
   openExport: () => set({ exportModalOpen: true }),
 
@@ -1220,24 +1235,6 @@ export const useCompositionEditorStore = create((rawSet, get) => {
       const task = useCompositionExportStore.getState().tasks.find((item) => item.taskId === st.exportState.taskId);
       if (task && get().exportState.taskId === task.taskId) set({ exportState: task });
       return;
-    }
-    const { assetId, outputUrl } = st.exportState;
-    const feedback = startDownloadFeedback();
-    try {
-      let blob;
-      if (assetId) {
-        blob = await apiDownloadAsset(assetId);
-      } else if (outputUrl) {
-        const res = await authFetch(outputUrl, { headers: { 'Content-Type': 'application/json' } });
-        if (!res.ok) throw new Error(`下载失败（${res.status}）`);
-        blob = await res.blob();
-      } else {
-        throw new Error('暂无可用文件');
-      }
-      downloadBlob(blob, `${st.name || '未命名成片'}.mp4`);
-      await feedback.complete();
-    } catch (err) {
-      await feedback.fail(getErrorMessage(err, '导出文件下载失败'));
     }
   },
 

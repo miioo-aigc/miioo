@@ -6,7 +6,7 @@ function fixture({read,save,submit,targets}={}) {
  const tasks=[];const calls=[];const submissions=[];let current=true;let sequence=0;
  const deps={useRef:value=>({current:value}),crypto:{randomUUID:()=> 'request-'+(++sequence)},
  submitShotMediaGeneration:async(...args)=>{calls.push('submit');submissions.push(args[4]);const raw={id:'task-'+sequence};args[5]?.(raw);return submit?submit():raw;},
- readShotMediaGeneration:async()=>read?read():({status:'completed',results:[{id:'candidate',url:'url'}]}),
+ readShotMediaGeneration:async(...args)=>read?read(...args):({status:'completed',results:[{id:'candidate',url:'url'}]}),
  recoverShotMediaSubmission:async()=>null,apiUpdateStoryboardCreationForm:async()=>{calls.push('save');if(save)await save();},
  listStoryboardV1:async()=>targets||[{id:'shot'}],normalizeStoryboardList:x=>x,
  addPendingTask:(_p,t)=>{const i=tasks.findIndex(item=>item.taskId===t.taskId);if(i<0)tasks.push(t);else tasks[i]=t;},removePendingTask:(_p,id)=>{for(let i=tasks.length-1;i>=0;i--)if(tasks[i].taskId===id)tasks.splice(i,1);},
@@ -41,4 +41,24 @@ test('当前一次提交未结束时仍拦截连点',async()=>{
  const h=fixture({save:()=>waiting});const first=h.api.runShotMedia('video',{id:'shot'},{});
  await assert.rejects(h.api.runShotMedia('video',{id:'shot'},{}),/请勿重复提交/);
  release();await first;assert.equal(h.calls.filter(x=>x==='submit').length,1);
+});
+
+test('同批两个镜头在首个结果未落盘前均提交，占位同时建立',async()=>{
+ let release;const gate=new Promise(resolve=>{release=resolve;});let reading=0;
+ const h=fixture({targets:[{id:'a'},{id:'b'}],read:async()=>{reading++;await gate;return{status:'completed',results:[{id:'candidate',url:'url'}]};}});
+ const batch=h.api.startBatchGenVideos({});
+ for(let i=0;i<40;i++)await Promise.resolve();
+ assert.equal(h.calls.filter(x=>x==='submit').length,2);assert.equal(reading,2);
+ release();await batch;assert.equal(h.api.getActiveBatches().length,0);
+});
+test('重叠批次同镜头分别受理且第一批结束不清第二批状态',async()=>{
+ let release;const gate=new Promise(resolve=>{release=resolve;});
+ const h=fixture({read:async()=>{await gate;return{status:'completed',results:[{id:'candidate',url:'url'}]};}});
+ const a=h.api.startBatchGenImages({});
+ for(let i=0;i<30;i++)await Promise.resolve();
+ const b=h.api.startBatchGenImages({});
+ for(let i=0;i<50;i++)await Promise.resolve();
+ assert.equal(h.calls.filter(x=>x==='submit').length,2);assert.equal(h.api.getActiveBatches().length,2);
+ assert.notEqual(h.submissions[0].submissionKey,h.submissions[1].submissionKey);
+ release();await Promise.all([a,b]);assert.equal(h.api.getActiveBatches().length,0);
 });

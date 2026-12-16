@@ -27,7 +27,8 @@ export default function PreviewCanvas() {
   const [clock] = useState(() => new PreviewMediaClock());
   const seekEpoch = useCompositionEditorStore((s) => s.seekEpoch);
   const segments = useCompositionEditorStore((s) => s.segments);
-  const originals = useOriginalVideoSources(segments, quality === 'original');
+  const projectId = useCompositionEditorStore(state => state.projectId);
+  const originals = useOriginalVideoSources(segments, quality === 'original', projectId);
   const playing = useCompositionEditorStore((s) => s.playing);
   const cursor = useCompositionEditorStore((s) => s.cursor);
   const play = useCompositionEditorStore((s) => s.play);

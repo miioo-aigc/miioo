@@ -1,3 +1,6 @@
+import ConfirmDialog from '../components/ConfirmDialog';
+import { apiResolveMediaAssets } from '../api/MediaAssets';
+import { readSubjectCandidates } from '../api/DramaSubjects';
 import useShotMediaGeneration from '../hooks/useShotMediaGeneration';
 /**
  * 2026-12-14 当前定位：const loadShotCandidates = L889；const refreshCandidateForShot = L1018；async function handleFinalizeToggle L2179；function copyShot L2455；function addNewShot L2508；export default function L291。
@@ -576,7 +579,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
     const item = { id: clientId, taskId, shotId, media_type: type, pending: true };
     setPendingCandidateMap((prev) => ({
       ...prev,
-      [shotId]: [...(prev[shotId] || []).filter((candidate) => candidate.taskId !== taskId && candidate.id !== clientId), item],
+      [shotId]: [...(prev[shotId] || []).filter((candidate) => (!taskId || candidate.taskId !== taskId) && candidate.id !== clientId), item],
     }));
     return clientId;
   }
@@ -935,7 +938,8 @@ function hasStoryboardMediaHint(shot = {}) {
     let active = true;
     let version = 0;
     const unsubscribe = subscribeAssetChanges(({ domain }) => {
-      if (domain !== 'history' && domain !== 'focus') return;
+      // 窗口回焦不是资产变更，不能重签已有候选地址并重建缩略图。
+      if (domain !== 'history') return;
       const request = ++version;
       for (const shot of shotsRef.current) {
         const backendId = shot.backendId || shot.id;
@@ -1511,7 +1515,8 @@ function hasStoryboardMediaHint(shot = {}) {
     return produced[0];
   }, [projectId]);
 
-  const { runShotMedia, startBatchGenImages, startBatchGenVideos } = useShotMediaGeneration({
+  const [repeatBatch, setRepeatBatch] = useState(null);
+  const { runShotMedia, startBatchGenImages, startBatchGenVideos, getActiveBatches, nextBatchNumber } = useShotMediaGeneration({
     projectId, ownerId, episodeId: getEpisodeId(episode), projectRatio,
     captureGenerationScope, isGenerating: isGenerating || homeIsGenerating,
     generatingImages, generatingVideos, setGeneratingImages, setGeneratingVideos,
@@ -1527,6 +1532,14 @@ function hasStoryboardMediaHint(shot = {}) {
     onStoryboardRecovered: recoverStoryboardTask,
     onMediaRecovered: applyMediaTaskResults,
   });
+
+  function requestMediaBatch(type, params) {
+    if (getActiveBatches().length) {
+      setRepeatBatch({ type, params, number: nextBatchNumber(), isCurrent: captureGenerationScope() });
+      return;
+    }
+    void (type === 'image' ? startBatchGenImages(params) : startBatchGenVideos(params));
+  }
 
   async function openMediaBatchModal(type) {
     const isCurrent = captureGenerationScope();
@@ -1903,6 +1916,49 @@ function hasStoryboardMediaHint(shot = {}) {
       enqueueStoryboardSave(id, synchronizedNext);
     }
   }
+
+  // 当前分集共享成功解析，多个镜头引用同一主体时不重复申请签名。
+  const referencePreviewCache = useRef(new Map());
+  useEffect(() => { referencePreviewCache.current.clear(); }, [ownerId, projectId, generationEpisodeId]);
+  const resolveReferencePreview = useCallback(async (reference, { signal } = {}) => {
+    const isCurrent = captureGenerationScope();
+    const assetId = reference?.assetId || reference?.asset_id;
+    const subjectId = reference?.subjectId || reference?.subject_id
+      || (['char','scene','prop'].includes(reference?.type) ? reference.id : null);
+    const cacheKey = JSON.stringify([ownerId, projectId, generationEpisodeId, subjectId, assetId, reference?.url]);
+    const cached = referencePreviewCache.current.get(cacheKey);
+    if (cached && Date.now() - cached.at < 60000) {
+      const url = await cached.promise;
+      signal?.throwIfAborted();
+      if (!isCurrent()) throw new Error('已离开原分集');
+      return url;
+    }
+    const entry = { at: Date.now() };
+    entry.promise = (async () => {
+      let selectedAsset = assetId;
+      if (subjectId) {
+        const candidates = await readSubjectCandidates(projectId, subjectId);
+        selectedAsset = candidates.items.find(item => item.id === candidates.primaryCandidateId)?.assetId;
+      }
+      if (!isCurrent()) throw new Error('已离开原分集');
+      if (!selectedAsset) {
+        if (reference?.url?.startsWith('blob:')) return reference.url;
+        throw new Error('参考图片缺少稳定资产编号');
+      }
+      const result = await apiResolveMediaAssets({ dramaProjectId: projectId, assetIds: [selectedAsset] });
+      if (!isCurrent()) throw new Error('已离开原分集');
+      const asset = result.assets?.find(item => item.assetId === selectedAsset && item.available);
+      if (!asset?.originalUrl) throw new Error('参考图片暂不可访问');
+      return asset.originalUrl;
+    })().catch(error => {
+      if (referencePreviewCache.current.get(cacheKey) === entry) referencePreviewCache.current.delete(cacheKey);
+      throw error;
+    });
+    referencePreviewCache.current.set(cacheKey, entry);
+    const url = await entry.promise;
+    signal?.throwIfAborted();
+    return url;
+  }, [ownerId, projectId, generationEpisodeId, captureGenerationScope]);
 
   async function deleteMediaCandidate(shot, media) {
     if (!shot?.id || !isBackendStoryboardId(media?.id)) {
@@ -2329,15 +2385,14 @@ function hasStoryboardMediaHint(shot = {}) {
   const resolvedMediaLoadingMap = Object.fromEntries(
     shots.map((shot) => [shot.id, isMediaLoading(shot)]),
   );
-  const getCreationCandidates = (shotId) => applyStoryboardFinalization(mergeDisplayCandidates(
-    selectStoryboardCandidateItems(
-      candidateMediaMap[shotId] || [],
-      fallbackCandidates(shots.find((shot) => shot.id === shotId)),
-    ),
-    [...(pendingCandidateMap[shotId] || []), ...(localImageScopes[accountImageEditScope(`storyboard:${projectId}:${shotId}`, ownerId)] || [])],
-  ), Object.prototype.hasOwnProperty.call(finalizedMediaMap, shotId)
-    ? finalizedMediaMap[shotId]
-    : findFinalizedCandidate(candidateMediaMap[shotId] || fallbackCandidates(shots.find((shot) => shot.id === shotId))));
+  const getCreationCandidates = (shotId) => [
+    ...applyStoryboardFinalization(mergeDisplayCandidates(
+      selectStoryboardCandidateItems(candidateMediaMap[shotId] || [], fallbackCandidates(shots.find(shot => shot.id === shotId))),
+      localImageScopes[accountImageEditScope(`storyboard:${projectId}:${shotId}`, ownerId)] || [],
+    ), Object.prototype.hasOwnProperty.call(finalizedMediaMap, shotId)
+      ? finalizedMediaMap[shotId] : findFinalizedCandidate(candidateMediaMap[shotId] || fallbackCandidates(shots.find(shot => shot.id === shotId)))),
+    ...(pendingCandidateMap[shotId] || []),
+  ];
   const currentShotImages = useMemo(() => {
     const shotId = videoPanel?.shot?.id;
     if (!shotId) return [];
@@ -2489,6 +2544,7 @@ function hasStoryboardMediaHint(shot = {}) {
               chars={chars}
               subjects={storyboardBindingSubjects}
               subjectsById={storyboardSubjectsById}
+              onResolveReferencePreview={resolveReferencePreview}
               isDragging={listState.isDragging}
               insertBefore={listState.insertBefore}
               insertAfter={listState.insertAfter}
@@ -2569,7 +2625,7 @@ function hasStoryboardMediaHint(shot = {}) {
         shotCount={(batchTargetShots || shots).length}
         finalizedMediaMap={finalizedMediaMap}
         onClose={() => setShowImageModal(false)}
-        onConfirm={(params) => startBatchGenImages(params)}
+        onConfirm={params => requestMediaBatch('image', params)}
         projectRatio={projectRatio}
       />
     )}
@@ -2578,10 +2634,22 @@ function hasStoryboardMediaHint(shot = {}) {
         shots={batchTargetShots || shots}
         finalizedMediaMap={finalizedMediaMap}
         onClose={() => setShowVideoModal(false)}
-        onConfirm={(params) => startBatchGenVideos(params)}
+        onConfirm={params => requestMediaBatch('video', params)}
         projectRatio={projectRatio}
       />
     )}
+    {repeatBatch && <ConfirmDialog
+      title="确认再次批量生成"
+      description={'您正在进行第' + repeatBatch.number + '次批量生成请求，确定进行吗？上一批尚未结束，可能对相同镜头重复生成并产生新的费用。'}
+      confirmText="确定生成"
+      onCancel={() => setRepeatBatch(null)}
+      onConfirm={() => {
+        const requested = repeatBatch;
+        setRepeatBatch(null);
+        if (!requested.isCurrent()) return;
+        void (requested.type === 'image' ? startBatchGenImages(requested.params) : startBatchGenVideos(requested.params));
+      }}
+    />}
     <AIRegenerateStoryboardModal
       key={regenerateModalKey}
       open={regenerateModalOpen}
@@ -2605,6 +2673,7 @@ function hasStoryboardMediaHint(shot = {}) {
         onDownload={(media) => downloadCandidateMedia(media, timelinePreviewMedia.shot)}
         onDelete={media => deleteMediaCandidate(timelinePreviewMedia.shot, media)}
         onFrameSaved={(result) => saveExtractedFrame(timelinePreviewMedia.shot, result)}
+        onEditSaved={() => refreshCandidateForShot(timelinePreviewMedia.shot)}
       />
     ) : null}
     {!isGenerating && !homeIsGenerating && creationPanel && (
@@ -2628,6 +2697,7 @@ function hasStoryboardMediaHint(shot = {}) {
         projectId={projectId}
         scenes={scenes}
         props={props}
+        onResolveReferencePreview={resolveReferencePreview}
         projectRatio={projectRatio}
         buildStoryboardPrompt={buildStoryboardPrompt}
         ModalCloseBtn={ModalCloseBtn}
@@ -2693,6 +2763,7 @@ function hasStoryboardMediaHint(shot = {}) {
         chars={chars}
         scenes={scenes}
         props={props}
+        onResolveReferencePreview={resolveReferencePreview}
         projectRatio={projectRatio}
         buildStoryboardPrompt={buildStoryboardPrompt}
         buildRefFromAsset={buildStoryboardRefFromAsset}

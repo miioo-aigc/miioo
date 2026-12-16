@@ -1,6 +1,7 @@
 import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
 import useHomeRecentProjects from '../components/home/useHomeRecentProjects';
 /**
+ * 2026-12-15 主体任务修复：抽取与恢复 L1226；严格结束判定轮询 L1258。partial 读取结果，unknown 暂停保留；页面继续集中编排会话和列表归属。
  * 2026-12-10 首次启动等待项目列表及详情恢复；模块等待接入统一品牌动画，后续局部加载不变。
  * 第 01 批：Cookie 恢复 restoreAuth、跨标签通知和退出失败反馈；保留页面级认证与任务编排，待用户手验。
  * 2026-12-04 项目列表标题统一为故事板项目、画布项目。
@@ -145,6 +146,7 @@ import { StartupSuspense as Suspense } from '../components/feedback/AppStartupLo
 import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import PageErrorBoundary from '../components/feedback/PageErrorBoundary';
 import { showGlobalToast } from '../stores/toastStore';
+import { classifySubjectExtractionTask } from '../utils/SubjectExtractionTask.js';
 import { clearCreationDrafts } from '../components/creation/CreationDraftStorage';
 import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from '../components/home/HomeNavigationConfig';
 import {
@@ -488,8 +490,8 @@ export default function Home({ onGoToAdmin }) {
   const activeExtractError = extractErrorByProject[activeProject?.id] || null;
   const activeSubjectExtractionStatusMessage = subjectExtractionStatusByProject[activeProject?.id] || '';
 
-  const showToast = useCallback((msg, type = 'warning') => {
-    showGlobalToast(msg, type);
+  const showToast = useCallback((msg, type = 'warning', options) => {
+    showGlobalToast(msg, type, options);
   }, []);
 
   const refreshStorageUsage = useCallback(async () => {
@@ -1249,22 +1251,29 @@ export default function Home({ onGoToAdmin }) {
         throw new Error(storedPendingExtraction.error || '提交结果待确认，请先确认原任务状态，暂不重复提交');
       }
       const pendingExtraction = storedPendingExtraction?.status === 'failed' ? null : storedPendingExtraction;
+      let outcomeNotice = pendingExtraction?.outcomeNotice || '';
       const getTaskStatusMessage = (task) => (
         task?.status_message || task?.statusMessage || task?.params?.status_message || ''
       );
-      const pollScriptTask = async (initialTask, taskId, timeoutMessage) => {
+      const pollScriptTask = async (initialTask, taskId, timeoutMessage, allowPartial = false) => {
         const deadline = Date.now() + 10 * 60 * 1000;
-        let task = initialTask;
+        let task = initialTask?.status ? initialTask : await apiGetScriptTask(projectId, taskId);
         let failures = 0;
         let statusMessage = getTaskStatusMessage(task) || pendingExtraction?.statusMessage || '';
         setSubjectExtractionStatusByProject((prev) => ({ ...prev, [projectId]: statusMessage }));
         while (Date.now() < deadline) {
           assertCurrent();
-          const status = String(task?.status || '').toLowerCase();
-          if (['completed', 'succeeded', 'success'].includes(status)) return task;
-          if (['failed', 'error', 'cancelled', 'canceled'].includes(status)) {
-            const error = new Error(task?.error?.message || task?.error?.detail || task?.status_message || '主体提取任务失败');
-            error.taskTerminal = true;
+          const responseId = task?.task_id || task?.taskId || task?.id;
+          if ((responseId && responseId !== taskId)
+            || (task?.projectId && task.projectId !== projectId)
+            || (task?.project_id && task.project_id !== projectId)) {
+            throw new Error('主体任务响应归属不一致，已暂停查询，不会自动重新抽取');
+          }
+          const outcome = classifySubjectExtractionTask(task, { allowPartial });
+          if (['success', 'partial'].includes(outcome.kind)) return outcome;
+          if (outcome.kind !== 'running') {
+            const error = new Error(outcome.message);
+            error.taskTerminal = outcome.kind === 'failure';
             throw error;
           }
           await new Promise(resolve => setTimeout(resolve, 2500));
@@ -1346,6 +1355,10 @@ export default function Home({ onGoToAdmin }) {
             force_retry: true,
           });
         assertCurrent();
+        const responseSubjectId = subjectTaskResponse?.task_id || subjectTaskResponse?.taskId || subjectTaskResponse?.id;
+        if (pendingExtraction?.phase === 'subject' && responseSubjectId && responseSubjectId !== pendingExtraction.taskId) {
+          throw new Error('主体任务响应编号不一致，已暂停查询，不会自动重新抽取');
+        }
         const subjectTaskId = subjectTaskResponse?.task_id || subjectTaskResponse?.taskId
           || (pendingExtraction?.phase === 'subject' ? pendingExtraction.taskId : null);
         if (!subjectTaskId) throw new Error('主体抽取接口未返回任务 ID');
@@ -1356,14 +1369,15 @@ export default function Home({ onGoToAdmin }) {
           statusMessage: getTaskStatusMessage(subjectTaskResponse),
           createdAt: Date.now(),
         });
-        await pollScriptTask(subjectTaskResponse, subjectTaskId, '主体抽取任务超时，请稍后刷新主体列表');
-        savePending({ phase: 'results', taskId: subjectTaskId, sourceRevision: structureRevision,
+        const outcome = await pollScriptTask(subjectTaskResponse, subjectTaskId, '主体抽取任务超时，请稍后刷新主体列表', true);
+        outcomeNotice = outcome.kind === 'partial' ? outcome.message : '';
+        savePending({ phase: 'results', taskId: subjectTaskId, sourceRevision: structureRevision, outcomeNotice,
           status: 'paused', error: '主体抽取已完成，结果待读取；重试只刷新列表，不会重新抽取', createdAt: Date.now() });
       }
 
       if (!isCurrent()) return;
       if (currentProjectIdRef.current !== projectId) {
-        showToast(`「${projectName}」主体抽取已完成，返回项目后可刷新结果`, 'success');
+        showToast(outcomeNotice || `「${projectName}」主体抽取已完成，返回项目后可刷新结果`, outcomeNotice ? 'warning' : 'success', { duration: 8000 });
         return;
       }
 
@@ -1392,14 +1406,14 @@ export default function Home({ onGoToAdmin }) {
             pages = await Promise.all(refreshTargets.map(({ type }) => (
               apiGetSubjectsPage(projectId, { type, limit: SUBJECT_LIMIT })
             )));
-            if (pages.some(page => page.list.length > 0) || attempt === 4) return pages;
+            if (outcomeNotice || pages.some(page => page.list.length > 0) || attempt === 4) return pages;
             await new Promise(resolve => setTimeout(resolve, 1000));
           }
           return pages;
         };
         const pages = await loadPublishedSubjects();
         if (!pages || !refreshTargets.some(isCurrentRefresh)) return;
-        if (!pages.some(page => page.list.length > 0)) {
+        if (!outcomeNotice && !pages.some(page => page.list.length > 0)) {
           throw new Error('主体抽取任务已完成，但暂未读取到主体数据，请稍后重试');
         }
         refreshTargets.forEach((target, index) => {
@@ -1413,7 +1427,7 @@ export default function Home({ onGoToAdmin }) {
         });
         setForceExtract(false);
         clearPendingSubjectExtraction(projectId, ownerId);
-        showToast(`「${projectName}」主体抽取完成`, 'success');
+        showToast(outcomeNotice || `「${projectName}」主体抽取完成`, outcomeNotice ? 'warning' : 'success', { duration: 8000 });
       } catch (error) {
         if (!refreshTargets.some(isCurrentRefresh)) return;
         refreshTargets.forEach((target) => {

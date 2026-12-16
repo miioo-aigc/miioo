@@ -9,16 +9,21 @@ export default function AsyncImagePreview(props) {
   return <ImagePreviewSession key={[props.src, props.fallbackSrc].join('|')} {...props} />;
 }
 
-function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName, fallbackSrc, decorative = false, onMouseDown, resolveSrc, plain = false, visual = false, retryOnError = true, showRetry = retryOnError, showErrorLabel = true, automaticRecovery = false, continuousRecovery = false, timeoutMs, onLoadError }) {
+function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName, fallbackSrc, decorative = false, onMouseDown, resolveSrc, recoverOnce = false, plain = false, visual = false, retryOnError = true, showRetry = retryOnError, showErrorLabel = true, automaticRecovery = false, continuousRecovery = false, timeoutMs, onLoadError }) {
   const [resolution, setResolution] = useState({ status: src ? 'loading' : 'error' });
   const loader = useRef(null);
+  const recovered = useRef(false);
+  const hasResolver = Boolean(resolveSrc);
+  const resolver = useRef(resolveSrc);
+  useEffect(() => { resolver.current = resolveSrc; }, [resolveSrc]);
   useEffect(() => {
     if (!src) return undefined;
-    const session = createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange: setResolution, automaticRecovery, continuousRecovery, timeoutMs });
+    recovered.current = false;
+    const session = createImagePreviewLoad({ src, fallbackSrc, resolveSrc: hasResolver ? (url, options) => resolver.current(url, options) : undefined, onChange: setResolution, automaticRecovery, continuousRecovery, timeoutMs });
     loader.current = session;
     queueMicrotask(session.start);
     return () => session.dispose();
-  }, [src, fallbackSrc, resolveSrc, automaticRecovery, continuousRecovery, timeoutMs]);
+  }, [src, fallbackSrc, hasResolver, automaticRecovery, continuousRecovery, timeoutMs]);
   const { status, resolvedSrc, message } = resolution;
   return (
     <div onMouseDown={onMouseDown} style={{
@@ -52,7 +57,7 @@ function ImagePreviewSession({ src, alt = '', style, imageStyle, imageClassName,
       )}
       {resolvedSrc && status !== 'error' && (
         <img className={imageClassName} draggable={false} key={resolution.attempt} src={resolvedSrc} alt={alt}
-          onLoad={resolution.onLoad} onError={(event) => { resolution.onError(event); onLoadError?.(event); }}
+          onLoad={resolution.onLoad} onError={(event) => { resolution.onError(event); onLoadError?.(event); if (recoverOnce && !recovered.current) { recovered.current = true; queueMicrotask(() => loader.current?.retry()); } }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...imageStyle, opacity: status === 'loaded' ? 1 : 0 }} />
       )}
     </div>

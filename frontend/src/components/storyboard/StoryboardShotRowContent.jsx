@@ -41,6 +41,7 @@ export default function StoryboardShotRowContent({
   onConfirmMainRefAssets,
   durationOptions = [],
   onVoiceChange,
+  onResolveReferencePreview,
 }) {
   return (
     <StoryboardShotRow
@@ -81,6 +82,7 @@ export default function StoryboardShotRowContent({
         projectId={projectId}
         onUploadFile={onUploadMainRef}
         onAssetConfirm={onConfirmMainRefAssets}
+        onResolvePreview={onResolveReferencePreview}
       />
       <StoryboardShotMediaColumn
         image={shot.storyboardImage}

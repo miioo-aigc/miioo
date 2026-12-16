@@ -32,7 +32,7 @@
  * 当前定义定位：getUploadFn L52；getFileLimit L58；toUploadedMedia L64；FrameUploadSlot L77；PanelUploadSlot L191。
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AssetPickerModal from '../AssetPickerModal';
 import { apiUploadCreationAudio, apiUploadCreationImage, apiUploadCreationVideo } from '../../api/creation';
@@ -44,6 +44,8 @@ import { normalizeImageUrl } from '../../utils/imageUrl';
 import { getUploadedImageId, getUploadedImageUrl } from '../../utils/storyboardReferenceAdapter';
 import { CharIcon, SceneIcon, PropIcon } from '../subject/SubjectTypeIcons';
 import Tooltip from '../ui/Tooltip';
+import { apiResolveMediaAssets } from '../../api/MediaAssets';
+import { getAuthSessionGeneration, assertAuthSessionGeneration } from '../../api/request';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
@@ -75,6 +77,18 @@ function toUploadedMedia(result, file) {
 }
 
 export function FrameUploadSlot({ label, media, onUpload, onRemove, shortcutLabel, shortcutImage, shortcutTooltip, onShortcutSelect, shortcutItems = [], projectId }) {
+  const assetId = media?.assetId || media?.asset_id;
+  const resolveFrame = useCallback(async (url, { signal } = {}) => {
+    if (!assetId || !projectId) return url;
+    const generation = getAuthSessionGeneration();
+    const result = await apiResolveMediaAssets({ dramaProjectId: projectId, assetIds: [assetId] }, { signal });
+    assertAuthSessionGeneration(generation);
+    const asset = result.assets?.find(item => item.assetId === assetId && item.available);
+    if (!asset?.originalUrl) throw new Error('首尾帧图片暂不可用');
+    return asset.originalUrl;
+  }, [assetId, projectId]);
+  // 保留资产身份；首次列表解析未取得 URL 时也能独立重新授权。
+  const frameMedia = media && { ...media, url: media.url || (assetId ? 'asset-frame:' + assetId : '') };
   const fileRef = useRef(null);
   const hoverTimerRef = useRef(null);
   const [hov, setHov] = useState(false);
@@ -135,7 +149,7 @@ export function FrameUploadSlot({ label, media, onUpload, onRemove, shortcutLabe
               onMouseLeave={() => { setMediaHovered(false); stopPreview(); }}
               style={{ position: 'relative', width: '100%', aspectRatio: '1', borderRadius: '6px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.12)', boxSizing: 'border-box' }}
             >
-              <MediaContent media={media} />
+              <MediaContent media={frameMedia} resolveSrc={resolveFrame} automaticRecovery />
               <MediaRemoveButton visible={mediaHovered} ariaLabel={`移除${label || '参考素材'}`} onClick={() => { clearTimeout(hoverTimerRef.current); hoverBoundary.dismiss(); onRemove?.(); }} />
             </div>
           ) : (
@@ -180,15 +194,22 @@ export function FrameUploadSlot({ label, media, onUpload, onRemove, shortcutLabe
           setAssetPickerOpen(false);
         }}
       />
-      {previewPos && media?.url && createPortal(
-        <StoryboardMediaHoverPreview onPinnedChange={hoverBoundary.pin} onDismiss={hoverBoundary.dismiss} url={media.url} isVideo={false} mouseX={previewPos.x} mouseY={previewPos.y} />,
+      {previewPos && frameMedia?.url && createPortal(
+        <StoryboardMediaHoverPreview resolveSrc={resolveFrame} onPinnedChange={hoverBoundary.pin} onDismiss={hoverBoundary.dismiss} url={frameMedia.url} isVideo={false} mouseX={previewPos.x} mouseY={previewPos.y} />,
         document.body,
       )}
     </>
   );
 }
 
-export function PanelUploadSlot({ label, onUpload, media, onRemove, accept = 'image/*', projectId, model = '', countLabel, mediaList, canAddMore = true, onRemoveItem, onAssetConfirm, onInsert, onValidateAdd, validationType }) {
+function ResolvedReferenceContent({ item, onResolvePreview }) {
+  const identity = useRef(item);
+  useEffect(() => { identity.current = item; }, [item]);
+  const resolveSrc = useCallback((url, options) => onResolvePreview(identity.current, options), [onResolvePreview]);
+  return <MediaContent media={item} resolveSrc={resolveSrc} automaticRecovery continuousRecovery />;
+}
+
+export function PanelUploadSlot({ onResolvePreview, label, onUpload, media, onRemove, accept = 'image/*', projectId, model = '', countLabel, mediaList, canAddMore = true, onRemoveItem, onAssetConfirm, onInsert, onValidateAdd, validationType }) {
   const fileRef = useRef(null);
   const hoverTimerRef = useRef(null);
   const [hov, setHov] = useState(false);
@@ -247,7 +268,7 @@ export function PanelUploadSlot({ label, onUpload, media, onRemove, accept = 'im
   }
 
   function renderMedia(item) {
-    return <MediaContent media={item} automaticRecovery continuousRecovery />;
+    return onResolvePreview ? <ResolvedReferenceContent item={item} onResolvePreview={onResolvePreview} /> : <MediaContent media={item} automaticRecovery continuousRecovery />;
   }
 
   function renderUploadButtons() {

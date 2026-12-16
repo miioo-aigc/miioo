@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { apiCreateComposition, apiUpdateComposition, apiDeleteComposition } from '../../api/compositions';
+import { apiCopyComposition, apiUpdateComposition, apiDeleteComposition } from '../../api/compositions';
 import { getErrorMessage } from '../../api/error';
 import { AssetsProjectRenameModal } from '../assets/AssetsProjectModals';
 import ConfirmDialog from '../ConfirmDialog';
@@ -22,15 +22,7 @@ export default function EditDraftManager({ projectId, drafts, onChange, showToas
         const updated = await apiUpdateComposition(projectId, draft.id, { name: trimmedName });
         onChange((items) => items.map((item) => item.id === draft.id ? { ...item, name: updated.name || trimmedName, updatedAt: updated.updatedAt || item.updatedAt } : item));
       } else if (action === 'copy') {
-        const copied = await apiCreateComposition(projectId, {
-          episodeId: draft.episodeId,
-          name: (draft.name || '草稿') + '副本',
-          timeline: draft.timeline,
-          resolution: draft.resolution,
-          aspectRatio: draft.aspectRatio,
-          libraryAssetIds: draft.libraryAssetIds,
-          trackSettings: draft.trackSettings,
-        });
+        const copied = await apiCopyComposition(projectId, draft.id, (draft.name || '草稿') + '副本');
         if (!copied?.id) throw new Error('复制草稿失败：未返回工程 ID');
         onChange((items) => [...items, copied]);
       } else {

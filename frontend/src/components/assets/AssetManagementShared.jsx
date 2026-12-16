@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 /* eslint-disable react-refresh/only-export-components -- 资产面板共享的小型展示组件和纯选择工具集中维护。 */
 import { X } from 'lucide-react';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -73,6 +74,28 @@ export function AssetBatchActions({ count, busy, onClear, children, anchor }) {
       </FloatingActionsContext.Provider>
     </AssetFloatingToolbar>
   );
+}
+
+export function AutoPage({ cursor, loading, error, onLoad }) {
+  const marker = useRef(null);
+  useEffect(() => {
+    const target = marker.current;
+    if (!target || !cursor || loading || error) return;
+    const root = target.parentElement;
+    let active = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!active || !entry.isIntersecting || !root.clientHeight) return;
+      active = false;
+      observer.disconnect();
+      onLoad();
+    }, { root });
+    observer.observe(target);
+    return () => { active = false; observer.disconnect(); };
+  }, [cursor, loading, error, onLoad]);
+
+  if (!cursor) return null;
+  if (error) return <LoadMore cursor={cursor} loading={loading} error={error} onLoad={onLoad} />;
+  return <div ref={marker} aria-hidden="true" className="h-px shrink-0" />;
 }
 
 export function LoadMore({ cursor, loading, error, onLoad }) {

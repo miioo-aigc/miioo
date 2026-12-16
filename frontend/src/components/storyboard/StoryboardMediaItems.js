@@ -30,18 +30,7 @@ export function mergeStoryboardMediaItems(candidates = [], edits = []) {
     if (!item || (!item.id && !item.url)) continue;
     if (!result.some((existing) => sameMedia(existing, item))) result.push(item);
   }
-  return result.sort((left, right) => {
-    const finalizedOrder = Number(Boolean(right.is_finalized ?? right.isFinalized))
-      - Number(Boolean(left.is_finalized ?? left.isFinalized));
-    if (finalizedOrder) return finalizedOrder;
-    const leftTime = Date.parse(left.created_at || left.createdAt || '');
-    const rightTime = Date.parse(right.created_at || right.createdAt || '');
-    // 无时间的旧记录排在有效时间之前；同一时间保持原来的相对顺序。
-    const leftValid = Number.isFinite(leftTime);
-    const rightValid = Number.isFinite(rightTime);
-    if (leftValid !== rightValid) return leftValid ? 1 : -1;
-    return leftValid ? leftTime - rightTime : 0;
-  });
+  return result;
 }
 
 /**

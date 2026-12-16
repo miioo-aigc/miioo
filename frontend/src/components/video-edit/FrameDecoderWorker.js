@@ -11,7 +11,6 @@ let selected = -1;
 let pending = null;
 let running = false;
 let thumbnails = [];
-let previewSourceUrl;
 
 function fail(message, id) {
   const localized = /^[\u4e00-\u9fff]/u.test(message || '') ? message : '视频处理失败，请检查视频格式、网络和跨域权限后重试';
@@ -22,7 +21,6 @@ async function open(url, baseUrl) {
   if (!url || typeof url !== 'string') throw new Error('未找到可用的视频地址');
   // Workers have no window; the decoder's full-response fallback requires an absolute URL.
   const sourceUrl = new URL(toVideoMediaUrl(url), baseUrl).href;
-  previewSourceUrl = sourceUrl;
   if (!self.VideoDecoder || !self.OffscreenCanvas) {
     throw new Error('当前浏览器不支持逐帧解码，请使用新版电脑浏览器');
   }
@@ -64,16 +62,18 @@ async function drain() {
           continue;
         }
         canvas ??= new OffscreenCanvas(1, 1);
-        canvas.width = sample.displayWidth;
-        canvas.height = sample.displayHeight;
+        // 选帧阶段只保留显示尺寸画布；下载原画时再独立解码原件。
+        const previewScale = Math.min(1, 1200 / sample.displayWidth, 600 / sample.displayHeight);
+        canvas.width = Math.max(1, Math.round(sample.displayWidth * previewScale));
+        canvas.height = Math.max(1, Math.round(sample.displayHeight * previewScale));
         const context = canvas.getContext('2d');
         if (!context) throw new Error('无法创建图片画布');
-        sample.draw(context, 0, 0);
+        sample.draw(context, 0, 0, canvas.width, canvas.height);
         selected = request.index;
         // Transfer a small preview; keep only one original-resolution canvas for export.
         const scale = Math.min(1, 1200 / canvas.width, 600 / canvas.height);
         const bitmap = await createImageBitmap(canvas, { resizeWidth: Math.max(1, Math.round(canvas.width * scale)), resizeHeight: Math.max(1, Math.round(canvas.height * scale)) });
-        self.postMessage({ type: 'frame', id: request.id, index: selected, width: canvas.width, height: canvas.height, bitmap }, [bitmap]);
+        self.postMessage({ type: 'frame', id: request.id, index: selected, width: sample.displayWidth, height: sample.displayHeight, bitmap }, [bitmap]);
       } catch (error) {
         if (request.type === 'thumbnail') self.postMessage({ type: 'thumbnail', index: request.index, error: true });
         else fail(error.message || '画面解码失败，请重试', request.id);
@@ -88,7 +88,6 @@ async function drain() {
 
 async function exportOriginal(data) {
   const url = new URL(toVideoMediaUrl(data.originalUrl), data.baseUrl).href;
-  if (url === previewSourceUrl) return canvas.convertToBlob({ type: 'image/png' });
   let originalInput;
   let sample;
   try {

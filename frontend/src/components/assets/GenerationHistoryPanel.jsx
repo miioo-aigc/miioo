@@ -7,7 +7,7 @@ import Tabs from '../ui/Tabs';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
 import { downloadResolvedAsset } from '../../api/assetDownload';
-import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, LoadMore, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
+import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, AutoPage, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import ConfirmDialog from '../ConfirmDialog';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
 import AssetFolderGrid from './AssetFolderGrid';
@@ -64,7 +64,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
       if (id !== requestId.current) return;
       const nextItems = Array.isArray(page?.items) ? page.items : [];
       setItems((current) => append ? [...current, ...nextItems] : nextItems);
-      setCursor(page?.next_cursor ?? null);
+      setCursor(append && page?.next_cursor === pageCursor ? null : page?.next_cursor ?? null);
     } catch (requestError) {
       if (requestError.name === 'AbortError' || id !== requestId.current) return;
       const message = getErrorMessage(requestError, '生成历史加载失败');
@@ -83,7 +83,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
   }, [type, accountKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => subscribeAssetChanges(({ domain }) => {
-    if (domain === 'history' || domain === 'focus') load();
+    if (domain === 'history') load();
   }), [load]);
 
   async function run(action, success) {
@@ -184,7 +184,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
         </AssetBatchActions>
       </div>
       <AssetDownloadTasks accountKey={accountKey} api={api} />
-      <AssetPanelStatus loading={loading} error={error} empty={!items.length} emptyText="暂无生成历史" onRetry={() => load()}>
+      <AssetPanelStatus loading={loading} error={error} empty={!items.length && !cursor} emptyText="暂无生成历史" onRetry={() => load()}>
         <div className={contentShell} style={{ paddingTop: '12px', paddingBottom: '16px' }}>
           <div className="flex flex-col gap-[16px]">
             {timeline.map((group) => (
@@ -196,6 +196,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
                     return (
                       <HistoryResultCard
                         key={item.id}
+                        showMediaType
                         item={item}
                         enableEditing
                         ownerId={ownerId}
@@ -214,7 +215,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
               </section>
             ))}
           </div>
-          <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
+          <AutoPage cursor={cursor} loading={loading || moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
       {dialog?.type === 'delete' && <ConfirmDialog title="删除生成历史" manageFocus busy={busy} confirmText="移入回收站" description="所选生成历史将移入回收站，保留 30 天。角色定稿、分镜已选素材、画布节点和已保存到我的资产的副本不受影响。" onCancel={() => setDialog(null)} onConfirm={removeSelected} />}

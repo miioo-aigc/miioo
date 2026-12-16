@@ -80,7 +80,7 @@ function FilterIcon({ color = "#FFFFFF" }) {
 }
 
 function normalizeOfficialVoice(voice) {
-  const voiceId = voice.voice_id || voice.voiceId || voice.provider_voice_id || voice.providerVoiceId || voice.id;
+  const voiceId = voice.voiceRef || voice.voice_id || voice.voiceId || voice.id;
   const tags = Array.isArray(voice.tags) ? voice.tags.filter(Boolean) : [];
 
   return {

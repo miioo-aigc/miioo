@@ -5001,3 +5001,35 @@ liveMaterials作为兼容门面，MaterialLibraryAdapter投影既有字段，Mat
 新增useShotMediaGeneration负责保存后受理、原任务轮询、完整目标批量与离页停止派发；ShotMediaGeneration负责v1契约和候选身份回读。StoryboardPage保留状态回填、候选和定稿编排，不增加UI。配音入口按用户决定不新增。
 
 2026-12-14：CertifiedVideoReferences负责画布认证素材载荷和引用地址，CreationTaskFailureMessage负责中文原因及诊断行格式化；接入原有视频提交和GlobalToast，保留下载与操作链接。详见 docs/canvas-certified-video-2026-12-14.md，待真实生成验收。
+
+
+### 2026-12-15 主体任务部分完成等待修复
+
+用户截图确认旧接口 status=partial、分集 failed 后仍反复轮询。现主体阶段仅以任务 status 明确成功或 partial 结束查询；不根据 current_stage、提示文案、进度、重试次数、retryable 或已有主体提前判完成。partial 响应若分集包含仍运行或未识别状态，暂停并保留原任务，不伪报成功；任务/项目身份不符同样暂停。部分完成后读取三类列表并提示失败集数，不自动重抽；空列表也结束等待。列表读取失败保留 results 阶段和部分失败提示，重试只读取结果。unknown/未识别状态暂停保留编号；conflicted 按明确失败处理。
+
+2.5 保留 v1 任务适配契约（pending/running/succeeded/failed/conflicted/unknown），未擅自接受旧 status 字段；共享页面修复不表示 v1 已声明 partial。v1 无法识别的响应继续按读取异常暂停保留任务；需后端补充契约后再接入新的状态。未修复后端分集抽取重试耗尽的根因。Home 保留会话、持久化与分页请求编排，不在本修复迁移其他业务。
+
+自动检查见交付说明；未打开浏览器、未真实生成、未部署。手动验收：用原账号原项目刷新，已有 partial 任务只查到终态后读取列表，结束全屏等待并提示失败分集；无新抽取提交。真正 running 状态仍等待；断网/未知状态保留编号并暂停。
+
+
+2026-12-15：分镜详情复用既有参数标签与引用区域；新增 useCandidateGenerationDetail（取消/身份隔离）、api/StoryboardGenerationDetail（分页历史及媒体授权）、utils/StoryboardGenerationDetail（唯一身份关联及字段适配）。详情弹窗仅新增数据 Hook 接线，现有728行继续承担播放和编辑弹窗编排，本次不混入布局或结构重写。
+
+2026-12-15：分镜详情复用主体 Toggle，参数标签仅显示值；useCandidatePreviewSource统一详情原件及无封面视频缩略图的授权和有界恢复，保留详情弹窗播放/编辑编排职责。
+
+2026-12-15第13批：复用图片编辑宿主submitEdit、VideoEditSubmissionContext及现有弹窗；新增useStoryboardMediaEdit/API StoryboardMediaEdit、StoryboardJianyingExport，独立承担领域任务及导出契约。详情弹窗继续编排播放/编辑，页面只接结果回读。未增改布局；OutpaintModal仅增加真实像素geometry输出供分镜宿主，不改变其他调用方。
+
+2026-12-15第13批修复：StoryboardEditMenu复用下载专用toast并独立导出/在线剪辑锁；分镜VideoFrameModal通过serverExport按时间戳保存，其他入口保留原行为。视频编辑期间释放背后详情播放器，Worker缩小常驻画布；无布局变化。
+
+2026-12-15第14批：CompositionV1与CompositionV1Adapter集中草稿请求/数据转换，CompositionAssets提供项目授权媒体，CompositionWaveformsV1处理真实波形。现有剪辑Store保留时间线状态/撤销/自动保存，增加修订和跨工程回写保护；页面仅编排素材与草稿恢复，不修改UI布局。
+
+
+2026-12-15 第14批素材箱多选追加：EditDraftList直接复用AssetFolderGrid统一尺寸规则；AssetLibraryPanel只保留分类、选材入口与素材卡展示，useCompositionImports持有导入会话及账号/工程隔离，CompositionImportQueue提供跨批次三并发调度，CompositionImportedAsset统一原有视图字段适配。ReadMediaDuration增加可选取消信号并保持旧调用兼容。VisualSizeControl仅按用户指定调整“宽度铺满”的局部Button样式。不新增界面组件，不调整全局Button。
+
+
+2026-12-15第15批：CompositionRenderV1封装稳定受理/专属查询/下载授权，CompositionExportStore独立任务恢复和下载，useCompositionRenderRecovery供原工程及草稿进度复用；页面仅接恢复Hook，不增加视觉入口。已有剪映API扩展工程身份，当前无UI入口。
+
+
+2026-12-15 第15批用户授权工程剪映入口：新增CompositionExportMenu复用现有Button/DropdownMenu、下载专用提示和工程保存队列；WorkspaceHeader仅接线。StoryboardJianyingExport增加工程身份校验与onReady，下载失败保留原导出供重查重签。原分镜页导出不改变。时间线参考差异核对仅记录结论，本轮未修改剪辑时长规则或用户草稿。
+
+
+2026-12-15：按用户确认补齐音频边界规则，compositionEditorStore仍保留时间线编辑/撤销/保存及导出编排；CompositionSourceWindows负责纯区间判断，CompositionMediaProbe复用mediabunny只读封装，CompositionSourceProbeWorker承担有界原件检查，CompositionSourcePreflight集中同修订/项目授权/取消。工程剪映与成片入口复用检查，不增加布局或控件。

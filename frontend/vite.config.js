@@ -62,6 +62,7 @@ export default defineConfig(({ mode }) => {
         // 剪辑页面的字幕解析依赖需提前构建，避免首次进入时旧版本地址返回 504。
         '@plussub/srt-vtt-parser',
         'ass-compiler',
+        'mediabunny',
         'mammoth',
         'react-markdown',
         '@tiptap/react',

@@ -3,7 +3,7 @@ import { downloadBlobWithFeedback } from '../../utils/downloadFeedback';
 import { showGlobalToast } from '../../stores/toastStore';
 import { frameAtTime } from './FrameIndex';
 
-export default function useFrameSelection(url, canvasRef, { onExport, originalUrl = '' } = {}) {
+export default function useFrameSelection(url, canvasRef, { onExport, originalUrl = '', serverExport = false } = {}) {
   const worker = useRef(null);
   const exportPending = useRef(false);
   const [exportPurpose, setExportPurpose] = useState('');
@@ -129,6 +129,16 @@ export default function useFrameSelection(url, canvasRef, { onExport, originalUr
   function seek(time) { select(frameAtTime(times, time)); }
   function requestExport(purpose) {
     if (busy || exportPending.current || error || !worker.current) return;
+    if (purpose === 'prepare' && serverExport) {
+      // 后端按时间戳选帧并登记候选，无需在浏览器再解码整份原片及编码PNG。
+      exportPending.current = true;
+      setExportPurpose(purpose);
+      setExporting(true);
+      Promise.resolve().then(() => exportHandler.current?.(null, index, times[index]))
+        .catch(error => showGlobalToast(error.message || '选帧保存失败', 'error'))
+        .finally(() => { exportPending.current = false; setExporting(false); });
+      return;
+    }
     if (!originalUrl) {
       showGlobalToast('未找到原视频地址，无法保存或下载原画图片，请重新打开后重试', 'error');
       return;

@@ -21,6 +21,7 @@
  *   VideoResultsPanel                         结果列表、上传卡片和视频结果卡片
  *   ReferenceMediaEditor                      参考主体、参考图、参考视频、参考音频和首尾帧
  *
+ * 2026-12-15：首尾帧恢复主体标签，兼容旧裸编号；两模式提示词继续独立保存。
  * ─── 更新记录 ───────────────────────────────────────────────
  *   2026-12-14  能力不完整时保留参考模式编辑，主体固定展示，生成前继续校验真实能力
  *   2026-08-21  移除全能参考/首尾帧 Tab；模型下新增按模型能力动态展示的参考模式选择器，
@@ -34,7 +35,7 @@
  *   2026-08-17  Seedance 真人保留 live_material 参数，虚拟人像保留 asset_ref_url 服务商引用；
  *               主体参考从主体列表补全认证身份且同步过程不丢失；全能参考显式传 generate_mode='full'
  *   2026-08-12  拆分全能参考与首尾帧提示词：fullPrompt 保留 @主体 标签绑定，
- *               framePrompt 为纯文本独立存储，首尾帧编辑不再覆盖全能参考提示词
+ *               framePrompt 独立保留主体编号独立存储，首尾帧编辑不再覆盖全能参考提示词
  *   2026-08-11  首尾帧生成改传 generate_mode，避免将 start_end 误传为参考模式导致后端 400
  *   2026-08-11  手动新增空白分镜保持空提示词，不代入后端返回的默认内容，并跳过异步表单恢复覆盖
  *   2026-08-11  首尾帧提交补传 asset_id，避免后端只拿到相对 URL 时生成失败
@@ -55,10 +56,11 @@
 
  * 2026-10-30：视频模型选项保留模型标识，供图标匹配。
  * 2026-10-23：模型目录仅采用服务器可用项，失败/空目录暂停提交并保留草稿。
- * 当前定义定位：stripPromptMentions L103；normalizeDurationValue L107；areReferenceGroupsEqual L111；enrichReferenceSubject L115；GenerateVideoPanel L136。
+ * 当前定义定位：bindFramePromptSubjects 位于 utils/StoryboardFramePrompt；normalizeDurationValue L107；areReferenceGroupsEqual L111；enrichReferenceSubject L115；GenerateVideoPanel L136。
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { bindFramePromptSubjects } from '../../utils/StoryboardFramePrompt';
 import { createPortal } from 'react-dom';
 import ShotViewerModal from '../ShotViewerModal';
 import ConfirmDialog from '../ConfirmDialog';
@@ -106,10 +108,6 @@ import {
 } from '../creation/CreationFileUtils';
 
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
-
-function stripPromptMentions(text) {
-  return typeof text === 'string' ? text.replace(/@/g, '') : text;
-}
 
 function normalizeDurationValue(value) {
   return value == null || value === '' ? value : normalizeStoryboardDurationOptions([value])[0];
@@ -163,6 +161,7 @@ export default function GenerateVideoPanel({
   PanelPromptInput,
   embedded = false,
   onCandidateMedia,
+  onResolveReferencePreview,
   formState,
   onFormStateChange,
 }) {
@@ -193,7 +192,7 @@ export default function GenerateVideoPanel({
   const [sound, setSound] = useState(() => formState?.sound ?? true);
   // 提示词：仅暂存在当前弹窗的本地 state，编辑不回写分镜列表字段。
   // 全能参考与首尾帧各自持有独立提示词：fullPrompt 保留 @主体 标签绑定，
-  // framePrompt 为纯文本，互不覆盖，避免首尾帧编辑剥除标签后污染全能参考绑定。
+  // framePrompt 独立保留主体编号，互不覆盖，避免首尾帧编辑剥除标签后污染全能参考绑定。
   // 关闭面板时组件卸载、本地态丢弃，下次打开按 shot 当前字段重新生成初始内容。
   // 手动新增的空白分镜保持空提示词，不代入后端返回的默认内容。
   // 点击「生成分镜视频」时才把当前模式提示词随 onGenerate 传回后端。
@@ -204,8 +203,9 @@ export default function GenerateVideoPanel({
   const [framePrompt, setFramePrompt] = useState(() => (
     isManualBlankPromptProtected(isManualBlank, formState, 'frame_prompt')
       ? ''
-      : (formState?.frame_prompt ?? stripPromptMentions(initialPrompt))
+      : (formState?.frame_prompt ?? initialPrompt)
   ));
+  const boundFramePrompt = bindFramePromptSubjects(framePrompt, [...chars, ...scenes, ...props]);
   const promptRef = useRef(null);
   const previousValidatedModelRef = useRef(formState?.model || '');
   const fullPromptEditedRef = useRef(false);
@@ -254,6 +254,9 @@ export default function GenerateVideoPanel({
   const [refVideos, setRefVideos] = useState(() => normalizeStoryboardReferenceGroups({ videos: formState?.refVideos }).videos);
   const [refAudios, setRefAudios] = useState(() => normalizeStoryboardReferenceGroups({ audios: formState?.refAudios }).audios);
   const [refFirstFrame, setRefFirstFrame] = useState(() => formState?.refFirstFrame || null);
+  const frameEditedRef = useRef({ first: false, last: false });
+  const changeFirstFrame = value => { frameEditedRef.current.first = true; setRefFirstFrame(value); };
+  const changeLastFrame = value => { frameEditedRef.current.last = true; setRefLastFrame(value); };
   const [refLastFrame, setRefLastFrame] = useState(() => formState?.refLastFrame || null);
   const [pendingReferenceModeChange, setPendingReferenceModeChange] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -302,8 +305,8 @@ export default function GenerateVideoPanel({
       setRefImages(normalizeStoryboardReferenceGroups({ images: formState.refImages }).images);
       setRefVideos(normalizeStoryboardReferenceGroups({ videos: formState.refVideos }).videos);
       setRefAudios(normalizeStoryboardReferenceGroups({ audios: formState.refAudios }).audios);
-      setRefFirstFrame(formState.refFirstFrame || null);
-      setRefLastFrame(formState.refLastFrame || null);
+      if (!frameEditedRef.current.first) setRefFirstFrame(formState.refFirstFrame || null);
+      if (!frameEditedRef.current.last) setRefLastFrame(formState.refLastFrame || null);
       formStateHydratedRef.current = true;
     }, 0);
     return () => clearTimeout(restoreTimer);
@@ -311,7 +314,7 @@ export default function GenerateVideoPanel({
 
   useEffect(() => {
     if (!formStateHydratedRef.current) return;
-    if (!fullPromptEditedRef.current && typeof formState?.prompt === 'string' && formState.prompt !== fullPrompt) return;
+    if (!frameEditedRef.current.first && !frameEditedRef.current.last && !fullPromptEditedRef.current && typeof formState?.prompt === 'string' && formState.prompt !== fullPrompt) return;
     const nextState = {
       referenceMode,
       tab: referenceMode,
@@ -321,7 +324,7 @@ export default function GenerateVideoPanel({
       sound,
       prompt: fullPrompt,
       prompt_user_edited: fullPromptEditedRef.current || formState?.prompt_user_edited === true,
-      frame_prompt: framePrompt,
+      frame_prompt: boundFramePrompt,
       frame_prompt_user_edited: framePromptEditedRef.current || formState?.frame_prompt_user_edited === true,
       video_prompt_mentions: videoPromptMentions,
       refSubjects,
@@ -335,7 +338,7 @@ export default function GenerateVideoPanel({
     if (lastEmittedFormStateRef.current === signature) return;
     lastEmittedFormStateRef.current = signature;
     onFormStateChange?.(nextState);
-  }, [referenceMode, model, resolution, duration, sound, fullPrompt, framePrompt, formState?.prompt, videoPromptMentions, refSubjects, refImages, refVideos, refAudios, refFirstFrame, refLastFrame, onFormStateChange]);
+  }, [referenceMode, model, resolution, duration, sound, fullPrompt, boundFramePrompt, formState?.prompt, videoPromptMentions, refSubjects, refImages, refVideos, refAudios, refFirstFrame, refLastFrame, onFormStateChange]);
 
   // 只有父级时长实际变化才接受外部更新，不能因本地选择变化读回旧props。
   const lastIncomingDurationRef = useRef(formState?.duration);
@@ -611,7 +614,7 @@ export default function GenerateVideoPanel({
     const { media, type } = previousFrameShortcut || {};
     if (!media?.url) return;
     if (type === 'image') {
-      setRefFirstFrame(media);
+      changeFirstFrame(media);
       onShowToast?.('已使用上个分镜图', 'success');
       return;
     }
@@ -622,7 +625,7 @@ export default function GenerateVideoPanel({
       const result = await apiUploadCreationImage({ file, category: 'reference', project_id: projectId });
       const uploadedUrl = normalizeImageUrl(getUploadedImageUrl(result));
       if (!uploadedUrl) throw new Error('尾帧上传未返回图片地址');
-      setRefFirstFrame({
+      changeFirstFrame({
         id: getUploadedImageId(result, uploadedUrl),
         assetId: getUploadedImageId(result),
         url: uploadedUrl,
@@ -639,7 +642,7 @@ export default function GenerateVideoPanel({
   async function handleGenerate() {
     if (loading || modelsLoading || !videoModels.some(item => item.value === model)) return;
     const isFrameReference = referenceMode === VIDEO_REFERENCE_MODES.FRAME;
-    const activePrompt = isFrameReference ? framePrompt : fullPrompt;
+    const activePrompt = isFrameReference ? boundFramePrompt : fullPrompt;
     if (!activePrompt.trim()) {
       onShowToast?.('请输入提示词', 'warning');
       return;
@@ -731,7 +734,7 @@ export default function GenerateVideoPanel({
       const result = await onGenerate?.({
         model: requestRoute?.modelId || model,
         refImages, refVideos, refAudios, refSubjects, refFirstFrame, refLastFrame,
-        frame_prompt: framePrompt,
+        frame_prompt: boundFramePrompt,
         resolution,
         duration,
         sound,
@@ -816,10 +819,9 @@ export default function GenerateVideoPanel({
           <div style={{ display: 'flex', flexDirection: 'column', width: embedded ? '457px' : '419px', flexShrink: 0, padding: embedded ? '16px 16px 80px 24px' : '8px 12px 80px 24px', gap: '20px', overflowY: 'auto', boxSizing: 'border-box' }}>
             <PanelPromptInput
               ref={promptRef}
-              value={referenceMode === VIDEO_REFERENCE_MODES.FRAME ? framePrompt : fullPrompt}
+              value={referenceMode === VIDEO_REFERENCE_MODES.FRAME ? boundFramePrompt : fullPrompt}
               onChange={handlePromptChange}
               referenceItems={[...chars.map(item => ({ ...item, _type: 'char' })), ...scenes.map(item => ({ ...item, _type: 'scene' })), ...props.map(item => ({ ...item, _type: 'prop' })), ...videoReferenceItems]}
-              plainTextMode={referenceMode === VIDEO_REFERENCE_MODES.FRAME}
             />
 
             <ModelReadStatus loading={modelsLoading} error={modelsError} empty={!videoModels.length} onRetry={retryModels} />
@@ -844,6 +846,7 @@ export default function GenerateVideoPanel({
             />
 
             <ReferenceMediaEditor
+              onResolvePreview={onResolveReferencePreview}
               referenceMode={referenceMode}
               projectId={projectId}
               model={model}
@@ -870,8 +873,8 @@ export default function GenerateVideoPanel({
               onRefImagesChange={handleRefImagesChange}
               onRefVideosChange={handleRefVideosChange}
               onRefAudiosChange={handleRefAudiosChange}
-              onRefFirstFrameChange={setRefFirstFrame}
-              onRefLastFrameChange={setRefLastFrame}
+              onRefFirstFrameChange={changeFirstFrame}
+              onRefLastFrameChange={changeLastFrame}
               onUsePreviousFrameShortcut={handleUsePreviousFrameShortcut}
               onReferenceMediaUpload={handleRefMediaUpload}
               onValidateReferenceAdd={validateReferenceAddition}
@@ -907,7 +910,7 @@ export default function GenerateVideoPanel({
               videoUrl: video.url,
               filename: video.name,
               label: `镜头 ${String(shot?.number ?? 1).padStart(2, '0')}`,
-              prompt: referenceMode === VIDEO_REFERENCE_MODES.FRAME ? framePrompt : fullPrompt,
+              prompt: referenceMode === VIDEO_REFERENCE_MODES.FRAME ? boundFramePrompt : fullPrompt,
               model,
               resolution,
               duration: undefined,

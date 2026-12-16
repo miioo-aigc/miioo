@@ -7,21 +7,26 @@ import { normalizeStoryboardList } from '../utils/storyboardDataAdapter';
 import { addPendingTask, removePendingTask, assertPendingTaskStorageReady } from '../utils/taskPersistence';
 
 export default function useShotMediaGeneration({ projectId, ownerId, episodeId, projectRatio,
-  captureGenerationScope, isGenerating, generatingImages, generatingVideos, setGeneratingImages, setGeneratingVideos,
+  captureGenerationScope, isGenerating, setGeneratingImages, setGeneratingVideos,
   showToast, shotsRef, imageFormStateRef, videoFormStateRef, creationFormSaveTimersRef,
   creationFormSaveQueuesRef, storyboardSaveQueuesRef, beginMediaTask, addPendingCandidate, bindPendingCandidate,
   removePendingCandidate, applyMediaTaskResults, storyboardSubjects }) {
   const active = useRef(new Set());
+  const batches = useRef(new Map());
+  const batchSequence = useRef(0);
+  const preparationLanes = useRef(new Map());
+  const getActiveBatches = () => [...batches.current.values()].filter(batch => batch.current());
+  const nextBatchNumber = () => batchSequence.current + 1;
   async function runShotMedia(type, shot, params, scopeOverride) {
     const isCurrent = scopeOverride || captureGenerationScope();
-    const identity = projectId + ':' + episodeId + ':' + shot.id;
+    const identity = (params.batchId || 'single') + ':' + projectId + ':' + episodeId + ':' + shot.id;
     if (!isCurrent()) throw new Error('已离开原分集');
     if (active.current.has(identity)) throw new Error('当前镜头正在生成，请勿重复提交');
     active.current.add(identity);
-    let taskId = null; let settled = false; let submissionId; let pendingClientId; let finish; let preparing = true;
+    let taskId = null; let settled = false; let submissionId; let pendingClientId; let finish; let preparing = true; let releasePreparation;
     try {
       assertPendingTaskStorageReady(projectId, ownerId);
-      pendingClientId = addPendingCandidate(shot.id, type);
+      pendingClientId = params.pendingClientId || addPendingCandidate(shot.id, type);
       finish = beginMediaTask(type, shot.id);
       submissionId = 'submission-' + crypto.randomUUID();
       addPendingTask(projectId, { taskId: submissionId, shotId: shot.id, episodeId, ownerId, type, submissionUnknown: true, transport: 'drama-v1' });
@@ -32,6 +37,12 @@ export default function useShotMediaGeneration({ projectId, ownerId, episodeId, 
       };
       let accepted;
       {
+        // 同镜头只串行保存与受理，不等待旧视频落盘，避免修订/幂等日志竞争。
+        const previous = preparationLanes.current.get(shot.id) || Promise.resolve();
+        const lane = new Promise(resolve => { releasePreparation = resolve; });
+        preparationLanes.current.set(shot.id, lane);
+        await previous;
+        if (!isCurrent()) throw new Error('已离开原分集，未提交生成');
         const timer = creationFormSaveTimersRef.current.get(shot.id);
         if (timer) { clearTimeout(timer); creationFormSaveTimersRef.current.delete(shot.id); }
         await storyboardSaveQueuesRef.current.get(shot.id)?.wait();
@@ -48,6 +59,8 @@ export default function useShotMediaGeneration({ projectId, ownerId, episodeId, 
         preparing = false;
         accepted = await submitShotMediaGeneration(projectId, episodeId, shot.id, type, { ...params, ratio: projectRatio, sound_effect: params.sound, submissionKey: submissionId }, persistAccepted);
       }
+      releasePreparation?.();
+      releasePreparation = null;
       taskId = accepted.task_id || accepted.id;
       addPendingTask(projectId, { taskId, shotId: shot.id, episodeId, ownerId, type, transport: 'drama-v1' });
       removePendingTask(projectId, submissionId, ownerId);
@@ -73,6 +86,7 @@ export default function useShotMediaGeneration({ projectId, ownerId, episodeId, 
       if (!preparing && !taskId && submissionId && error.status >= 400 && error.status < 500 && ![408,429].includes(error.status)) removePendingTask(projectId, submissionId, ownerId);
       throw error;
     } finally {
+      releasePreparation?.();
       active.current.delete(identity);
       if (isCurrent()) {
         if (taskId && settled) {
@@ -86,27 +100,37 @@ export default function useShotMediaGeneration({ projectId, ownerId, episodeId, 
   }
   async function runBatch(type, params) {
     const isCurrent = captureGenerationScope();
-    if (!isCurrent() || isGenerating || generatingImages || generatingVideos) return;
+    if (!isCurrent() || isGenerating) return;
     const setBusy = type === 'image' ? setGeneratingImages : setGeneratingVideos;
+    const batchId = 'batch-' + crypto.randomUUID();
+    ++batchSequence.current;
+    batches.current.set(batchId, { type, current: isCurrent });
     setBusy(true); let succeeded = 0; let failed = 0;
     try {
       const all = await listStoryboardV1(projectId, { episode_id: episodeId });
       const targets = normalizeStoryboardList(all, storyboardSubjects, 0, projectId)
         .filter(shot => !params.only_undrafted || (!shot.storyboardImage && !shot.storyboardVideo));
-      for (const shot of targets) {
-        if (!isCurrent()) return;
-        try {
-          const video = videoFormStateRef.current[shot.id] || shot.creationForm?.video || {};
-          const mode = video.referenceMode || video.tab || 'all';
-          await runShotMedia(type, shot, { ...params, ...(type === 'video' ? { generate_mode: mode === 'frame'
-            ? video.refFirstFrame && video.refLastFrame ? 'start_end' : video.refLastFrame ? 'last_frame' : 'first_frame'
-            : undefined } : {}) }, isCurrent);
-          succeeded++;
-        } catch (error) { failed++; if (isCurrent()) showToast(error.message, 'error'); }
-      }
+      const jobs = targets.map(shot => ({ shot, pendingClientId: batchId + ':' + shot.id }));
+      jobs.forEach(({ shot, pendingClientId }) => addPendingCandidate(shot.id, type, undefined, pendingClientId));
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
+        while (next < jobs.length) {
+          const { shot, pendingClientId } = jobs[next++];
+          if (!isCurrent()) return;
+          try {
+            const video = videoFormStateRef.current[shot.id] || shot.creationForm?.video || {};
+            const mode = video.referenceMode || video.tab || 'all';
+            await runShotMedia(type, shot, { ...params, batchId, pendingClientId, ...(type === 'video' ? { generate_mode: mode === 'frame'
+              ? video.refFirstFrame && video.refLastFrame ? 'start_end' : video.refLastFrame ? 'last_frame' : 'first_frame'
+              : undefined } : {}) }, isCurrent);
+            succeeded++;
+          } catch (error) { failed++; if (isCurrent()) showToast(error.message, 'error'); }
+          finally { if (isCurrent()) removePendingCandidate(pendingClientId, shot.id); }
+        }
+      }));
       if (isCurrent()) showToast('批量生成完成，成功 ' + succeeded + '，失败或待确认 ' + failed, failed ? 'warning' : 'success');
     } catch (error) { if (isCurrent()) showToast(error.message, 'error'); }
-    finally { if (isCurrent()) setBusy(false); }
+    finally { batches.current.delete(batchId); if (isCurrent()) setBusy(getActiveBatches().some(batch => batch.type === type)); }
   }
-  return { runShotMedia, startBatchGenImages: params => runBatch('image', params), startBatchGenVideos: params => runBatch('video', params) };
+  return { runShotMedia, getActiveBatches, nextBatchNumber, startBatchGenImages: params => runBatch('image', params), startBatchGenVideos: params => runBatch('video', params) };
 }

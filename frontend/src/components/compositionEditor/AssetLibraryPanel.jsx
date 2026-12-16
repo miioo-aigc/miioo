@@ -1,17 +1,16 @@
+/**
+ * 素材箱展示与选材入口；导入调度由 useCompositionImports 维护。
+ * 2026-12-15：本地多选及跨批追加，共用三个处理名额；按工程/账号隔离。
+ * 结构索引：L6导入/图标；L27素材箱状态；L49导入回调；L65视图/选择器；L130占位与素材卡片。
+ */
+import useCompositionImports from '../../hooks/useCompositionImports';
 import ListLoading from '../feedback/ListLoading';
 import { useMemo, useRef, useState } from 'react';
 import { Tabs, DropdownMenu, DeleteIcon } from '../ui';
 import AssetPickerModal from '../AssetPickerModal';
 import AssetCover from './AssetCover';
-import { compositionAssetCoverUrls } from '../../utils/CompositionAssetCover';
 import SubtitleLibraryPanel from './SubtitleLibraryPanel';
-import { apiUploadCreationAudio, apiUploadCreationImage, apiUploadCreationVideo } from '../../api/creation';
-import { apiGetAssetDetail } from '../../api/assets';
-import { prepareCompositionAsset } from '../../api/CompositionAssetImport';
-import { normalizeImageUrl } from '../../utils/imageUrl';
-import { compositionMediaSource } from '../../utils/CompositionMediaSource';
-import { readMediaDuration } from '../../utils/ReadMediaDuration';
-import { compositionUploadAccept, validateCompositionUpload } from '../../utils/CompositionUploadPolicy';
+import { compositionUploadAccept } from '../../utils/CompositionUploadPolicy';
 import { formatTime, useCompositionEditorStore } from '../../stores/compositionEditorStore';
 
 const FONT = "'AlibabaPuHuiTi 2_55 Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -29,14 +28,9 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
   const [mediaType, setMediaType] = useState('video');
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [pendingAssets, setPendingAssets] = useState([]);
-  const [uploadError, setUploadError] = useState(null);
   const fileInputRef = useRef(null);
   const uploadTypeRef = useRef(null);
-  const uploadBusyRef = useRef(false);
   const scrollRef = useRef(null);
-  const visiblePendingAssets = pendingAssets.filter((item) => item.type === mediaType);
   const addAsset = useCompositionEditorStore((s) => s.addAsset);
   const segments = useCompositionEditorStore((s) => s.segments);
 
@@ -52,67 +46,20 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
     addAsset(asset);
   };
 
-  const normalizeAddedAsset = (raw, file, sourceType = mediaType) => {
-    const asset = raw?.asset || raw?.data || raw;
-    const covers = compositionAssetCoverUrls({ ...asset, asset_type: asset?.asset_type || sourceType });
-    return {
-      ...asset,
-      manuallyAdded: true,
-      id: asset?.assetId || asset?.asset_id || asset?.id,
-      asset_type: asset?.asset_type || asset?.type || sourceType,
-      name: asset?.name || file?.name || '未命名素材',
-      fileUrl: compositionMediaSource({ ...asset, asset_type: asset?.asset_type || asset?.type || sourceType }),
-      videoUrl: (asset?.asset_type || asset?.type || sourceType) === 'video'
-        ? compositionMediaSource({ ...asset, asset_type: 'video' }) : null,
-      url: normalizeImageUrl(asset?.thumbnail_url || asset?.thumbnailUrl || asset?.poster_url || (sourceType === 'image' ? asset?.file_url || asset?.url : null)),
-      thumbnailUrl: covers[0] || null,
-      coverUrls: covers,
-      posterUrl: normalizeImageUrl(asset?.poster_url || asset?.posterUrl),
-      duration: asset?.duration || asset?.metadata_json?.duration || null,
-    };
-  };
+  const imports = useCompositionImports(projectId, items => {
+    onAssetAdded?.(items);
+    scrollRef.current?.scrollTo({ top: 0 });
+  });
+  const visiblePendingAssets = imports.pending.filter(item => item.type === mediaType);
 
-  const addNewAssets = (items) => {
-    const valid = items.filter((item) => item?.id);
-    if (valid.length) {
-      onAssetAdded?.(valid);
-      scrollRef.current?.scrollTo({ top: 0 });
-    }
-  };
-
-  const handleUpload = async (event) => {
-    const file = event.target.files?.[0];
+  const handleUpload = (event) => {
+    const files = Array.from(event.target.files || []);
     const uploadType = uploadTypeRef.current || mediaType;
     event.target.value = '';
-    if (!file || !projectId || uploadBusyRef.current) return;
-    uploadBusyRef.current = true;
-    setUploading(true);
+    if (!files.length || !projectId) return;
     scrollRef.current?.scrollTo({ top: 0 });
     setMenuOpen(false);
-    setUploadError(null);
-    try {
-      const validatedFile = await validateCompositionUpload(file, uploadType);
-      setPendingAssets([{ name: file.name, type: uploadType, label: '上传处理中…' }]);
-      const upload = uploadType === 'video' ? apiUploadCreationVideo : uploadType === 'audio' ? apiUploadCreationAudio : apiUploadCreationImage;
-      const [result, localDuration] = await Promise.all([
-        upload({ file: validatedFile, category: 'reference', project_id: projectId, asset_name: file.name }),
-        readMediaDuration(validatedFile, uploadType),
-      ]);
-      if (!result.asset_id) throw new Error('上传失败，未返回资产 ID');
-      const asset = normalizeAddedAsset(await apiGetAssetDetail(result.asset_id), file, uploadType);
-      if (!asset.id || !asset.fileUrl) throw new Error('上传结果缺少素材信息，请重试');
-      const responseMedia = result.video || result.audio || {};
-      asset.duration = [asset.duration, responseMedia.duration, responseMedia.metadata_json?.duration, localDuration]
-        .map(Number).find((duration) => Number.isFinite(duration) && duration > 0) ?? null;
-      addNewAssets([asset]);
-    } catch (error) {
-      setUploadError(error.message || '上传失败，请重试');
-    } finally {
-      uploadBusyRef.current = false;
-      setUploading(false);
-      setPendingAssets([]);
-      setMenuOpen(false);
-    }
+    imports.uploadFiles(files, uploadType);
   };
 
   return (
@@ -120,8 +67,8 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
       <div className="flex min-w-0 items-center justify-between gap-[8px]">
         <Tabs options={[{ value: 'video', label: '视频' }, { value: 'image', label: '图片' }, { value: 'audio', label: '音频' }, { value: 'subtitle', label: '字幕' }]} value={mediaType} onChange={setMediaType} gap="12px" variant="plain-ghost" />
         <div className={`relative shrink-0 ${mediaType === 'subtitle' ? 'hidden' : ''}`}>
-          <input ref={fileInputRef} type="file" accept={compositionUploadAccept(mediaType)} className="hidden" onChange={handleUpload} />
-          <button type="button" onClick={() => setMenuOpen((open) => !open)} disabled={uploading} className="flex h-[28px] cursor-pointer items-center justify-center gap-[4px] rounded-[4px] px-[6px] text-[14px] leading-[16px] text-text-secondary hover:bg-white-10 disabled:cursor-not-allowed disabled:opacity-50">
+          <input ref={fileInputRef} type="file" multiple accept={compositionUploadAccept(mediaType)} className="hidden" onChange={handleUpload} />
+          <button type="button" onClick={() => setMenuOpen((open) => !open)} className="flex h-[28px] cursor-pointer items-center justify-center gap-[4px] rounded-[4px] px-[6px] text-[14px] leading-[16px] text-text-secondary hover:bg-white-10 disabled:cursor-not-allowed disabled:opacity-50">
             <span>添加素材</span>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
               <path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
@@ -136,25 +83,13 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
         accept={mediaType}
         preSelectedIds={(albumState.assets || []).filter((asset) => asset.asset_type === mediaType).map((asset) => asset.id).filter(Boolean)}
         onClose={() => setPickerOpen(false)}
-        onConfirm={async (selected) => {
-        if (!selected.length) return;
-        setPickerOpen(false);
-        setUploading(true);
-        setUploadError(null);
-        setPendingAssets(selected.map((item) => ({ name: item.name || '未命名素材', type: mediaType, label: '添加处理中…' })));
-        scrollRef.current?.scrollTo({ top: 0 });
-        try {
-          const items = await Promise.all(selected.map(async (item) => {
-            const detail = await prepareCompositionAsset(item, projectId, mediaType);
-            return normalizeAddedAsset(detail);
-          }));
-          addNewAssets(items);
-          setUploadError(null);
-        } catch (error) { setUploadError(error.message || '素材添加失败'); }
-        finally { setUploading(false); setPendingAssets([]); }
+        onConfirm={(selected) => {
+          setPickerOpen(false);
+          scrollRef.current?.scrollTo({ top: 0 });
+          imports.selectAssets(selected, mediaType);
         }}
       />
-      {uploadError && <div role="alert" className="text-text-danger text-[12px]">{uploadError}</div>}
+      {imports.error && <div role="alert" className="whitespace-pre-line text-text-danger text-[12px]">{imports.error}</div>}
       {mediaType === 'subtitle' && <SubtitleLibraryPanel />}
       <div ref={scrollRef} className={`min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto mr-[-6px] pr-[12px] ${mediaType === 'subtitle' ? 'hidden' : ''}`} style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent', scrollbarGutter: 'stable' }}>
         {albumState.warning && !albumState.loading && (
@@ -190,8 +125,8 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
 
         {((!albumState.loading && !albumState.error && assets.length > 0) || visiblePendingAssets.length > 0) && (
           <div className="grid grid-cols-2 gap-x-[12px] gap-y-[12px]">
-            {visiblePendingAssets.map((pendingAsset, index) => (
-              <div key={`pending-${index}`} role="status" aria-live="polite" aria-busy="true" className="flex min-w-0 flex-col gap-[6px]">
+            {visiblePendingAssets.map((pendingAsset) => (
+              <div key={pendingAsset.id} role="status" aria-live="polite" aria-busy="true" className="flex min-w-0 flex-col gap-[6px]">
                 <div className="relative overflow-hidden flex aspect-video w-full items-center justify-center gap-[8px] rounded-[8px] border border-white-10 bg-neutral-500 text-[12px] text-text-secondary">
                   <span aria-hidden="true" className="h-[16px] w-[16px] animate-spin rounded-full border-[2px] border-white/20 border-t-brand-main" />
                   {pendingAsset.label}

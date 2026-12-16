@@ -8,7 +8,8 @@ export default function CompositionVisualItem({ window, active = true, quality, 
   const { seg } = window;
   const { start, end } = window;
   const { offset, duration, speed } = seg;
-  const compressed = useVideoPreview(seg.type === 'video' && quality !== 'original' ? seg.assetId : null);
+  const projectId = useCompositionEditorStore(state => state.projectId);
+  const compressed = useVideoPreview(seg.type === 'video' && quality !== 'original' ? seg.assetId : null, projectId);
   const [originalError, setOriginalError] = useState(null);
   const [originalRetry, setOriginalRetry] = useState(0);
   const originalMedia = useCompositionMediaSource(quality === 'original' ? original?.url : null, originalRetry);
@@ -16,10 +17,12 @@ export default function CompositionVisualItem({ window, active = true, quality, 
   const retryOriginal = useCallback(() => { setOriginalError(null); setOriginalRetry(n => n + 1); refreshOriginal(seg.assetId); }, [refreshOriginal, seg.assetId]);
   const failOriginal = useCallback(() => setOriginalError('原视频加载失败，请重试'), []);
   const originalData = useMemo(() => ({ source: { display_aspect_ratio: originalRatio }, preview: { url: originalMedia.source } }), [originalRatio, originalMedia.source]);
+  const compressedData = useMemo(() => compressed.data && ({ ...compressed.data, source: { ...compressed.data.source,
+    display_aspect_ratio: originalRatio || compressed.data.source?.display_aspect_ratio } }), [compressed.data, originalRatio]);
   const video = quality === 'original' ? {
     status: original?.status === 'failed' || originalMedia.error || originalError ? 'failed' : original?.status === 'ready' && originalMedia.source ? 'ready' : 'loading',
     data: originalData, error: original?.error || originalMedia.error || originalError, retry: retryOriginal, mediaError: failOriginal,
-  } : compressed;
+  } : { ...compressed, data: compressedData };
   const reportMediaError = video.mediaError;
   const videoRef = useRef(null);
   const bufferTimer = useRef(null);
@@ -35,7 +38,7 @@ export default function CompositionVisualItem({ window, active = true, quality, 
   };
   useEffect(() => {
     const ratio = video.data?.source?.display_aspect_ratio;
-    if (ratio) useCompositionEditorStore.getState().reportSourceRatio(seg.id, ratio.num / ratio.den);
+    if (ratio?.num > 0 && ratio?.den > 0) useCompositionEditorStore.getState().reportSourceRatio(seg.id, ratio.num / ratio.den);
     if (seg.type === 'video') onStatus(seg.id, { status: video.status, playable: video.status === 'ready' && (videoRef.current?.ended || videoRef.current?.readyState >= 3) && !videoRef.current?.seeking, data: video.data, retry: video.retry, error: video.error });
   }, [seg.id, seg.type, active, video.status, video.data, video.error, video.retry, onStatus]);
   useEffect(() => {
@@ -65,7 +68,7 @@ export default function CompositionVisualItem({ window, active = true, quality, 
       {video.status === 'ready' && <video ref={videoRef} src={video.data.preview.url} poster={poster || undefined} preload="auto" playsInline
         muted={!active || settings?.hidden || (settings?.volume ?? 1) <= 0 || outputVolume <= 0 || seg.hasAudio === false}
         onLoadedMetadata={event => {
-          if (quality === 'original' && event.currentTarget.videoWidth > 0) setOriginalRatio({ num: event.currentTarget.videoWidth, den: event.currentTarget.videoHeight });
+          if (event.currentTarget.videoWidth > 0) setOriginalRatio({ num: event.currentTarget.videoWidth, den: event.currentTarget.videoHeight });
         }}
         onCanPlay={mediaReady}
         onEnded={mediaReady}

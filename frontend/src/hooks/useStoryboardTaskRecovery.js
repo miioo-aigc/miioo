@@ -163,7 +163,8 @@ export default function useStoryboardTaskRecovery({
             if (current.status === 'failed') throw new Error(current.error || '生成失败，成功结果保留');
             break;
           }
-          if (current.status === 'unknown') throw new Error('生成结果尚未确认，请保留原任务');
+          // 页面自动恢复不重复提示历史unknown；finally释放占位，原记录仍保留。
+          if (current.status === 'unknown') return;
         }
       } catch (error) { if (isCurrent()) callbacks.showToast(error.message, 'error'); }
       finally {

@@ -36,6 +36,7 @@ export default function HistoryResultCard({
   ownerId,
   api,
   resourceType = 'generation_history',
+  showMediaType = false,
   selected = false,
   selectionMode = false,
   onToggleSelect,
@@ -148,8 +149,15 @@ export default function HistoryResultCard({
         activateLabel={`查看详情：${cardLabel}`}
         activateHasPopup="dialog"
         renderOverlay={({ hovered }) => onSaveToAsset ? (
-          <HistoryCardActions visible={hovered} onSave={onSaveToAsset} onAddToCanvas={onAddToCanvas} onDownload={onDownload} onDelete={onDelete}
-            deleteTitle={deleteTitle} deleteDescription={deleteDescription} deleteConfirmText={deleteConfirmText} />
+          <>
+            {showMediaType && (mediaType === 'image' || mediaType === 'video') && (
+              <span className="pointer-events-none absolute right-[4px] top-[4px] z-[3] rounded-[2px] bg-[#00000099] px-[4px] py-px text-[12px] leading-[14px] text-[#FFFFFFCC]">
+                {mediaType === 'video' ? '视频' : '图片'}
+              </span>
+            )}
+            <HistoryCardActions visible={hovered} onSave={onSaveToAsset} onAddToCanvas={onAddToCanvas} onDownload={onDownload} onDelete={onDelete}
+              deleteTitle={deleteTitle} deleteDescription={deleteDescription} deleteConfirmText={deleteConfirmText} />
+          </>
         ) : (
           <div
             className="pointer-events-none flex items-center gap-[8px] opacity-0 focus-within:opacity-100 focus-within:pointer-events-auto"

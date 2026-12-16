@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiGetAssetWaveform, apiEnsureAssetWaveform } from '../../api/AssetWaveforms';
+import { readCompositionWaveform } from '../../api/CompositionWaveformsV1';
 import { getAuthSessionGeneration } from '../../api/request';
 import { createWaveformSession } from './CompositionWaveforms';
 
@@ -10,13 +10,13 @@ export function useCompositionWaveforms(segments, projectId, compositionId) {
   const auth = getAuthSessionGeneration();
   const key = JSON.stringify([projectId, compositionId, auth]);
   useEffect(() => {
-    const controller = createWaveformSession({ read: apiGetAssetWaveform, ensure: apiEnsureAssetWaveform,
+    const controller = createWaveformSession({ read: (id,signal)=>readCompositionWaveform(projectId,id,signal), ensure: (id,signal)=>readCompositionWaveform(projectId,id,signal,true),
       isCurrent: () => getAuthSessionGeneration() === auth,
       publish: (id, value) => setView((old) => ({ key, values: { ...(old?.key === key ? old.values : {}), [id]: value } })),
     });
     session.current = controller;
     return () => { controller.stop(); session.current = null; };
-  }, [key, auth]);
+  }, [key, auth, projectId]);
   useEffect(() => { session.current?.sync(projectId ? JSON.parse(ids) : []); }, [ids, projectId, key]);
   return { waveforms: view?.key === key ? view.values : {}, retryWaveform: (id) => session.current?.retry(id) };
 }

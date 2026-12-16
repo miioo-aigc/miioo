@@ -18,7 +18,6 @@ export default function CanvasUserMenu({ currentUser, onLogout, onOpenProfile })
         avatarUrl={currentUser.avatar_url ?? ''}
         onLogout={onLogout}
         onOpenProfile={onOpenProfile}
-        isAdmin={currentUser.is_admin ?? false}
       />
     </div>
   );

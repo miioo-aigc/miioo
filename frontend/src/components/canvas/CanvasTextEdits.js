@@ -12,9 +12,9 @@ export async function syncCanvasTextEdits({ canvasId, nodes, api, operations, ac
     const localId = node.data.nodeResults?.currentResultId;
     if (selected?.content === node.data.content && page.current_result_id === localId) continue;
     let operation = operations.get(node.id);
-    const applied = operation && page.items.some(batch => batch.id === operation.body.batch_id);
+    const applied = operation && page.items.some(batch => batch.id === operation.serverBatchId);
     if (applied) {
-      if (page.current_result_id !== operation.body.results[0].id) throw Object.assign(new Error('文本结果已被更新，已保留本地编辑，请备份后重新读取'), { status: 409, code: 'CANVAS_NODE_RESULT_CONFLICT' });
+      if (page.current_result_id !== operation.serverResultId) throw Object.assign(new Error('文本结果已被更新，已保留本地编辑，请备份后重新读取'), { status: 409, code: 'CANVAS_NODE_RESULT_CONFLICT' });
       accept(page.revision);
       operations.delete(node.id);
       if (operation.content === node.data.content && operation.resultId === localId) {
@@ -22,7 +22,7 @@ export async function syncCanvasTextEdits({ canvasId, nodes, api, operations, ac
         continue;
       }
       // 旧请求已完成，新草稿沿用刚确认的节点版本。
-    } else if (page.output_version !== node.data.outputVersion) {
+    } else if (!operation && page.output_version !== node.data.outputVersion) {
       throw Object.assign(new Error('文本结果已在服务端更改，已保留本地编辑，请备份后重新读取'), { status: 409, code: 'CANVAS_NODE_RESULT_CONFLICT' });
     }
     if (!operation || applied) {
@@ -33,8 +33,8 @@ export async function syncCanvasTextEdits({ canvasId, nodes, api, operations, ac
     try {
       const result = await api.apiAppendCanvasTextBatch(canvasId, node.id, operation.body);
       check();
-      if (!Number.isInteger(result?.revision)) throw new Error('文本编辑响应缺少画布版本');
-      accept(result.revision);
+      operation.serverBatchId = result.batch.batchId;
+      operation.serverResultId = result.currentResultId;
     } catch (error) {
       if (error.status && error.status < 500) operations.delete(node.id);
       throw error;
@@ -42,8 +42,8 @@ export async function syncCanvasTextEdits({ canvasId, nodes, api, operations, ac
     check();
     page = await history();
     check();
-    if (!page.items.some(batch => batch.id === operation.body.batch_id)) throw new Error('文本编辑结果尚未确认，请重试');
-    if (page.current_result_id !== operation.body.results[0].id) throw Object.assign(new Error('文本结果已被更新，已保留本地编辑，请备份后重新读取'), {status:409,code:'CANVAS_NODE_RESULT_CONFLICT'});
+    if (!page.items.some(batch => batch.id === operation.serverBatchId)) throw new Error('文本编辑结果尚未确认，请重试');
+    if (page.current_result_id !== operation.serverResultId) throw Object.assign(new Error('文本结果已被更新，已保留本地编辑，请备份后重新读取'), {status:409,code:'CANVAS_NODE_RESULT_CONFLICT'});
     operations.delete(node.id);
     if (operation.content !== node.data.content || operation.resultId !== localId) throw new Error('先前文本编辑已确认，请重试保存最新草稿');
     apply(node, applyTextHistory(node, page));

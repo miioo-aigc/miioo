@@ -1,3 +1,4 @@
+import { Play } from 'lucide-react';
 import { useState } from 'react';
 import Checkbox from '../Checkbox';
 import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
@@ -7,6 +8,7 @@ import { ASSET_CARD_ASPECT_RATIO } from './AssetFolderGridSizing';
  * 2026-12-03：生成历史、我的资产、认证素材库与回收站共用 3:2 卡片尺寸、选中描边、复选框和悬停层级。
  */
 export default function AssetMediaCardShell({
+  showVideoPlayIcon = false,
   children,
   itemLabel,
   selected = false,
@@ -89,6 +91,13 @@ export default function AssetMediaCardShell({
           />
         </span>
       )}
+        {showVideoPlayIcon && !hovered && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] grid place-items-center">
+            <span className="grid size-[32px] place-items-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm">
+              <Play className="ml-px" size={14} fill="currentColor" />
+            </span>
+          </span>
+        )}
       {renderOverlay?.({ hovered })}
     </div>
   );

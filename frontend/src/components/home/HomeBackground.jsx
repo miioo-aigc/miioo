@@ -1,6 +1,15 @@
-/** 定稿首页背景：玻璃镜面与350px鼠标交互网点。 */
+/** 首页顶部渐变与鼠标交互网点。 */
 import HomeParticleBackground from './HomeParticleBackground';
-import HomeGlassBackground from './HomeGlassBackground';
+import HomeLightWash from './HomeLightWash';
+// import HomeGlassBackground from './HomeGlassBackground';
+
 export default function HomeBackground({ isHome }) {
-  return isHome ? <><HomeGlassBackground /><HomeParticleBackground /></> : <div className="absolute inset-0 bg-neutral-400" />;
+  if (!isHome) return <div className="absolute inset-0 bg-neutral-400" />;
+  return (
+    <div className="absolute inset-0 pointer-events-none" aria-hidden="true" style={{ backgroundColor: '#111111' }}>
+      {/* <HomeGlassBackground /> */}
+      <div id="home-top-wash"><HomeLightWash /></div>
+      <HomeParticleBackground />
+    </div>
+  );
 }

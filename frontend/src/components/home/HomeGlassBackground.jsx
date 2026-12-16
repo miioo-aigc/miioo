@@ -5,6 +5,7 @@
  * 动态：无切割整板，整体倾斜，射线拾取弹簧浮起；超出视口覆盖倾斜余量。
  * 边界：装饰层不拦截前景，隐藏暂停/减少动态静帧；释放GPU资源。
  * 更新：2026-12-11 整板覆盖背景，冷蓝玻璃与镜面反射，降低偏红虹彩。
+ * 2026-12-16 顶部青色反射随融球形变，指针靠近时局部牵引。
  */
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
@@ -67,6 +68,10 @@ export default function HomeGlassBackground() {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let width = 1, height = 1, blockW = 1, blockH = 1, scale = 1;
     let frame = 0, previous = 0, lastBuild = -1, inside = false;
+    const resolution = new THREE.Vector2();
+    const glowScale = new THREE.Vector2();
+    const pull = new THREE.Vector3(.55, .08, 0);
+    const clock = { value: 0 };
     const pieces = Array.from({ length: 1 }, () => {
       const material = new THREE.MeshPhysicalMaterial({
         color: '#111111', roughness: .25, clearcoat: .06, clearcoatRoughness: .18,
@@ -77,7 +82,43 @@ export default function HomeGlassBackground() {
         {
           // Anchor the #111111 base after tone mapping; retain cyan specular reflections without diffuse tint.
           shader.fragmentShader = shader.fragmentShader.replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;', 'vec3 outgoingLight = totalSpecular;');
-          shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>' + String.fromCharCode(10) + 'gl_FragColor.rgb = vec3(0.005605392) + gl_FragColor.rgb;');
+          shader.uniforms.uGlassSize = { value: resolution };
+          shader.uniforms.uGlowScale = { value: glowScale };
+          shader.uniforms.uGlassPull = { value: pull };
+          shader.uniforms.uGlassTime = clock;
+          shader.fragmentShader = `
+            uniform vec2 uGlassSize;
+            uniform vec2 uGlowScale;
+            uniform vec3 uGlassPull;
+            uniform float uGlassTime;
+            float glassLobe(vec2 delta, float radius) {
+              return exp(-dot(delta, delta) / (radius * radius));
+            }
+          ` + shader.fragmentShader.replace('#include <tonemapping_fragment>', `
+            #include <tonemapping_fragment>
+            vec2 glassUV = gl_FragCoord.xy / uGlassSize;
+            glassUV.y = 1.0 - glassUV.y;
+            vec2 glassScale = uGlowScale;
+            vec2 pGlass = (glassUV - vec2(.55, .055)) * glassScale;
+            vec2 toCursor = (glassUV - uGlassPull.xy) * glassScale;
+            float influence = uGlassPull.z * glassLobe(toCursor, .22);
+            pGlass += toCursor * influence * .8;
+            float tGlass = uGlassTime;
+            float fieldGlass = glassLobe(pGlass - vec2(.12*sin(tGlass*.53), .06*cos(tGlass*.64)), .205)
+              + .8*glassLobe(pGlass - vec2(-.19+.1*cos(tGlass*.72), .1*sin(tGlass*.47)), .165)
+              + .85*glassLobe(pGlass - vec2(.18+.09*sin(tGlass*.61), .105*cos(tGlass*.81)), .175)
+              + .42*influence;
+            float softGlass = 1.0 - exp(-1.35 * fieldGlass);
+            float cyanGlow = mix(smoothstep(.0, 1.32, fieldGlass), softGlass, .38)
+              * (1.0 - smoothstep(.20, .56, glassUV.y));
+            gl_FragColor.rgb *= mix(.32, 1.0, smoothstep(.0,.45,glassUV.y));
+            // 用融球场强限定柔边，中心保留原始青色。
+            vec3 glassCyan = vec3(.002,.051,.086);
+            float glassEdge = smoothstep(.025,.24,fieldGlass) * (1.0-smoothstep(.34,.85,fieldGlass));
+            float hueShift = sin(6.2831853 * (1.25*pGlass.x + .48*pGlass.y + .035*tGlass));
+            vec3 rimTint = mix(glassCyan, vec3(.002, .045, .108), .5 + .5 * hueShift);
+            gl_FragColor.rgb += vec3(.005605392) + mix(glassCyan, rimTint, glassEdge) * cyanGlow;
+          `);
         }
       };
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material); group.add(mesh);
@@ -95,6 +136,17 @@ export default function HomeGlassBackground() {
     const draw = (dt = 0) => {
       if (lastBuild < 0) { rebuild(); lastBuild = 0; }
       const ease = 1 - Math.exp(-dt / .3);
+      clock.value += dt;
+      const x = (pointer.x + 1) / 2;
+      const y = (1 - pointer.y) / 2;
+      const distance = Math.hypot((x - .55) * glowScale.x, (y - .055) * glowScale.y);
+      const strength = inside ? 1 - THREE.MathUtils.smoothstep(distance, .16, .43) : 0;
+      if (strength > 0) {
+        const follow = pull.z < .01 ? 1 : 1 - Math.exp(-dt / .09);
+        pull.x += (x - pull.x) * follow;
+        pull.y += (y - pull.y) * follow;
+      }
+      pull.z = reduced.matches ? 0 : THREE.MathUtils.lerp(pull.z, strength, ease);
       group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, inside ? pointer.x*.045-.008 : -.008, ease);
       group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, inside ? -pointer.y*.035+.005 : .005, ease);
       group.updateMatrixWorld(true); raycaster.setFromCamera(pointer, camera);
@@ -121,6 +173,11 @@ export default function HomeGlassBackground() {
     const resize = () => {
       const box = host.getBoundingClientRect(); width = Math.max(1, box.width); height = Math.max(1, box.height);
       renderer.setSize(width, height); camera.aspect = width/height; camera.position.z = height/(2*Math.tan(Math.PI/12)); camera.updateProjectionMatrix();
+      renderer.getDrawingBufferSize(resolution);
+      // 按可视区域计算，避免高像素密度让光团额外放大。
+      const largeScreen = THREE.MathUtils.smoothstep(Math.sqrt(width * height), 1050, 1850);
+      const spread = 1 + .22 * largeScreen;
+      glowScale.set(THREE.MathUtils.clamp(width / height, .85, 1.85) / spread, 1 / spread);
       blockW = width * 1.3 + height * .12; blockH = height * 1.3 + width * .12; scale = Math.max(.45, width * .89 / 1730); lastBuild = -1; draw();
     };
     const move = event => {

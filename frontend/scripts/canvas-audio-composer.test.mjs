@@ -8,10 +8,10 @@ test('发送优先补选音色，其次用公共轻提示校验台词，最后�
   const body = source.match(/const send = \(\) => \{([\s\S]*?)\n  \};/)[1];
   const run = (voice, text, model) => {
     const events = [];
-    const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', body);
+    const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', 'modelAvailable', body);
     send(() => ({ requestText: text }), voice, { model },
       (open) => events.push(['voice', open]), (message) => { if (message) events.push(['feedback', message]); },
-      (...args) => events.push(['toast', ...args]), () => events.push(['generate']), 'audio-1', {});
+      (...args) => events.push(['toast', ...args]), () => events.push(['generate']), 'audio-1', {}, Boolean(model));
     return events;
   };
   assert.deepEqual(run(null, '', null), [['voice', true]]);

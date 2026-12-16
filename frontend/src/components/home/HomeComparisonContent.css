@@ -1,13 +1,92 @@
-/* 首页输入框居中定位，文字底边距输入框顶边 60px。 */
+#home-top-wash {
+  opacity: .8;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgb(0 0 0 / 80%) 51%, rgb(0 0 0 / 30%) 77%, transparent 100%);
+}
+#home-top-wash::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4%;
+  background:
+    radial-gradient(ellipse 6% 92% at 35% 20%, #96b3dc42, transparent 75%),
+    radial-gradient(ellipse 15% 87% at 57% 4%, #9184c4ad, transparent 88%),
+    radial-gradient(ellipse 18% 78% at 61% 54%, #b35030a8, transparent 85%),
+    radial-gradient(ellipse 23% 105% at 48% -7%, #176ca9 0%, #155d90b8 46%, transparent 96%),
+    radial-gradient(ellipse 22% 102% at 38% 42%, #216987 0%, #0b526999 45%, transparent 91%),
+    radial-gradient(ellipse 16% 93% at 61% 8%, #73405f, transparent 92%),
+    radial-gradient(ellipse 14% 115% at 89% 4%, #093558, transparent 85%),
+    linear-gradient(105deg, #020505, #03121b 39%, #05080c 75%, #00111e);
+}
+#home-top-wash canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 以输入框为居中基准，加载时预留高度，标题跟随输入框上沿。 */
 .home-comparison { position: relative; height: 100%; min-height: 800px; box-sizing: border-box; }
 .home-comparison__main { position: absolute; inset: 0; }
-.home-comparison__composer { position: absolute; top: calc(50% - 200px); left: 0; right: 0; min-height: 200px; transform: translateY(-50%); z-index: 2; }
-.home-comparison__slogan { position: absolute; bottom: calc(100% + 60px); left: 50%; transform: translateX(-50%); }
+.home-comparison__composer {
+  position: absolute;
+  top: var(--home-nav-center, 50%);
+  left: 0;
+  right: 0;
+  min-height: 200px;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+.home-comparison__slogan {
+  position: absolute;
+  bottom: calc(100% + 60px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
 /* 首页四列卡片，约1.82:1比例；保留前两张入口动作，后两张为静态封面示例。 */
 .home-comparison__cards { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: 100%; max-width: 1344px; box-sizing: border-box; padding: 0 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 12px; row-gap: 24px; }
 .home-comparison__card { position: relative; height: auto !important; min-width: 0; width: 100%; aspect-ratio: 1.82; border-radius: 20px; box-sizing: border-box; overflow: hidden; }
-.home-comparison__create { padding: 20px !important; border: 0; background: rgba(34, 34, 34, 0.5); box-shadow: none; text-align: left; transition: background 180ms ease, box-shadow 180ms ease; }
-.home-comparison__create:hover { background: #191919; box-shadow: inset 0 0 0 1px var(--color-stroke-accent); }
+.home-comparison__create { padding: 20px !important; border: 0; background: #191a1c; box-shadow: inset 0 1px 0 #ffffff12; text-align: left; transition: background 180ms ease, box-shadow 180ms ease; }
+.home-comparison__create:hover { background: #0e0f11; box-shadow: inset 0 0 0 1px var(--color-stroke-accent); }
+.home-comparison__create .home-comparison__card-content { position: static !important; }
+.home-comparison__create [data-home-reflection] {
+  position: absolute;
+  pointer-events: none;
+  width: 190%;
+  max-width: none;
+  height: 130%;
+  left: -24%;
+  top: -28%;
+  transform: scaleY(-1);
+  filter: blur(18px);
+  opacity: .28;
+  mix-blend-mode: screen;
+  mask-image: linear-gradient(to top, #000 18%, transparent 94%);
+  background: linear-gradient(90deg, transparent, #226587 43%, #705572 58%, #77372a 66%, transparent);
+}
+.home-comparison__create [data-home-reflection='storyboard'] { left: -62%; }
+.home-comparison__create .home-comparison__card-icon { position: relative; z-index: 1; }
+.home-comparison__create::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 56% 80% at 50% 50%, #e5f5ff35, transparent 85%),
+    linear-gradient(115deg, transparent 39%, #ffffff15 49%, transparent 61%);
+  background-size: 170% 170%;
+  background-position: calc(50% - var(--card-rotate-y, 0deg) / 1deg * 6%) calc(50% + var(--card-rotate-x, 0deg) / 1deg * 6%);
+  opacity: 0;
+  transition: opacity 300ms ease, background-position 100ms ease-out;
+}
+.home-comparison__create[data-tilting]::after { opacity: calc(1 / 3); }
+.home-comparison__create:hover [data-home-reflection] { filter: blur(18px) saturate(110%); }
 .home-comparison__create:active { background: #202020; }
 .home-comparison__create:focus-visible { outline: 2px solid var(--color-brand-main) !important; outline-offset: 3px; }
 .home-comparison__card .home-comparison__card-content { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; width: 100%; height: 100%; gap: 16px; }

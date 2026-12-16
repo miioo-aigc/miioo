@@ -4,7 +4,7 @@ import DropdownMenu from '../ui/DropdownMenu';
 import CreationCardActionButton from './CreationCardActionButton';
 
 /** Card actions share one surface; overflow actions reuse the same callbacks and icons. */
-export default function CreationCardToolbar({ children, visible }) {
+export default function CreationCardToolbar({ compactAudio = false, children, visible }) {
   const ref = useRef(null);
   const [capacity, setCapacity] = useState(1);
   const [menu, setMenu] = useState(null);
@@ -30,7 +30,7 @@ export default function CreationCardToolbar({ children, visible }) {
   }, [menu]);
   const count = actions.length > capacity ? Math.max(0, capacity - 1) : actions.length;
   const overflow = actions.slice(count);
-  return <div ref={ref} onClick={(event) => event.stopPropagation()} style={{ position: 'absolute', bottom: '8px', right: '8px', width: (count + (overflow.length > 0 ? 1 : 0)) * 32 + 4, maxWidth: '80%', boxSizing: 'border-box', display: visible || menu ? 'flex' : 'none', padding: '4px', gap: '4px', borderRadius: '8px', background: 'rgba(20,20,20,0.85)', backdropFilter: 'blur(12px)' }}>
+  return <div ref={ref} onClick={(event) => event.stopPropagation()} style={{ position: 'absolute', bottom: compactAudio ? '10px' : '8px', right: compactAudio ? '8px' : '8px', width: (count + (overflow.length > 0 ? 1 : 0)) * 32 + 4, maxWidth: compactAudio ? 'calc(100% - 68px)' : '80%', boxSizing: 'border-box', display: visible || menu ? 'flex' : 'none', padding: '4px', gap: '4px', borderRadius: '8px', background: 'rgba(20,20,20,0.85)', backdropFilter: 'blur(12px)' }}>
     {actions.slice(0, count)}
     {overflow.length > 0 && <CreationCardActionButton integrated tooltip="更多" icon={<span aria-hidden="true">•••</span>} onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect();

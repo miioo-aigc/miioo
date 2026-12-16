@@ -1,3 +1,4 @@
+import { isLiveMaterialOnlySaveFailure } from '../src/components/canvas/CanvasLiveMaterialAvailability.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ test('失败提示动作读取最新草稿，导出失败明确原因，切换�
     .replace(/^import .*;$/gm, '').replace('export function', 'function');
   const refs = []; let cursor = 0; const effects = []; const layouts = []; const messages = []; const exported = [];
   const use = runInNewContext(source + ';useCanvasFileActions', {
+    isLiveMaterialOnlySaveFailure,
     useRef: (initial) => refs[cursor++] ||= { current: initial }, useState: () => [null, () => {}],
     useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn), useLayoutEffect: (fn) => layouts.push(fn),
     showGlobalToast: (...args) => messages.push(args), getCanvasFailureReason,

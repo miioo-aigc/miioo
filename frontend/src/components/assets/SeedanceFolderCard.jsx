@@ -219,8 +219,9 @@ export default function SeedanceFolderCard({
                 className="flex h-[32px] min-w-[32px] items-center justify-end text-[12px] leading-[16px] text-white/50"
                 style={{ visibility: isHovered || menuActive ? 'hidden' : 'visible' }}
               >{count}</span>
-              <div className="absolute right-[0px] top-[0px]" style={{ visibility: isHovered || menuActive ? 'visible' : 'hidden' }}>
+              <div className="absolute inset-y-0 right-0 flex items-center" style={{ visibility: isHovered || menuActive ? 'visible' : 'hidden' }}>
               <AssetsMoreMenu
+                triggerSize="28px"
               cardShortcut
               extraActions={menuActions}
               onDownload={onDownload}
@@ -237,10 +238,10 @@ export default function SeedanceFolderCard({
           <span className="min-w-0 flex-1 truncate text-[14px] leading-[18px] text-white" title={name} style={canManage && isHovered ? { paddingRight: actionWidth } : undefined}>{name}</span>
           <span className={`shrink-0 text-[12px] leading-[16px] text-white/50${canManage ? ' transition-opacity group-hover:opacity-0 group-focus-within:opacity-0' : ''}`}>{count}</span>
           {canManage ? (
-            <div className="absolute right-[0px] flex items-center gap-[6px] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              {onEdit && <Tooltip label={editLabel} delay={0}><button type="button" disabled={disabled} aria-label={editLabel + name} onClick={(event) => { event.stopPropagation(); onEdit(); }} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 transition-colors hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"><EditIcon /></button></Tooltip>}
-              {onMove && <Tooltip label="移动到" delay={0}><button type="button" disabled={disabled} aria-label={"移动" + name} onClick={(event) => { event.stopPropagation(); onMove(); }} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 transition-colors hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"><Move size={16} /></button></Tooltip>}
-              {onDelete && <Tooltip label="删除" delay={0}><button type="button" disabled={disabled} aria-label={"删除" + name} onClick={(event) => { event.stopPropagation(); onDelete(); }} className="flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 transition-colors hover:bg-black/70 hover:text-text-danger disabled:cursor-not-allowed disabled:opacity-50"><DeleteIcon size={16} color="currentColor" /></button></Tooltip>}
+            <div className="absolute right-[0px] flex items-center gap-[4px] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              {onEdit && <Tooltip label={editLabel} delay={0}><button type="button" disabled={disabled} aria-label={editLabel + name} onClick={(event) => { event.stopPropagation(); onEdit(); }} className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[6px] text-white/80 transition-colors hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"><EditIcon /></button></Tooltip>}
+              {onMove && <Tooltip label="移动到" delay={0}><button type="button" disabled={disabled} aria-label={"移动" + name} onClick={(event) => { event.stopPropagation(); onMove(); }} className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[6px] text-white/80 transition-colors hover:bg-black/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"><Move size={16} /></button></Tooltip>}
+              {onDelete && <Tooltip label="删除" delay={0}><button type="button" disabled={disabled} aria-label={"删除" + name} onClick={(event) => { event.stopPropagation(); onDelete(); }} className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[6px] text-white/80 transition-colors hover:bg-black/70 hover:text-text-danger disabled:cursor-not-allowed disabled:opacity-50"><DeleteIcon size={16} color="currentColor" /></button></Tooltip>}
             </div>
           ) : null}
         </div>}

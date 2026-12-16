@@ -25,6 +25,7 @@ const react = {
   useLayoutEffect(callback) { layouts.push(callback); },
 };
 const imports = {
+  '../feedback/ListLoading': {default: () => null},
   react, 'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'fragment' },
   'react-dom': { createPortal: value => value },
   'lucide-react': { Check: 'check', RefreshCw: 'refresh', Play: 'play', Pause: 'pause' },
@@ -289,11 +290,11 @@ test('退出键关闭并清理监听，焦点返回入口，指针滚轮不传�
   assert.equal(ui.listeners.size, 0);
 });
 
-test('标题固定为历史记录，点击浮层与入口外区域收起', () => {
+test('标题固定为历史版本，点击浮层与入口外区域收起', () => {
   let closed = 0;
   const trigger = { current: { contains: () => false } };
   const ui = session({ onClose: () => closed++, returnFocusRef: trigger });
-  assert.deepEqual(ui.find('h2').map(node => node.props.children), ['历史记录']);
+  assert.deepEqual(ui.find('h2').map(node => node.props.children), ['历史版本']);
   ui.effects().forEach(effect => effect());
   const pointerdown = ui.listeners.get('pointerdown');
   assert.equal(typeof pointerdown, 'function');

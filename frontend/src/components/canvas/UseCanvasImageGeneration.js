@@ -3,7 +3,7 @@
  * 2026-11-11：多图成功时回调宿主（第五参数），用于右上角历史入口的一次性提示；提示属于运行态，不写入画布文档。
  */
 import { useCallback, useEffect, useState } from 'react';
-import { apiGenerateCreation } from '../../api/creation';
+import { generateCanvasMedia } from '../../api/CanvasMediaExecution';
 import { ensureCanvasImageAsset } from '../../api/canvasAssets';
 import { getAuthSessionGeneration } from '../../api/request';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -14,13 +14,13 @@ import { createCanvasProgressHandler } from './CanvasGenerationProgress';
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
 
-export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, projectId, creationSessionId, canvasId, onMultiResultCommitted) {
+export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, projectId, executionBridge, canvasId, onMultiResultCommitted) {
   const [requests] = useState(createCanvasTextRequests);
   useEffect(() => () => requests.abortAll(), [requests]);
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
   return useCallback(async ({ nodeId, prompt, model, params = {}, onAccepted, onRejected }) => {
-    if (!creationSessionId) {
-      showGlobalToast('创作会话尚未加载，请稍后重试', 'error');
+    if (!executionBridge?.current?.ready) {
+      showGlobalToast('画布尚未加载，请稍后重试', 'error');
       return;
     }
     const systemSetNodes = (update, options = {}) => setNodes(update, { ...options, origin: 'system' });
@@ -57,9 +57,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
         const index = plan.sources.findIndex((source) => source.id === node.id && source.type === 'image' && source.asset?.url === node.data?.asset?.url);
         return index < 0 ? node : { ...node, data: { ...node.data, asset: { ...node.data.asset, ...sources[index].asset, file: undefined } } };
       }), { record: false });
-      const imageReferences = sources.filter((source) => source.type === 'image').map((source) => source.asset);
-      const referenceMaterials = sources.filter((source) => source.type === 'text' ? !plan.usesTextAsPrompt && source.content?.trim() : source.asset);
-      const result = await apiGenerateCreation({ ...plan.params, canvasPartialResults: true, genType: 'image', prompt: plan.prompt, model: plan.model, files: imageReferences, referenceMaterials, project_id: projectId, session_id: creationSessionId }, {
+      const result = await generateCanvasMedia(executionBridge.current, canvasId, plan, 'image', {
         signal: controller.signal, onProgress: createCanvasProgressHandler(systemSetNodes, plan.requestId, controller.signal),
         onTaskCreated: ({ taskIds } = {}) => {
           if (!Array.isArray(taskIds) || taskIds.length === 0
@@ -106,5 +104,5 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
     } finally {
       requests.finish(plan.requestId);
     }
-  }, [cancelPendingClicks, canvasId, creationSessionId, nodes, onMultiResultCommitted, projectId, requests, setNodes]);
+  }, [cancelPendingClicks, canvasId, executionBridge, nodes, onMultiResultCommitted, projectId, requests, setNodes]);
 }

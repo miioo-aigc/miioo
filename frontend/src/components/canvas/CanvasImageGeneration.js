@@ -4,7 +4,7 @@
  */
 import { setCanvasSelection } from './CanvasGroups.js';
 import { migrateLegacyCanvasResults } from './CanvasResultCompatibility.js';
-import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
+import { commitCanvasNodeOutput, selectCanvasNodeOutput } from './CanvasResultMutations.js';
 import { assertCanvasLiveMaterialsGeneratable } from './CanvasLiveMaterialAvailability.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -170,7 +170,7 @@ export function getCanvasImageGenerationSummary(plan, assets) {
   const valid = (asset) => asset?.url && UUID.test(asset.asset_id || '')
     && (!asset.asset_type || asset.asset_type === 'image') && !['uploading', 'error'].includes(asset.uploadStatus);
   const results = Array.from({ length: plan.requestedCount }, (_, index) => valid(assets[index])
-    ? { id: plan.batchId + '-result-' + index, index, type: 'image', assetId: assets[index].asset_id }
+    ? { id: plan.outputIds?.get(index) ?? (plan.batchId + '-result-' + index), index, type: 'image', assetId: assets[index].asset_id }
     : { index, status: 'failed' });
   return { results, successCount: results.filter((result) => result.status !== 'failed').length };
 }
@@ -181,9 +181,9 @@ export function applyCanvasImageResult(nodes, plan, asset) {
   const { results, successCount } = getCanvasImageGenerationSummary(plan, assets);
   if (!successCount) return recoverCanvasImageGenerationFailure(nodes, plan);
   const views = Object.fromEntries(results.filter((result) => result.assetId).map((result) => [result.assetId, assets[result.index]]));
-  return recoverCanvasImageGenerationFailure(nodes.map((node) => {
+  const completed = recoverCanvasImageGenerationFailure(nodes.map((node) => {
     if (node.id !== plan.nodeId || node.data.generationRequestId !== plan.requestId) return node;
-    return commitCanvasNodeOutput(node, { batchId: plan.batchId, id: plan.batchId, source: 'generation',
+    return commitCanvasNodeOutput(plan.outputVersion == null ? node : { ...node, data: { ...node.data, outputVersion: plan.outputVersion } }, { batchId: plan.batchId, id: plan.batchId, source: 'generation',
       requestedCount: plan.requestedCount, results, submittedAt: plan.submittedAt,
       completedAt: Date.now(), taskIds: plan.taskIds,
       snapshot: { prompt: plan.prompt, model: plan.model, params: plan.params,
@@ -191,6 +191,9 @@ export function applyCanvasImageResult(nodes, plan, asset) {
           ...(source.type === 'text' ? { content: source.content } : { assetId: source.asset.asset_id }) })) },
     }, views);
   }), plan);
+  if (!plan.selectedOutputId) return completed;
+  return completed.map(node => node.id === plan.nodeId && node.data.nodeResults?.currentResultId !== plan.selectedOutputId
+    ? selectCanvasNodeOutput(node, plan.selectedOutputId) : node);
 }
 
 export function getCanvasImageResultAssets(result) {

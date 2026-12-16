@@ -10,11 +10,16 @@ const batch = (id, content) => ({id,source:'edit',submitted_at:'2026-11-19T00:00
 function setup() {
  let page={items:[batch('server','old')],current_result_id:'server-r',output_version:1,revision:379,next_cursor:null};
  let node={id:'text',type:'text',data:{content:'new',outputVersion:1,nodeResults:{currentResultId:'local-r'}}};
- const operations=new Map(), calls=[], accepted=[];
+ const operations=new Map(), calls=[], accepted=[], receipts=new Map();
  const api={apiGetCanvasTextBatches:async()=>structuredClone(page),apiAppendCanvasTextBatch:async(_,__,body)=>{
+  if(receipts.has(body.operation_id)) return receipts.get(body.operation_id);
   calls.push(body); assert.equal(body.expected_version,page.output_version);
   page={...page,items:[...page.items,{...batch(body.batch_id,body.results[0].content),results:body.results}],current_result_id:body.results[0].id,output_version:2,revision:380};
-  return {revision:380};
+  const result={batch:{batchId:'remote-batch'},currentResultId:'remote-output',outputVersion:2};
+  const last=page.items.at(-1); last.id=result.batch.batchId; last.results=last.results.map(r=>({...r,id:result.currentResultId}));
+  page.current_result_id=result.currentResultId;
+  receipts.set(body.operation_id,result);
+  return result;
  }};
  const args={canvasId:'c',nodes:[node],api,operations,accept:n=>accepted.push(n),check:()=>{},apply:(_,synced)=>{node=synced;}};
  return {args,calls,accepted,getNode:()=>node,getPage:()=>page,setPage:p=>{page=p;}};
@@ -25,7 +30,7 @@ test('编辑先追加服务端历史再PATCH，节点版本和画布版本分别
  await session.mutate(accept=>syncCanvasTextEdits({...x.args,accept}));
  await session.save('c',379,{node:x.getNode()});
  assert.equal(x.calls.length,1);assert.equal(x.calls[0].source,'edit');assert.equal(x.calls[0].expected_version,1);
- assert.equal(x.getNode().data.outputVersion,2);assert.equal(patched[0].baseRevision,380);
+ assert.equal(x.getNode().data.outputVersion,2);assert.equal(patched[0].baseRevision,379);
  assert.equal(x.getNode().data.content,'new');assert.equal(x.args.operations.size,0);
 });
 test('服务端已变化时保留草稿，不追加或覆盖远端结果',async()=>{
@@ -35,7 +40,7 @@ test('服务端已变化时保留草稿，不追加或覆盖远端结果',async(
 });
 test('追加成功但响应丢失，重读确认同一batch，不产生重复编辑',async()=>{
  const x=setup(), append=x.args.api.apiAppendCanvasTextBatch;
- x.args.api.apiAppendCanvasTextBatch=async(...args)=>{await append(...args);throw new Error('network');};
+ x.args.api.apiAppendCanvasTextBatch=async(...args)=>{const result=await append(...args);x.args.api.apiAppendCanvasTextBatch=append;throw Object.assign(new Error('network'),{cause:result});};
  await assert.rejects(syncCanvasTextEdits(x.args),/network/);
  await syncCanvasTextEdits(x.args);
  assert.equal(x.calls.length,1);assert.equal(x.getNode().data.outputVersion,2);assert.equal(x.args.operations.size,0);

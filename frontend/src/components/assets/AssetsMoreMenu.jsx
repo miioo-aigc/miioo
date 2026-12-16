@@ -30,6 +30,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
  */
 export default function AssetsMoreMenu({
   cardShortcut = false,
+  triggerSize = cardShortcut ? '32px' : '24px',
   onDownload,
   onDelete,
   extraActions = [],
@@ -77,8 +78,8 @@ export default function AssetsMoreMenu({
         type="button"
         className={cardShortcut ? 'text-white/80 hover:text-white' : 'text-white'}
         style={{
-          width: cardShortcut ? '32px' : '24px',
-          height: cardShortcut ? '32px' : '24px',
+          width: triggerSize,
+          height: triggerSize,
           borderRadius: '6px',
           display: 'flex',
           alignItems: 'center',

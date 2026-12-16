@@ -30,11 +30,11 @@ test('加载反馈接入共享启动边界，保留品牌动画及错误重试',
   assert.match(boundary, /reloadOnRetry/);
   assert.doesNotMatch(boundary, /https?:|setTimeout|location.reload/);
 });
-test('首页和管理台接入，排除入口仍保持原结构', () => {
+test('首页接入，排除入口仍保持原结构', () => {
   const app = read('src/App.jsx');
-  assert.match(app, /<AppPageBoundary key="admin">/);
+  assert.doesNotMatch(app, /AdminConsolePage|handleGoToAdmin/);
   assert.match(app, /<AppPageBoundary key="home">/);
   assert.match(app, /<SharedCanvasPage token=/);
   assert.ok(app.includes("<CompositionEditorPage />"));
-  assert.equal((app.match(/<AppPageBoundary /g) || []).length, 2);
+  assert.equal((app.match(/<AppPageBoundary /g) || []).length, 1);
 });

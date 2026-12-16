@@ -17,7 +17,7 @@ export async function readTextHistory(getPage) {
   let cursor, baseline;
   do {
     const page = await getPage(cursor);
-    if (!Array.isArray(page.items) || !Number.isInteger(page.output_version) || !Number.isInteger(page.revision)) {
+    if (!Array.isArray(page.items) || !Number.isInteger(page.output_version) || (page.revision !== undefined && !Number.isInteger(page.revision))) {
       throw new Error('文本历史响应缺少版本或批次');
     }
     baseline ||= page;

@@ -70,7 +70,7 @@ for (const filePath of readFiles(componentsDir)) {
   const isComponentName = /^[A-Z][A-Za-z0-9]*\.(jsx|js)$/.test(name);
   const isHookName = /^use[A-Z][A-Za-z0-9]*\.js$/.test(name);
   const isUtilityName = /^[a-z][A-Za-z0-9]*(Utils|Adapter|Styles|Context|Mappers|Params|Result|Actions|Polling)\.js$/.test(name);
-  if (!isComponentName && !isHookName && !isUtilityName && name !== 'adminShared.jsx' && name !== 'index.js') {
+  if (!isComponentName && !isHookName && !isUtilityName && name !== 'index.js') {
     errors.push(`${relative(filePath)}：组件文件名必须使用大驼峰`);
   }
 

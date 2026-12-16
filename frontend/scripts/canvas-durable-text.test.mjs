@@ -72,11 +72,11 @@ test('取消意图可先于提交：等待准备收口后不再POST', async () =
 test('刷新只终止本地请求，取消遇到完成则取完成结果', async () => {
   let cancelled = 0, finished;
   const make = () => createCanvasTextTask({ canvasId: 'canvas', nodeId: 'node', id: 'submission',
-    getSubmission: () => node().data.textSubmission, isCurrent: () => true, hidden: () => false,
-    api: { cancel: async () => { cancelled++; return response('completed'); } },
+    getSubmission: () => ({...node().data.textSubmission, status: 'running', taskId: 'task'}), isCurrent: () => true, hidden: () => false,
+    api: { cancel: async (canvas, target, request, signal, executionId) => { assert.equal(executionId, 'task'); cancelled++; return response('completed'); } },
     finish: (value) => { finished = value.status; }, report: assert.fail });
   make().dispose(); assert.equal(cancelled, 0);
-  const task = make(); await task.cancel(); assert.equal(finished, 'completed'); task.dispose();
+  const task = make(); await task.cancel(); assert.equal(finished, 'completed'); assert.equal(cancelled, 1); task.dispose();
 });
 test('任务身份随文档恢复，复制和撤销不恢复运行身份', () => {
   const original = node();
@@ -113,10 +113,11 @@ test('实际hook：保存提交身份和历史操作后才POST，使用节点out
   const fakeApi = { apiGetCanvasTextSubmission: async () => { throw missing(); },
     apiGetCanvasTextBatches: async () => page, apiSubmitCanvasText: async (_, nodeId, request) => {
       events.push('post'); assert.equal(request.expected_version, 7);
-      assert.deepEqual(saved[0].data.textSubmission.request, request);
+      assert.equal(saved[0].data.textSubmission.clientSubmissionId, request.client_submission_id);
+      assert.equal(request.baseRevision, 20 + events.filter(event=>event==='save').length);
       return { ...response('outcome_unknown'), node_id: nodeId, client_submission_id: request.client_submission_id };
     } };
-  const bridge = { current: { ready: true, getNodes: () => nodes, persist: async () => {
+  const bridge = { current: { ready: true, revision:()=>20+events.filter(event=>event==='save').length, getNodes: () => nodes, persist: async () => {
     events.push('save'); saved = structuredClone(nodes); return true;
   }, mutate: (fn) => fn(() => {}) } };
   const deps = { ...protocol, api: fakeApi, useRef: (value) => ({ current: value }), useEffect: (fn) => effects.push(fn),
@@ -136,9 +137,9 @@ test('API专用路径编码及嵌套错误解析', async () => {
     globalThis.localStorage = { getItem: () => 'test-token' };
     const api = await server.ssrLoadModule('/src/api/CanvasTextSubmissions.js');
     globalThis.fetch = async (url, options) => {
-      assert.ok(url.includes('/nodes/a%2Fb/text-submissions/id/cancel')); assert.equal(options.method, 'POST');
-      return new Response(JSON.stringify({ detail: { code: 'CANVAS_NODE_VERSION_CONFLICT', message: '版本冲突' } }), { status: 409 });
+      assert.ok(url.includes('/api/v1/canvases/canvas/executions/task%2Fid/cancel')); assert.equal(options.method, 'POST');
+      return new Response(JSON.stringify({ error: { code: 'CANVAS_NODE_VERSION_CONFLICT', message: '版本冲突' } }), { status: 409 });
     };
-    await assert.rejects(api.apiCancelCanvasTextSubmission('canvas', 'a/b', 'id'), { status: 409, code: 'CANVAS_NODE_VERSION_CONFLICT' });
+    await assert.rejects(api.apiCancelCanvasTextSubmission('canvas', 'a/b', 'id', undefined, 'task/id'), { status: 409, code: 'CANVAS_NODE_VERSION_CONFLICT' });
   } finally { Object.assign(globalThis, previous); await server.close(); }
 });

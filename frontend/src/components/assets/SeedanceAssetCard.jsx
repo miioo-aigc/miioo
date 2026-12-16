@@ -151,8 +151,8 @@ const SeedanceAssetCard = memo(function SeedanceAssetCard({
         opacity: disabled ? 0.6 : 1,
       }}
       renderOverlay={({ hovered }) => showActions && hovered ? (
-        <div className="absolute bottom-[8px] right-[8px] z-[3] flex justify-end gap-[8px]" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-          {[{ label: "下载", callback: onDownload, icon: <Download size={16} /> }, { label: "删除", callback: onDelete, icon: <DeleteIcon size={16} color="currentColor" />, danger: true }].filter(action => action.callback).map(action => <Tooltip key={action.label} label={action.label}><button type="button" aria-label={action.label} disabled={disabled || isUploading} onClick={() => action.callback(asset)} className={"flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-0 text-white/80 transition-colors hover:bg-black/70 disabled:cursor-not-allowed disabled:opacity-50 " + (action.danger ? "hover:text-red-300" : "hover:text-white")}>{action.icon}</button></Tooltip>)}
+        <div className="absolute bottom-[8px] right-[8px] z-[3] flex justify-end gap-[4px]" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+          {[{ label: "下载", callback: onDownload, icon: <Download size={16} /> }, { label: "删除", callback: onDelete, icon: <DeleteIcon size={16} color="currentColor" />, danger: true }].filter(action => action.callback).map(action => <Tooltip key={action.label} label={action.label}><button type="button" aria-label={action.label} disabled={disabled || isUploading} onClick={() => action.callback(asset)} className={"flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-0 text-white/80 transition-colors hover:bg-black/70 disabled:cursor-not-allowed disabled:opacity-50 " + (action.danger ? "hover:text-red-300" : "hover:text-white")}>{action.icon}</button></Tooltip>)}
         </div>
       ) : null}
     >

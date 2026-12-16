@@ -57,6 +57,13 @@ function loadHook(source, exportName, generation, overrides = {}) {
     dispatchCanvasAssetsChanged: (canvasId) => calls.assets.push(canvasId),
     showGlobalToast: (...args) => calls.toasts.push(args),
     ...generation,
+    validateSeedance20AudioReferences: async () => ({ok:true}),
+    getCanvasGenerationErrorMessage: error => error.message,
+    generateCanvasMedia: (bridge, canvasId, plan, type, options) => {
+      assert.ok(bridge.ready);
+      assert.equal(type, exportName.includes('Video') ? 'video' : 'audio');
+      return overrides.apiGenerateCreation({...plan,canvasId}, options);
+    },
     ...overrides,
   };
   const body = source
@@ -131,13 +138,15 @@ function createAudioHarness(apiGenerateCreation) {
   return loadHook(AUDIO_HOOK_SOURCE, 'useCanvasAudioGeneration', generation, { apiGenerateCreation });
 }
 
-test('视频 Hook 在缺会话时零请求零锁，稳定结果写回后只刷新一次', async () => {
+test('视频 Hook 在画布未就绪时零请求零锁，稳定结果写回后只刷新一次', async () => {
   let handler;
   const harness = createVideoHarness(async (params, options) => handler(params, options));
   handler = async (params, options) => {
     harness.calls.api += 1;
-    assert.equal(params.session_id, 'creation-session');
-    assert.equal(params.project_id, 'canvas-project-1');
+    assert.equal(params.canvasId, 'canvas-1');
+    assert.ok(params.nodeId);
+    assert.ok(params.requestId);
+    assert.equal(params.session_id, undefined);
     options.onTaskCreated({ taskIds: ['video-task'] });
     return { videos: ['/result.mp4'], videoAssetIds: [VIDEO_ASSET_ID] };
   };
@@ -148,9 +157,9 @@ test('视频 Hook 在缺会话时零请求零锁，稳定结果写回后只刷�
   assert.equal(harness.calls.api, 0);
   assert.equal(harness.getLatest(), initial);
   assert.equal(harness.getActiveRequests(), 0);
-  assert.deepEqual(harness.calls.toasts, [['创作会话尚未加载，请稍后重试', 'error']]);
+  assert.deepEqual(harness.calls.toasts, [['画布尚未加载，请稍后重试', 'error']]);
 
-  const generateWithSession = harness.hook(initial, harness.setNodes, () => {}, 'creation-session', 'canvas-1', 'canvas-project-1');
+  const generateWithSession = harness.hook(initial, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1', 'canvas-project-1');
   await generateWithSession({ nodeId: 'video-node', prompt: '生成视频', model: 'video-model' });
   assert.equal(harness.calls.api, 1);
   assert.equal(harness.getLatest()[0].data.asset.asset_id, VIDEO_ASSET_ID);
@@ -168,7 +177,7 @@ test('视频迟到结果在节点删除后不复活、不刷新，失败恢复�
   });
   const initial = [videoNode()];
   harness.setLatest(initial);
-  const generate = harness.hook(initial, harness.setNodes, () => {}, 'creation-session', 'canvas-1');
+  const generate = harness.hook(initial, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1');
   dropNode = true;
   await generate({ nodeId: 'video-node', prompt: '迟到视频', model: 'video-model' });
   assert.deepEqual(harness.getLatest(), []);
@@ -180,7 +189,7 @@ test('视频迟到结果在节点删除后不复活、不刷新，失败恢复�
     throw new Error('上游失败');
   });
   failureHarness.setLatest(failing);
-  const failGenerate = failureHarness.hook(failing, failureHarness.setNodes, () => {}, 'creation-session', 'canvas-1');
+  const failGenerate = failureHarness.hook(failing, failureHarness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1');
   await failGenerate({ nodeId: 'video-node', prompt: '失败视频', model: 'video-model' });
   const recovered = failureHarness.getLatest()[0];
   assert.equal(failureHarness.calls.api, 1);
@@ -189,7 +198,7 @@ test('视频迟到结果在节点删除后不复活、不刷新，失败恢复�
   assert.equal(recovered.data.submissionLocked, false);
   assert.deepEqual(failureHarness.calls.assets, []);
   assert.equal(failureHarness.getActiveRequests(), 0);
-  assert.match(failureHarness.calls.toasts.at(-1)[0], /视频创作失败：上游失败/);
+  assert.match(failureHarness.calls.toasts.at(-1)[0], /^视频创作失败\n上游失败$/);
 });
 
 test('视频计划和启动异常被 Hook 消化，不产生二次异常或占用请求锁', async () => {
@@ -199,7 +208,7 @@ test('视频计划和启动异常被 Hook 消化，不产生二次异常或占�
   });
   const invalid = [{ id: 'missing-target', type: 'image', data: {} }];
   harness.setLatest(invalid);
-  const generate = harness.hook(invalid, harness.setNodes, () => {}, 'creation-session', 'canvas-1');
+  const generate = harness.hook(invalid, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1');
   await assert.doesNotReject(generate({ nodeId: 'video-node', prompt: '生成视频', model: 'video-model' }));
   assert.equal(harness.calls.api, 0);
   assert.equal(harness.getLatest(), invalid);
@@ -207,17 +216,19 @@ test('视频计划和启动异常被 Hook 消化，不产生二次异常或占�
   assert.match(harness.calls.toasts.at(-1)[0], /视频节点已不存在/);
 });
 
-test('音频 Hook 把所属项目与创作会话带入请求，结果稳定写入后只刷新一次', async () => {
+test('音频 Hook 按当前画布和节点提交请求，结果稳定写入后只刷新一次', async () => {
   const harness = createAudioHarness(async (params, options) => {
     harness.calls.api += 1;
-    assert.equal(params.session_id, 'creation-session');
-    assert.equal(params.project_id, 'canvas-project-1');
+    assert.equal(params.canvasId, 'canvas-1');
+    assert.ok(params.nodeId);
+    assert.ok(params.requestId);
+    assert.equal(params.session_id, undefined);
     options.onTaskCreated({ taskIds: ['audio-task'] });
     return { audios: ['/result.mp3'], audioAssetIds: [AUDIO_ASSET_ID] };
   });
   const initial = [audioNode()];
   harness.setLatest(initial);
-  const generate = harness.hook(initial, harness.setNodes, () => {}, 'creation-session', 'canvas-1', 'canvas-project-1');
+  const generate = harness.hook(initial, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1', 'canvas-project-1');
   await generate({ nodeId: 'audio-node', prompt: '生成音频', model: 'audio-model' });
   assert.equal(harness.calls.api, 1);
   assert.equal(harness.getLatest()[0].data.asset.asset_id, AUDIO_ASSET_ID);
@@ -225,7 +236,7 @@ test('音频 Hook 把所属项目与创作会话带入请求，结果稳定写�
   assert.equal(harness.getActiveRequests(), 0);
 });
 
-test('音频 Hook 缺会话零请求零锁，迟到结果不刷新，失败恢复原结果', async () => {
+test('音频 Hook 画布未就绪零请求零锁，迟到结果不刷新，失败恢复原结果', async () => {
   let dropNode = false;
   let shouldFail = false;
   const harness = createAudioHarness(async () => {
@@ -242,7 +253,7 @@ test('音频 Hook 缺会话零请求零锁，迟到结果不刷新，失败恢�
   assert.equal(harness.getActiveRequests(), 0);
   assert.equal(harness.getLatest(), initial);
 
-  const withSession = harness.hook(initial, harness.setNodes, () => {}, 'creation-session', 'canvas-1');
+  const withSession = harness.hook(initial, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1');
   dropNode = true;
   await withSession({ nodeId: 'audio-node', prompt: '迟到音频', model: 'audio-model' });
   assert.deepEqual(harness.getLatest(), []);
@@ -250,7 +261,7 @@ test('音频 Hook 缺会话零请求零锁，迟到结果不刷新，失败恢�
 
   const failing = [audioNode()];
   harness.setLatest(failing);
-  const failureHook = harness.hook(failing, harness.setNodes, () => {}, 'creation-session', 'canvas-1');
+  const failureHook = harness.hook(failing, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1');
   shouldFail = true;
   await failureHook({ nodeId: 'audio-node', prompt: '失败音频', model: 'audio-model' });
   const recovered = harness.getLatest()[0];
@@ -269,7 +280,7 @@ test('音频计划和请求异常不会向调用方二次抛出，零锁返回',
   });
   const invalid = [{ id: 'audio-node', type: 'audio', data: { generating: true } }];
   harness.setLatest(invalid);
-  const generate = harness.hook(invalid, harness.setNodes, () => {}, 'creation-session', 'canvas-1');
+  const generate = harness.hook(invalid, harness.setNodes, () => {}, {current:{ready:true}}, 'canvas-1');
   await assert.doesNotReject(generate({ nodeId: 'audio-node', prompt: '生成音频', model: 'audio-model' }));
   assert.equal(harness.calls.api, 0);
   assert.equal(harness.getLatest(), invalid);

@@ -6,12 +6,11 @@ import { showGlobalToast } from '../../stores/toastStore';
 import Tabs from '../ui/Tabs';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { downloadResolvedAsset } from '../../api/assetDownload';
+import { downloadWithFeedback } from './AssetSingleDownload';
 import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, AutoPage, contentShell, panelShell, selectedItems, stableKey, toggleSelected } from './AssetManagementShared';
 import ConfirmDialog from '../ConfirmDialog';
 import AssetFolderPickerDialog from './AssetFolderPickerDialog';
 import AssetFolderGrid from './AssetFolderGrid';
-import AssetDownloadTasks from './AssetDownloadTasks';
 import HistoryResultCard from './HistoryResultCard';
 import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
 import { createAssetZipDownload } from './AssetZipDownload';
@@ -89,7 +88,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
   async function run(action, success) {
     const ticket = captureAction();
     setBusy(true); notifyAssetNotice('');
-    try { await action(ticket); if (!ticket.isCurrent()) return false; notifyAssetNotice(success); setDialog(null); return true; }
+    try { await action(ticket); if (!ticket.isCurrent()) return false; if (success) notifyAssetNotice(success); setDialog(null); return true; }
     catch (actionError) { if (ticket.isCurrent()) notifyAssetNotice(getErrorMessage(actionError, '操作失败，请重试')); return false; }
     finally { if (ticket.isCurrent()) setBusy(false); ticket.release(); }
   }
@@ -149,17 +148,17 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
   async function downloadSelected() {
     if (chosen.length === 1) {
       await run(async (ticket) => {
-        await downloadResolvedAsset(() => api.downloads.resolve(resource(chosen[0])), { filename: chosen[0].name || '生成结果', signal: ticket.signal });
-      }, '下载已开始');
+        await downloadWithFeedback(() => api.downloads.resolve(resource(chosen[0])), { filename: chosen[0].name || '生成结果', signal: ticket.signal });
+      });
     } else await run(async (ticket) => {
-      await createAssetZipDownload(api, chosen.map(resource), accountKey, ticket);
-    }, '');
+      await createAssetZipDownload(api, chosen.map(resource), ticket);
+    });
   }
 
   async function downloadItem(item) {
     await run(async (ticket) => {
-      await downloadResolvedAsset(() => api.downloads.resolve(resource(item)), { filename: item.name || '生成结果', signal: ticket.signal });
-    }, `已开始下载“${item.name || '生成结果'}”`);
+      await downloadWithFeedback(() => api.downloads.resolve(resource(item)), { filename: item.name || '生成结果', signal: ticket.signal });
+    });
   }
 
   async function removeSelected() {
@@ -183,7 +182,6 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
           <BatchTextAction iconOnly icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete' })}>删除</BatchTextAction>
         </AssetBatchActions>
       </div>
-      <AssetDownloadTasks accountKey={accountKey} api={api} />
       <AssetPanelStatus loading={loading} error={error} empty={!items.length && !cursor} emptyText="暂无生成历史" onRetry={() => load()}>
         <div className={contentShell} style={{ paddingTop: '12px', paddingBottom: '16px' }}>
           <div className="flex flex-col gap-[16px]">
@@ -196,7 +194,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
                     return (
                       <HistoryResultCard
                         key={item.id}
-                        showMediaType
+                        showVideoPlayIcon
                         item={item}
                         enableEditing
                         ownerId={ownerId}

@@ -1,3 +1,4 @@
+import { useActiveAssetSelection } from './AssetTabActivity';
 import { useEffect, useRef } from 'react';
 /* eslint-disable react-refresh/only-export-components -- 资产面板共享的小型展示组件和纯选择工具集中维护。 */
 import { X } from 'lucide-react';
@@ -64,7 +65,9 @@ export function BatchTextAction({
 }
 
 export function AssetBatchActions({ count, busy, onClear, children, anchor }) {
+  const tabActive = useActiveAssetSelection(count, onClear);
   if (!count) return null;
+  if (!tabActive) return null;
   return (
     <AssetFloatingToolbar anchor={anchor} label={`已选择 ${count} 项`}>
       <FloatingActionsContext.Provider value={true}>

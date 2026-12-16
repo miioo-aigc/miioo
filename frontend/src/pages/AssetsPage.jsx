@@ -1,3 +1,4 @@
+import { AssetTabActivity } from '../components/assets/AssetTabActivity';
 /**
  * @file AssetsPage.jsx
  * @structure-index
@@ -29,6 +30,18 @@ import { useMemo, useState } from 'react';
 import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, RecycleBinPanel, SeedanceAssetLibraryPanel } from '../components/assets';
 import { assetManagementApi } from '../api/assetManagement';
 import { liveMaterialsApi } from '../api/liveMaterials';
+
+// 首次访问才挂载，保留列表、滚动位置及已经解码的缩略图。账号变化由外层 key 重置。
+function AssetTabPanel({ active, children }) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  if (!visited && !active) return null;
+  return (
+    <AssetTabActivity.Provider value={active}>
+      <div style={{ display: active ? 'contents' : 'none' }}>{children}</div>
+    </AssetTabActivity.Provider>
+  );
+}
 
 const MODULE_TABS = [
   { key: 'history', label: '生成历史' },
@@ -76,10 +89,10 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
         overflow: 'hidden',
       }}>
         <AssetsModuleTabBar tabs={MODULE_TABS} active={activeModule} onChange={switchModule} />
-        {activeModule === 'history' && <GenerationHistoryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} />}
-        {activeModule === 'library' && <PersonalLibraryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} />}
-        {activeModule === 'seedance' && <SeedanceAssetLibraryPanel initialTab={activeModule === entry ? initialSeedanceTab : 'virtual'} api={liveMaterialsApi} assetManagementApi={assetManagementApi} />}
-        {activeModule === 'recycle' && <RecycleBinPanel accountKey={accountKey} api={assetManagementApi} />}
+        <AssetTabPanel active={activeModule === 'history'}><GenerationHistoryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
+        <AssetTabPanel active={activeModule === 'library'}><PersonalLibraryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
+        <AssetTabPanel active={activeModule === 'seedance'}><SeedanceAssetLibraryPanel initialTab={activeModule === entry ? initialSeedanceTab : 'virtual'} api={liveMaterialsApi} assetManagementApi={assetManagementApi} /></AssetTabPanel>
+        <AssetTabPanel active={activeModule === 'recycle'}><RecycleBinPanel accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
       </div>
     </div>
   );

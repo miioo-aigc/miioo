@@ -1,6 +1,6 @@
 /** 视频在原节点提交和覆盖；真实任务编号在 API 受理后、轮询前通知。 */
 import { useCallback, useEffect, useState } from 'react';
-import { apiGenerateCreation } from '../../api/creation';
+import { generateCanvasMedia } from '../../api/CanvasMediaExecution';
 import { showGlobalToast } from '../../stores/toastStore';
 import { createCanvasTextRequests } from './CanvasTextRequests';
 import { createCanvasProgressHandler } from './CanvasGenerationProgress';
@@ -8,15 +8,14 @@ import { acceptCanvasVideoSubmission, getCanvasGeneratedVideoAsset, applyCanvasV
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 import { validateSeedance20AudioReferences } from '../../utils/SeedanceAudioValidation';
 import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
-import { buildCanvasLiveMaterialPayload } from '../../utils/CertifiedVideoReferences';
 
-export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, creationSessionId, canvasId, projectId) {
+export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, executionBridge, canvasId) {
   const [requests] = useState(createCanvasTextRequests);
   useEffect(() => () => requests.abortAll(), [requests]);
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
   return useCallback(async ({ nodeId, prompt, model, params = {}, capabilities, generationMode, onAccepted, onRejected }) => {
-    if (!creationSessionId) {
-      showGlobalToast('创作会话尚未加载，请稍后重试', 'error');
+    if (!executionBridge?.current?.ready) {
+      showGlobalToast('画布尚未加载，请稍后重试', 'error');
       return;
     }
     const systemSetNodes = (updater, options = {}) => setNodes(updater, { ...options, origin: 'system' });
@@ -39,10 +38,7 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
     cancelPendingClicks();
     try {
       systemSetNodes((current) => beginCanvasVideoGeneration(current, plan));
-      const files = plan.sources.filter((source) => source.type !== 'text').map((source) => source.asset);
-      const liveMaterial = buildCanvasLiveMaterialPayload(files);
-      const referenceMaterials = plan.referenceMaterials;
-      const result = await apiGenerateCreation({ genType: 'video', prompt: plan.prompt, model: plan.model, files, referenceMaterials, ...plan.params, liveMaterial, project_id: projectId, session_id: creationSessionId }, {
+      const result = await generateCanvasMedia(executionBridge.current, canvasId, plan, 'video', {
         signal: controller.signal, onProgress: createCanvasProgressHandler(systemSetNodes, plan.requestId, controller.signal),
         onTaskCreated: (task) => {
           if (controller.signal.aborted) return;
@@ -81,5 +77,5 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, c
     } finally {
       requests.finish(plan.requestId);
     }
-  }, [cancelPendingClicks, canvasId, creationSessionId, nodes, projectId, requests, setNodes]);
+  }, [cancelPendingClicks, canvasId, executionBridge, nodes, requests, setNodes]);
 }

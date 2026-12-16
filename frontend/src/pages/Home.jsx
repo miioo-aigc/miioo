@@ -290,7 +290,7 @@ function readScriptSubjectConfirmed(projectId, unlockedSteps = new Set()) {
   }
 }
 
-export default function Home({ onGoToAdmin }) {
+export default function Home() {
   const [enqueueProjectSave] = useState(createProjectSaveQueue);
   const initialRoute = readWorkspaceRoute();
   const [projectRouteRestore] = useState(() => createProjectRouteRestore(
@@ -1948,7 +1948,6 @@ export default function Home({ onGoToAdmin }) {
           onLoginClick={() => setLoginOpen(true)}
           onLogout={handleLogout}
           onOpenProfile={() => setProfileOpen(true)}
-          onGoToAdmin={onGoToAdmin}
           storageUsage={storageUsage}
           onGoToAssets={() => handleNavChange('assets')}
         />
@@ -1962,7 +1961,6 @@ export default function Home({ onGoToAdmin }) {
           onLoginClick={() => setLoginOpen(true)}
           onLogout={handleLogout}
           onOpenProfile={() => setProfileOpen(true)}
-          onGoToAdmin={onGoToAdmin}
           storageUsage={storageUsage}
           onGoToAssets={() => handleNavChange('assets')}
           onLogoClick={() => {

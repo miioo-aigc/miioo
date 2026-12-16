@@ -31,7 +31,12 @@ export function normalizeConversationReceipt(raw, expected) {
   if (requestId !== expected.requestId) return fail();
   const session = normalizeConversationSession(raw.session);
   if (expected.sessionId && session.id !== expected.sessionId) return fail();
-  return { requestId, session, turn: normalizeConversationTurn(raw.turn, session.id) };
+  const turn = normalizeConversationTurn(raw.turn, session.id);
+  // 轮次若携带原请求号，必须与外层回执一致，避免清除其他任务的待确认记录。
+  for (const value of [raw.requestId, raw.client_request_id, turn.requestId, turn.client_request_id]) {
+    if (value !== undefined && value !== requestId) return fail();
+  }
+  return { requestId, session, turn };
 }
 function page(raw, normalize) {
   if (!raw || !Array.isArray(raw.items)) return fail();

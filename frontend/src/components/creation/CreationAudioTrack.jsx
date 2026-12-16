@@ -4,7 +4,7 @@ import { getVoicePreviewClock } from '../../utils/voicePreviewPlayer';
 import { buildAudioLevels, getAudioBars } from '../canvas/CanvasAudioWaveform';
 
 /** Full-track peaks decoded from actual audio; unavailable analysis stays a flat baseline. */
-export default function CreationAudioTrack({ url, playing, playbackKey, audioRef, barWidth }) {
+export default function CreationAudioTrack({ compact = false, url, playing, playbackKey, audioRef, barWidth }) {
   const trackRef = useRef(null);
   const [analysis, setAnalysis] = useState(null);
   useEffect(() => {
@@ -72,6 +72,6 @@ export default function CreationAudioTrack({ url, playing, playbackKey, audioRef
   }, [playing, analysis, playbackKey, audioRef]);
   const current = analysis;
   return <div ref={trackRef} className="pointer-events-none relative flex h-full min-w-0 flex-1 items-center gap-[2px]" style={{ justifyContent: 'center' }} aria-label={current ? '真实音频波形' : '音频波形暂不可用'}>
-    {(current?.peaks || Array(48).fill(0)).map((peak, index) => <span key={index} style={{ flex: 1, minWidth: 0, maxWidth: barWidth, height: 2 + peak * 46, borderRadius: 2, background: 'linear-gradient(to top, #35778c, #62e0e6)', opacity: playing ? 1 : 0.65, boxShadow: playing ? '0 0 8px #2dc3e133' : 'none', transition: 'opacity 180ms, box-shadow 180ms' }} />)}
+    {(current?.peaks || Array(48).fill(0)).map((peak, index) => <span key={index} style={{ flex: 1, minWidth: 0, maxWidth: barWidth, height: 2 + peak * (compact ? 22 : 46), borderRadius: 2, background: 'linear-gradient(to top, #35778c, #62e0e6)', opacity: playing ? 1 : 0.65, boxShadow: playing ? '0 0 8px #2dc3e133' : 'none', transition: 'opacity 180ms, box-shadow 180ms' }} />)}
   </div>;
 }

@@ -25,7 +25,6 @@ export default function HomeHeader({
   onLoginClick,
   onLogout,
   onOpenProfile,
-  onGoToAdmin,
   storageUsage,
   onGoToAssets,
 }) {
@@ -42,8 +41,6 @@ export default function HomeHeader({
             avatarUrl={currentUser.avatar_url ?? ''}
             onLogout={onLogout}
             onOpenProfile={onOpenProfile}
-            isAdmin={currentUser.is_admin ?? false}
-            onGoToAdmin={onGoToAdmin}
             storageUsage={storageUsage}
             onGoToAssets={onGoToAssets}
           />

@@ -36,7 +36,7 @@ export default function HistoryResultCard({
   ownerId,
   api,
   resourceType = 'generation_history',
-  showMediaType = false,
+  showVideoPlayIcon = false,
   selected = false,
   selectionMode = false,
   onToggleSelect,
@@ -97,6 +97,7 @@ export default function HistoryResultCard({
       status="done"
       audioUrl={previewUrl}
       prompt={cardLabel}
+      assetCaption={item.transcript || media.transcript || item.prompt || media.prompt || cardLabel}
       retainUnavailableLayout
       showFavorite={false}
       showSaveToAsset={false}
@@ -141,6 +142,7 @@ export default function HistoryResultCard({
   return (
     <>
       <AssetMediaCardShell
+        showVideoPlayIcon={showVideoPlayIcon && mediaType === 'video'}
         itemLabel={cardLabel}
         style={mediaType === "audio" ? { outline: "none" } : undefined}
         selected={selected}
@@ -149,23 +151,16 @@ export default function HistoryResultCard({
         activateLabel={`查看详情：${cardLabel}`}
         activateHasPopup="dialog"
         renderOverlay={({ hovered }) => onSaveToAsset ? (
-          <>
-            {showMediaType && (mediaType === 'image' || mediaType === 'video') && (
-              <span className="pointer-events-none absolute right-[4px] top-[4px] z-[3] rounded-[2px] bg-[#00000099] px-[4px] py-px text-[12px] leading-[14px] text-[#FFFFFFCC]">
-                {mediaType === 'video' ? '视频' : '图片'}
-              </span>
-            )}
-            <HistoryCardActions visible={hovered} onSave={onSaveToAsset} onAddToCanvas={onAddToCanvas} onDownload={onDownload} onDelete={onDelete}
+          <HistoryCardActions visible={hovered} onSave={onSaveToAsset} onAddToCanvas={onAddToCanvas} onDownload={onDownload} onDelete={onDelete}
               deleteTitle={deleteTitle} deleteDescription={deleteDescription} deleteConfirmText={deleteConfirmText} />
-          </>
         ) : (
           <div
             className="pointer-events-none flex items-center gap-[8px] opacity-0 focus-within:opacity-100 focus-within:pointer-events-auto"
-            style={{ position: 'absolute', ...(resourceType === 'library_item' ? { bottom: '8px', left: '8px' } : { top: '8px' }), right: '8px', zIndex: menuActive ? 5 : 3, opacity: hovered || menuActive ? 1 : undefined, pointerEvents: hovered || menuActive ? 'auto' : undefined }}
+            style={{ position: 'absolute', ...(mediaType === 'audio' ? { bottom: '14px' } : resourceType === 'library_item' ? { bottom: '8px', left: '8px' } : { top: '8px' }), right: '8px', zIndex: menuActive ? 5 : 3, opacity: hovered || menuActive ? 1 : undefined, pointerEvents: hovered || menuActive ? 'auto' : undefined }}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
-            {resourceType === 'library_item' && (
+            {mediaType !== 'audio' && resourceType === 'library_item' && (
               <>
                 <span aria-hidden="true" style={{ position: 'absolute', left: '-8px', right: '-8px', bottom: '-8px', height: '72px', borderRadius: '0 0 8px 8px', background: 'linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.45) 45%, transparent 100%)', pointerEvents: 'none' }} />
                 <span className="relative ml-[4px] min-w-0 flex-1 truncate text-[14px] leading-[20px] text-white">{cardLabel}</span>
@@ -173,6 +168,7 @@ export default function HistoryResultCard({
             )}
             <AssetsMoreMenu
               cardShortcut={resourceType === 'library_item'}
+              triggerSize={resourceType === 'library_item' ? '28px' : undefined}
               onDownload={onDownload}
               onDelete={onDelete}
               extraActions={extraMenuActions}

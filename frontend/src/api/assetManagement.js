@@ -1,3 +1,5 @@
+import { canvasImportItems, mapCanvasImportReceipt } from '../utils/CanvasAssetImportContract.js';
+import { historyOutputs, recycleApi, downloadSource } from './RecycleV1.js';
 import { authFetch, getAuthRequestSignal, getAuthSessionGeneration, getAuthSessionUserId } from './request.js';
 import { personalAssets, writePersonal } from './PersonalAssetsV1.js';
 import { apiResolveMediaDownload } from './MediaAssets.js';
@@ -75,8 +77,9 @@ export function createAssetManagementApi({
   getWriteScope = writeScope,
   writeStorage = () => { try { return sessionStorage; } catch { return undefined; } },
 } = {}) {
+  const outputs = historyOutputs(getWriteScope);
   const journals = new Map();
-  const protectedPaths = new Set(['/canvas-project-imports', '/v1/asset-history/deletions',
+  const protectedPaths = new Set(['/v1/canvas-project-imports', '/v1/asset-history/deletions',
     ...['saves', 'copies', 'moves', 'deletions'].map(action => '/v1/personal-library/' + action)]);
   const write = (path, body, options = {}) => {
     if (!options.idempotencyKey && protectedPaths.has(path) && (!options.method || options.method === 'POST')) {
@@ -92,6 +95,13 @@ export function createAssetManagementApi({
       return journals.get(scope)(path, body, (frozenBody, key) => write(path, frozenBody, { ...options, idempotencyKey: key }), readOperation, { signal: options.signal });
     }
     const idempotencyKey = options.idempotencyKey || operationKey();
+    if (path === '/v1/canvas-project-imports') {
+      const generation = getAuthSessionGeneration();
+      return requestImpl(path, {method:'POST',signal:options.signal,body:{...body,requestId:idempotencyKey}}).then(data => {
+        if (generation !== getAuthSessionGeneration()) throw new DOMException('账号已切换','AbortError');
+        return mapCanvasImportReceipt(data,body.items);
+      });
+    }
     if (path.startsWith('/v1/')) return writePersonal(requestImpl, path, body, idempotencyKey, options.signal);
     return requestImpl(path, {
       ...options,
@@ -102,15 +112,10 @@ export function createAssetManagementApi({
   };
 
   return {
-    ...personalAssets(requestImpl, queryString, write, uploadContentImpl, getAuthRequestSignal),
-    recycle: {
-      list: ({ type, cursor, limit = 50, signal } = {}) => requestImpl(`/recycle-bin${queryString({ type, cursor, limit })}`, { signal }),
-      restore: (ids, options) => write('/recycle-bin/restores', { items: ids.map((id) => ({ recycle_id: id })) }, options),
-      purge: (ids, options) => write('/recycle-bin/purges', { items: ids.map((id) => ({ recycle_id: id })) }, options),
-      empty: (options) => write('/recycle-bin/empty', {}, options),
-    },
+    ...personalAssets(requestImpl, queryString, write, uploadContentImpl, getAuthRequestSignal, outputs),
+    recycle: recycleApi(requestImpl, queryString, () => [getWriteScope(), getAuthSessionGeneration()], outputs),
     canvas: {
-      importProject: ({ projectName, items }, options) => write('/canvas-project-imports', { project_name: projectName, items }, options),
+      importProject: ({ projectName, items }, options) => write('/v1/canvas-project-imports', { projectName, items: canvasImportItems(items) }, options),
     },
     media: {
       resolve: (items, options) => write('/media/resolve', { items }, options),
@@ -124,10 +129,9 @@ export function createAssetManagementApi({
         return requestImpl === realRequest ? apiResolveMediaDownload(source, options)
           : requestImpl('/v1/downloads/resolve', { method: 'POST', body: { source }, ...options });
       },
-      create: (items, options) => write('/download-jobs', { items }, options),
-      get: (id, { signal } = {}) => requestImpl(`/download-jobs/${encodeURIComponent(id)}`, { signal }),
-      retry: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/retry`, {}, options),
-      link: (id, options) => write(`/download-jobs/${encodeURIComponent(id)}/download-link`, {}, options),
+      manifest: (items, { signal } = {}) => requestImpl('/v1/downloads/manifest', {
+        method: 'POST', body: { items: items.map(downloadSource) }, signal,
+      }),
     },
     operations: {
       get: (id, { signal } = {}) => requestImpl(`/operations/${encodeURIComponent(id)}`, { signal }),

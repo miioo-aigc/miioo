@@ -279,8 +279,8 @@ export function applyCanvasVideoResult(nodes, plan, asset) {
   const committed = nodes.map((node) => {
     if (node.id !== plan.resultId || node.data.generationRequestId !== plan.requestId) return node;
     if (assetIdentity(node.data.asset) !== plan.originalAssetId) return node;
-    return commitCanvasNodeOutput(node, { id: plan.requestId, batchId: plan.requestId, source: 'generation', requestedCount: 1,
-      results: [{ id: `result-${plan.requestId}`, index: 0, type: 'video', assetId: asset.asset_id }],
+    return commitCanvasNodeOutput(plan.outputVersion == null ? node : { ...node, data: { ...node.data, outputVersion: plan.outputVersion } }, { id: plan.requestId, batchId: plan.requestId, source: 'generation', requestedCount: 1,
+      results: [{ id: plan.outputIds?.get(0) ?? `result-${plan.requestId}`, index: 0, type: 'video', assetId: asset.asset_id }],
       submittedAt: plan.submittedAt, completedAt, snapshot: plan.snapshot, taskIds: plan.taskIds }, { [asset.asset_id]: asset });
   });
   return recoverCanvasVideoGenerationFailure(committed, plan);

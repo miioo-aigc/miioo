@@ -50,6 +50,7 @@ const Controls = await load('CanvasNodeResultControls.jsx', {
 });
 
 const shellDependencies = Object.fromEntries([
+  './CanvasEffectBoundary',
   '../ui/Button',
   '../feedback/ModelReadStatus', './CanvasCreationPanel', './CanvasCreationPresence', './CanvasNodeHeader',
   './CanvasNodePorts', './CanvasLocalUpload', './CanvasGenerationLoading', './CanvasConnectionPulse',

@@ -19,7 +19,7 @@ export async function readLibraryFolderPreviews(api, folder, isCurrent = () => t
         const type = String(item.media_type || media.content_type?.split('/')[0] || '').toLowerCase();
         const url = media.preview_url || media.original_url;
         if (!['image', 'video', 'audio'].includes(type) || (!url && type !== 'audio')) continue;
-        previews.push({ type, url, posterUrl: media.thumbnail_url, label: item.name });
+        previews.push({ assetId: item.asset_id || item.assetId || media.asset_id, type, url, posterUrl: media.thumbnail_url, label: item.name });
         if (previews.length === 2) return previews;
       }
       cursor = page?.next_cursor;

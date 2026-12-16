@@ -1,33 +1,53 @@
-/** 持久文本任务与节点历史；所有请求复用统一鉴权层。 */
-import { authFetch } from './request.js';
+import { apiCanvasNodeResults, apiSubmitCanvasExecution, apiGetCanvasRun, apiCancelCanvasRun } from './canvas.js';
+import { requestJson, getAuthSessionGeneration } from './request.js';
 
-async function request(canvasId, nodeId, suffix, { body, signal, method = 'GET' } = {}) {
-  const path = `/api/canvas-documents/${encodeURIComponent(canvasId)}/nodes/${encodeURIComponent(nodeId)}/${suffix}`;
-  const response = await authFetch(`${import.meta.env.VITE_API_BASE_URL}${path}`, {
-    method, signal, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const detail = data?.detail;
-    const error = new Error((typeof detail?.message === 'string' && detail.message)
-      || (typeof data?.message === 'string' && data.message) || `文本任务请求失败（${response.status}）`);
-    error.status = response.status;
-    error.code = detail?.code || data?.code;
-    throw error;
-  }
-  if (!data || typeof data !== 'object') throw new Error('文本任务响应格式无效');
-  return data;
+function receipt(run, id) {
+  if (run.operation !== 'text.generate') throw new Error('文本任务类型不匹配');
+  const status = { succeeded: 'completed', unknown: 'outcome_unknown', pending: 'queued' }[run.status] || run.status;
+  return { canvas_id: run.canvasId, node_id: run.nodeId, task_id: run.executionId,
+    client_submission_id: id, status, error_code: run.errorCode,
+    resultIds: (run.outputs || []).map(o => o.resultId).filter(Boolean) };
 }
 
-export const apiSubmitCanvasText = (canvasId, nodeId, body, signal) =>
-  request(canvasId, nodeId, 'text-submissions', { method: 'POST', body, signal });
-export const apiGetCanvasTextSubmission = (canvasId, nodeId, id, signal) =>
-  request(canvasId, nodeId, `text-submissions/${encodeURIComponent(id)}`, { signal });
-export const apiCancelCanvasTextSubmission = (canvasId, nodeId, id, signal) =>
-  request(canvasId, nodeId, `text-submissions/${encodeURIComponent(id)}/cancel`, { method: 'POST', signal });
-export const apiGetCanvasTextBatches = (canvasId, nodeId, cursor, signal) =>
-  request(canvasId, nodeId, `batches?limit=100${cursor == null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`, { signal });
-export const apiMigrateCanvasText = (canvasId, nodeId, body, signal) =>
-  request(canvasId, nodeId, 'migrate-legacy', { method: 'POST', body, signal });
-export const apiAppendCanvasTextBatch = (canvasId, nodeId, body, signal) =>
-  request(canvasId, nodeId, 'batches', { method: 'POST', body, signal });
+export async function apiSubmitCanvasText(canvasId, nodeId, body, signal) {
+  const run = await apiSubmitCanvasExecution(canvasId, {
+    requestId: body.client_submission_id, nodeId, baseRevision: body.baseRevision,
+    expectedOutputVersion: body.expected_version, operation: 'text.generate',
+    modelRef: body.model?.modelRef || body.model?.id || body.model,
+    parameters: { prompt: body.prompt || undefined },
+  }, {signal});
+  return receipt(run, body.client_submission_id);
+}
+
+export async function apiGetCanvasTextSubmission(canvasId, nodeId, id, signal, executionId) {
+  if (!executionId) throw Object.assign(new Error('尚未取得任务编号'), {status:404});
+  return receipt(await apiGetCanvasRun(canvasId,executionId,{signal,nodeId}), id);
+}
+export async function apiCancelCanvasTextSubmission(canvasId, nodeId, id, signal, executionId) {
+  if (!executionId) throw new Error('正在确认文本任务，请稍后重试取消');
+  return receipt(await apiCancelCanvasRun(canvasId,executionId,{signal,nodeId}), id);
+}
+
+export async function apiGetCanvasTextBatches(canvasId, nodeId, cursor, signal) {
+  if (cursor != null) throw new Error('文本历史不支持旧游标');
+  const state = await apiCanvasNodeResults(canvasId,nodeId,{signal});
+  return { output_version: state.outputVersion, current_result_id: state.currentResultId,
+    items: state.batches.map((batch,sequence) => ({ id: batch.batchId, sequence,
+      source: 'generation', request_count: batch.outputs.length, task_ids: [], input_snapshot: {},
+      submitted_at: batch.createdAt, completed_at: batch.createdAt,
+      results: batch.outputs.map(o => ({ id:o.resultId, index:o.index, type:'text', content:o.text })),
+    })) };
+}
+
+export async function apiAppendCanvasTextBatch(canvasId,nodeId,body,signal) {
+  const session = getAuthSessionGeneration();
+  const path = '/api/v1/canvases/' + encodeURIComponent(canvasId) + '/nodes/' + encodeURIComponent(nodeId) + '/results';
+  const state = await requestJson(path, { method:'POST', signal, body: {
+    requestId:body.operation_id, expectedOutputVersion:body.expected_version, text:body.results[0].content,
+  } });
+  if (session !== getAuthSessionGeneration() || state.nodeId !== nodeId || !state.batch?.batchId
+    || !state.currentResultId || !state.batch.outputs.some(o=>o.resultId===state.currentResultId && o.text===body.results[0].content)) {
+    throw new Error('文本结果尚未确认');
+  }
+  return state;
+}

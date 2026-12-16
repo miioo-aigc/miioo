@@ -21,17 +21,20 @@ test('保存请求编号重试稳定，账号隔离且保存成功后可以再�
   assert.equal(keys[0], keys[2]); assert.notEqual(keys[0], keys[1]); assert.notEqual(keys[2], keys[3]);
 });
 
-test('正式画布 API 在操作查询失败后只恢复查询，调用方拿到项目和画布终态', async () => {
-  let posts = 0; let reads = 0;
-  const api = createAssetManagementApi({ getWriteScope: () => 'canvas-test', writeStorage: () => undefined, request: async (path) => {
-    if (path === '/canvas-project-imports') { posts++; return { operation_id: 'operation' }; }
-    reads++; if (reads === 1) throw new TypeError('network');
-    return { status: 'succeeded', result: { project_id: 'p', canvas_id: 'c' } };
-  } });
-  const body = { projectName: '未命名项目', items: [{ resource_id: 'a', resource_type: 'library_item' }] };
-  await assert.rejects(api.canvas.importProject(body));
-  assert.deepEqual(await api.canvas.importProject(body), { project_id: 'p', canvas_id: 'c' });
-  assert.equal(posts, 1); assert.equal(reads, 2);
+test('画布导入以原请求号恢复丢失响应，确认节点映射后才允许新建',async()=>{
+  const keys=[];
+  const api=createAssetManagementApi({getWriteScope:()=> 'canvas-test',writeStorage:()=>undefined,request:async(path,{body,method})=>{
+    assert.equal(path,'/v1/canvas-project-imports');assert.equal(method,'POST');
+    assert.deepEqual(body.items,[{type:'libraryItem',libraryItemId:'a'}]);
+    assert.equal(body.projectName,'未命名项目');assert.ok(body.requestId);keys.push(body.requestId);
+    if(keys.length===1)throw new TypeError('网络中断');
+    return {projectId:'p',canvasId:'c',inputToNode:[{...body.items[0],nodeId:'n'}]};
+  }});
+  const input={projectName:'未命名项目',items:[{resource_id:'a',resource_type:'library_item'}]};
+  await assert.rejects(api.canvas.importProject(input),/网络中断/);
+  const result=await api.canvas.importProject(input);
+  assert.deepEqual([result.project_id,result.canvas_id,result.input_to_node[0].node_id],['p','c','n']);
+  await api.canvas.importProject(input);assert.equal(keys[0],keys[1]);assert.notEqual(keys[1],keys[2]);
 });
 
 test('完成响应丢失后只用原资产编号确认，不再上传', async () => {

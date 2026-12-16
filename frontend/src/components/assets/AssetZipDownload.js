@@ -1,19 +1,25 @@
-import { startGlobalDownloadToast, hideGlobalDownloadToast, showGlobalToast } from '../../stores/toastStore';
-import { rememberDownloadTask } from '../../utils/assetDownloadTasks';
+import { startGlobalDownloadToast, hideGlobalDownloadToast } from '../../stores/toastStore';
+import { downloadResolvedAsset } from '../../api/assetDownload';
+import { downloadBlob } from '../../utils/downloadBlob';
+import { buildAssetZip } from '../../utils/AssetManifestZip.js';
 
-export async function createAssetZipDownload(api, resources, accountKey, ticket) {
-  const toastId = startGlobalDownloadToast('正在打包···');
-  const cancel = () => hideGlobalDownloadToast(toastId);
-  ticket.signal?.addEventListener('abort', cancel, { once: true });
+export async function createAssetZipDownload(api, resources, ticket) {
+  const id = startGlobalDownloadToast('正在打包···');
+  const { signal } = ticket;
   try {
-    const task = await api.downloads.create(resources);
-    if (!ticket.isCurrent()) { hideGlobalDownloadToast(toastId); return; }
-    if (!task?.id && !task?.job_id && !task?.download_job_id && !task?.operation_id) throw new Error('服务端未返回打包任务编号，请重试');
-    rememberDownloadTask(accountKey, { ...task, toastId });
-  } catch (error) {
-    hideGlobalDownloadToast(toastId);
-    if (ticket.isCurrent()) showGlobalToast(error.message || '打包失败，请重试', 'error');
-  } finally {
-    ticket.signal?.removeEventListener('abort', cancel);
-  }
+    const manifest = await api.downloads.manifest(resources, { signal });
+    const blob = await buildAssetZip(manifest, async (file, index) => {
+      startGlobalDownloadToast('正在下载 ' + (index + 1) + '/' + manifest.files.length, { id });
+      let first = true;
+      let content;
+      await downloadResolvedAsset(async () => {
+        if (first) { first = false; return file; }
+        const fresh = await api.downloads.resolve(file.source, { signal });
+        if (fresh.assetId !== file.assetId) throw new Error('下载来源已变更，请重新下载');
+        return fresh;
+      }, { signal, save: value => { content = value; } });
+      return content;
+    }, signal);
+    if (ticket.isCurrent()) downloadBlob(blob, '资产下载.zip');
+  } finally { hideGlobalDownloadToast(id); }
 }

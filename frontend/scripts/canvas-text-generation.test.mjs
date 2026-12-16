@@ -42,14 +42,16 @@ for (const type of ['Video']) test(type + '实际提交入口起始竞态失败�
     ...generation, useCallback: (fn) => fn, useEffect: () => {}, useState: () => [requests],
     createCanvasTextRequests, showGlobalToast: (message) => toasts.push(message),
     apiGenerateCanvasText: async () => { calls++; return '不应调用'; },
-    apiGenerateCreation: async () => { calls++; return {}; },
+    generateCanvasMedia: async () => { calls++; throw new Error('竞态失败时不应提交'); },
+    validateSeedance20AudioReferences:async()=>({ok:true}),
+    getCanvasGenerationErrorMessage:error=>error.message,
     createCanvasProgressHandler: () => () => {},
   };
   const factory = new Function(...Object.keys(dependencies), body + '; return ' + hookName);
   const hook = factory(...Object.values(dependencies));
   const latest = [{ ...target, data: { ...target.data, generating: true, generationRequestId: 'other-request' } }];
   const setNodes = (update) => update(latest);
-  const submit = type === 'Text' ? hook(captured, setNodes, 'canvas', () => {}) : hook(captured, setNodes, () => {});
+  const submit = type === 'Text' ? hook(captured, setNodes, 'canvas', () => {}) : hook(captured, setNodes, () => {}, {current:{ready:true}}, 'canvas');
   await submit({ nodeId: 'target', prompt: '创作', model: 'model', generationMode: 'text_to_video',
     capabilities: { supported_generation_modes: ['text_to_video'], generation_reference_mode_map: { text_to_video: null } } });
   assert.equal(calls, 0);
@@ -147,26 +149,28 @@ test('失败保留旧结果，空输出拒绝，删除及新请求阻止迟到�
   assert.equal(recoverCanvasTextGenerationFailure(current, plan)[1].data.generationRequestId, next.requestId);
 });
 
-test('文本API仅返回终态正文，无服务端任务编号', async () => {
-  const server = await createTestViteServer({ server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom' });
-  const original = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, window: globalThis.window, CustomEvent: globalThis.CustomEvent };
+test('文本节点按原请求提交，使用执行编号查回正文结果',async()=>{
+  const server=await createTestViteServer();const before=globalThis.fetch;
+  const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
+  const browser=new EventTarget();
+  browser.location=new URL('https://test.invalid/');
+  Object.defineProperty(globalThis,'window',{value:browser,configurable:true,writable:true});
   try {
-    globalThis.localStorage = { getItem: () => 'test-token' };
-    globalThis.window = { dispatchEvent: () => {} };
-    globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
-    const { apiGenerateCanvasText } = await server.ssrLoadModule('/src/api/llm.js');
-    const plan = planCanvasTextGeneration([text('a', '素材'), text('b', '', ['a'])], 'b', '续写', 'test-model');
-    globalThis.fetch = async (url, options) => {
-      assert.ok(url.endsWith('/api/llm/chat'));
-      const body = JSON.parse(options.body);
-      assert.equal(body.model, 'test-model');
-      assert.equal(JSON.parse(body.messages[1].content).materials[0].content, '素材');
-      return new Response(JSON.stringify({ choices: [{ message: { content: '结果' } }] }));
+    const client=await server.ssrLoadModule('/src/api/CanvasTextSubmissions.js');
+    const calls=[];const id='11111111-1111-4111-8111-111111111111';
+    globalThis.fetch=async(url,options)=>{
+      const path=new URL(url,'https://test.invalid').pathname;calls.push(path);
+      if(calls.length===1){assert.equal(options.method,'POST');assert.deepEqual(JSON.parse(options.body),{requestId:id,nodeId:'n',baseRevision:2,expectedOutputVersion:0,operation:'text.generate',modelRef:'model',parameters:{prompt:'写作'}});}
+      else assert.equal(options.method,'GET');
+      return Response.json({operation:'text.generate',canvasId:'c',nodeId:'n',executionId:'e',status:calls.length===1?'queued':'succeeded',outputs:calls.length===1?[]:[{index:0,resultId:'output',text:'正文'}]});
     };
-    assert.equal(await apiGenerateCanvasText(plan), '结果');
-    globalThis.fetch = async () => new Response('{}');
-    await assert.rejects(apiGenerateCanvasText(plan), /未返回有效文本/);
-    globalThis.fetch = async () => new Response('{}', { status: 500 });
-    await assert.rejects(apiGenerateCanvasText(plan));
-  } finally { Object.assign(globalThis, original); await server.close(); }
+    const accepted=await client.apiSubmitCanvasText('c','n',{client_submission_id:id,baseRevision:2,expected_version:0,model:'model',prompt:'写作'});
+    assert.equal(accepted.task_id,'e');assert.equal(accepted.status,'queued');
+    const done=await client.apiGetCanvasTextSubmission('c','n',id,undefined,accepted.task_id);
+    assert.equal(done.status,'completed');assert.deepEqual(done.resultIds,['output']);assert.equal(done.client_submission_id,id);
+    assert.deepEqual(calls,['/api/v1/canvases/c/executions','/api/v1/canvases/c/executions/e']);
+  } finally {globalThis.fetch=before;
+    if (previousWindow) Object.defineProperty(globalThis,'window',previousWindow);
+    else Reflect.deleteProperty(globalThis,'window');
+    await server.close();}
 });

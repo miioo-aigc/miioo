@@ -22,7 +22,7 @@ export function createAssetWriteJournal({ storage, key = 'asset-writes', uuid = 
     // A partial response may leave unknown items selected. Replay the original frozen
     // batch for that subset instead of assigning unknown items a fresh identity.
     let entry = entries.find((item) => item.path === path && (stable(item.body) === signature || (
-      Array.isArray(body.items) && body.items.length > 0 && Array.isArray(item.body?.items)
+      path !== '/v1/canvas-project-imports' && Array.isArray(body.items) && body.items.length > 0 && Array.isArray(item.body?.items)
       && stable({ ...body, items: [] }) === stable({ ...item.body, items: [] })
       && body.items.every((input) => item.body.items.some((old) => inputKey(input) === inputKey(old)))
     )));
@@ -38,7 +38,7 @@ export function createAssetWriteJournal({ storage, key = 'asset-writes', uuid = 
         if (entry.operationId) result = await waitForAssetOperation(entry.operationId, readOperation, { signal });
         const value = result?.result ?? result;
         const rows = value?.items;
-        const terminal = failure.has(stateOf(value)) || (path === '/canvas-project-imports'
+        const terminal = failure.has(stateOf(value)) || (path === '/v1/canvas-project-imports'
           ? !!(value?.project_id && value?.canvas_id)
           : Array.isArray(entry.body.items)
             ? (Array.isArray(rows) ? entry.body.items.every((input) => {

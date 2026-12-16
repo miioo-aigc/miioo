@@ -8,7 +8,7 @@ import {
   apiResolveCanvasAssetViews,
 } from '../../api/canvas';
 import { apiDownloadAsset } from '../../api/assets';
-import { canvasAssetLibrary } from '../../api/CanvasAssetLibrary';
+import { apiResolveCanvasAssetViews as resolveHistoryAsset } from '../../api/canvas';
 import CanvasLibraryDetail from '../assets/CanvasLibraryDetail';
 import { canvasLibraryAudioUrl } from '../assets/CanvasLibraryItems';
 import ConfirmDialog from '../ConfirmDialog';
@@ -211,7 +211,12 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
     if (!isCanvasGenerationRecordReady(record)) throw new Error(record?.availabilityLabel || '素材不可用');
     let detail;
     try {
-      detail = await canvasAssetLibrary.detail({ asset_id: record.assetId });
+      const views = await resolveHistoryAsset(sourceCanvasId,[record.assetId]);
+      const view = views.items.find(item => item.asset_id === record.assetId);
+      if (view?.availability !== 'ready') throw new Error('当前素材暂不可用');
+      detail = { ...record.asset, ...view, id: record.assetId, asset_type: view.media_type,
+        url: view.preview_url || view.original_url, previewUrl: view.preview_url,
+        originalUrl: view.original_url, thumbnailUrl: view.thumbnail_url, posterUrl: view.poster_url };
     } catch {
       throw new Error('生成结果详情不可用，请刷新历史后重试');
     }
@@ -225,7 +230,7 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
       return next;
     });
     return refreshed;
-  }, [replaceRecord]);
+  }, [replaceRecord, sourceCanvasId]);
 
   const refreshPreview = useCallback(async (record) => {
     if (!isCanvasGenerationRecordReady(record) || previewLoading.current.has(record.assetId)) return;

@@ -12,6 +12,7 @@
  * ─── 更新记录 ─────────────────────────────────────────────────────
  *   2026-07-17  从 Home.jsx 抽离导航栏布局，保持导航顺序和样式不变
  */
+import { useLayoutEffect, useRef } from 'react';
 import PrimaryNav from '../PrimaryNav';
 
 export default function HomeNavigationRail({
@@ -22,9 +23,27 @@ export default function HomeNavigationRail({
   bottomActiveKey,
   onBottomChange,
 }) {
+  const mainNavRef = useRef(null);
+  useLayoutEffect(() => {
+    if (activeKey !== 'home') return;
+    const mainNav = mainNavRef.current;
+    const workspace = mainNav.parentElement.parentElement;
+    const syncCenter = () => {
+      workspace.style.setProperty('--home-nav-center', `${mainNav.getBoundingClientRect().height / 2}px`);
+    };
+    syncCenter();
+    const observer = new ResizeObserver(syncCenter);
+    observer.observe(mainNav);
+    return () => {
+      observer.disconnect();
+      workspace.style.removeProperty('--home-nav-center');
+    };
+  }, [activeKey]);
+
   return (
     <div className="flex flex-col items-start gap-0 px-[16px] self-stretch w-auto" style={{ position: 'relative', zIndex: 10 }}>
       <div
+        ref={mainNavRef}
         className="flex flex-col items-start justify-center py-[24px] flex-1"
         style={{
           paddingLeft: '0px',

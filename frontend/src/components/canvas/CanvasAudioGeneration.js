@@ -58,8 +58,8 @@ export function finishCanvasAudioGeneration(nodes, plan, asset = null) {
       submissionLocked: false, generationTaskIds: undefined } };
     if (!asset) return clean;
     const now = Date.now();
-    return commitCanvasNodeOutput(clean, { id: plan.requestId, source: 'generation', requestedCount: 1,
-      results: [{ id: `audio-result-${plan.requestId}`, index: 0, type: 'audio', assetId: asset.asset_id }],
+    return commitCanvasNodeOutput(plan.outputVersion == null ? clean : { ...clean, data: { ...clean.data, outputVersion: plan.outputVersion } }, { id: plan.requestId, source: 'generation', requestedCount: 1,
+      results: [{ id: plan.outputIds?.get(0) ?? `audio-result-${plan.requestId}`, index: 0, type: 'audio', assetId: asset.asset_id }],
       submittedAt: plan.submittedAt, completedAt: now, snapshot: plan.snapshot, taskIds: plan.taskIds || [] },
     { [asset.asset_id]: asset });
   });

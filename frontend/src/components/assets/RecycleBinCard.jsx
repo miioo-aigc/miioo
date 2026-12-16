@@ -48,7 +48,7 @@ export default function RecycleBinCard({ item, selected = false, selectionMode =
   const name = item.name || '未命名';
   const snapshot = item.entity_snapshot || item.snapshot || {};
   const media = item.media || snapshot.media || {};
-  const previewUrl = media.preview_url || media.original_url || media.thumbnail_url || null;
+  const previewUrl = media.preview_url || media.original_url || (mediaType === 'image' ? media.thumbnail_url : null) || null;
   const posterUrl = media.thumbnail_url || '';
   const folderImages = item.images || item.folder_previews || snapshot.images || snapshot.folder_previews || [];
   const details = {
@@ -83,6 +83,7 @@ export default function RecycleBinCard({ item, selected = false, selectionMode =
   }
 
   function renderMedia(hovered) {
+    if (mediaType === 'video' && !previewUrl && posterUrl) return <AsyncImagePreview visual plain src={posterUrl} alt={name} imageStyle={{ width: '100%', height: '100%', objectFit: 'cover' }} />;
     if (mediaType === 'image' && previewUrl) {
       return (
         <AsyncImagePreview
@@ -100,6 +101,7 @@ export default function RecycleBinCard({ item, selected = false, selectionMode =
     if (mediaType === 'audio' && previewUrl) {
       return (
         <CreationAudioResultCard
+          assetCaption={snapshot.transcript || name}
           id={item.id}
           audioId={media.id || item.media_id}
           playbackKey={`recycle-${item.id}`}
@@ -125,6 +127,7 @@ export default function RecycleBinCard({ item, selected = false, selectionMode =
   return (
     <>
     <AssetMediaCardShell
+        showVideoPlayIcon={mediaType === 'video'}
       itemLabel={name}
       style={mediaType === 'folder' ? { outline: 'none' } : undefined}
       selected={selected}
@@ -135,13 +138,13 @@ export default function RecycleBinCard({ item, selected = false, selectionMode =
       activateHasPopup={mediaType === 'folder' ? undefined : 'dialog'}
       renderOverlay={({ hovered }) => (
         <div
-          className={`absolute z-[3] flex gap-[8px] focus-within:opacity-100 focus-within:pointer-events-auto ${hovered ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+          className={`absolute z-[3] flex gap-[4px] focus-within:opacity-100 focus-within:pointer-events-auto ${hovered ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
           style={mediaType === 'folder' ? { bottom: '10px', right: '28px' } : { bottom: '8px', right: '8px' }}
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >
           {[{ label: '恢复到原位置', Icon: RotateCcw, onClick: onRestore }, { label: '彻底删除', Icon: Trash2, onClick: onPurge, danger: true }].map(({ label, Icon, onClick, danger }) => (
-            <Tooltip key={label} label={label}><button type="button" aria-label={label} disabled={busy} onClick={onClick} className={`flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[0px] text-white/80 hover:bg-black/70 disabled:cursor-not-allowed disabled:opacity-30 ${danger ? 'hover:text-red-300' : 'hover:text-white'}`}>
+            <Tooltip key={label} label={label}><button type="button" aria-label={label} disabled={busy} onClick={onClick} className={`flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[6px] text-white/80 hover:bg-black/70 disabled:cursor-not-allowed disabled:opacity-30 ${danger ? 'hover:text-red-300' : 'hover:text-white'}`}>
               <Icon size={16} />
             </button></Tooltip>
           ))}

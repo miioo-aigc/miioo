@@ -30,10 +30,12 @@ export async function downloadResolvedAsset(resolve, { filename = '下载文件'
       const url = value?.download_url || value?.downloadUrl || value?.url;
       if (!url) throw new Error('服务端未返回有效下载地址');
       const result = await fetchFile(url, { signal });
+      if (attempt === 0 && result.status === 403 && value.downloadUrl) continue;
       if (!result.ok) await throwResponseError(result, result.status === 404 || result.status === 410
         ? '下载文件已不存在或已清理，请重新导出或打包' : result.status === 403 ? '没有下载权限或下载凭证不可用' : '文件下载失败，请重试');
       const blob = await result.blob();
       check();
+      if (Number.isSafeInteger(value.size) && blob.size !== value.size) throw new Error('下载文件大小不匹配，请重试');
       save(blob, value.name || value.archive_name || filename);
       return;
     } catch (error) {

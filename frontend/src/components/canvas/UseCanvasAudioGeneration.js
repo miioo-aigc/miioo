@@ -1,6 +1,6 @@
 /** 音频创作请求、取消与五任务并发保护。 */
 import { useCallback, useEffect, useState } from 'react';
-import { apiGenerateCreation } from '../../api/creation';
+import { generateCanvasMedia } from '../../api/CanvasMediaExecution';
 import { showGlobalToast } from '../../stores/toastStore';
 import { createCanvasTextRequests } from './CanvasTextRequests';
 import { createCanvasProgressHandler } from './CanvasGenerationProgress';
@@ -8,13 +8,13 @@ import { planCanvasAudioGeneration, beginCanvasAudioGeneration, acceptCanvasAudi
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
 
-export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, creationSessionId, canvasId, projectId) {
+export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, executionBridge, canvasId) {
   const [requests] = useState(createCanvasTextRequests);
   useEffect(() => () => requests.abortAll(), [requests]);
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
   return useCallback(async ({ nodeId, prompt, model, params = {} }) => {
-    if (!creationSessionId) {
-      showGlobalToast('创作会话尚未加载，请稍后重试', 'error');
+    if (!executionBridge?.current?.ready) {
+      showGlobalToast('画布尚未加载，请稍后重试', 'error');
       return;
     }
     let plan;
@@ -36,9 +36,7 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, c
     }
     cancelPendingClicks();
     try {
-      const files = plan.sources.filter((source) => source.type === 'audio' && source.asset?.url).map((source) => source.asset);
-      const result = await apiGenerateCreation({ ...plan.params, genType: 'dubbing', prompt: plan.prompt,
-        model: plan.model, files, canvasAudioReferences: true, project_id: projectId, session_id: creationSessionId }, { signal: controller.signal,
+      const result = await generateCanvasMedia(executionBridge.current, canvasId, plan, 'audio', { signal: controller.signal,
         onProgress: createCanvasProgressHandler(setNodes, plan.requestId, controller.signal),
         onTaskCreated: (task) => {
           if (controller.signal.aborted) return;
@@ -70,5 +68,5 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, c
         setNodes((current) => finishCanvasAudioGeneration(current, plan), { origin: 'system', record: false });
       }
     } finally { requests.finish(plan.requestId); }
-  }, [cancelPendingClicks, canvasId, creationSessionId, nodes, projectId, requests, setNodes]);
+  }, [cancelPendingClicks, canvasId, executionBridge, nodes, requests, setNodes]);
 }

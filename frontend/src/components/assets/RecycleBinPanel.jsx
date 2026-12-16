@@ -56,14 +56,14 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   }, [accountKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => subscribeAssetChanges(({ domain }) => {
-    if (domain === 'recycle' || domain === 'focus') load();
+    if (domain === 'recycle') load();
   }), [load]);
 
   async function run(action, success) {
     const ticket = captureAction();
     setBusy(true); notifyAssetNotice('');
     try {
-      const response = await action();
+      const response = await action(ticket.signal);
       if (!ticket.isCurrent()) return null;
       const result = response?.operation_id ? await waitForAssetOperation(response.operation_id, api.operations.get, { signal: ticket.signal }) : response;
       if (!ticket.isCurrent()) return null;
@@ -84,11 +84,13 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   async function applyBatch(action, verb, targets) {
     const ids = targets.map((item) => item.id);
     let results;
-    const result = await run(() => api.recycle[action](ids), (response) => {
+    const result = await run(signal => api.recycle[action](ids, { signal }), (response) => {
       results = assetBatchResults(response, ids.map((recycle_id) => ({ recycle_id })));
       if (action !== 'restore') return batchResultNotice(results, verb);
       const succeeded = results.filter((entry) => entry.success);
       if (succeeded.length !== targets.length) return batchResultNotice(results, verb);
+      const relocated = succeeded.filter(x => x.result.renamed || x.result.fallbackToRoot);
+      if (relocated.length) return '已恢复' + succeeded.length + '项，实际位置：' + relocated.map(x => x.result.actual_path).join('、');
       if (targets.length === 1) {
         const location = succeeded[0]?.result?.actual_path;
         return location ? `已恢复至：${location}` : '已恢复至原位置';
@@ -105,7 +107,7 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
   }
 
   async function empty() {
-    const result = await run(() => api.recycle.empty(), (response) => response?.operation_id ? '清空任务已创建，正在由服务端处理' : '回收站已清空');
+    const result = await run(signal => api.recycle.empty({ signal }), (response) => response?.operation_id ? '清空任务已创建，正在由服务端处理' : '回收站已清空');
     if (result && !result.operation_id) { setItems([]); setSelected(new Set()); publishAssetChange('recycle'); }
   }
 

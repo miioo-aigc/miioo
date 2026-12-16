@@ -1,16 +1,19 @@
 /**
  * @file HomeParticleBackground.jsx
  * @structure-index
- * 展示：首页规则网点，沿用画布16px间距，指针附近网点柔和变亮。
+ * 展示：首页规则网点，指针附近网点原位高亮并在移开后淡出。
  * 生命周期：尺寸重绘、全局指针观测、隐藏暂停和帧循环清理。
  * 边界：装饰画布不拦截点击，不依赖页面业务状态。
  * 更新记录：2026-12-09 网点交互替代蓝色粒子光雾。
+ * 2026-12-16 网点独立计时，沿指针轨迹加速淡出。
  */
 import { useEffect, useRef } from 'react';
 import './HomeParticleBackground.css';
 
 const GAP = 16;
 const RADIUS = 175;
+const EDGE_TRAIL_MS = 100;
+const CENTER_TRAIL_MS = 300;
 
 export default function HomeParticleBackground() {
   const canvasRef = useRef(null);
@@ -44,22 +47,39 @@ export default function HomeParticleBackground() {
         ctx.fill();
       }
     };
-    const update = immediate => {
+    const update = (immediate, now = performance.now()) => {
       currentX += (pointerX - currentX) * (immediate ? 1 : .5);
       currentY += (pointerY - currentY) * (immediate ? 1 : .5);
       let pending = active && Math.hypot(pointerX - currentX, pointerY - currentY) > .2;
       for (const dot of dots) {
         const distance = Math.hypot(dot.x - currentX, dot.y - currentY);
         const target = active ? Math.max(0, 1 - distance / RADIUS) ** 2 : 0;
-        dot.glow += (target - dot.glow) * (immediate ? 1 : .16);
+        if (immediate || target >= dot.glow) {
+          dot.glow = target;
+          dot.fadeStart = null;
+        } else {
+          // 从离开时的亮度开始衰减，持续移动时也不重置计时。
+          if (dot.fadeStart === null) {
+            dot.fadeStart = now;
+            dot.peak = dot.glow;
+          }
+          // 高亮强度是距离权重的平方，开方还原离开时的径向位置。
+          const duration = EDGE_TRAIL_MS + (CENTER_TRAIL_MS - EDGE_TRAIL_MS) * Math.sqrt(dot.peak);
+          const t = Math.min(1, (now - dot.fadeStart) / duration);
+          dot.glow = Math.max(target, dot.peak * (1 - t * t));
+          if (dot.glow - target <= .003) {
+            dot.glow = target;
+            dot.fadeStart = null;
+          }
+        }
         if (Math.abs(target - dot.glow) > .003) pending = true;
       }
       paint();
       return pending;
     };
-    const animate = () => {
+    const animate = now => {
       frame = 0;
-      if (!document.hidden && update(motion.matches)) frame = requestAnimationFrame(animate);
+      if (!document.hidden && update(motion.matches, now)) frame = requestAnimationFrame(animate);
     };
     const schedule = () => {
       if (!frame && !document.hidden) frame = requestAnimationFrame(animate);
@@ -73,7 +93,9 @@ export default function HomeParticleBackground() {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       dots = [];
       for (let y = GAP / 2; y < height; y += GAP) {
-        for (let x = GAP / 2; x < width; x += GAP) dots.push({ x, y, glow: 0 });
+        for (let x = GAP / 2; x < width; x += GAP) {
+          dots.push({ x, y, glow: 0, peak: 0, fadeStart: null });
+        }
       }
       update(true);
     };
@@ -85,7 +107,7 @@ export default function HomeParticleBackground() {
       if (!initialized) { currentX = pointerX; currentY = pointerY; initialized = true; }
       schedule();
     };
-    const leave = () => { active = false; schedule(); };
+    const leave = () => { active = false; initialized = false; schedule(); };
     const visibility = () => {
       if (document.hidden) { if (frame) cancelAnimationFrame(frame); frame = 0; active = false; }
       else { update(true); }

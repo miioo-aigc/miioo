@@ -1,45 +1,69 @@
-import { apiCreateProject, apiGetProjects } from './project';
-import { apiListCanvasDocuments } from './canvas';
+import { authFetch, getAuthSessionGeneration } from './request';
 
-export async function apiCreateCanvasProject() {
-  const project = await apiCreateProject({
-    name: '未命名项目', project_type: 'canvas', create_first_canvas: true, first_canvas_title: '画布1',
+const base = (import.meta.env.VITE_API_BASE_URL || '') + '/api/v1/canvas-projects';
+async function request(path, options = {}) {
+  const session = getAuthSessionGeneration();
+  const response = await authFetch(base + path, { cache: 'no-store', ...options });
+  const data = await response.json();
+  if (session !== getAuthSessionGeneration()) throw new Error('登录状态已变化，请刷新后重试');
+  if (!response.ok) throw Object.assign(new Error('画布项目请求失败'), {
+    code: data?.error?.code, status: response.status,
   });
-  if (!project?.id || !project?.first_canvas_id || project.project_type !== 'canvas') {
-    throw new Error('项目创建响应缺少正式项目或首张画布编号，请刷新项目列表核对，勿重复创建');
-  }
-  if (['visual_style', 'visual_style_label', 'visual_style_prompt'].some((key) => project[key] != null)) {
-    throw new Error('后端为画布项目绑定了视觉风格，与约定不符；请刷新项目列表核对，勿重复创建');
-  }
-  return project;
+  return data;
 }
 
-export async function apiListCanvasProjects({ isCurrent = () => true } = {}) {
+export async function apiCreateCanvasProject({ requestId = crypto.randomUUID() } = {}) {
+  const name = '未命名项目';
+  const data = await request('', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId, name }),
+  });
+  if (!data?.projectId || !data.firstCanvasId) throw new Error('项目创建响应缺少正式项目或首张画布编号，请刷新项目列表核对，勿重复创建');
+  return { id: data.projectId, name, first_canvas_id: data.firstCanvasId, project_type: 'canvas' };
+}
+
+export async function apiListCanvasProjects({ isCurrent = () => true, signal } = {}) {
+  const session = getAuthSessionGeneration();
   const projects = new Map();
-  const limit = 200;
-  for (let offset = 0; ; offset += limit) {
-    if (!isCurrent()) return [];
-    const page = await apiGetProjects({ limit, offset, projectType: 'canvas' });
-    if (!Array.isArray(page)) throw new Error('项目列表响应格式不符合约定');
-    let added = 0;
-    for (const project of page) {
-      if (!projects.has(project.id)) added++;
-      projects.set(project.id, project);
+  const seen = new Set();
+  let cursor;
+  do {
+    if (!isCurrent() || session !== getAuthSessionGeneration()) return [];
+    const params = new URLSearchParams({ limit: '100' });
+    if (cursor) params.set('cursor', cursor);
+    const page = await request('?' + params, { signal });
+    if (!isCurrent() || session !== getAuthSessionGeneration()) return [];
+    if (!Array.isArray(page?.items)) throw new Error('项目列表响应格式不符合约定');
+    for (const item of page.items) {
+      if (!item?.id) throw new Error('画布项目缺少编号');
+      if (!item.archivedAt) projects.set(item.id, { ...item, project_type: 'canvas',
+        created_at: item.createdAt, updated_at: item.updatedAt });
     }
-    if (page.length < limit) break;
-    if (!added) throw new Error('项目列表分页未推进，请重试');
-  }
-  return [...projects.values()].filter((project) => project.project_type === 'canvas');
+    cursor = page.nextCursor;
+    if (cursor != null && (!cursor || typeof cursor !== 'string' || seen.has(cursor))) throw new Error('项目列表分页未推进，请重试');
+    seen.add(cursor);
+  } while (cursor);
+  return [...projects.values()];
 }
 
-export async function apiGetCanvasProjectEntry(projectId, { isCurrent = () => true } = {}) {
-  for (let page = 1; ; page++) {
-    if (!isCurrent()) return null;
-    const data = await apiListCanvasDocuments({ projectId, status: 'active', page, pageSize: 100 });
-    if (!Array.isArray(data?.items)) throw new Error('项目画布列表响应格式不符合约定');
-    const canvas = data.items.find((item) => item.project_id === projectId && item.id && item.status !== 'archived');
-    if (canvas) return canvas.id;
-    if (!data.items.length || page * 100 >= data.total) break;
-  }
-  throw new Error('项目中没有可打开的画布，请核对后端首张画布创建结果');
+export async function apiGetCanvasProjectEntry(projectId, { isCurrent = () => true, signal } = {}) {
+  if (!isCurrent()) return null;
+  const data = await request('/' + encodeURIComponent(projectId), { signal });
+  if (!isCurrent()) return null;
+  if (data?.id !== projectId || data.archivedAt || !data.defaultCanvasId) throw new Error('项目中没有可打开的画布，请核对后端首张画布创建结果');
+  return data.defaultCanvasId;
+}
+
+export async function apiReadCanvasProject(id, {signal} = {}) {
+  if (!id) throw new Error('缺少画布项目编号');
+  const item = await request('/' + encodeURIComponent(id), {signal});
+  if (item?.id !== id) throw new Error('画布项目不匹配');
+  return { ...item, project_type: 'canvas', created_at: item.createdAt, updated_at: item.updatedAt };
+}
+
+export async function apiRenameCanvasProject(id, {name, requestId = crypto.randomUUID()}) {
+  if (!id || !name?.trim()) throw new Error('缺少画布项目编号或名称');
+  const item = await request('/' + encodeURIComponent(id), {method:'PATCH',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,name:name.trim()})});
+  if (item?.id !== id || item.name !== name.trim()) throw new Error('画布项目名称尚未确认');
+  return { ...item, project_type:'canvas', created_at:item.createdAt, updated_at:item.updatedAt };
 }

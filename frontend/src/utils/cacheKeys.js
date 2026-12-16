@@ -19,7 +19,7 @@ export const TTL = {
 export const K = {
   // 模型列表，按 category 区分
   models: (category) => `models:mio-v1-video-modes-v2:${category || 'all'}`,
-  // 仅可用模型（availableOnly）单独成键，与后台管理用的全量列表互不覆盖
+  // 仅可用模型（availableOnly）单独成键，与全量列表互不覆盖
   modelsAvailable: (category) => `models:mio-v1-video-modes-v2:${category || 'all'}:available`,
   defaultModels: () => 'models:defaults',
   visualStyles: () => 'visual-styles',
@@ -30,13 +30,6 @@ export const K = {
   officialVoicesPrefix: () => 'voices-official:',
   cardVisibility: () => 'card-visibility',
   banner: () => 'banner',
-  adminCommunityQr: () => 'admin-community-qr',
-  adminModelVisibility: (params = {}) => `admin-model-visibility:${stable(params)}`,
-  adminModelVisibilityPrefix: () => 'admin-model-visibility:',
-  adminAccounts: (params = {}) => `admin-accounts:${stable(params)}`,
-  adminAccountsPrefix: () => 'admin-accounts:',
-  adminAnnouncements: (userId, params = {}) => `admin-announcements:${encodeURIComponent(userId)}:${stable(params)}`,
-  adminAnnouncementsPrefix: () => 'admin-announcements:',
   announcementPopup: (userId, force = false) => `announcement:latest-popup:${encodeURIComponent(userId)}:${force}`,
   announcementPopupPrefix: () => 'announcement:latest-popup:',
 

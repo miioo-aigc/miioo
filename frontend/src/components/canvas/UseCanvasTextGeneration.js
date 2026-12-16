@@ -41,26 +41,27 @@ export function useCanvasTextGeneration(nodes, setNodes, canvasId, cancelPending
       if (!target || target.type !== 'text') throw new Error('文本来源已不存在');
       let page = await history(targetId, signal);
       const ids = local().operations[targetId];
-      if (page.output_version === 0) {
-        await bridgeRef.current.mutate(async (accept) => {
-          try {
-            const result = await api.apiMigrateCanvasText(canvasId, targetId, { operation_id: ids.migrateId, expected_version: 0 }, signal);
-            check(); accept(result.revision);
-          } catch (error) { if (error.code !== 'CANVAS_NODE_ALREADY_MIGRATED') throw error; }
-        });
-        page = await history(targetId, signal);
-      }
+
       const selected = page.items.flatMap((batch) => batch.results).find((result) => result.id === page.current_result_id);
-      const alreadyApplied = page.items.some((batch) => batch.id === ids.batchId);
+      const alreadyApplied = Boolean(ids.serverBatchId && page.items.some(batch => batch.id === ids.serverBatchId));
       if (!alreadyApplied && (selected?.content ?? '') !== (target.data.content ?? '')) {
         const body = ids.editBody || textEditRequest(target.data.content ?? '', page.output_version, ids);
         update({ operations: { ...local().operations, [targetId]: { ...ids, editBody: body } } });
         await persist();
         await bridgeRef.current.mutate(async (accept) => {
           const result = await api.apiAppendCanvasTextBatch(canvasId, targetId, body, signal);
-          check(); accept(result.revision);
+          check();
+          if (!result.batch?.batchId || !result.currentResultId) throw new Error('文本写入尚未确认');
+          update({ operations: { ...local().operations, [targetId]: { ...ids, editBody: body,
+            serverBatchId: result.batch.batchId, serverResultId: result.currentResultId } } });
+          if (Number.isInteger(result.revision)) accept(result.revision);
         });
         page = await history(targetId, signal);
+        check();
+        const receipt = local().operations[targetId];
+        if (page.current_result_id !== receipt.serverResultId || !page.items.some(batch => batch.id === receipt.serverBatchId)) {
+          throw Object.assign(new Error('文本节点已发生变化，请核对当前结果'), {status:409});
+        }
       }
       check();
       setNodes((items) => items.map((node) => node.id === targetId && node.data.content === target.data.content
@@ -68,7 +69,11 @@ export function useCanvasTextGeneration(nodes, setNodes, canvasId, cancelPending
       return page.output_version;
     };
     const task = createCanvasTextTask({ canvasId, nodeId, id, isCurrent: current, getSubmission: local,
-      api: { get: api.apiGetCanvasTextSubmission, post: api.apiSubmitCanvasText, cancel: api.apiCancelCanvasTextSubmission },
+      api: {
+        get: (...args) => api.apiGetCanvasTextSubmission(...args, local()?.taskId),
+        post: api.apiSubmitCanvasText,
+        cancel: (canvas, node, request, signal, execution) => api.apiCancelCanvasTextSubmission(canvas, node, request, signal, execution || local()?.taskId),
+      },
       prepare: async (signal) => {
         const operations = { ...local().operations };
         for (const targetId of [...sub.sourceIds, nodeId]) operations[targetId] ||= {
@@ -78,14 +83,19 @@ export function useCanvasTextGeneration(nodes, setNodes, canvasId, cancelPending
         await persist();
         for (const sourceId of sub.sourceIds) await syncNode(sourceId, signal);
         const expected = await syncNode(nodeId, signal);
-        update({ request: { client_submission_id: id, expected_version: expected, prompt: sub.prompt, model: sub.model } });
+        // 保存会推进文档版本，提交体只在最后一次保存确认后构造。
         await persist();
+        check();
+        update({ request: { baseRevision: bridgeRef.current.revision(), client_submission_id: id,
+          expected_version: expected, prompt: sub.prompt, model: sub.model } });
       },
       active: async (response) => {
         check();
+        const firstAcceptance = !local()?.taskId && Boolean(response.task_id);
         patch(nodeId, id, (data) => ({ generating: true, submissionLocked: false, executionSourceIds: undefined,
           generationRequestId: id, generationTaskIds: response.task_id ? [response.task_id] : [],
           textSubmission: { ...data.textSubmission, status: response.status, taskId: response.task_id } }));
+        if (firstAcceptance) await persist();
       },
       finish: async (response, signal) => {
         check();
@@ -93,8 +103,8 @@ export function useCanvasTextGeneration(nodes, setNodes, canvasId, cancelPending
           await bridgeRef.current.mutate(async (accept) => {
             const page = await history(nodeId, signal);
             check();
-            const batch = page.items.find((item) => item.source === 'generation' && item.task_ids.includes(response.task_id));
-            const result = batch?.results.find((item) => item.index === 0 && item.type === 'text');
+            const batch = page.items.find((item) => item.results.some(output => response.resultIds?.includes(output.id)));
+            const result = batch?.results.find((item) => response.resultIds.includes(item.id) && item.type === 'text');
             if (!result) throw new Error('已完成的任务正在同步正文历史');
             const latest = getNodes().find((node) => node.id === nodeId);
             if (!latest) return;
@@ -130,7 +140,7 @@ export function useCanvasTextGeneration(nodes, setNodes, canvasId, cancelPending
       report: async (error, definitive, failures) => {
         patch(nodeId, id, () => ({ generationError: error.message }));
         if (definitive) {
-          if ([422, 503].includes(error.status)) {
+          if ([400, 403, 404, 409, 413, 422, 503].includes(error.status) && !local()?.taskId) {
             patch(nodeId, id, (data) => ({ generating: false, submissionLocked: false, executionSourceIds: undefined,
               generationTaskIds: undefined, generationRequestId: undefined,
               textSubmission: { ...data.textSubmission, status: 'failed' } }));

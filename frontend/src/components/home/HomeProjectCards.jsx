@@ -1,5 +1,9 @@
 import { Button } from '../ui';
 import useHomeCardTilt from './useHomeCardTilt';
+
+function registerReflection(canvas) {
+  if (canvas) document.dispatchEvent(new Event('home-reflection-ready'));
+}
 import { selectHomeCards, projectEditedTime } from './HomeRecentProjects';
 import canvasIcon from '../../assets/home/new-canvas.svg';
 import storyboardIcon from '../../assets/home/new-storyboard.svg';
@@ -11,6 +15,7 @@ export default function HomeProjectCards({ projects = [], loading, error, onRetr
   const layoutKey = [compact, loading, error, ...cards.map(card => card.id)].join(':');
   const ref = useHomeCardTilt(true, layoutKey);
   const create = kind => <Button key={kind} variant="secondary" className="home-comparison__card home-comparison__create" onClick={kind === 'canvas' ? onCreateCanvas : onCreateStoryboard} contentClassName="home-comparison__card-content" style={{ outline: 'none' }}>
+    <canvas ref={registerReflection} data-home-reflection={kind} width={48} height={12} aria-hidden="true" />
     <img className="home-comparison__card-icon" src={kind === 'canvas' ? canvasIcon : storyboardIcon} alt="" />
     <span className="home-comparison__card-copy"><span className="home-comparison__card-title">{kind === 'canvas' ? '新建画布' : '新建故事板'}</span><span className="home-comparison__card-description">{kind === 'canvas' ? '自由节点，无限空间' : '智能漫剧工作流水线'}</span></span>
   </Button>;

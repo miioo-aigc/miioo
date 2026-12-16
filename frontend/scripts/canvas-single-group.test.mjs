@@ -8,7 +8,7 @@ test('单节点组合保留坐标，解组恢复，空选择不创建组', () =>
   assert.equal(grouped.length, 2);
   assert.equal(grouped[1].parentId, 'g');
   assert.deepEqual(getCanvasAbsolutePosition(grouped, grouped[1]), item.position);
-  assert.deepEqual(grouped[1].position, { x: 8, y: 8 });
+  assert.deepEqual(grouped[1].position, { x: 20, y: 20 });
   const restored = ungroupCanvasNodes(grouped);
   assert.equal(restored.length, 1);
   assert.deepEqual(restored[0].position, item.position);

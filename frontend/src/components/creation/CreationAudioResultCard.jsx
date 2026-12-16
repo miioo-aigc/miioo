@@ -65,6 +65,8 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans
 
 
 export default function CreationAudioResultCard({
+  assetCaption,
+  compactAudio = false,
   id = '',
   audioId = '',
   playbackKey = '',
@@ -102,6 +104,8 @@ export default function CreationAudioResultCard({
   const suppressCardDrag = useRef(false);
   const isDone = status === 'done' && audioUrl;
   const showAudioLayout = isDone || (retainUnavailableLayout && status === 'done');
+  const classic = compactAudio || assetCaption != null;
+  const caption = assetCaption || prompt || '';
   const audioKey = String(playbackKey || audioId || id || `${audioUrl}:${prompt || ''}`);
   const media = playback.key === audioKey ? playback : { status: 'idle' };
   const playing = media.status === 'playing';
@@ -141,7 +145,7 @@ export default function CreationAudioResultCard({
         onPointerDownCapture={cardDraggable ? (event) => {
           suppressCardDrag.current = Boolean(event.target.closest?.('button, a, input, textarea, select, [data-canvas-card-no-drag="true"]'));
         } : undefined}
-        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? '1px solid #FFFFFF14' : undefined, boxSizing: 'border-box', overflow: 'hidden', background: showAudioLayout ? 'radial-gradient(ellipse at 75% 20%, rgba(45,195,225,0.18), transparent 65%), linear-gradient(135deg, #18242c, #15191f 65%, #1b202d)' : '#1A1A1A', boxShadow: showAudioLayout ? 'inset 0 0 0 1px rgba(103,211,229,0.12)' : 'none', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected && showSelectionOutline ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
+        style={{ width: '100%', height, aspectRatio: height ? undefined : aspectRatio, borderRadius: '8px', border: bordered ? '1px solid #FFFFFF14' : undefined, boxSizing: 'border-box', overflow: 'hidden', background: classic ? '#1A1A1A' : showAudioLayout ? 'radial-gradient(ellipse at 75% 20%, rgba(45,195,225,0.18), transparent 65%), linear-gradient(135deg, #18242c, #15191f 65%, #1b202d)' : '#1A1A1A', boxShadow: showAudioLayout && !classic ? 'inset 0 0 0 1px rgba(103,211,229,0.12)' : 'none', transition: 'background-color 0.15s', position: 'relative', cursor: isDone && !selectionDisabled ? 'pointer' : 'default', outline: isSelected && showSelectionOutline ? '2px solid #2DC3E1' : 'none', outlineOffset: '-2px', opacity: selectionDisabled ? 0.6 : 1, userSelect: 'none', WebkitUserSelect: 'none' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {
@@ -154,12 +158,17 @@ export default function CreationAudioResultCard({
             <LoadingAnimation width={88} />
           </div>
         ) : showAudioLayout ? (
-          <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: '12px', padding: batchMode && selectionCheckboxPosition === 'left' && reserveSelectionSpace ? '36px 16px 16px' : '16px', boxSizing: 'border-box' }}>
+          <div style={classic ? { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: '8px', padding: '14px 14px 12px', backgroundColor: hovered ? '#272727' : '#1D1D1D', transition: 'background-color 0.15s' } : { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: '12px', padding: batchMode && selectionCheckboxPosition === 'left' && reserveSelectionSpace ? '36px 16px 16px' : '16px', boxSizing: 'border-box' }}>
+            {classic && (
+              <div className="min-h-0 flex-1 overflow-hidden break-words text-[14px] leading-[20px] text-white/70" style={{ fontFamily: FONT, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {caption}
+              </div>
+            )}
             <MediaLoadStatus visual showLoading={false} {...media} overlay={false} onPause={handlePlayClick} onRetry={() => retryVoicePreview(audioKey)} onPlay={handlePlayClick} />
             {!isDone && <span style={{ fontSize: '12px', color: '#FFFFFF66' }}>音频暂不可播放</span>}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', height: '56px', paddingRight: actions && !overlayActions && !batchMode ? `${actionsWidth}px` : 0, boxSizing: 'border-box', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', height: classic ? '32px' : '56px', overflow: classic ? 'hidden' : undefined, paddingRight: actions && !overlayActions && !batchMode ? `${actionsWidth}px` : 0, boxSizing: 'border-box', flexShrink: 0 }}>
               <CreationAudioPlayButton playing={playing} disabled={!isDone} onClick={handlePlayClick} />
-              {isDone && <CreationAudioTrack key={audioUrl} url={audioUrl} playing={playing} playbackKey={audioKey} />}
+              {isDone && <CreationAudioTrack compact={classic} key={audioUrl} url={audioUrl} playing={playing} playbackKey={audioKey} />}
             </div>
           </div>
         ) : (
@@ -187,7 +196,7 @@ export default function CreationAudioResultCard({
         )}
 
 
-        {actions !== undefined ? (!batchMode && actions) : isDone && !batchMode && <CreationCardToolbar visible={hovered}>
+        {actions !== undefined ? (!batchMode && actions) : isDone && !batchMode && <CreationCardToolbar visible={hovered} compactAudio={classic}>
           {['截取', '变速'].map((label) => <CreationCardActionButton key={label} integrated tooltip={label} icon={<CreationAudioEditIcon label={label} />} onClick={() => { if (label === '截取') { stopVoicePreview(); setTrimOpen(true); } else { stopVoicePreview(); setSpeedOpen(true); } }} />)}
           <CreationCardActionButton integrated tooltip="下载" onClick={onDownload} icon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v9M4 7l4 4 4-4M4 14h8" /></svg>} />
         </CreationCardToolbar>}

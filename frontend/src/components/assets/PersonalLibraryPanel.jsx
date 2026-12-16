@@ -1,3 +1,5 @@
+import { rememberFolderCover } from '../../utils/RecycleFolderCovers';
+import { getAuthSessionUserId } from '../../api/request';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
@@ -7,7 +9,7 @@ import { CanvasTabIcon } from '../ui/AssetShortcutIcons';
 import { CreateCard, DropdownMenu, TextField } from '../ui';
 import { assetManagementApi as defaultAssetManagementApi } from '../../api/assetManagement';
 import { getErrorMessage } from '../../api/error';
-import { downloadResolvedAsset } from '../../api/assetDownload';
+import { downloadWithFeedback } from './AssetSingleDownload';
 import { AssetBatchActions, AssetPanelStatus, BatchTextAction, notifyAssetNotice, AutoPage, contentShell, panelShell, selectedItems, stableKey, toggleSelected, toolbarShell } from './AssetManagementShared';
 import ConfirmDialog from '../ConfirmDialog';
 import AssetFolderGrid from './AssetFolderGrid';
@@ -20,7 +22,6 @@ import SeedanceFolderCard from './SeedanceFolderCard';
 import HistoryResultCard from './HistoryResultCard';
 import { useAssetSelectionAnchor } from './AssetFloatingToolbar';
 import { waitForAssetOperation } from '../../utils/assetOperations';
-import AssetDownloadTasks from './AssetDownloadTasks';
 import { createAssetZipDownload } from './AssetZipDownload';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import { importAssetsToNewCanvas } from '../../utils/assetCanvasImport';
@@ -45,6 +46,7 @@ const resource = (item) => ({ resource_type: item.node_type === 'folder' ? 'libr
 export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaultAssetManagementApi }) {
   const selectionAnchor = useAssetSelectionAnchor();
   const [folderId, setFolderId] = useState(null);
+  const folderCache = useRef(new Map());
   const [breadcrumb, setBreadcrumb] = useState([]);
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -84,7 +86,19 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
         ? await api.library.search({ q: searchTerm, cursor: append ? pageCursor : undefined })
         : await api.library.nodes({ folderId, cursor: append ? pageCursor : undefined });
       if (id !== requestId.current) return;
-      const next = Array.isArray(page?.items) ? page.items : [];
+      const rows = Array.isArray(page?.items) ? page.items : [];
+      const next = [...rows];
+      if (!searchTerm) {
+        if (!append) folderCache.current.delete(folderId);
+        const folders = folderCache.current.get(folderId) || new Map();
+        for (const row of rows) if (row.node_type === 'folder') folders.set(row.id, row);
+        folderCache.current.set(folderId, folders);
+      } else if (!append) {
+        const ids = new Set(rows.filter(row => row.node_type === 'folder').map(row => row.id));
+        const matches = [...(folderCache.current.get(folderId)?.values() || [])].filter(row =>
+          !ids.has(row.id) && row.name.toLowerCase().includes(searchTerm.toLowerCase()));
+        next.unshift(...matches);
+      }
       setItems((current) => append ? [...current, ...next] : next);
       setCursor(append && page?.next_cursor === pageCursor ? null : page?.next_cursor ?? null);
       // 预览独立补齐，不阻塞列表；目录或账号变化后丢弃旧请求结果。
@@ -128,7 +142,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
   async function run(action, success) {
     const ticket = captureAction();
     setBusy(true); notifyAssetNotice('');
-    try { await action(ticket); if (!ticket.isCurrent()) return false; notifyAssetNotice(success); setDialog(null); return true; }
+    try { await action(ticket); if (!ticket.isCurrent()) return false; if (success) notifyAssetNotice(success); setDialog(null); return true; }
     catch (actionError) { if (ticket.isCurrent()) notifyAssetNotice(getErrorMessage(actionError, '操作失败，请重试')); return false; }
     finally { if (ticket.isCurrent()) setBusy(false); ticket.release(); }
   }
@@ -164,7 +178,23 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
   }
 
   async function removeSelected(targets) {
-    await applyBatch(() => api.library.remove(targets.map(resource)), targets, '删除');
+    await applyBatch(async ticket => {
+      const owner = getAuthSessionUserId();
+      const covers = [];
+      for (const folder of targets.filter(x => x.node_type === 'folder')) {
+        if (!ticket.isCurrent()) return;
+        let images = items.find(x => x.id === folder.id)?.images || folder.images;
+        if (!images?.some(x => x.assetId)) {
+          try { images = await readLibraryFolderPreviews(api, folder, () => ticket.isCurrent()); }
+          catch { images = []; }
+        }
+        covers.push([folder.id, images || []]);
+      }
+      if (!ticket.isCurrent()) return;
+      const result = await api.library.remove(targets.map(resource), { signal: ticket.signal });
+      if (ticket.isCurrent()) for (const [id, images] of covers) rememberFolderCover(owner, id, images);
+      return result;
+    }, targets, '删除');
   }
 
   async function applyBatch(action, targets, verb) {
@@ -187,15 +217,15 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
   }
 
   async function downloadItems(targets) {
-    if (targets.length === 1 && targets[0].node_type === 'file') {
+    if (targets.length === 1 && targets[0].node_type !== 'folder') {
       await run(async (ticket) => {
-        await downloadResolvedAsset(() => api.downloads.resolve(resource(targets[0])), { filename: targets[0].name || '资产文件', signal: ticket.signal });
-      }, '下载已开始');
+        await downloadWithFeedback(() => api.downloads.resolve(resource(targets[0])), { filename: targets[0].name || '资产文件', signal: ticket.signal });
+      });
       return;
     }
     await run(async (ticket) => {
-      await createAssetZipDownload(api, targets.map(resource), accountKey, ticket);
-    }, '');
+      await createAssetZipDownload(api, targets.map(resource), ticket);
+    });
   }
 
   function downloadSelected() {
@@ -396,7 +426,6 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
             <BatchTextAction iconOnly icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
             <BatchTextAction iconOnly icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete', items: [...chosen] })}>删除</BatchTextAction>
           </AssetBatchActions>
-      <AssetDownloadTasks accountKey={accountKey} api={api} />
       <AssetPanelStatus loading={loading} error={error} empty={!items.length && (!showUploadCard || loading || Boolean(error))} emptyText="没有匹配的文件或文件夹" onRetry={() => load()}>
         <div ref={contentRef} className={contentShell} style={{ paddingTop: 12 }}>
           <AssetFolderGrid className="content-start">
@@ -459,6 +488,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
               return (
                 <div key={key} data-library-id={item.id} tabIndex={-1} className="min-w-0 rounded-medium focus:outline focus:outline-1 focus:outline-brand-main">
                 <HistoryResultCard
+                  showVideoPlayIcon
                   key={key}
                   item={item}
                   enableEditing

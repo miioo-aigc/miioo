@@ -14,11 +14,11 @@ export default function HistoryCardActions({ visible, onSave, onAddToCanvas, onD
     { label: '删除', icon: <DeleteIcon size={16} color="currentColor" />, onClick: () => setConfirm(true), danger: true },
   ];
   return <>
-    <div className={'absolute bottom-[8px] right-[8px] z-[3] flex justify-end gap-[8px] focus-within:opacity-100 focus-within:pointer-events-auto ' + (visible ? 'opacity-100' : 'pointer-events-none opacity-0')}
+    <div className={'absolute bottom-[8px] right-[8px] z-[3] flex justify-end gap-[4px] focus-within:opacity-100 focus-within:pointer-events-auto ' + (visible ? 'opacity-100' : 'pointer-events-none opacity-0')}
       onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
       {actions.map(action => <Tooltip key={action.label} label={action.label}>
         <button type="button" aria-label={action.label} onClick={action.onClick}
-          className={'flex h-[32px] w-[32px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-0 text-white/80 transition-colors hover:bg-black/70 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white' + (action.danger ? ' hover:text-red-300' : ' hover:text-white')}>
+          className={'flex size-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-black/50 p-[6px] text-white/80 transition-colors hover:bg-black/70 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white' + (action.danger ? ' hover:text-red-300' : ' hover:text-white')}>
           {action.icon}
         </button>
       </Tooltip>)}

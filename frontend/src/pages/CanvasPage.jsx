@@ -104,6 +104,7 @@ import { canvasDocumentForSave, apiGetCanvasDocument, apiUpdateCanvasDocument, a
 import { ensureCanvasImageAsset, uploadCanvasAsset } from '../api/canvasAssets';
 import { apiGetCurrentUser } from '../api/user';
 import { apiReadCanvasProject, apiRenameCanvasProject } from '../api/CanvasProjects';
+import { useCanvasCover } from '../components/canvas/UseCanvasCover';
 import { projectRemoteOutputs, restoreCanvasOutputs } from '../components/canvas/CanvasOutputRecovery.js';
 import { getAuthSessionGeneration } from '../api/request';
 import { apiLogout, clearTokens } from '../api/auth';
@@ -262,6 +263,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
   const history = useCanvasHistory(cancelPendingClicks,
     !assetPickerOpen && !profileOpen && !actionDialog && !searchOpen);
   const { nodes, setNodes } = history;
+  useCanvasCover(project, canvas, canvasId, nodes, canvasRevision);
   const operationLocks = useMemo(() => getCanvasOperationLocks(nodes), [nodes]);
   const selectionLocks = useRef(new Set());
   const onSelectResult = useCallback(async (nodeId, resultId) => {
@@ -376,7 +378,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
   const imageEdits = useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingClicks });
   const videoEdits = useCanvasVideoEdits({ nodes, setNodes, canvasId, cancelPendingClicks });
   const projectName = project?.name || canvas?.project_name || canvas?.projectName || '自由画布项目';
-  const canvasFiles = useCanvasFileActions({ nodes, setNodes, name: projectName, flowInstance, canvasId });
+  const canvasFiles = useCanvasFileActions({ nodes, setNodes, bridgeRef: textBridgeRef, name: projectName, flowInstance, canvasId });
   const search = useCanvasSearch({ nodes, setNodes, flowInstance, containerRef: canvasContainerRef, cancelPendingClicks, open: searchOpen, setOpen: setSearchOpen });
   const grouping = useCanvasGrouping(nodes, setNodes, cancelPendingClicks, false);
   const nodeActions = useCanvasNodeActions({ nodes, setNodes, undo: history.undo, redo: history.redo, getUndoToken: history.getUndoToken, cancelPendingClicks, flowInstance,

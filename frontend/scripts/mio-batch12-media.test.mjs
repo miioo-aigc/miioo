@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../src/api/ShotMediaGeneration.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replaceAll('export ', '');
-function fixture({ task, candidates, request, record = { requestId: 'stable' } } = {}) {
+function fixture({ task, candidates, request, shotOverrides, record = { requestId: 'stable' } } = {}) {
  const calls = []; let generation = 1;
  const dependencies = { requestJson: async (...args) => { calls.push(args); return request ? request(...args) : task || {id:'task',projectId:'project',action:'shot_video',state:'pending'}; },
  getAuthSessionGeneration: () => generation, assertAuthSessionGeneration: value => { if(value !== generation) throw new Error('账号已切换'); },
  runProjectWrite: async (_scope,_input,execute) => execute(record,()=>{}), readProjectWrite:()=>record,
  apiListModels: async()=>[{modelRef:'ref',model_id:'model',is_default:true}],
- readStoryboardVersion: async()=>({set:{id:'set'},shots:[{id:'shot',projectId:'project',setId:'set',revision:8}]}),
+ readStoryboardVersion: async()=>({set:{id:'set'},shots:[{id:'shot',projectId:'project',setId:'set',revision:8,...shotOverrides}]}),
  readShotCandidates:async()=>({items:candidates || []}),
  apiResolveMediaAssets:async({assetIds})=>({assets:assetIds.map(assetId=>({assetId,available:true,originalUrl:'https://media/'+assetId}))}) };
  const api = new Function(...Object.keys(dependencies), source+';return {submitShotMediaGeneration,readShotMediaGeneration,recoverShotMediaSubmission};')(...Object.values(dependencies));
@@ -44,4 +44,32 @@ test('冻结的原请求已有任务编号只GET原任务，失败不换编号�
 test('提交等待期间切账号拒绝迟到结果',async()=>{
  let h;h=fixture({request:async()=>{h.switchOwner();return{id:'task',projectId:'project',action:'shot_image',state:'pending'};}});
  await assert.rejects(h.api.submitShotMediaGeneration('project','episode','shot','image',{}),/账号已切换/);
+});
+
+test('分镜根据已保存的图片引用选择视频模式，能力不支持时不创建任务', async () => {
+  for (const supported of [false, true]) {
+    const h = fixture({
+      shotOverrides: { creationForm: { references: [{ assetId: 'image-id', mediaType: 'image' }] } },
+      request: async url => url.includes('capabilities')
+        ? { modelRef: 'ref', available: true, capabilitiesVersion: 'v', modes: [{ mode: 'reference_subjects', supported }] }
+        : { id: 'task', projectId: 'project', action: 'shot_video', state: 'pending' },
+    });
+    const pending = h.api.submitShotMediaGeneration('project', 'episode', 'shot', 'video', { model: 'model' });
+    if (!supported) {
+      await assert.rejects(pending, { status: 422 });
+      assert.equal(h.calls.length, 1);
+      assert.match(h.calls[0][0], /capabilities/);
+      continue;
+    }
+    await pending;
+    assert.equal(h.calls[1][1].body.parameters.mode, 'reference_subjects');
+    assert.equal(h.calls[1][1].body.baseRevision, 8);
+  }
+});
+
+test('分镜图片生成绑定已保存的镜头修订，不透传临时预览地址', async () => {
+  const h = fixture({task:{id:'task',projectId:'project',action:'shot_image',state:'pending'}});
+  await h.api.submitShotMediaGeneration('project','episode','shot','image',{model:'model',reference_images:['blob:local']});
+  assert.equal(h.calls[0][1].body.baseRevision, 8);
+  assert.doesNotMatch(JSON.stringify(h.calls), /blob:local/);
 });

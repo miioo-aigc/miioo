@@ -23,7 +23,7 @@ test('裁剪输出尺寸与旋转后的 PNG 一致，已知尺寸无需加载远
       assert.equal(canvases.at(-1).width, width);
       assert.equal(canvases.at(-1).height, height);
       assert.equal(await renderImageCropBlob(options), blob);
-      const asset = { asset_type: 'image', url: 'https://example.com/result.png', width, height };
+      const asset = { asset_type: 'image', localOutputSize: true, url: 'https://example.com/result.png', width, height };
       assert.equal(await prepareCanvasMediaAsset(asset), asset);
     }
   } finally {

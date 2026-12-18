@@ -305,6 +305,7 @@ export default function Home() {
   const [projectRead, setProjectRead] = useState(null);
   const [episodesReadProjectId, setEpisodesReadProjectId] = useState(null);
   const [confirmedEditingEpisodes, setConfirmedEditingEpisodes] = useState([]);
+  const [isLoadingProject, setIsLoadingProject] = useState(false);
   const cancelProjectRead = useCallback(() => {
     projectDetailVersion.current++;
     projectDetailOwner.current = null;
@@ -329,7 +330,11 @@ export default function Home() {
     cancelProjectRead();
     setActiveKeyState(key);
   }, [projectRouteRestore, cancelProjectRead]);
-  const [assetsEntry, setAssetsEntry] = useState({ module: initialRoute.key === 'assets' ? (new URLSearchParams(window.location.search).get('module') || 'history') : 'history', seedanceTab: 'virtual' });
+  const [assetsEntry, setAssetsEntry] = useState(() => {
+    const query = new URLSearchParams(window.location.search);
+    const module = initialRoute.key === 'assets' ? (query.get('module') || 'history') : 'history';
+    return { module, seedanceTab: module === 'seedance' && query.get('seedanceTab') === 'real' ? 'real' : 'virtual' };
+  });
   const [bottomActiveKey, setBottomActiveKey] = useState(null);
   const [loginOpen, setLoginOpen] = useState(() => (
     new URLSearchParams(window.location.search).get('login') === '1' && !getToken()
@@ -362,7 +367,6 @@ export default function Home() {
     },
   });
   const [activeProject, setActiveProject] = useState(null);
-  const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [projectsError, setProjectsError] = useState('');
   const projectListVersion = useRef(0);
@@ -388,7 +392,6 @@ export default function Home() {
     }
   }, []);
   useEffect(() => () => { projectListVersion.current++; }, []);
-  const [, setActiveProjectId] = useState(null);
   const [activeStep, setActiveStep] = useState(initialRoute.step || 'script'); // loadProjectDetails 会按项目恢复正确步骤
   const [subjectInitialTab, setSubjectInitialTab] = useState('char');
   const [sharedChars, setSharedChars] = useState(null);
@@ -523,7 +526,6 @@ export default function Home() {
     setStorageReminder(null);
     setActiveKey('assets');
     setActiveProject(null);
-    setActiveProjectId(null);
     localStorage.removeItem('miioo_active_project_id');
     localStorage.removeItem('miioo_active_step');
     localStorage.removeItem('miioo_active_key');
@@ -851,16 +853,21 @@ export default function Home() {
   // 首次读取与失败重试均可恢复；主动导航、打开项目或退出会取消目标。
   useEffect(() => {
     if (!projectsLoaded || projectsError || !getToken() || projectListSession !== getAuthSessionGeneration()) return;
-    const target = projectRouteRestore.consume(projects, getAuthSessionGeneration());
-    if (!target) return;
-    if (target.exists) {
-      setActiveProjectId(target.projectId);
-      void loadProjectDetails(target.projectId, target.step);
-    } else {
-      localStorage.removeItem('miioo_active_project_id');
-      localStorage.removeItem('miioo_active_step');
-      localStorage.removeItem('miioo_active_key');
-    }
+    // 等当前列表提交完成再消费恢复目标；卸载、切换账号或列表刷新时放弃旧回调。
+    let disposed = false;
+    queueMicrotask(() => {
+      if (disposed || projectListSession !== getAuthSessionGeneration() || !getToken()) return;
+      const target = projectRouteRestore.consume(projects, getAuthSessionGeneration());
+      if (!target) return;
+      if (target.exists) {
+        void loadProjectDetails(target.projectId, target.step);
+      } else {
+        localStorage.removeItem('miioo_active_project_id');
+        localStorage.removeItem('miioo_active_step');
+        localStorage.removeItem('miioo_active_key');
+      }
+    });
+    return () => { disposed = true; };
     // 只由列表读取状态驱动；目标在调用详情前消费，避免详情状态更新重复恢复。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects, projectsLoaded, projectsError, projectRouteRestore, projectListSession]);
@@ -875,7 +882,6 @@ export default function Home() {
       setActiveKey(route.key);
       if (route.key === 'project' && route.projectId) {
         setActiveProject(null);
-        setActiveProjectId(null);
         setActiveStep(route.step || 'script');
         loadProjectDetails(route.projectId, route.step || 'script');
         return;
@@ -886,7 +892,6 @@ export default function Home() {
       }
       setCanvasRouteId(null);
       setActiveProject(null);
-      setActiveProjectId(null);
       if (route.key !== 'project') setActiveStep('script');
     };
 
@@ -1039,7 +1044,6 @@ export default function Home() {
       cancelProjectRead();
       projectListVersion.current++;
       setActiveProject(null);
-      setActiveProjectId(null);
       setSharedChars([]);
       setSharedScenes([]);
       setSharedProps([]);
@@ -1840,7 +1844,6 @@ export default function Home() {
     setCanvasRouteId(null);
     if (key === 'canvas') updateWorkspaceUrl({ key: 'canvas' });
     setActiveProject(null);
-    setActiveProjectId(null);
     setForceExtract(false);
     localStorage.removeItem('miioo_active_project_id');
     localStorage.removeItem('miioo_active_step');
@@ -1906,7 +1909,6 @@ export default function Home() {
     setUnlockedSteps(new Set());
     // 直接用创建接口返回的项目数据，无需再调一次 apiGetProject
     setActiveProject(normalized);
-    setActiveProjectId(normalized.id);
     setActiveStep('script');
     setActiveKey('project');
     projectDetailOwner.current = { id: normalized.id, session: getAuthSessionGeneration() };
@@ -1968,7 +1970,6 @@ export default function Home() {
           onGoToAssets={() => handleNavChange('assets')}
           onLogoClick={() => {
             setActiveProject(null);
-            setActiveProjectId(null);
             setActiveKey('home');
             localStorage.removeItem('miioo_active_project_id');
             localStorage.removeItem('miioo_active_step');
@@ -2129,7 +2130,6 @@ export default function Home() {
                 onBack={() => {
                   cancelProjectRead();
                   setActiveProject(null);
-                  setActiveProjectId(null);
                   setForceExtract(false);
                   localStorage.removeItem('miioo_active_project_id');
                   localStorage.removeItem('miioo_active_step');
@@ -2191,13 +2191,11 @@ export default function Home() {
                 projectId={activeProject.id}
                 projectName={activeProject.name}
                 onGoToSeedanceLiveMaterials={() => {
-                  setAssetsEntry({ module: 'seedance', seedanceTab: 'real' });
-                  setActiveKey('assets');
+                  window.open('/workspace/assets?module=seedance&seedanceTab=real', '_blank', 'noopener,noreferrer');
                 }}
                 onBack={() => {
                   cancelProjectRead();
                   setActiveProject(null);
-                  setActiveProjectId(null);
                   setForceExtract(false);
                   localStorage.removeItem('miioo_active_project_id');
                   localStorage.removeItem('miioo_active_step');

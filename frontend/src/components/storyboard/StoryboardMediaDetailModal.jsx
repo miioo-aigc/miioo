@@ -695,7 +695,7 @@ export default function StoryboardMediaDetailModal({ projectId, subjectsById, sh
             frameReferenceMode={frameReferenceMode}
             referenceGroups={referenceGroups}
             parameterEntries={normalizedParameterEntries}
-            createdAt={formatDate(activeMedia.created_at || activeMedia.createdAt)}
+            completedAt={formatDate(activeMedia.generation?.completedAt || activeMedia.created_at || activeMedia.createdAt)}
             onDownload={(item) => item.localEdit ? downloadLocalImage(item) : onDownload?.(item)}
             onDelete={(item) => item.localEdit ? edits.remove(item.id) : onDelete?.(item)}
           />

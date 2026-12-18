@@ -1026,7 +1026,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
                 const imageUrl = normalizeImageUrl(rawUrl);
                 setGeneratedImages((prev) => {
                   if (!isSaveCurrent()) return prev;
-                  const resultImage = { id: realImageId || placeholder, rawUrl, url: imageUrl, settled: autoPrimary && canAutoPrimary() && !prev.some(img => img.settled), refImages: refImagesSnapshot, created_at: Date.now() };
+                  const resultImage = { ...mapSubjectImageResponse(payload), id: realImageId || placeholder, rawUrl, url: imageUrl, settled: autoPrimary && canAutoPrimary() && !prev.some(img => img.settled), refImages: refImagesSnapshot, created_at: Date.now() };
                   if (!prev.some(img => img.id === placeholder)) {
                     if (prev.some(img => img.id === realImageId || normalizeImageUrl(img.rawUrl || img.url) === imageUrl)) return prev;
                     return [resultImage, ...prev];
@@ -1311,17 +1311,20 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
     }, 5000);
   }, [refreshCertificationBindings]);
 
+  const certificationGroupsRequest = useRef(0);
   const loadCertificationGroups = useCallback(async () => {
+    const request = ++certificationGroupsRequest.current;
     try {
       const session = getAuthSessionGeneration();
       const scope = batchScopeRef.current;
       const payload = await apiListLiveMaterialGroups();
+      if (request !== certificationGroupsRequest.current) return;
       if (scope !== batchScopeRef.current || session !== getAuthSessionGeneration()) return;
       const groups = Array.isArray(payload) ? payload : (payload?.list ?? payload?.items ?? payload?.data ?? []);
       setCertificationGroups(groups.filter((group) => String(group?.group_type ?? group?.groupType ?? '').toUpperCase() !== 'AIGC'));
     } catch (error) {
       console.warn('[SubjectPage] 获取真人素材组失败', error);
-      setCertificationGroups([]);
+      // 返回页面刷新失败时，保留已加载的素材组。
     }
   }, []);
 
@@ -1346,6 +1349,18 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
       certificationRefreshRef.current = null;
     };
   }, [isSeedanceCertificationMode, loadCertificationGroups, refreshCertificationBindings, startCertificationPolling]);
+
+  useEffect(() => {
+    if (!isSeedanceCertificationMode) return;
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'visible') loadCertificationGroups();
+    };
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshOnReturn);
+      certificationGroupsRequest.current += 1;
+    };
+  }, [isSeedanceCertificationMode, loadCertificationGroups]);
 
   const handleCertificationGroupSelect = useCallback(async (subject, group) => {
     if (!projectId || !subject?.id || !group?.id) return;

@@ -27,16 +27,20 @@ test('恢复规则接入数据转换，未保存编辑保护保留', () => {
   const page = readFileSync(new URL('../src/pages/StoryboardPage.jsx', import.meta.url), 'utf8');
   assert.ok(page.includes('dirtyIds.has(String(shotId)) && local[shotId]'));
 });
-test('画布占满一页继续读取，普通与历史项目均保留', async () => {
+test('完整项目列表过滤画布，保留普通与历史项目并隔离迟到响应', async () => {
   const source = readFileSync(new URL('../src/api/project.js', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('export async function apiGetWorkflowProjects'), source.indexOf('export async function apiGetProject(')).replace('export ', '');
-  const offsets = [];
-  const load = new Function('apiGetProjects', body + '; return apiGetWorkflowProjects;')(async ({ offset }) => {
-    offsets.push(offset);
-    return offset === 0 ? Array.from({ length: 200 }, (_, i) => ({ id: i, project_type: 'canvas' })) : [{ id: 'legacy' }, { id: 'normal', project_type: 'video' }];
+  let calls = 0;
+  const load = new Function('apiGetProjects', body + '; return apiGetWorkflowProjects;')(async () => {
+    calls++;
+    return [...Array.from({ length: 200 }, (_, i) => ({ id: i, project_type: 'canvas' })), { id: 'legacy' }, { id: 'normal', project_type: 'video' }];
   });
   assert.deepEqual((await load()).map(p => p.id).sort(), ['legacy', 'normal']);
-  assert.deepEqual(offsets, [0, 200]);
+  assert.equal(calls, 1);
+  let current = true;
+  const pending = load({ isCurrent: () => current });
+  current = false;
+  assert.deepEqual(await pending, []);
 });
 test('资产弹窗使用项目过滤及会话检查', () => {
   const source = readFileSync(new URL('../src/components/AssetPickerModal.jsx', import.meta.url), 'utf8');

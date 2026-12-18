@@ -48,3 +48,16 @@ test('confirmed target is remembered and opened; no browser-side today lookup', 
   const saved = JSON.parse(storage.getItem(JSON.stringify(['creation-entry-v1','u'])));
   assert.equal(saved.sessionId, 'today'); assert.equal(saved.genType,'dubbing'); assert.match(url,/conversation-live/);
 });
+
+for (const status of ['processing', 'ready']) {
+  test(`音频编辑识别当前会话回执 ${status} 并校验请求归属`, async () => {
+    const result = receipt();
+    Object.assign(result.turn, { requestId: 'r', mediaType: 'audio', input: {}, state: status === 'ready' ? 'completed' : 'processing' });
+    Object.assign(result.turn.cards[0], { index: 0, status, originalUrl: status === 'ready' ? '/new.wav' : undefined });
+    const save = action({ editAudio: async () => result });
+    const accepted = await save({ id: 'source' }, options);
+    assert.equal(accepted.turn.cards[0].status, status === 'ready' ? 'done' : 'loading');
+    result.turn.requestId = 'other';
+    await assert.rejects(action({ editAudio: async () => result })({ id: 'source' }, options), /归属/);
+  });
+}

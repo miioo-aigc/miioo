@@ -1,3 +1,4 @@
+import { rememberSubjectSnapshot } from '../utils/SubjectHistorySnapshot.js';
 import { readSubjectGenerationPreferences, saveSubjectGenerationPreferences } from '../utils/SubjectGenerationPreferences.js';
 import { requestJson, getAuthSessionUserId, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
 import { createProjectResource, runProjectWrite } from './projectWriteJournal.js';
@@ -79,6 +80,7 @@ async function resolveSubjectMedia(projectId, ids) {
 }
 function candidateView(candidate, primaryId, media) {
   if (!candidate?.id || !candidate.assetId) throw new Error('候选图片缺少稳定身份');
+  rememberSubjectSnapshot(candidate, getAuthSessionGeneration(), getAuthSessionUserId());
   const asset = media.get(candidate.assetId);
   return { ...candidate, asset_id: candidate.assetId,
     image_url: asset?.available === true ? asset.originalUrl : null, thumbnail_url: asset?.thumbnailUrl,
@@ -86,10 +88,17 @@ function candidateView(candidate, primaryId, media) {
     source: candidate.source === 'project_upload' ? 'local-upload' : candidate.source === 'library_selected' ? 'asset-library' : candidate.source,
     ...(candidate.source === 'library_selected' ? { source_asset_id: candidate.assetId } : {}) };
 }
-export async function readSubjectCandidates(projectId, id) {
-  const response = await requestJson(subjectPath(id) + '/candidates');
+export async function readSubjectCandidateRecords(id, { signal } = {}) {
+  const response = await requestJson(subjectPath(id) + '/candidates', { signal });
   if (!Array.isArray(response?.items) || !Number.isSafeInteger(response.revision) || response.revision < 1) throw new Error('主体候选列表响应异常');
+  return response;
+}
+export async function readSubjectCandidates(projectId, id) {
+  const generation = getAuthSessionGeneration();
+  const response = await readSubjectCandidateRecords(id);
+  assertAuthSessionGeneration(generation);
   const media = await resolveSubjectMedia(projectId, response.items.map(item => item.assetId));
+  assertAuthSessionGeneration(generation);
   return { revision: response.revision, primaryCandidateId: response.primaryCandidateId,
     items: response.items.map(item => candidateView(item, response.primaryCandidateId, media)) };
 }

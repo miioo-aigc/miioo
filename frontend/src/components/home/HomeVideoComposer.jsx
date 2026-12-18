@@ -1,4 +1,4 @@
-import { HOME_PREVIEW_MODELS } from './HomePreviewModels';
+import { HOME_PREVIEW_MODELS, matchHomePreviewModel } from './HomePreviewModels';
 import { useState } from 'react';
 import CreationScopedComposer from '../creation/CreationScopedComposer';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -14,7 +14,8 @@ export default function HomeVideoComposer({ ownerId, isLoggedIn, onLoginClick, o
         dubbingCharacterCountInActions
         dubbingParamsExpanded={dubbingParamsExpanded}
         onDubbingParamsExpandedChange={setDubbingParamsExpanded}
-        previewModels={!isLoggedIn || !apiConfigured ? HOME_PREVIEW_MODELS : null} preserveGuestDraft
+        previewModels={!isLoggedIn || !apiConfigured ? HOME_PREVIEW_MODELS[genType] : null} preserveGuestDraft
+        matchPreviewModel={matchHomePreviewModel}
         hideLoadingStatus appearClassName="home-comparison__input-rise"
         onBeforeGenerate={() => {
           if (!isLoggedIn) { onLoginClick(); return false; }

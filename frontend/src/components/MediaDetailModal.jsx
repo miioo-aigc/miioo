@@ -1,3 +1,4 @@
+import { useDramaSnapshotReferences } from '../hooks/useDramaSnapshotReferences';
 import { formatEastEightDateTime } from '../utils/formatTime';
 import ProjectMediaDetailPanel from './creation/ProjectMediaDetailPanel';
 import ProjectDetailReferences from './creation/ProjectDetailReferences';
@@ -20,6 +21,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
 export default function MediaDetailModal({
+  projectId,
   activeIndex = 0,
   onActiveIndexChange,
   mode = 'image',
@@ -53,10 +55,12 @@ export default function MediaDetailModal({
 
 
   const currentImg = imgs[activeImg];
+  const snapshot = currentImg?.generation;
+  const references = useDramaSnapshotReferences(projectId, snapshot?.references);
   if (editMode) return <LocalImageEditor mode={editMode} card={{ ...currentImg, imageUrl: currentImg?.fileUrl ?? currentImg?.url }} onClose={() => setEditMode(null)} onComplete={() => { setEditMode(null); onClose?.(); }} onSave={onCreateImage} />;
   const isPrimary = currentImg?.is_primary ?? false;
   const currentSource = currentImg?.detailSource || currentImg?.source || source;
-  const refImages = (currentSource === 'local-upload' ? [] : (currentImg?.refImages ?? [])).map((ref) => {
+  const refImages = snapshot ? references : (currentSource === 'local-upload' ? [] : (currentImg?.refImages ?? [])).map((ref) => {
     const url = typeof ref === 'string' ? ref : ref?.url ?? ref?.fileUrl ?? ref?.file_url;
     return typeof ref === 'string' ? { url: normalizeImageUrl(url) } : { ...ref, url: normalizeImageUrl(url) };
   }).filter((ref) => ref.url);
@@ -207,9 +211,9 @@ export default function MediaDetailModal({
 
             <ProjectMediaDetailPanel
               prompt={canShowGenerationInfo ? visiblePrompt : ''}
-              turn={canShowGenerationInfo ? { ...currentImg, model: genModel, ratio: isShotMode ? null : genRatio, resolution: genResolution } : {}}
+              turn={snapshot ? { ...snapshot, mediaType: 'image' } : canShowGenerationInfo ? { ...currentImg, model: genModel, ratio: isShotMode ? null : genRatio, resolution: genResolution } : {}}
               extraTags={sourceLabel ? [sourceLabel] : []}
-              timestamp={isAiGenerated ? formatEastEightDateTime(generatedAt || currentImg?.created_at) : ''}
+              timestamp={isAiGenerated ? formatEastEightDateTime(snapshot?.completedAt || currentImg?.created_at || generatedAt) : ''}
               references={<ProjectDetailReferences items={refImages} />}
               showTools={isImageMode}
               onSaveToAsset={onSaveToAsset ? () => onSaveToAsset(currentImg) : undefined}

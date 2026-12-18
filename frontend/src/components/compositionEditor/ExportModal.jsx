@@ -56,7 +56,7 @@ export default function ExportModal() {
             </span>
           </div>
           <p className="text-font-size-12 text-text-secondary text-center" style={{ fontFamily: FONT }}>
-            {exportState.downloadError || (exportState.downloading ? '正在准备本地下载' : exportState.downloadStarted ? '已启动下载，请在浏览器下载列表中查看' : '导出完成，正在启动下载')}
+            {exportState.downloadError || (exportState.downloading ? '正在准备本地下载' : exportState.downloadStarted ? '已启动下载，请在浏览器下载列表中查看' : '导出完成，可点击下方按钮下载')}
           </p>
         </>
       );

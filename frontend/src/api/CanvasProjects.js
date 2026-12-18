@@ -35,7 +35,7 @@ export async function apiListCanvasProjects({ isCurrent = () => true, signal } =
     if (!Array.isArray(page?.items)) throw new Error('项目列表响应格式不符合约定');
     for (const item of page.items) {
       if (!item?.id) throw new Error('画布项目缺少编号');
-      if (!item.archivedAt) projects.set(item.id, { ...item, project_type: 'canvas',
+      if (!item.archivedAt) projects.set(item.id, { ...item, cover: item.coverUrl ?? item.cover ?? item.cover_url, project_type: 'canvas',
         created_at: item.createdAt, updated_at: item.updatedAt });
     }
     cursor = page.nextCursor;
@@ -57,7 +57,17 @@ export async function apiReadCanvasProject(id, {signal} = {}) {
   if (!id) throw new Error('缺少画布项目编号');
   const item = await request('/' + encodeURIComponent(id), {signal});
   if (item?.id !== id) throw new Error('画布项目不匹配');
-  return { ...item, project_type: 'canvas', created_at: item.createdAt, updated_at: item.updatedAt };
+  return { ...item, cover: item.coverUrl ?? item.cover ?? item.cover_url, project_type: 'canvas', created_at: item.createdAt, updated_at: item.updatedAt };
+}
+
+export async function apiWriteCanvasCover(id, change, signal) {
+  const item = await request('/' + encodeURIComponent(id), {
+    method: 'PATCH', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestId: crypto.randomUUID(), ...change }),
+  });
+  if (item?.id !== id || item.coverAssetId !== change.coverAssetId || item.coverSourceId !== change.coverSourceId) {
+    throw new Error('画布封面保存结果未确认');
+  }
 }
 
 export async function apiRenameCanvasProject(id, {name, requestId = crypto.randomUUID()}) {

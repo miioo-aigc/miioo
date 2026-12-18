@@ -1,4 +1,4 @@
-import { resolveOriginalMediaPath } from './imageUrl';
+import { resolveOriginalMediaPath } from './imageUrl.js';
 
 const GENERATION_KEYS = new Set([
   'model', 'resolution', 'size', 'duration', 'ratio', 'aspect_ratio', 'aspectRatio',

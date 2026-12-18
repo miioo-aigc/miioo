@@ -14,16 +14,23 @@ test('波形GET与重试POST沿用鉴权并传递取消信号', async () => {
   const oldFetch=globalThis.fetch; const oldStorage=globalThis.localStorage;
   const oldWindow=globalThis.window; globalThis.window={dispatchEvent:()=>{}};
   const calls=[]; const controller=new AbortController();
-  globalThis.localStorage={getItem:(key)=>key === 'token' ? 'test-only-token' : null};
+  globalThis.localStorage={getItem:()=>null};
   globalThis.fetch=async (url,options)=>{calls.push({url,options});return Response.json({status:'ready',peaks:[0,1],duration_seconds:2});};
   try {
     assert.equal((await apiGetAssetWaveform('asset',controller.signal)).status,'ready');
     await apiEnsureAssetWaveform('asset',controller.signal);
     assert.ok(calls[0].url.endsWith('/api/assets/asset/waveform'));
     assert.equal(calls[0].options.method,'GET');
-    assert.equal(calls[0].options.signal,controller.signal);
+
     assert.ok(calls[1].url.endsWith('/ensure-media-derivatives'));
     assert.equal(calls[1].options.method,'POST');
-    await assert.rejects(apiGetAssetWaveform('',controller.signal));
+    for (const { options } of calls) {
+      assert.equal(options.credentials, 'include');
+      assert.equal(options.signal.aborted, false);
+    }
+    controller.abort();
+    for (const { options } of calls) assert.equal(options.signal.aborted, true);
+    await assert.rejects(apiGetAssetWaveform('',controller.signal), /素材编号缺失/);
+    assert.equal(calls.length, 2);
   } finally {globalThis.fetch=oldFetch;globalThis.localStorage=oldStorage;globalThis.window=oldWindow;}
 });

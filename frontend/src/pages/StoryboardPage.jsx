@@ -1502,7 +1502,9 @@ function hasStoryboardMediaHint(shot = {}) {
     if (!isCurrent()) return null;
     const ids = new Set((task.results || []).map(item => item.id));
     const produced = items.filter(item => ids.has(item.id));
-    if (!produced.length) throw new Error('生成候选尚未完整读回，已保留原任务');
+    if (!produced.length || new Set(produced.map(item => item.id)).size !== ids.size) {
+      throw new Error('生成候选尚未完整读回，已保留原任务');
+    }
     setCandidateMediaMap(previous => isCurrent() ? ({ ...previous,
       [shotId]: applyStoryboardFinalization(mergeStoryboardMediaItems(previous[shotId] || [], items), findFinalizedCandidate(items)),
     }) : previous);

@@ -132,6 +132,9 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
   const turns = (state.turnPages[activeId]?.ids || []).map(id => state.turns[activeId][id]);
   const dubbing = entry.genType === 'dubbing' && turns.findLast(turn => turn.mediaType === 'audio' && isGenerating(turn.state));
   const blockedReason = capacityReason || (submission ? '此对话有待确认的提交，请先确认受理结果' : '');
+  const turnPage = state.turnPages[activeId];
+  const historyLoading = (state.sessionPage.loading && !state.sessionPage.initialized)
+    || (turnPage?.loading && !turnPage.initialized);
   const submit = useCallback(async payload => {
     try {
       if (blockedReason) throw new Error(blockedReason);
@@ -185,7 +188,7 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
       remember({ sessionId: null, temporaryKey: id, genType: 'image' });
     }}
     turns={turns}
-    turnsLoading={state.turnPages[activeId]?.loading} turnsError={state.turnPages[activeId]?.error}
+    turnsLoading={turnPage?.loading || (historyLoading && !turns.length && !turnPage?.error)} turnsError={turnPage?.error}
     turnsHasMore={Boolean(state.turnPages[activeId]?.cursor)}
     onTurnsLoadMore={() => controller.loadTurns(activeId, { append: Boolean(state.turnPages[activeId]?.initialized && !state.turnPages[activeId]?.error) })}
     notice={readError}
@@ -204,7 +207,7 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
         remember({ genType });
       },
       showToast: showGlobalToast, submissionMode: true, onGenerate: submit, resolveDraftReferences: transport.resolveDraftReferences,
-      submissionBlockedReason: blockedReason, disabled: Boolean(dubbing),
+      submissionBlockedReason: historyLoading ? '会话加载完成后即可发送' : blockedReason, disabled: Boolean(dubbing),
       onCancelGeneration: () => media.actions.stopDubbing(null, { sessionId: activeId, turnId: dubbing.id }),
       onRegisterSaveDraft: (save) => { saveRef.current = save; } }}
     renderInputCard={(props) => <CreationScopedComposer key={JSON.stringify([ownerId, activeId || entry.temporaryKey])}

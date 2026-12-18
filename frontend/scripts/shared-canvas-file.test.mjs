@@ -21,7 +21,8 @@ test('分享导出兼容现有导入，保留折叠、位置、正文、素材�
   let id = 0;
   const merged = mergeCanvasFile([], nodes, () => String(++id));
   assert.equal(merged[1].parentId, merged[0].id);
-  assert.deepEqual(merged[2].data.textSourceIds, [merged[1].id]);
+  assert.equal(merged[2].data.textSourceIds, undefined);
+  assert.deepEqual(merged[2].data.imageSourceIds, [merged[1].id]);
   assert.deepEqual(payload, before);
 });
 test('不可用素材不导出地址，非法文档拒绝导出', async () => {

@@ -21,7 +21,7 @@ test('节点生成时隐藏内部内容但保留布局与端口，发送按钮�
   assert.match(css, /\.canvas-node__loading \{[^}]*position: absolute;[^}]*inset: 0;[^}]*pointer-events: none;/);
   const animation = read('canvas/CanvasGenerationLoading.jsx');
   assert.match(animation, /className="canvas-node__loading canvas-generation-loading" role="status"/);
-  assert.match(animation, /<CanvasGenerationShader reducedMotion=\{reducedMotion\} \/>/);
+  assert.match(animation, /<CanvasGenerationShader[^>]* reducedMotion=\{reducedMotion\} \/>/);
   assert.doesNotMatch(animation, /canvas-generation-loading__(?:aurora|grid|sweep)/);
   assert.match(animation, /<ProgressMessage message=\{text\}/);
   const shader = read('canvas/CanvasGenerationShader.jsx');

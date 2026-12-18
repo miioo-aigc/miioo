@@ -29,6 +29,7 @@ export default function ProjectAssetDetail({
   if (images.length > 0) {
     return (
       <SubjectAssetDetailModal
+        projectId={asset?.projectId ?? asset?.project_id}
         onClose={onClose}
         name={name}
         description={description}

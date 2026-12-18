@@ -18,7 +18,11 @@ export async function prepareCanvasShareMedia(graph) {
     const url = mediaType === 'image'
       ? safeCanvasMediaUrl(asset.thumbnail_url) || safeCanvasMediaUrl(asset.preview_url) || safeCanvasMediaUrl(asset.original_url)
       : safeCanvasMediaUrl(asset.preview_url);
-    const prepared = await prepareCanvasMediaAsset({ ...asset, asset_type: mediaType, url });
+    if (!url) return node;
+    const prepared = await prepareCanvasMediaAsset({
+      asset_type: mediaType, url, width: asset.width, height: asset.height,
+      originalUrl: safeCanvasMediaUrl(asset.original_url),
+    });
     const size = getCanvasMediaSize(prepared);
     if (!size) return node;
     return { ...node, data: { ...node.data, mediaSize: size }, style: { ...node.style, width: size.width } };

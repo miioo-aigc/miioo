@@ -159,7 +159,7 @@ for (const timing of ['提交前检查', '创建占位记录']) {
     let loading = 0;
     let images = 0;
     const notices = [];
-    const bindings = {
+    const bindings = { draftDirtyRef: { current: false },
       isSaveCurrent: () => true, ownerId: 'a', projectId: 'p',
       assertPendingTaskStorageReady() {}, pendingGenerations: scope,
       showToast: (...args) => notices.push(args),

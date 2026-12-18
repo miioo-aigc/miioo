@@ -158,6 +158,7 @@ export default function useStoryboardTaskRecovery({
           const current = await readShotMediaGeneration(projectId, task.taskId, task.shotId, task.type);
           if (!isCurrent()) return;
           if (current.results.length) await callbacks.onMediaRecovered(task.shotId, current, task.type, isCurrent);
+          if (current.status === 'completed' && !current.results.length) throw new Error('任务结束但尚未读到候选，已保留原任务');
           if (['completed','failed'].includes(current.status)) {
             settled = true;
             if (current.status === 'failed') throw new Error(current.error || '生成失败，成功结果保留');

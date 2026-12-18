@@ -62,8 +62,11 @@ export default function HomeLightWash() {
     // 在绘制完成后取一条低分辨率色带，供两张新建卡片共用。
     let lastReflection = -Infinity;
     const render = () => {
-      renderer.render(scene, camera);
       if (time.value - lastReflection < .1) return;
+      // 两张卡片共用光源；静态档沿用上一帧，减少跨画布拷贝。
+      const mode = canvas.parentElement?.querySelector('[data-light-mode]')?.dataset.lightMode;
+      if (lastReflection !== -Infinity && (mode === 'static' || (mode === 'limited' && time.value - lastReflection < .2))) return;
+      renderer.render(scene, camera);
       lastReflection = time.value;
       canvas.parentElement?.querySelectorAll('canvas[data-home-reflection]').forEach(surface => {
         surface.getContext('2d')?.drawImage(canvas, 0, 0, surface.width, surface.height);

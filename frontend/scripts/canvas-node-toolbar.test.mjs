@@ -33,18 +33,17 @@ test('标题随画布缩放，宽度匹配卡片并保留省略', async () => {
   assert.ok(names.includes('text-overflow: ellipsis'));
 });
 
-test('工具栏与输入框共用激活条件和显隐动画，缩放补偿独立保留', () => {
-  assert.equal((shell.match(/<CanvasCreationPresence open=\{creationOpen\}/g) || []).length, 2);
-  assert.match(shell, /className="canvas-node__toolbar-scale" inert=\{!creationOpen\}/);
-  assert.match(shell, /<CanvasCreationPresence open=\{creationOpen\} className="canvas-node__toolbar-presence">/);
-  assert.match(presence, /duration: reduced \? 0 : open \? 300 : 200/);
-  assert.match(styles, /\.canvas-node__toolbar-presence \{[^}]*transform-origin: bottom center;[^}]*transform: scale\(0.3\); opacity: 0;/);
+test('节点调整尺寸时隐藏工具栏与输入框，展开提示词时输入框保持可见', () => {
+  assert.match(shell, /canvas-node__toolbar-scale[^>]*inert=\{!creationOpen \|\| data\?\.resizeHidden\}[^>]*visibility: data\?\.resizeHidden \? 'hidden'/);
+  assert.match(shell, /<CanvasCreationPresence open=\{creationOpen \|\| promptExpanded\}>[\s\S]*?canvas-creation-scale[^>]*visibility: data\?\.resizeHidden \? 'hidden'/);
+  assert.match(styles, /\.canvas-node__toolbar-button:disabled \{ color: var\(--color-white-40\); opacity: 1;/);
+  assert.match(styles, /\.canvas-node__toolbar-button:hover:not\(:disabled\) \{[^}]*color: var\(--color-text-primary\)/);
 });
 
 test('工具栏复用透明图标按钮，图标不收缩且保留悬停提示', () => {
   assert.match(button, /<IconButton[^>]*variant="link"/);
-  assert.match(toolbar, /<Icon size=\{20\}[^>]*className="shrink-0"/);
-  assert.match(button, /<Tooltip label=\{label\} placement="top"/);
+  assert.match(toolbar, /<Icon size=\{18\}[^>]*className="shrink-0"/);
+  assert.match(button, /<Tooltip\b(?=[^>]*label=\{label\})(?=[^>]*placement="top")/);
 });
 
 test('空白正文禁止复制下载，但编辑与更多保留入口', () => {

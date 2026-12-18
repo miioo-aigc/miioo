@@ -9,6 +9,7 @@ function fixture(total, media = async (_project, id) => [{ id, url: 'image', med
   let assets = {};
   const complete = (key, value) => { pageMeta[key] = { ...value, loading: false }; };
   const bindings = {
+    useRef: current => ({ current }),
     useCallback: fn => fn, listGeneration: generation, morePending: { current: null }, visiblePageKey: { current: null },
     pageMeta, setAssetsMap: fn => { assets = typeof fn === 'function' ? fn(assets) : fn; }, setAssetsOwnerKey() {},
     getAssetPageKey: (id, category) => id + category, invalidate() {}, K: { projectAssets: id => id },

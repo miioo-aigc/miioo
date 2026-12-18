@@ -126,7 +126,7 @@ function restoreDraftFile(file, restoredFiles) {
 // ─── InputCard ────────────────────────────────────────────────────────────────
 function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend = false, onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
-  draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, resolveDraftReferences,
+  draftStorage = null, initialDraft = null, draftPending = false, submissionBlockedReason = '', submissionMode = false, resolveDraftReferences,
   dubbingParamsExpanded = false, onDubbingParamsExpandedChange, dubbingCharacterCountInActions = false }) {
   // 编辑和提交始终支持富文本；展开状态仅控制展示。
   const dubbingAdvancedEnabled = true;
@@ -294,6 +294,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
   // 切换 Tab 保存草稿时不能再依赖即将销毁的 DOM。
   const promptTextRef = useRef('');
   const hydratedGenTypeRef = useRef(null);
+  const editedBeforeRestore = useRef(false);
   const [scopedDraftReady, setScopedDraftReady] = useState(false);
   const pendingDubbingRestoreRef = useRef(null);
   const createDraftSnapshot = useCallback(() => {
@@ -332,11 +333,11 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       if (pending.advancedEnabled !== dubbingAdvancedEnabled || pending.effects !== dubbingEffects) return;
       pendingDubbingRestoreRef.current = null;
     }
-    if ((!force || draftStorage) && hydratedGenTypeRef.current !== genType) return;
+    if (draftPending || ((!force || draftStorage) && hydratedGenTypeRef.current !== genType)) return;
     void (draftStorage?.save || saveCreationDraft)(genType, createDraftSnapshot());
     latestDraftRevisionRef.current = (draftStorage?.readMemory || readCreationDraftFromMemory)(genType)?.draftRevision;
     return latestDraftRevisionRef.current;
-  }, [createDraftSnapshot, draftStorage, dubbingAdvancedEnabled, dubbingEffects, genType]);
+  }, [createDraftSnapshot, draftPending, draftStorage, dubbingAdvancedEnabled, dubbingEffects, genType]);
 
   useEffect(() => {
     const handleDraftsCleared = () => {
@@ -383,7 +384,8 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         pendingDubbingRestoreRef.current = restored;
         setDubbingEffects(restored.effects);
       }
-      const prompt = draft?.prompt ?? '';
+      const keepPrompt = editedBeforeRestore.current;
+      const prompt = keepPrompt ? getPromptSnapshot().text : draft?.prompt ?? '';
       promptTextRef.current = prompt;
       setPromptCharacterCount(prompt.length);
       const restoredFiles = new Map();
@@ -393,7 +395,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       const restoredLastFrameFile = restoreDraftFile(draft?.lastFrameFile, restoredFiles);
       setFirstFrameFile(restoredFirstFrameFile);
       setLastFrameFile(restoredLastFrameFile);
-      restoreContent({
+      if (!keepPrompt) restoreContent({
         html: draft?.promptHTML ?? '',
         text: prompt,
         restoreFiles: restoredReferenceFiles,
@@ -414,6 +416,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       setSelectedVoiceSource(draft?.selectedVoiceSource ?? '');
     };
 
+    if (draftPending) return;
     const memoryDraft = (draftStorage?.readMemory || readCreationDraftFromMemory)(genType);
     if (memoryDraft) {
       restoreDraft(memoryDraft);
@@ -427,7 +430,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
   // 草稿加载仅由创作类型切换触发，避免每个输入状态变更都重新覆盖编辑器。
   // 卸载清理不能在这里保存：该闭包可能持有上传前的空文件数组，反而覆盖新草稿。
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [genType, draftStorage]);
+  }, [genType, draftStorage, draftPending]);
 
   useEffect(() => {
     if (draftStorage && scopedDraftReady) hydratedGenTypeRef.current = genType;
@@ -1051,7 +1054,10 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         refMode,
         dubbingAdvancedEnabled,
         onDocumentSelect: handleDubbingDocumentSelect,
-        onInput: handlePromptInput,
+        onInput: (event) => {
+          if (submissionMode && hydratedGenTypeRef.current !== genType) editedBeforeRestore.current = true;
+          handlePromptInput(event);
+        },
         onBeforeInput: handleBeforeInput,
         onKeyDown: handleKeyDown,
         onPaste: handlePaste,

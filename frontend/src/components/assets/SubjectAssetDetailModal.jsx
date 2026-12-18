@@ -1,3 +1,4 @@
+import { useDramaSnapshotReferences } from '../../hooks/useDramaSnapshotReferences';
 import Toggle from '../Toggle';
 import ProjectMediaDetailPanel from '../creation/ProjectMediaDetailPanel';
 import ProjectDetailReferences from '../creation/ProjectDetailReferences';
@@ -20,7 +21,7 @@ const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
 // 主体资产详情弹窗 — 图片列表（角色/场景/道具的多张图聚合）
-export default function SubjectAssetDetailModal({ onClose, onDownload, onDeleteImage, onShowToast, name, description, images, onCreateImage, onPrimaryChange, onSaveToAsset }) {
+export default function SubjectAssetDetailModal({ projectId, onClose, onDownload, onDeleteImage, onShowToast, name, description, images, onCreateImage, onPrimaryChange, onSaveToAsset }) {
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
   const imgs = images ?? [];
   const defaultIdx = imgs.findIndex((img) => img.is_primary);
@@ -32,7 +33,10 @@ export default function SubjectAssetDetailModal({ onClose, onDownload, onDeleteI
 
   const currentImg = imgs[activeImg];
   const isPrimary = currentImg?.is_primary ?? false;
-  const refImages = currentImg?.refImages ?? [];
+  const snapshot = currentImg?.generation;
+  const references = useDramaSnapshotReferences(projectId, snapshot?.references);
+  const refImages = snapshot ? references : currentImg?.refImages ?? [];
+  const timestamp = snapshot?.completedAt || currentImg?.created_at;
   if (editMode) return <LocalImageEditor mode={editMode} card={{ ...currentImg, imageUrl: currentImg?.fileUrl ?? currentImg?.url }} onSave={onCreateImage} onClose={() => setEditMode(null)} onComplete={() => { setEditMode(null); onClose?.(); }} />;
 
   return (
@@ -161,8 +165,8 @@ export default function SubjectAssetDetailModal({ onClose, onDownload, onDeleteI
           <ProjectMediaDetailPanel
             showTools={false}
             prompt={currentImg?.input_prompt || currentImg?.prompt}
-            turn={currentImg || {}}
-            timestamp={currentImg?.created_at ? formatEastEightDateTime(currentImg.created_at) : ''}
+            turn={snapshot ? { ...snapshot, mediaType: 'image' } : currentImg || {}}
+            timestamp={timestamp ? formatEastEightDateTime(timestamp) : ''}
             references={<ProjectDetailReferences items={refImages} />}
             onSaveToAsset={onSaveToAsset ? () => onSaveToAsset(currentImg) : undefined}
             onDownload={() => onDownload?.(currentImg?.id, currentImg?.fileUrl ?? currentImg?.url)}

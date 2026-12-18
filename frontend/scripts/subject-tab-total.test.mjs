@@ -18,5 +18,5 @@ test('主体页标签优先显示服务端总数并为旧响应保留降级逻�
   assert.match(subjectSource, /scene: resolveSubjectCount\(sceneTotal, scenes\.length\)/);
   assert.match(subjectSource, /prop: resolveSubjectCount\(propTotal, props\.length\)/);
   assert.match(subjectSource, /total === null \|\| total === undefined \|\| total === ''/);
-  assert.match(apiSource, /total: payload\?\.total \?\? null/);
+  assert.match(apiSource, /hasMore: false, total: list\.length/);
 });

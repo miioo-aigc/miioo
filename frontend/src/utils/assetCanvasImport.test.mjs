@@ -40,7 +40,7 @@ test('同步创建完成后在新标签页打开项目和首张画布', async ()
     projectName: NEW_CANVAS_PROJECT_NAME,
     items: [{ resource_type: 'generation_history', resource_id: 'history-1' }],
   }]);
-  assert.equal(tab.location.path, '/workspace/canvas/canvas%202?project_id=project%2F1');
+  assert.equal(tab.location.path, '/workspace/canvas/canvas%202?project_id=project%2F1&centerImport=1');
   assert.equal(result.path, tab.location.path);
 });
 
@@ -58,7 +58,7 @@ test('异步创建完成后使用操作终态打开画布', async () => {
 
   await importAssetsToNewCanvas({ api, resources: [], openTab: () => tab });
 
-  assert.equal(tab.location.path, '/workspace/canvas/canvas-3?project_id=project-2');
+  assert.equal(tab.location.path, '/workspace/canvas/canvas-3?project_id=project-2&centerImport=1');
   assert.equal(tab.closed, false);
 });
 

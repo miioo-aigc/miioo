@@ -3,135 +3,132 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { SourceTextModule, SyntheticModule } from 'node:vm';
 
-async function loadApi(file, fetcher) {
-  const module = new SourceTextModule(readFileSync(new URL(`../src/api/${file}`, import.meta.url), 'utf8'), {
-    initializeImportMeta(meta) { meta.env = { VITE_API_BASE_URL: 'https://test.invalid' }; },
-  });
-  await module.link((specifier) => {
-    if (specifier === './Announcements.js') {
-      const names = ['apiGetUserAnnouncements', 'apiGetLatestAnnouncementPopup', 'apiMarkAnnouncementRead'];
-      return new SyntheticModule(names, function () {
-        for (const name of names) this.setExport(name, () => { throw new Error('公告接口不属于此测试范围'); });
-      });
-    }
-    assert.ok(['./request.js', './request'].includes(specifier), `未声明的测试依赖：${specifier}`);
-    return new SyntheticModule(['authFetch'], function () {
-    this.setExport('authFetch', fetcher);
+// 在请求边界模拟结果；真实请求序列化和手机验证码由会话契约测试覆盖。
+async function load(file, overrides = {}) {
+  const unexpected = () => assert.fail('调用了未声明的接口');
+  const deps = {
+    './request.js': {
+      getAuthSessionGeneration: () => 1, getAuthSessionUserId: () => 'u',
+      assertAuthSessionGeneration: value => assert.equal(value, 1),
+      getAuthRequestSignal: signal => signal,
+      changeCookieSession: run => run(new AbortController().signal, true),
+      requestJson: unexpected, clearAuthSession: unexpected,
+    },
+    './Announcements.js': { apiGetUserAnnouncements: unexpected, apiGetLatestAnnouncementPopup: unexpected, apiMarkAnnouncementRead: unexpected },
+    './auth.js': { apiRestoreSession: unexpected },
+    './MediaAssets.js': { apiUploadMediaAsset: unexpected },
+    './config.js': { apiGetProvider: unexpected, apiUpdateProvider: unexpected },
+  };
+  const mod = new SourceTextModule(readFileSync(new URL(`../src/api/${file}.js`, import.meta.url), 'utf8'));
+  await mod.link(path => {
+    assert.ok(deps[path], path);
+    const names = Object.keys(deps[path]);
+    return new SyntheticModule(names, function () {
+      for (const name of names) this.setExport(name, overrides[name] ?? deps[path][name]);
     });
   });
-  await module.evaluate();
-  return module.namespace;
+  await mod.evaluate();
+  return mod.namespace;
 }
 
 for (const status of [400, 401, 403, 422, 500]) {
-  test(`phone operations reject HTTP ${status}`, async () => {
-    const api = await loadApi('user.js', async () => Response.json({ detail: '失败' }, { status }));
-    await assert.rejects(api.apiVerifyPhoneCode('phone', 'code'), { status });
-    await assert.rejects(api.apiDeleteAccount(), { status });
-    await assert.rejects(api.apiUnbindWechat(), { status });
-    await assert.rejects(api.apiUpdateProfile({ nickname: '新昵称' }), { status });
-    await assert.rejects(api.apiUploadAvatar(new Blob(['local'])), { status });
-    await assert.rejects(api.apiRebindPhone('13900001111', 'code'));
-    await assert.rejects(api.apiSendPhoneCode('phone'));
-    await assert.rejects(api.apiSendPhoneUnbindCode());
+  test(`资料、头像、解绑、注销和通知保留请求失败 ${status}`, async () => {
+    const failure = Object.assign(new Error('失败'), { status });
+    const reject = async () => { throw failure; };
+    const api = await load('user', { requestJson: reject, apiUploadMediaAsset: reject });
+    for (const invoke of [() => api.apiUpdateProfile({ name: '新昵称' }), () => api.apiPrepareAvatar(new Blob()),
+      () => api.apiUnbindWechat(), () => api.apiUnbindOnelink(), () => api.apiDeleteAccount(), () => api.apiGetNotifications()]) {
+      await assert.rejects(invoke(), error => error === failure);
+    }
   });
 }
 
-test('phone confirmation requires documented success data', async () => {
-  let payload = {};
-  const api = await loadApi('user.js', async () => Response.json(payload));
-  await assert.rejects(api.apiVerifyPhoneCode('phone', 'code'));
-  await assert.rejects(api.apiRebindPhone('13900001111', 'code'));
-  payload = { access_token: 'test-only' };
-  assert.deepEqual(await api.apiVerifyPhoneCode('phone', 'code'), { valid: true });
-  payload = { id: 'u', phone_bound: true, phone: '139****1111' };
-  assert.equal((await api.apiRebindPhone('13900001111', 'code')).phone, '139****1111');
-  payload = { success: false };
-  await assert.rejects(api.apiSendPhoneCode('phone'));
-});
-
-test('账号操作必须收到明确的成功响应', async () => {
-  let payload = {};
-  const api = await loadApi('user.js', async () => Response.json(payload));
-  await assert.rejects(api.apiDeleteAccount());
-  await assert.rejects(api.apiUnbindWechat());
-  await assert.rejects(api.apiSendPhoneCode('phone'));
-  payload = { message: '已注销' };
-  await api.apiDeleteAccount();
-  payload = { id: 'user', wechat_bound: false };
-  assert.deepEqual(await api.apiUnbindWechat(), payload);
-  payload = { success: true };
-  await api.apiSendPhoneCode('phone');
-});
-
-test('资料与头像响应必须有确认字段，单字段提交不夹带另一字段', async () => {
-  let payload = {};
+test('注销仅在明确成功后清理会话，有无验证码均按实际输入发送', async () => {
+  let cleared = 0;
   const calls = [];
-  const api = await loadApi('user.js', async (url, options) => { calls.push({ url, options }); return Response.json(payload); });
-  await assert.rejects(api.apiUpdateProfile({ nickname: '新昵称' }));
-  await assert.rejects(api.apiUploadAvatar(new Blob(['local'])));
-  payload = { id: 'user', nickname: '新昵称', avatar_url: '/avatar.png' };
-  await api.apiUpdateProfile({ nickname: '新昵称' });
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { nickname: '新昵称' });
-  await api.apiUpdateProfile({ avatar_url: '/avatar.png' });
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { avatar_url: '/avatar.png' });
-  payload = { url: '/uploaded.png' };
-  assert.deepEqual(await api.apiUploadAvatar(new Blob(['local'])), { avatarUrl: '/uploaded.png' });
-  payload = { url: 'blob:local' };
-  await assert.rejects(api.apiUploadAvatar(new Blob(['local'])));
-});
-
-test('验证网络异常保留错误类型，不冒充验证码错误', async () => {
-  const error = Object.assign(new Error('断网'), { isNetworkError: true });
-  const api = await loadApi('user.js', async () => { throw error; });
-  await assert.rejects(api.apiVerifyPhoneCode('phone', 'code'), e => e === error);
-});
-
-test('watermark read failure does not become an empty successful list', async () => {
-  const api = await loadApi('settings.js', async () => Response.json({}, { status: 500 }));
-  await assert.rejects(api.apiGetWatermarkSettings());
-  await assert.rejects(api.apiUpdateWatermarkSettings({}));
-});
-
-test('watermark waits for every provider and reports partial failure', async () => {
-  const calls = [];
-  const api = await loadApi('settings.js', async (url, options) => {
-    if (!options.method) return Response.json([{ id: 'one', name: '甲' }, { id: 'two', name: '乙' }]);
-    calls.push(url);
-    return Response.json({}, { status: url.endsWith('two') ? 500 : 200 });
+  const api = await load('user', {
+    requestJson: async (url, options) => {
+      assert.equal(url, '/api/v1/me');
+      assert.equal(options.method, 'DELETE');
+      calls.push(options.body);
+      return calls.length === 1 ? {} : { status: true };
+    },
+    clearAuthSession: opts => { assert.equal(opts.notify, true); cleared++; },
   });
-  await assert.rejects(api.apiUpdateWatermarkSettings({ imageWatermark: true }), /1\/2.*乙/);
-  assert.equal(calls.length, 2);
-});
-
-test('notification HTTP failure is not an empty state', async () => {
-  const api = await loadApi('user.js', async () => Response.json({}, { status: 500 }));
-  await assert.rejects(api.apiGetNotifications());
-});
-
- test('换绑与注销短信合同：请求体、错误白名单、畸形成功响应', async () => {
-  let payload = { message: '已发送', expires_in: 300 }, status = 200;
-  const calls = [];
-  const api = await loadApi('user.js', async (url, options) => {
-    calls.push({ url, options }); return Response.json(payload, { status });
-  });
-  await assert.rejects(api.apiSendRebindPhoneCode('138****0000'));
-  assert.equal(calls.length, 0);
-  await api.apiSendRebindPhoneCode('13900001111');
-  assert.ok(calls.at(-1).url.endsWith('/phone/rebind/send-code'));
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { phone: '13900001111' });
-  await api.apiSendPhoneUnbindCode();
-  assert.equal(calls.at(-1).options.body, undefined);
-  for (payload of [{ success: true }, { message: 'ok', expires_in: 0 }, { message: 'ok', expires_in: '300' }]) {
-    await assert.rejects(api.apiSendPhoneUnbindCode());
-  }
-  status = 502; payload = { detail: '腾讯云 internal secret' };
-  await assert.rejects(api.apiSendPhoneUnbindCode(), { message: '验证码发送失败，请稍后重试' });
-  status = 400; payload = { detail: '验证码错误' };
-  await assert.rejects(api.apiDeleteAccount('123456'), { message: '验证码错误' });
-  status = 200; payload = { message: '账号已注销' };
+  await assert.rejects(api.apiDeleteAccount(), /未确认/);
+  assert.equal(cleared, 0);
   await api.apiDeleteAccount('123456');
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { code: '123456' });
-  await api.apiDeleteAccount();
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), {});
- });
+  assert.deepEqual(calls, [{}, { code: '123456' }]);
+  assert.equal(cleared, 1);
+});
+
+test('解绑后重新核对同账号与绑定状态，拒绝过期资料', async () => {
+  let profile;
+  const api = await load('user', { requestJson: async (url, options) => {
+    if (options.method === 'DELETE') { assert.equal(url, '/api/v1/me/wechat'); return {}; }
+    assert.equal(url, '/api/v1/me/profile?view=display');
+    return profile;
+  } });
+  for (profile of [{ userId: 'other', wechatBound: false }, { userId: 'u', wechatBound: true }]) {
+    await assert.rejects(api.apiUnbindWechat(), /未确认/);
+  }
+  profile = { userId: 'u', wechatBound: false };
+  assert.equal(await api.apiUnbindWechat(), profile);
+});
+
+test('唯一登录方式不能解绑，保留原错误码并提示用户', async () => {
+  const api = await load('user', { requestJson: async () => { throw Object.assign(Error(), { code: 'LAST_LOGIN_METHOD' }); } });
+  await assert.rejects(api.apiUnbindOnelink(), { code: 'LAST_LOGIN_METHOD', message: /唯一/ });
+});
+
+test('资料局部更新不发送另一字段，头像使用上传后的资产编号', async () => {
+  const bodies = [];
+  const api = await load('user', {
+    requestJson: async (_, { method, body }) => { assert.equal(method, 'PATCH'); bodies.push(JSON.parse(JSON.stringify(body))); },
+    apiUploadMediaAsset: async () => ({ assetId: 'asset' }),
+  });
+  await api.apiUpdateProfile({ name: '新昵称' });
+  await api.apiUpdateProfile({ avatarAssetId: await api.apiPrepareAvatar(new Blob([], { type: 'image/png' })) });
+  assert.deepEqual(bodies, [{ name: '新昵称' }, { avatarAssetId: 'asset' }]);
+});
+
+test('动图头像转换使用上传结果和同一取消信号', async () => {
+  const { signal } = new AbortController();
+  const api = await load('user', {
+    apiUploadMediaAsset: async (_, options) => { assert.equal(options.signal, signal); return { assetId: 'original' }; },
+    requestJson: async (url, options) => {
+      assert.equal(url, '/api/v1/me/profile/avatar/normalize');
+      assert.equal(options.signal, signal);
+      assert.deepEqual(options.body, { sourceAssetId: 'original' });
+      return { avatarAssetId: 'normalized' };
+    },
+  });
+  assert.equal(await api.apiPrepareAvatar(new Blob([], { type: 'image/gif' }), { signal }), 'normalized');
+});
+
+test('消息追加缺少游标时不重复读取首页，断网保留错误身份', async () => {
+  const failure = Object.assign(Error('断网'), { isNetworkError: true });
+  const api = await load('user', { requestJson: async () => { throw failure; } });
+  await assert.rejects(api.apiGetNotifications({ page: 2 }), /游标/);
+  await assert.rejects(api.apiGetNotifications(), error => error === failure);
+});
+
+test('水印读取和保存失败均透传，不误判为空结果或保存成功', async () => {
+  const failure = Object.assign(Error('失败'), { status: 500 });
+  const reject = async () => { throw failure; };
+  const api = await load('settings', { apiGetProvider: reject, apiUpdateProvider: reject });
+  await assert.rejects(api.apiGetWatermarkSettings(), error => error === failure);
+  await assert.rejects(api.apiUpdateWatermarkSettings({}), error => error === failure);
+});
+
+test('水印保留关闭值和修订号，写冲突不自动覆盖', async () => {
+  const { signal } = new AbortController();
+  let writes = 0;
+  const api = await load('settings', { apiUpdateProvider: async input => {
+    writes++;
+    assert.deepEqual(input, { expectedRevision: 8, defaultImageWatermark: false, defaultVideoWatermark: true, signal });
+    throw Object.assign(Error('冲突'), { status: 409 });
+  } });
+  await assert.rejects(api.apiUpdateWatermarkSettings({ expectedRevision: 8, defaultImageWatermark: false, imageWatermark: true, videoWatermark: true }, { signal }), { status: 409 });
+  assert.equal(writes, 1);
+});

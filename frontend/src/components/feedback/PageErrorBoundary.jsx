@@ -1,4 +1,5 @@
-import RenderDiagnostic, { renderDiagnostic } from './RenderDiagnostic';
+import RenderDiagnostic from './RenderDiagnostic';
+import { renderDiagnostic } from './RenderDiagnosticFormat';
 import { Component } from 'react';
 
 export default class PageErrorBoundary extends Component {

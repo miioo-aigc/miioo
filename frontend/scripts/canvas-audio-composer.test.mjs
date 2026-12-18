@@ -3,21 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 
 const read = (name) => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8');
-test('发送优先补选音色，其次用公共轻提示校验台词，最后校验模型', () => {
+test('模型不可用时阻止发送，可用后先选择音色再校验台词', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
   const body = source.match(/const send = \(\) => \{([\s\S]*?)\n  \};/)[1];
-  const run = (voice, text, model) => {
+  const run = (voice, text, model, available = Boolean(model)) => {
     const events = [];
     const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', 'modelAvailable', body);
     send(() => ({ requestText: text }), voice, { model },
       (open) => events.push(['voice', open]), (message) => { if (message) events.push(['feedback', message]); },
-      (...args) => events.push(['toast', ...args]), () => events.push(['generate']), 'audio-1', {}, Boolean(model));
+      (...args) => events.push(['toast', ...args]), () => events.push(['generate']), 'audio-1', {}, available);
     return events;
   };
-  assert.deepEqual(run(null, '', null), [['voice', true]]);
+  assert.deepEqual(run(null, '', null), []);
   assert.deepEqual(run(null, '台词', 'model'), [['voice', true]]);
-  assert.deepEqual(run({ id: 'voice' }, '  ', null), [['toast', 'warning', '请先输入台词']]);
-  assert.deepEqual(run({ id: 'voice' }, '台词', null), [['feedback', '请先选择模型']]);
+  assert.deepEqual(run({ id: 'voice' }, '  ', 'model'), [['toast', 'warning', '请先输入台词']]);
+  assert.deepEqual(run({ id: 'voice' }, '台词', null), []);
+  assert.deepEqual(run({ id: 'voice' }, '台词', null, true), [['feedback', '请先选择模型']]);
   assert.deepEqual(run({ id: 'voice' }, '台词', 'model'), [['generate']]);
   const confirm = source.slice(source.indexOf('onConfirm='));
   assert.match(confirm, /setVoiceOpen\(false\)/);
@@ -27,11 +28,11 @@ test('音频使用独立高级创作组件，草稿状态保留在常驻节点�
   assert.match(read('canvas/CanvasCreationPanel.jsx'), /<CanvasAudioCreationPanel/);
   assert.match(read('canvas/CanvasNodeShell.jsx'), /audioDraft/);
 });
-test('音频发送不置灰，点击时校验文字和模型', () => {
+test('音频发送按模型可用性禁用，点击时校验文字', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
-  assert.match(source, /<CreationSendButton onClick=\{send\} \/>/);
+  assert.match(source, /<CreationSendButton onClick=\{send\} disabled=\{!modelAvailable\} \/>/);
   assert.match(source, /if \(!snapshot\.requestText\?\.trim\(\)\)/);
-  assert.match(source, /if \(!controls\.model\)/);
+  assert.match(source, /if \(!modelAvailable\)/);
 });
 test('音频空编辑区光标让开音色卡片12px，非空保留绕排', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
@@ -52,14 +53,17 @@ test('复用高级编辑、音色弹窗和工具栏，不新增模式开关', ()
   assert.match(source, /handleFileSelect:/);
   assert.doesNotMatch(source, /onAdvancedChange/);
 });
-test('音频底栏固定两行，高级操作与发送同行，正文高度不变', () => {
+test('高级操作按需展开，模型、配音参数和发送保持在常驻行', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
   const css = read('canvas/canvas-nodes.css');
-  assert.match(source, /<CanvasMediaControls[^>]*\/>\s*<div className="canvas-audio-creation-panel__advanced-row">\s*<CreationDubbingAdvancedToolbar/s);
-  assert.match(source, /<CreationSendButton[^>]*\/>\s*<\/div>/s);
-  assert.match(css, /canvas-audio-creation-panel[^}]*width: max-content/s);
+  const rows = source.split('<div className="canvas-audio-creation-panel__advanced-row">');
+  assert.equal(rows.length, 3);
+  assert.match(rows[0], /paramsExpanded &&\s*$/);
+  assert.match(rows[1], /<CreationDubbingAdvancedToolbar/);
+  assert.doesNotMatch(rows[1], /<CreationSendButton/);
+  assert.match(rows[2], /<CanvasMediaControls[\s\S]*<CreationDubbingParams[\s\S]*<CreationSendButton/);
   assert.match(css, /\.canvas-audio-creation-panel \.composer-surface__toolbar\s*\{[^}]*flex-direction: column;[^}]*align-items: stretch;/s);
-  assert.match(css, /\.canvas-audio-creation-panel__advanced-row\s*\{[^}]*justify-content: space-between;[^}]*gap: var\(--spacing-32\);/s);
+  assert.match(css, /\.canvas-audio-creation-panel__advanced-row\s*\{[^}]*justify-content: space-between;[^}]*gap: 32px;/s);
   assert.doesNotMatch(css, /\.canvas-audio-creation-panel__controls\s*\{/);
-  assert.match(css, /canvas-audio-creation-panel[^}]*height: 120px/s);
+  assert.match(css, /canvas-audio-creation-panel \.composer-surface__body[^}]*height: 110px/s);
 });

@@ -44,12 +44,20 @@ test('unknown持续查询同渲染直到成功，完成只下载一次，持久�
   assert.equal(queries,2);assert.equal(h.downloads.length,1);assert.equal(h.store.getState().tasks[0].status,'completed');
   assert.ok(![...h.disk.values()][0].includes('/signed'));
 });
-test('刷新恢复只查旧渲染，不自动下载已恢复任务的结果',async()=>{
+test('刷新恢复只查原渲染，成功后下载一次，再次恢复已完成记录不重复下载',async()=>{
   let queries=0;const h=storeHarness(async()=>{queries++;return {...accepted,state:'succeeded',assetId:'asset'};});
   h.store.getState().accept({projectId:'p',compositionId:'c',name:'成片'},accepted);
   h.store.setState({tasks:[]});h.store.getState().restore('p');
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(queries,1);assert.equal(h.downloads.length,0);assert.equal(h.store.getState().tasks[0].status,'completed');
+  assert.equal(queries,1);
+  assert.equal(h.downloads.length,1);
+  assert.equal(h.store.getState().tasks[0].status,'completed');
+  h.store.setState({tasks:[]});
+  h.store.getState().restore('p');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.store.getState().tasks[0].downloadStarted,true);
+  assert.equal(queries,1);
+  assert.equal(h.downloads.length,1);
 });
 test('切换账号后迟到任务不能自动下载或回写',async()=>{
   let complete;const h=storeHarness(()=>new Promise(resolve=>{complete=resolve;}));

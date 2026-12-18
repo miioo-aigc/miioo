@@ -1,63 +1,73 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appendCanvasImageEdit, canvasImageEditCard } from '../src/components/canvas/CanvasImageEdits.js';
 import { createCanvasNode } from '../src/components/canvas/canvasNodeUtils.js';
 
-test('图片工具栏定位层与本体同宽，缩放后仍以卡片中心定位', () => {
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createTestViteServer } from './lib/create-test-vite-server.mjs';
+
+const server = await createTestViteServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
+after(() => server.close());
+const { default: Toolbar } = await server.ssrLoadModule('/src/components/canvas/CanvasNodeToolbar.jsx');
+const render = (nodeType, asset = { url: '/original', asset_type: nodeType }) =>
+  renderToStaticMarkup(createElement(Toolbar, { nodeType, asset }));
+function buttons(html) {
+  return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, body]) => ({
+    label: attrs.match(/aria-label="([^"]+)"/)?.[1], disabled: /\bdisabled(?:=|\s|$)/.test(attrs), body,
+  }));
+}
+
+test('图片工具栏按内容宽度居中，并围绕中心补偿画布缩放', () => {
   const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
-  assert.match(css, /\[data-node-type='image'\] \.canvas-node__toolbar-scale,\s*\.canvas-node\[data-node-type='image'\] \.canvas-node__toolbar \{ width: 416px; \}/);
-  for (const zoom of [0.01, 0.5, 1, 2, 4]) {
-    for (const cardWidth of [120, 240, 480]) {
-      const center = cardWidth * zoom / 2;
-      const left = center - 416 / 2;
-      assert.ok(Math.abs(left + 416 / 2 - center) < 1e-9);
+  const rule = css.match(/\.canvas-node__toolbar-scale\s*\{([^}]+)\}/)[1];
+  for (const property of ['left: 50%', 'width: max-content', 'translateX(-50%)', 'scale(var(--canvas-inverse-zoom, 1))', 'transform-origin: top center']) {
+    assert.ok(rule.includes(property), property);
+  }
+});
+
+test('空图片节点禁用依赖素材的操作，更多菜单仍可用', () => {
+  const actions = buttons(render('image', null));
+  assert.deepEqual(actions.filter(action => !action.disabled).map(action => action.label), ['更多']);
+  assert.ok(actions.some(action => action.label === '裁剪' && action.disabled));
+});
+
+test('有图时显示可用的图片编辑与快捷操作，多机位暂不展示', () => {
+  const actions = buttons(render('image'));
+  assert.deepEqual(actions.map(action => action.label), ['智能超清', '局部重绘', '消除笔', '扩图', '更多', '裁剪', '翻转', '下载', '查看']);
+  assert.ok(actions.every(action => !action.disabled));
+});
+
+test('图片和视频主操作图标用18像素，更多箭头用16像素', () => {
+  for (const type of ['image', 'video']) {
+    const actions = buttons(render(type));
+    assert.ok(actions.length > 1);
+    for (const { label, body } of actions) {
+      const size = label === '更多' ? 16 : 18;
+      assert.ok(body.includes(`width="${size}"`) && body.includes(`height="${size}"`), label);
     }
   }
 });
 
-test('图片与文本共用四态颜色，禁用不叠加透明度，多机位使用新路径并继承颜色', () => {
-  const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
-  assert.match(css, /\.canvas-node__toolbar-button \{[^}]*color: var\(--color-white-80\)/);
-  assert.match(css, /:hover:not\(:disabled\) \{[^}]*color: var\(--color-text-primary\)/);
-  assert.match(css, /:active:not\(:disabled\) \{[^}]*color: var\(--color-white-60\)/);
-  assert.match(css, /\.canvas-node__toolbar-button:disabled \{ color: var\(--color-white-40\); opacity: 1;/);
-  assert.match(css, /\.canvas-node__toolbar-icon \{ color: inherit !important;/);
-  const icons = readFileSync(new URL('../src/components/image-edit/ImageEditIcon.jsx', import.meta.url), 'utf8');
-  const multi = icons.slice(icons.indexOf('"多机位":'), icons.indexOf('"局部重绘":'));
-  assert.ok(multi.includes('stroke="currentColor"'));
-  assert.ok(multi.includes('M8 8V4M8 8L4.5 10.021M8 8L11.5 10.021'));
-  assert.equal((multi.match(/<path /g) || []).length, 7);
+test('视频节点引用非视频素材时禁止视频编辑，音频节点不显示视频编辑入口', () => {
+  const editLabels = ['智能超清', '去字幕', '选帧', '剪辑'];
+  for (const type of ['image', 'video']) {
+    const actions = buttons(render('video', { url: '/source', asset_type: type }));
+    for (const label of editLabels) assert.equal(actions.find(action => action.label === label)?.disabled, type !== 'video', label);
+  }
+  assert.deepEqual(buttons(render('audio')).map(action => action.label), ['更多', '下载']);
 });
 
-test('七项图片编辑顺序固定，下载和更多复用文本图标', () => {
-  const toolbar = readFileSync(new URL('../src/components/canvas/CanvasNodeToolbar.jsx', import.meta.url), 'utf8');
-  assert.ok(toolbar.includes("['裁剪', '翻转', '多机位', '局部重绘', '智能超清', '消除笔', '扩图']"));
-  assert.ok(toolbar.includes("{ key: 'download', label: '下载', Icon: Download }"));
-  assert.ok(toolbar.includes('<Ellipsis size={20}'));
-  assert.ok(toolbar.includes("nodeType === 'image' ? Boolean(asset?.url)"));
-});
-
-test('顶部工具栏图标统一放大到20px，图片详情页保持默认16px', () => {
-  const toolbar = readFileSync(new URL('../src/components/canvas/CanvasNodeToolbar.jsx', import.meta.url), 'utf8');
-  assert.ok(toolbar.includes('<ImageEditIcon label={label} size={20} />'));
-  assert.ok(toolbar.includes('<VideoEditIcon label={label} size={20} />'));
-  assert.ok(toolbar.includes('<Maximize2 size={20}'));
-  assert.ok(toolbar.includes('<Ellipsis size={20}'));
-  const detail = readFileSync(new URL('../src/components/ImageDetailModal.jsx', import.meta.url), 'utf8');
-  assert.ok(!detail.includes('size={20}'));
-  const selection = readFileSync(new URL('../src/components/canvas/CanvasSelectionToolbar.jsx', import.meta.url), 'utf8');
-  assert.ok(selection.includes('<Icon size={20}'));
-  assert.ok(selection.includes('<Download size={20}'));
-  assert.ok(selection.includes('<Trash2 size={20}'));
-});
-
-test('详情与画布使用同一图标组件且图标继承状态颜色', () => {
-  const icons = readFileSync(new URL('../src/components/image-edit/ImageEditIcon.jsx', import.meta.url), 'utf8');
-  const detail = readFileSync(new URL('../src/components/ImageDetailModal.jsx', import.meta.url), 'utf8');
-  assert.equal((detail.match(/<ImageEditIcon label=/g) || []).length, 7);
-  assert.ok(!icons.includes('#FFFFFFCC'));
-  assert.ok(icons.includes('color="currentColor"'));
+test('详情与画布共用图片编辑图标并继承文字颜色', async () => {
+  const { default: ImageIcon } = await server.ssrLoadModule('/src/components/image-edit/ImageEditIcon.jsx');
+  const { default: DetailIcon } = await server.ssrLoadModule('/src/components/creation/CreationDetailEditIcon.jsx');
+  for (const label of ['智能超清', '局部重绘', '消除笔', '扩图', '裁剪', '翻转']) {
+    const icon = renderToStaticMarkup(createElement(ImageIcon, { label }));
+    assert.equal(icon, renderToStaticMarkup(createElement(DetailIcon, { label })));
+    assert.match(icon, /currentColor/);
+    assert.match(icon, /width="16"/);
+  }
 });
 
 test('编辑适配优先原图且不使用节点编号伪造资产编号', () => {

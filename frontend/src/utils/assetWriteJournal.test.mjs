@@ -38,11 +38,11 @@ test('已受理异步操作查询失败后仅继续查询，绝不重新创建�
   const { make } = setup(); let posts = 0; let reads = 0;
   const request = async () => { posts++; return { operation_id: 'op' }; };
   const input = { project_name: '未命名项目', items: body.items };
-  await assert.rejects(make()('/canvas-project-imports', input, request, async () => { throw new TypeError('network'); }));
+  await assert.rejects(make()('/v1/canvas-project-imports', input, request, async () => { throw new TypeError('network'); }));
   const retry = make();
-  await retry('/canvas-project-imports', input, request, async (id) => { reads++; assert.equal(id, 'op'); return { status: 'completed', result: { project_id: 'p', canvas_id: 'c' } }; });
+  await retry('/v1/canvas-project-imports', input, request, async (id) => { reads++; assert.equal(id, 'op'); return { status: 'completed', result: { project_id: 'p', canvas_id: 'c' } }; });
   assert.equal(posts, 1); assert.equal(reads, 1);
-  await retry('/canvas-project-imports', input, async () => { posts++; return { project_id: 'p2', canvas_id: 'c2' }; });
+  await retry('/v1/canvas-project-imports', input, async () => { posts++; return { project_id: 'p2', canvas_id: 'c2' }; });
   assert.equal(posts, 2);
 });
 

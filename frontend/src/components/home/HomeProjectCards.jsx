@@ -26,12 +26,11 @@ export default function HomeProjectCards({ projects = [], loading, error, onRetr
     {loading || error ? <div className="home-comparison__card home-comparison__project-state" role="status">{loading ? '加载最近项目…' : <><span>{error}</span><Button onClick={onRetry}>重试</Button></>}</div> : cards.map(card => {
       const ready = !card.official || card.projectId != null;
       const edited = projectEditedTime(card);
-      // Match the canvas tab: normalized project cover, then its shared default cover.
-      const cover = card.kind === 'canvas' && !card.official
-        ? normalizeImageUrl(card.cover) || defaultCover
-        : card.cover;
+      const cover = normalizeImageUrl(card.cover) || defaultCover;
       return <button key={card.id} type="button" disabled={!ready} className="home-comparison__card home-comparison__example" onClick={() => onOpenProject?.(card.official ? { ...card, id: card.projectId, project_type: card.kind === 'canvas' ? 'canvas' : 'storyboard' } : card)}>
-        {cover ? <img className="home-comparison__cover" src={cover} alt="" /> : <img className="home-comparison__placeholder-icon" src={card.kind === 'canvas' ? canvasIcon : storyboardIcon} alt="" />}
+        <img className="home-comparison__cover" src={cover} alt="" onError={({ currentTarget }) => {
+          if (currentTarget.getAttribute('src') !== defaultCover) currentTarget.src = defaultCover;
+        }} />
         <span className="home-comparison__card-copy"><span className="home-comparison__card-title">{card.name}</span><span className="home-comparison__card-description">{card.official ? (ready ? '官方示例' : '官方示例 · 敬请期待') : (edited ? <time dateTime={edited.replace(' ', 'T') + '+08:00'}>{edited.slice(0, 16)}</time> : '最近编辑时间未知')}</span></span>
       </button>;
     })}

@@ -2,11 +2,37 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { after, test } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
 import { createTestViteServer as createServer } from './lib/create-test-vite-server.mjs';
+
+// 请求层会在读取登录态时访问浏览器存储，各用例使用独立的内存存储。
+function installTestStorage(name) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, name);
+  const values = new Map();
+  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: {
+    getItem: key => values.get(String(key)) ?? null,
+    setItem: (key, value) => values.set(String(key), String(value)),
+    removeItem: key => values.delete(String(key)),
+    clear: () => values.clear(),
+    key: index => [...values.keys()][index] ?? null,
+    get length() { return values.size; },
+  } });
+  beforeEach(() => values.clear());
+  after(() => {
+    if (original) Object.defineProperty(globalThis, name, original);
+    else delete globalThis[name];
+  });
+}
+installTestStorage('sessionStorage');
+installTestStorage('localStorage');
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 after(() => server.close());
+const { setAuthSession } = await server.ssrLoadModule('/src/api/request.js');
+beforeEach(() => {
+  globalThis.window ??= { dispatchEvent() {} };
+  setAuthSession({ userId: 'composition-test', sessionId: 'composition-session' });
+});
 const { buildCompositionBody, normalizeComposition, apiGetCompositions, apiCreateComposition } = await server.ssrLoadModule('/src/api/compositions.js');
 const { serializeTimeline, formatTime, durationClampOf, useCompositionEditorStore: store } = await server.ssrLoadModule('/src/stores/compositionEditorStore.js');
 const { prepareCompositionAsset } = await server.ssrLoadModule('/src/api/CompositionAssetImport.js');
@@ -47,7 +73,6 @@ test('片段时长滑轨从 0 显示，合法值仍从 0.5 起并在中央显示
 test('预览请求校验资产身份和显示比例，重建任务使用独立接口', async () => {
   const previous = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, window: globalThis.window };
   globalThis.window = { dispatchEvent: () => {} };
-  globalThis.localStorage = { getItem: () => 'test-only-token' };
   let data = { asset_id: 'video', asset_type: 'video', source_version: '1', source: { display_aspect_ratio: { num: 864, den: 496 } }, preview: { status: 'ready', url: 'https://example.test/preview.mp4', display_aspect_ratio: { num: 108, den: 62 } } };
   let request;
   globalThis.fetch = async (url, options) => { request = { url, options }; return Response.json(data); };
@@ -99,7 +124,6 @@ test('在线剪辑有草稿仅查询，无草稿创建一次；查询或创建�
   const originalStorage = globalThis.localStorage;
   const originalWindow = globalThis.window;
   globalThis.window = { dispatchEvent: () => {} };
-  globalThis.localStorage = { getItem: (key) => key === 'token' ? 'test-only-token' : null };
   const calls = [];
   let mode = 'existing';
   globalThis.fetch = async (url, options = {}) => {
@@ -108,10 +132,11 @@ test('在线剪辑有草稿仅查询，无草稿创建一次；查询或创建�
     if (options.method === 'POST') {
       if (mode === 'create-error') return Response.json({ detail: '创建失败' }, { status: 500 });
       if (mode === 'missing-id') return Response.json({});
-      return Response.json({ id: 'new-draft', ...JSON.parse(options.body) });
+      return Response.json({ id: 'new-draft', projectId: 'project', episodeId: 'episode', revision: 1, ...JSON.parse(options.body) });
     }
-    if (String(url).includes('/compositions?')) return Response.json(mode === 'existing' ? [{ id: 'existing', episode_id: 'episode' }, { id: 'other', episode_id: 'other' }] : [{ id: 'other', episode_id: 'other' }, { id: 'legacy' }]);
-    return Response.json([]);
+    if (String(url).endsWith('/storyboard')) return Response.json({ set: null, shots: [] });
+    assert.equal(String(url), '/api/v1/drama-episodes/episode/compositions');
+    return Response.json({ items: mode === 'existing' ? [{ id: 'existing', projectId: 'project', episodeId: 'episode', revision: 1 }] : [] });
   };
   try {
     assert.deepEqual(await prepareOnlineEditing('project', 'episode'), { draft: null, skipped: 0 });
@@ -121,7 +146,10 @@ test('在线剪辑有草稿仅查询，无草稿创建一次；查询或创建�
     assert.equal(result.draft.id, 'new-draft');
     const posts = calls.filter(({ options }) => options.method === 'POST');
     assert.equal(posts.length, 1);
-    assert.deepEqual(JSON.parse(posts[0].options.body), { episode_id: 'episode', name: '草稿01', resolution: '1080p', aspect_ratio: '16:9' });
+    assert.equal(posts[0].url, '/api/v1/drama-episodes/episode/compositions');
+    const { requestId, ...body } = JSON.parse(posts[0].options.body);
+    assert.ok(requestId);
+    assert.deepEqual(body, { name: '草稿01', resolution: '1080p', aspectRatio: '16:9' });
     mode = 'query-error';
     const count = calls.length;
     await assert.rejects(prepareOnlineEditing('project', 'episode'));
@@ -134,29 +162,33 @@ test('在线剪辑有草稿仅查询，无草稿创建一次；查询或创建�
   }
 });
 
-test('草稿按分集查询和过滤，创建必须持久化归属，复制沿用归属', async () => {
+test('草稿按分集查询并校验归属，创建必须持久化归属，复制沿用归属', async () => {
   const originalFetch = globalThis.fetch;
   const originalStorage = globalThis.localStorage;
   const originalWindow = globalThis.window;
   globalThis.window = { dispatchEvent: () => {} };
-  globalThis.localStorage = { getItem: () => 'test-only-token' };
   let wrongResponse = false;
   globalThis.fetch = async (url, options = {}) => {
+    const draft = { projectId: 'project', episodeId: wrongResponse ? 'other' : 'ep/2', revision: 1 };
+    if (options.method === 'PATCH') {
+      assert.equal(String(url), '/api/v1/drama-compositions/copy');
+      return Response.json({ ...draft, id: 'copy', ...JSON.parse(options.body), revision: 2 });
+    }
+    assert.equal(String(url), '/api/v1/drama-episodes/ep%2F2/compositions');
     if (options.method === 'POST') {
       const body = JSON.parse(options.body);
-      assert.equal(body.episode_id, 'ep/2');
-      return Response.json({ id: 'copy', ...body, ...(wrongResponse ? { episode_id: null } : {}) });
+      assert.ok(body.requestId);
+      return Response.json({ id: 'copy', ...draft, ...body });
     }
-    assert.equal(new URL(String(url), 'https://example.test').searchParams.get('episode_id'), 'ep/2');
-    return Response.json([{ id: 'a', episode_id: 'ep/1' }, { id: 'b', episode_id: 'ep/2' }, { id: 'old' }]);
+    return Response.json({ items: [{ id: 'b', ...draft }] });
   };
   try {
     const drafts = await apiGetCompositions('project', 'ep/2');
     assert.deepEqual(drafts.map((item) => item.id), ['b']);
     assert.equal((await apiCreateComposition('project', { ...drafts[0], name: '副本' })).episodeId, 'ep/2');
     wrongResponse = true;
-    await assert.rejects(apiCreateComposition('project', { episodeId: 'ep/2' }), /分集归属/);
-    await assert.rejects(apiCreateComposition('project', {}), /分集 ID/);
+    await assert.rejects(apiCreateComposition('project', { episodeId: 'ep/2' }), /草稿身份或修订异常/);
+    await assert.rejects(apiCreateComposition('project', {}), /选择分集/);
     await assert.rejects(prepareOnlineEditing('project'), /选择分集/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -213,12 +245,13 @@ test('创作音频仅建立草稿引用，不创建或修改项目资产', async
   const originalStorage = globalThis.localStorage;
   const originalWindow = globalThis.window;
   globalThis.window = { dispatchEvent: () => {} };
-  globalThis.localStorage = { getItem: (key) => key === 'token' ? 'test-only-token' : null };
   const source = { id: 'voice', project_id: null, name: '配音', asset_type: 'audio', category: 'voiceover', file_url: 'https://media.example/voice.mp3', metadata_json: { duration: 7 } };
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
-    if (options.method && options.method !== 'GET') writes.push({ url, options });
-    return Response.json(source);
+    if (String(url) !== '/api/v1/assets/resolve' || options.method !== 'POST') writes.push({ url, options });
+    assert.deepEqual(JSON.parse(options.body), { assetIds: ['voice'] });
+    return Response.json({ assets: [{ ...source, assetId: source.id, contentType: 'audio/mpeg',
+      originalUrl: source.file_url, durationSeconds: 7, available: !source.is_deleted }] });
   };
   try {
     for (const project of [null, 'another-project', 'p']) {
@@ -314,11 +347,11 @@ test('保存实际请求携带新字段，400 保留未保存状态与原时间�
   const originalStorage = globalThis.localStorage;
   const originalWindow = globalThis.window;
   globalThis.window = { dispatchEvent: () => {} };
-  globalThis.localStorage = { getItem: (key) => key === 'token' ? 'test-only-token' : null };
   const requests = [];
   globalThis.fetch = async (url, options) => {
+    if (options.method !== 'PATCH') return Response.json({ id: 'c', projectId: 'p', revision: 1, timeline: [] });
     requests.push({ url, body: JSON.parse(options.body), method: options.method });
-    return new Response(JSON.stringify({ id: 'c', name: '草稿' }), { status: 200 });
+    return Response.json({ id: 'c', projectId: 'p', ...requests.at(-1).body, revision: requests.length + 1 });
   };
   try {
     store.setState({ ...store.getInitialState(), projectId: 'p', compositionId: 'c', loaded: false,
@@ -326,33 +359,34 @@ test('保存实际请求携带新字段，400 保留未保存状态与原时间�
       segments: [{ id: 'v', assetId: 'asset', type: 'video', duration: 2, hasAudio: false }] });
     await store.getState().save();
     assert.equal(requests[0].method, 'PATCH');
-    assert.deepEqual(requests[0].body.library_asset_ids, ['asset']);
-    assert.equal(requests[0].body.track_settings.A1.volume, 0);
-    assert.equal(requests[0].body.timeline[0].has_audio, false);
+    assert.deepEqual(requests[0].body.libraryAssetIds, ['asset']);
+    assert.equal(requests[0].body.trackSettings.find(t => t.kind === 'audio' && t.index === 0).volume, 0);
+    assert.equal(requests[0].body.timeline[0].hasAudio, false);
     assert.equal(store.getState().dirty, false);
     assert.equal(store.getState().saveError, null);
     assert.equal(store.getState().saveSequence, 1);
     store.getState().setMainTrack('V1');
     assert.equal(store.getState().dirty, true);
     await store.getState().save();
-    assert.equal(requests.at(-1).body.track_settings.V1.isMain, true);
-    const saved = requests.at(-1).body;
+    assert.equal(requests.at(-1).body.trackSettings.find(t => t.kind === 'video' && t.index === 0).isMain, true);
+    const { compositionFromV1 } = await server.ssrLoadModule('/src/utils/CompositionV1Adapter.js');
+    const saved = compositionFromV1({ id: 'c', projectId: 'p', revision: 3, ...requests.at(-1).body });
     await store.getState().init({ projectId: 'p', compId: 'c', compositions: [{ id: 'c', ...saved }] });
     assert.equal(store.getState().mainTracks.V, 'V1');
     store.getState().setMainTrack('V1');
     await store.getState().save();
-    assert.equal(requests.at(-1).body.track_settings.V1.isMain, false);
-    await store.getState().init({ projectId: 'p', compId: 'c', compositions: [{ id: 'c', ...requests.at(-1).body }] });
+    assert.equal(requests.at(-1).body.trackSettings.find(t => t.kind === 'video' && t.index === 0).isMain, false);
+    await store.getState().init({ projectId: 'p', compId: 'c', compositions: [compositionFromV1({ id: 'c', projectId: 'p', revision: 4, ...requests.at(-1).body })] });
     assert.deepEqual(store.getState().mainTracks, { V: null, A: null, S: null });
-    globalThis.fetch = async () => new Response(JSON.stringify({ detail: '至少需要一个图片或视频片段才能导出成片' }), { status: 400 });
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'BODY_INVALID', message: 'BODY_INVALID' } }), { status: 400 });
     store.setState({ segments: [], dirty: true });
-    await assert.rejects(store.getState().save(), /至少需要一个/);
+    await assert.rejects(store.getState().save(), error => error.status === 400 && error.code === 'BODY_INVALID');
     assert.equal(store.getState().dirty, true);
     assert.deepEqual(store.getState().segments, []);
-    assert.match(store.getState().saveError, /至少需要一个/);
+    assert.ok(store.getState().saveError?.trim());
     assert.equal(store.getState().saving, false);
     const sequenceBeforeRetry = store.getState().saveSequence;
-    globalThis.fetch = async () => Response.json({ id: 'c', name: '草稿' });
+    globalThis.fetch = async () => Response.json({ id: 'c', projectId: 'p', revision: 5, name: '草稿' });
     const retry = store.getState().save();
     assert.equal(store.getState().saving, true);
     assert.equal(store.getState().saveError, null);
@@ -371,17 +405,17 @@ test('并发保存按顺序提交，后一次保存包含最新构图', async ()
   const originalFetch = globalThis.fetch;
   const originalStorage = globalThis.localStorage;
   const originalWindow = globalThis.window;
-  globalThis.localStorage = { getItem: () => 'test-only-token' };
   globalThis.window = { dispatchEvent: () => {} };
   const writes = [];
   let release;
   globalThis.fetch = async (_url, options) => {
+    if (options.method !== 'PATCH') return Response.json({ id: 'parallel', projectId: 'p', revision: 1, timeline: [] });
     writes.push(JSON.parse(options.body));
     if (writes.length === 1) await new Promise(resolve => { release = resolve; });
-    return Response.json({ id: 'c', name: '草稿' });
+    return Response.json({ id: 'parallel', projectId: 'p', ...writes.at(-1), revision: writes.length + 1 });
   };
   try {
-    store.setState({ ...store.getInitialState(), projectId: 'p', compositionId: 'c', loaded: true, dirty: true,
+    store.setState({ ...store.getInitialState(), projectId: 'p', compositionId: 'parallel', loaded: true, dirty: true,
       segments: [{ id: 'v', assetId: 'asset', type: 'video', duration: 3, track: 'V1', visualTransform: { version: 1, mode: 'cover' } }] });
     const first = store.getState().save();
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -391,8 +425,9 @@ test('并发保存按顺序提交，后一次保存包含最新构图', async ()
     release();
     await Promise.all([first, second]);
     assert.equal(writes.length, 2);
-    assert.equal(writes[0].timeline[0].visual_transform.mode, 'cover');
-    assert.equal(writes[1].timeline[0].visual_transform.mode, 'manual');
+    assert.deepEqual(writes.map(w => w.baseRevision), [1, 2]);
+    assert.equal(writes[0].timeline[0].visualTransform.fit, 'cover');
+    assert.equal(writes[1].timeline[0].visualTransform.fit, 'manual');
     assert.equal(store.getState().dirty, false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -402,15 +437,14 @@ test('并发保存按顺序提交，后一次保存包含最新构图', async ()
   }
 });
 
-test('导出窗口可收起重开，当前工程任务完成自动弹出，其他工程不受影响', async () => {
+test('导出窗口可收起重开，收起后仍接收完成结果，其他工程不受影响', async () => {
   const { useCompositionExportStore: exports } = await server.ssrLoadModule('/src/stores/CompositionExportStore.js');
   const original = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, window: globalThis.window };
   const previousExports = exports.getState();
   let update;
-  globalThis.localStorage = { getItem: () => 'test-only-token' };
   globalThis.window = { dispatchEvent() {} };
   globalThis.fetch = async () => Response.json({ task_id: 'export-test' });
-  exports.setState({ tasks: [], watch: (_record, callback) => { update = callback; } });
+  exports.setState({ tasks: [{ projectId: 'p', compositionId: 'c', taskId: 'export-test', status: 'exporting' }], watch: (_record, callback) => { update = callback; } });
   store.setState({ ...store.getInitialState(), projectId: 'p', compositionId: 'c', dirty: false,
     segments: [{ id: 'v', type: 'video', duration: 3 }], save: async () => {} });
   try {
@@ -423,7 +457,7 @@ test('导出窗口可收起重开，当前工程任务完成自动弹出，其�
     assert.equal(store.getState().exportModalOpen, true);
     store.getState().closeExport();
     update({ projectId: 'p', compositionId: 'c', taskId: 'export-test', status: 'completed', assetId: 'result' });
-    assert.equal(store.getState().exportModalOpen, true);
+    assert.equal(store.getState().exportModalOpen, false);
     assert.equal(store.getState().exportState.assetId, 'result');
     store.getState().closeExport();
     update({ projectId: 'p', compositionId: 'c', taskId: 'export-test', status: 'completed', assetId: 'result' });

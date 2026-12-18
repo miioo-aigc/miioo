@@ -23,13 +23,17 @@ test('视频使用原文件并保留签名，图片仍用文件地址', () => {
 });
 
 test('旧候选补查详情、失败不使用预览，原地址变化不丢失定稿筛选', async () => {
-  const previous = { fetch: globalThis.fetch, localStorage: globalThis.localStorage };
-  globalThis.localStorage = { getItem: () => 'test-only' };
+  const previous = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
+  const memory = new Map();
+  globalThis.sessionStorage = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
+  globalThis.localStorage = { getItem: () => null };
   const calls = [];
-  globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    return Response.json(String(url).endsWith('/broken') ? { detail: '不存在' }
-      : { id: 'legacy', asset_type: 'video', file_url: preview, download_url: original });
+  globalThis.fetch = async (url, options) => {
+    assert.equal(String(url), '/api/v1/assets/resolve');
+    const { assetIds } = JSON.parse(options.body);
+    calls.push(...assetIds);
+    return Response.json({ assets: assetIds.map(assetId => assetId === 'broken' ? { assetId, available: false }
+      : { assetId, available: true, contentType: 'video/mp4', previewVideoUrl: preview, originalUrl: original }) });
   };
   try {
     const media = { mediaType: 'video', url: preview, metadata: { asset_id: 'legacy' } };
@@ -39,7 +43,8 @@ test('旧候选补查详情、失败不使用预览，原地址变化不丢失�
     ]);
     assert.equal(result.unavailable, 1);
     assert.deepEqual(result.assets.map((a) => a.file_url), [original, original]);
-    assert.equal(calls.length, 2);
+    assert.deepEqual(calls.sort(), ['broken', 'legacy', 'ready']);
+    assert.deepEqual(result.assets.map(asset => asset.id), ['legacy', 'ready']);
     assert.equal(selectFinalizedStoryboardAssets(result.assets.map((a) => ({ ...a, fileUrl: a.file_url })), [{ shot, media }], 'episode').length, 1);
     const missing = await getMissingCompositionAssets([{ clip_id: 'legacy' }], []);
     assert.equal(compositionMediaSource(missing[0]), original);
@@ -67,11 +72,12 @@ test('受控原文件经登录请求读取，外部直链不附加登录头，�
   const { isProtectedCompositionSource, loadCompositionMediaBlob } = await server.ssrLoadModule('/src/api/CompositionMediaPlayback.js');
   const previous = { fetch: globalThis.fetch, localStorage: globalThis.localStorage, window: globalThis.window };
   globalThis.window = { location: { origin: 'https://app.test' } };
-  globalThis.localStorage = { getItem: () => 'test-only' };
+  globalThis.localStorage = { getItem: () => null };
   const source = '/api/projects/p/storyboards/s/media-candidates/m/download';
   globalThis.fetch = async (url, options) => {
     assert.equal(url, source);
-    assert.equal(options.headers.Authorization, 'Bearer test-only');
+    assert.equal(options.credentials, 'include');
+    assert.equal(new Headers(options.headers).has('Authorization'), false);
     return new Response('original-video', { headers: { 'Content-Type': 'video/mp4' } });
   };
   try {

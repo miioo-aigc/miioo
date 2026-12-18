@@ -71,7 +71,9 @@ export default function useImageEditSubmission({ card, onSave, onComplete, keepO
         }
         if (work.image && work.outputSize) {
           const hasSize = [work.image.width, work.image.height].every((value) => Number.isFinite(Number(value)) && Number(value) > 0);
-          if (!hasSize) work.image = { ...work.image, ...work.outputSize };
+          if (!hasSize || (work.image.width === work.outputSize.width && work.image.height === work.outputSize.height)) {
+            work.image = { ...work.image, ...work.outputSize, localOutputSize: true };
+          }
         }
         work.uncertain = false;
       }

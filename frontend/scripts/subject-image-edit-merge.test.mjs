@@ -64,3 +64,13 @@ test('绑定回执的候选编号持久化后可匹配变动的受控媒体地�
     subjectImageId: 'candidate-record', subjectAssetId: 'copied-asset', originalUrl: '/old-token' }));
   assert.deepEqual(mergeSubjectImageEdits([candidate], [restored]), [candidate]);
 });
+
+test('主体详情切换候选时保留各自的生成快照，旧图不继承相邻图片参数', () => {
+  const source = readFileSync(new URL('../src/components/subject/SubjectImageMappers.js', import.meta.url), 'utf8');
+  const body = source.replace(/^import .*;$/gm, '').replace(/export /g, '');
+  const map = new Function('normalizeImageUrl', body + '; return mapCandidateImages;')(url => url || null);
+  const first = { modelName: '模型甲', references: [{ assetId: 'a' }, { assetId: 'b' }] };
+  const last = { modelName: '模型乙', references: [] };
+  const images = map([{ id: 'a', generation: first }, { id: 'old' }, { id: 'b', generation: last }]);
+  assert.deepEqual(images.map(item => item.generation), [first, undefined, last]);
+});

@@ -53,7 +53,12 @@ export default function SubjectCertificationMenu({ groups = [], onSelectGroup, o
               onClick: () => (item.create ? onCreateGroup?.() : onSelectGroup?.(item)),
             }))}
             onClose={() => setOpen(false)}
-            style={{ position: 'relative', inset: 'auto', marginBottom: 0 }}
+            style={{
+              position: 'relative', inset: 'auto', marginBottom: 0,
+              width: 'max-content', minWidth: 0,
+              maxWidth: `calc(100vw - ${position.right + 8}px)`,
+              overflowWrap: 'anywhere',
+            }}
           />
         </div>,
         document.body,

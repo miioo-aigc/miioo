@@ -5,14 +5,16 @@ import test from 'node:test';
 const source = readFileSync(new URL('../src/pages/SubjectPage.jsx', import.meta.url), 'utf8');
 function queue(commit) {
   let current = true;
+  let conflict = null;
   const deps = {
+    setNameConflict(value) { conflict = typeof value === 'function' ? value(conflict) : value; },
     isSaveCurrent: () => current,
     draftDirtyRef: { current: true }, draftRef: { current: { name: 'A' } },
     draftFieldsRef: { current: new Set(['name']) }, draftVersionsRef: { current: { name: 1 } },
     saveChainRef: { current: Promise.resolve() }, onCommit: commit, showToast: () => {}, console: { error() {} },
   };
   const body = source.match(/const enqueueDraftSave = useCallback\(\(\) => \{([\s\S]*?)\n  \},/)[1];
-  return { deps, enqueue: new Function(...Object.keys(deps), `return () => {${body}}`)(...Object.values(deps)), invalidate: () => { current = false; } };
+  return { deps, conflict: () => conflict, enqueue: new Function(...Object.keys(deps), `return () => {${body}}`)(...Object.values(deps)), invalidate: () => { current = false; } };
 }
 test('旧保存成功不清除请求期间的新输入', async () => {
   let resolve;
@@ -58,7 +60,9 @@ for (const type of ['Char', 'Scene', 'Prop']) {
       let list = [{ id: 1, name: 'old', desc: 'keep', prompt: 'keep' }];
       let selected = list[0];
       let current = true;
-      const deps = {
+      let conflict = null;
+  const deps = {
+    setNameConflict(value) { conflict = typeof value === 'function' ? value(conflict) : value; },
         [`selected${type}`]: selected, projectId: 2,
         apiUpdateSubject: async () => {
           assert.equal(list[0].name, 'old');
@@ -74,3 +78,17 @@ for (const type of ['Char', 'Scene', 'Prop']) {
     }
   });
 }
+
+test('重名冲突保留草稿，改名成功后不再提示旧名称冲突', async () => {
+  const q = queue(async draft => {
+    if (draft.name === 'A') throw Object.assign(Error('重名'), { code: 'SUBJECT_NAME_CONFLICT' });
+  });
+  await q.enqueue();
+  assert.deepEqual(q.conflict(), { name: 'A' });
+  assert.equal(q.deps.draftDirtyRef.current, true);
+  q.deps.draftVersionsRef.current.name++;
+  q.deps.draftRef.current = { name: 'B' };
+  await q.enqueue();
+  assert.equal(q.deps.draftDirtyRef.current, false);
+  assert.notEqual(q.conflict()?.name, 'B');
+});

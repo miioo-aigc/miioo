@@ -9,7 +9,7 @@ const context = vm.createContext({});
 const unexpectedRequest = () => { throw new Error('测试不应发起网络请求'); };
 const imports = {
   './ImageEditSession': { imageEditSessionCheck: () => () => {} },
-  './request.js': { authFetch: unexpectedRequest },
+  './request.js': { authFetch: unexpectedRequest, getAuthSessionGeneration: () => 1 },
   './error.js': { throwResponseError: unexpectedRequest },
   './request': { authFetch: unexpectedRequest },
   '../utils/imageUrl.js': { normalizeImageUrl: (url) => url },
@@ -39,7 +39,7 @@ const { apiPrepareEditSource } = await loadModule('../src/api/ImageEdit.js');
 
 test('主体列表实际详情映射保留候选图资产编号及本地云端编辑身份', async () => {
   const source = await readFile(new URL('../src/components/subject/SubjectImageList.jsx', import.meta.url), 'utf8');
-  const start = source.indexOf('const images = generatedImages.filter');
+  const start = source.indexOf('const images = detailImages.map');
   const end = source.indexOf('\n\n  return (', start);
   assert.ok(start >= 0 && end > start);
   const generatedImages = [
@@ -48,7 +48,7 @@ test('主体列表实际详情映射保留候选图资产编号及本地云端�
     { id: 'candidate-without-asset', url: '/missing.png' },
   ];
   const images = vm.runInNewContext(`${source.slice(start, end)}; images;`, {
-    generatedImages, promptText: '', selectedModel: '', selectedRatio: '', selectedResolution: '',
+    detailImages: generatedImages, detailIndex: 0, activePrompt: '主体提示词',
   });
   for (const [index, expected] of [[0, 'candidate-asset'], [1, 'edited-asset']]) {
     const card = { ...images[index], imageUrl: images[index].fileUrl ?? images[index].url };
@@ -56,6 +56,9 @@ test('主体列表实际详情映射保留候选图资产编号及本地云端�
     assert.equal((await apiPrepareEditSource(card)).id, expected);
   }
   assert.equal(images[0].id, 'candidate-record');
+  assert.equal(images[0].fileUrl, '/original.png');
+  assert.equal(images[0].prompt, '主体提示词');
+  assert.equal(images[1].prompt, '');
   assert.equal(images[1].localEdit, true);
   assert.throws(() => validateSourceAsset(images[2]), /真实源资产编号/);
 });

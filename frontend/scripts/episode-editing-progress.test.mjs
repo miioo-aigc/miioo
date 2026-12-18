@@ -29,24 +29,29 @@ const apiSource = readFileSync(new URL('../src/api/EpisodeEditing.js', import.me
 function loadApi(response) {
   const body = apiSource.slice(apiSource.indexOf('export async function')).replace('export ', '').replaceAll('import.meta.env.VITE_API_BASE_URL', '""');
   const invalidations = [];
-  const factory = new Function('authFetch', 'throwResponseError', 'invalidate', 'K', 'isEpisodeEditingUnlocked', body + '; return apiStartEpisodeEditing;');
+  const factory = new Function('requestJson', 'runProjectWrite', 'invalidate', 'K', 'isEpisodeEditingUnlocked', body + '; return apiStartEpisodeEditing;');
   const calls = [];
-  const start = factory(async (url, options) => { calls.push({ url, options }); return response; }, async () => { throw Error('保存失败'); }, key => invalidations.push(key), { episodes: id => 'episodes:' + id, projectOverview: id => 'overview:' + id }, isEpisodeEditingUnlocked);
+  const start = factory(async (url, options) => { calls.push({ url, options });
+    if (!options) return { items: [{ id: 'e', projectId: 'p', revision: 7 }] };
+    if (!response.ok) throw Error('保存失败');
+    return response.json();
+  }, (key, scope, write) => write({ requestId: 'request' }, () => {}), key => invalidations.push(key), { episodes: id => 'episodes:' + id, projectOverview: id => 'overview:' + id }, isEpisodeEditingUnlocked);
   return { start, calls, invalidations };
 }
 test('写入确认后失效缓存；请求包含准确项目与分集', async () => {
-  const episode = { id: 'e', project_id: 'p', status: 'editing' };
+  const episode = { id: 'e', projectId: 'p', status: 'editing' };
   const api = loadApi({ ok: true, json: async () => episode });
-  assert.deepEqual(await api.start('p', 'e'), episode);
-  assert.equal(api.calls[0].url, '/api/projects/p/episodes/e/start-edit');
-  assert.equal(api.calls[0].options.method, 'POST');
+  assert.deepEqual(await api.start('p', 'e'), { ...episode, project_id: 'p', episode_number: undefined });
+  assert.equal(api.calls[0].url, '/api/v1/drama-projects/p/episodes');
+  assert.equal(api.calls[1].url, '/api/v1/drama-episodes/e/start-edit');
+  assert.deepEqual(api.calls[1].options, { method: 'POST', body: { requestId: 'request', baseRevision: 7 } });
   assert.deepEqual(api.invalidations, ['episodes:p', 'overview:p']);
 });
 test('后端未部署、返回未推进或其他分集时拒绝解锁', async () => {
   for (const response of [
     { ok: false },
-    { ok: true, json: async () => ({ id: 'e', project_id: 'p', status: 'storyboarded' }) },
-    { ok: true, json: async () => ({ id: 'other', project_id: 'p', status: 'editing' }) },
+    { ok: true, json: async () => ({ id: 'e', projectId: 'p', status: 'storyboarded' }) },
+    { ok: true, json: async () => ({ id: 'other', projectId: 'p', status: 'editing' }) },
   ]) {
     const api = loadApi(response);
     await assert.rejects(api.start('p', 'e'));
@@ -81,20 +86,20 @@ test('进入剪辑等待保存，同集重复点击只提交一次，只回写�
   const running = h.enter('e');
   await h.enter('e');
   assert.deepEqual(h.events, ['save']);
-  h.finish({ id: 'e', project_id: 'p', status: 'editing' });
+  h.finish({ id: 'e', projectId: 'p', status: 'editing' });
   await running;
   assert.deepEqual(h.events[1].map(e => e.status), ['editing', 'storyboarded']);
   assert.equal(h.events[2], 'draft');
   assert.equal(h.events.at(-1), 'navigate');
   assert.equal(h.pending.current.size, 0);
-  assert.deepEqual(h.confirmed.episodes, [{ id: 'e', project_id: 'p', status: 'editing' }]);
+  assert.deepEqual(h.confirmed.episodes, [{ id: 'e', projectId: 'p', status: 'editing' }]);
   assert.equal(h.confirmed.projectId, 'p');
 });
 test('保存期间切换项目，旧响应不回写、不创建草稿、不导航', async () => {
   const h = enterHarness();
   const running = h.enter('e');
   h.owner.current = { id: 'another' };
-  h.finish({ id: 'e', project_id: 'p', status: 'editing' });
+  h.finish({ id: 'e', projectId: 'p', status: 'editing' });
   await running;
   assert.deepEqual(h.events, ['save']);
   assert.equal(h.pending.current.size, 0);

@@ -364,3 +364,23 @@ async function executionAction(canvasId, id, action, {signal, nodeId, requestId}
 export const apiGetCanvasRun = (canvasId, id, options) => executionAction(canvasId, id, '', options);
 export const apiCancelCanvasRun = (canvasId, id, options) => executionAction(canvasId, id, '/cancel', options);
 export const apiRecoverCanvasRun = (canvasId, id, options) => executionAction(canvasId, id, '/recover', options);
+
+export async function canvasExportOriginal(canvasId, assetId, signal) {
+  if (!UUID.test(assetId)) throw new Error('导出素材编号无效');
+  try { await v1('assets/' + assetId, { signal }); }
+  catch (error) { if (error.status === 404) return null; throw error; }
+  for (const scope of [{ canvasId }, {}]) {
+    const response = await v1('assets/resolve', { method: 'POST', signal, body: { ...scope, assetIds: [assetId] } });
+    const item = response.assets.find(asset => asset.assetId === assetId && asset.available);
+    if (item?.originalUrl) return item.originalUrl;
+  }
+  throw new Error('素材原件暂不可用，请稍后重新导出');
+}
+
+export async function appendImportedCanvasResult(canvasId, nodeId, value, expectedOutputVersion, signal) {
+  const result = await v1(docPath(canvasId) + '/nodes/' + encodeURIComponent(nodeId) + '/results', {
+    method: 'POST', signal, body: { requestId: writeId(), expectedOutputVersion, ...value },
+  });
+  if (result.nodeId !== nodeId || result.outputVersion !== expectedOutputVersion + 1) throw new Error('导入结果版本未确认');
+  return result.outputVersion;
+}

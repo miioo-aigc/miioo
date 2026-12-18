@@ -11,16 +11,20 @@ function mediaKey(type, url) {
   return `${type}:${path}`;
 }
 
+function finalizedAssetId(media) {
+  return media.assetId ?? media.asset_id ?? media.metadata?.asset_id ?? media.metadata?.assetId;
+}
+
 export async function resolveFinalizedStoryboardAssets(projectId, finalized) {
-  const ids=finalized.map(({media})=>media.assetId || media.asset_id).filter(Boolean);
+  const ids=finalized.map(({media})=>finalizedAssetId(media)).filter(Boolean);
   const resolved=await readCompositionAssets(projectId,ids);
   const byId=new Map(resolved.map(item=>[item.id,item]));
-  const assets=finalized.flatMap(({media,shot})=>{const item=byId.get(media.assetId || media.asset_id);return item?[{...item,name:media.name || `分镜${shot.shot_number}定稿素材`,metadata_json:{storyboard_id:shot.id,shot_number:shot.shot_number},duration:item.duration ?? media.duration}]:[];});
+  const assets=finalized.flatMap(({media,shot})=>{const item=byId.get(finalizedAssetId(media));return item?[{...item,name:media.name || `分镜${shot.shot_number}定稿素材`,metadata_json:{storyboard_id:shot.id,shot_number:shot.shot_number},duration:item.duration ?? media.duration}]:[];});
   return {assets,unavailable:finalized.length-assets.length};
 }
 
 export function finalizedMediaToAsset({ media, shot }) {
-  const assetId = media.assetId ?? media.asset_id ?? media.metadata?.asset_id ?? media.metadata?.assetId;
+  const assetId = finalizedAssetId(media);
   const source = compositionMediaSource(media);
   if (!assetId || !source) return null;
   return {
@@ -64,7 +68,7 @@ export function selectFinalizedStoryboardAssets(assets, finalized, episodeId) {
   const mediaUrls = new Set();
   finalized.forEach(({ media, shot }) => {
     if (episodeId && String(shot.episode_id ?? shot.episodeId) !== String(episodeId)) return;
-    const assetId = media.assetId ?? media.asset_id ?? media.metadata?.asset_id ?? media.metadata?.assetId;
+    const assetId = finalizedAssetId(media);
     if (assetId) assetIds.add(String(assetId));
     if (media.url) mediaUrls.add(mediaKey(media.mediaType ?? media.media_type, media.url));
   });

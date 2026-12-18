@@ -6,7 +6,7 @@ import { addCanvasReference } from '../src/components/canvas/CanvasReferences.js
 import * as groups from '../src/components/canvas/CanvasGroups.js';
 const node = (id, x, y, selected = true) => ({ id, type: 'image', position: { x, y }, measured: { width: 240, height: 264 }, selected, data: { creationPanelOpen: true } });
 
-test('单组选中只关闭框选覆盖层，组合选中与悬停统一使用增强描边', () => {
+test('单组选中只关闭框选覆盖层，组合选中与悬停使用不同描边', () => {
   const component = readFileSync(new URL('../src/components/canvas/CanvasGroupNode.jsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
   assert.match(component, /state\.nodesSelectionActive/);
@@ -21,7 +21,7 @@ test('单组选中只关闭框选覆盖层，组合选中与悬停统一使用�
     assert.ok(css.indexOf(selected) > css.indexOf(hover));
   }
   assert.match(css, /:hover > \.canvas-group-morph__frame \{ border-color: var\(--color-stroke-accent\); \}/);
-  assert.match(css, /\[data-selected="true"\] > \.canvas-group-morph__frame \{ border-color: var\(--color-stroke-accent\); \}/);
+  assert.match(css, /\[data-selected="true"\] > \.canvas-group-morph__frame \{ border-color: var\(--color-white-60\); outline: none; \}/);
 });
 
 test('堆叠封面按层级旋转并过渡阴影，不覆盖外层展开动画', () => {
@@ -63,7 +63,7 @@ test('三层封面旋转后的中心均对齐312px外框中心，动画沿用封
     assert.ok(Math.abs(centerX - 156) < 0.001);
     assert.ok(Math.abs(centerY - 156) < 0.001);
   }
-  assert.match(component, /const compact = \{ transform: element.style.transform/);
+  assert.match(component, /element\.style\.transform/);
 });
 
 test('组内成员不再依赖双击解锁，点击身份不提升为父组', () => {
@@ -102,10 +102,16 @@ test('分组保留世界坐标，四边20px且组名位于框外，父节点在�
   }
 });
 
-test('不足两个节点不分组', () => {
-  assert.equal(typeof groups.groupCanvasNodes, 'function');
-  const single = [node('a', 0, 0)];
-  assert.equal(groups.groupCanvasNodes(single, 'g'), single);
+test('未选择时不分组，单个节点分组后保留世界坐标和边距', () => {
+  const none = [node('a', 100, 200, false)];
+  assert.equal(groups.groupCanvasNodes(none, 'g'), none);
+  const single = [node('a', 100, 200)];
+  const result = groups.groupCanvasNodes(single, 'g');
+  assert.equal(result.length, 2);
+  assert.equal(result[0].id, 'g');
+  assert.equal(result[1].parentId, 'g');
+  assert.deepEqual(result[1].position, { x: 20, y: 20 });
+  assert.deepEqual(groups.getCanvasAbsolutePosition(result, result[1]), single[0].position);
 });
 
 test('跨组抽出成员，旧组剩一个自动解组，世界坐标保持', () => {
@@ -119,25 +125,36 @@ test('跨组抽出成员，旧组剩一个自动解组，世界坐标保持', ()
   assert.equal(result.find((item) => item.id === 'a').parentId, 'new');
 });
 
-test('全选成员重新打组替换旧组，选中组框则保留子组', () => {
-  const original = groups.groupCanvasNodes([node('a', 100, 200), node('b', 400, 300)], 'old');
-  const replaced = groups.groupCanvasNodes(groups.setCanvasSelection(original, ['a', 'b']), 'new');
-  assert.ok(!replaced.some((item) => item.id === 'old'));
-  assert.equal(replaced.find((item) => item.id === 'new').parentId, undefined);
-  const nested = groups.groupCanvasNodes([...original, node('c', 900, 500)], 'new');
-  assert.equal(nested.find((item) => item.id === 'old').parentId, 'new');
-  const released = groups.ungroupCanvasNodes(nested);
-  assert.equal(released.find((item) => item.id === 'old').parentId, undefined);
-  assert.equal(released.find((item) => item.id === 'a').parentId, 'old');
-  assert.ok(!released.some((item) => item.id === 'new'));
-  assert.equal(groups.ungroupCanvasNodes(groups.setCanvasSelection(original, ['a'])).length, original.length);
+test('全选组内成员再分组保留父组，选中组框再分组保留子组', () => {
+  const original = [node('a', 100, 200), node('b', 400, 300)];
+  const first = groups.groupCanvasNodes(original, 'g1');
+  for (const [ids, outer, inner] of [[['a', 'b'], 'g1', 'g2'], [['g1'], 'g2', 'g1']]) {
+    const result = groups.groupCanvasNodes(groups.setCanvasSelection(first, ids), 'g2');
+    assert.equal(result.length, 4);
+    assert.equal(result.find(item => item.id === inner).parentId, outer);
+    for (const source of original) {
+      const child = result.find(item => item.id === source.id);
+      assert.equal(child.parentId, inner);
+      assert.deepEqual(groups.getCanvasAbsolutePosition(result, child), source.position);
+    }
+    const released = groups.ungroupCanvasNodes(groups.setCanvasSelection(result, ['g2']));
+    assert.ok(!released.some(item => item.id === 'g2'));
+    assert.equal(released.find(item => item.id === 'g1').parentId, undefined);
+    for (const source of original) {
+      const child = released.find(item => item.id === source.id);
+      assert.equal(child.parentId, 'g1');
+      assert.deepEqual(groups.getCanvasAbsolutePosition(released, child), source.position);
+    }
+    assert.equal(groups.ungroupCanvasNodes(groups.setCanvasSelection(first, ['a'])).length, first.length);
+  }
 });
 
 test('Shift 多选及解组快捷键接线', () => {
   const page = readFileSync(new URL('../src/pages/CanvasPage.jsx', import.meta.url), 'utf8');
   const hook = readFileSync(new URL('../src/components/canvas/UseCanvasGrouping.js', import.meta.url), 'utf8');
-  assert.match(page, /multiSelectionKeyCode=\{\['Meta', 'Control', 'Shift'\]\}/);
+  assert.match(page, /multiSelectionKeyCode=\{null\} selectionKeyCode=\{null\}/);
   assert.match(page, /event.metaKey \|\| event.ctrlKey \|\| event.shiftKey/);
+  assert.match(page, /<CanvasSelectionInteraction\b/);
   assert.match(hook, /ungroupCanvasNodes\(current\)/);
 });
 
@@ -190,5 +207,12 @@ test('多选收起所有创作面板；单选可以打开面板', () => {
 test('组内添加参考图使用世界坐标而不是成员相对坐标', () => {
   const nodes = groups.groupCanvasNodes([node('a', 1000, 200), node('b', 1400, 200)], 'g');
   const result = addCanvasReference(nodes, 'a', { url: 'https://example.com/image.png', asset_type: 'image', name: '参考' });
-  assert.deepEqual(result.at(-1).position, { x: 680, y: 200 });
+  const reference = result.find(item => !nodes.some(existing => existing.id === item.id));
+  assert.ok(reference);
+  const ungrouped = addCanvasReference([node('a', 1000, 200)], 'a', { url: 'https://example.com/image.png', asset_type: 'image', name: '参考' });
+  const expected = ungrouped.find(item => item.id !== 'a');
+  assert.ok(expected);
+  const position = groups.getCanvasAbsolutePosition(result, reference);
+  assert.deepEqual(position, groups.getCanvasAbsolutePosition(ungrouped, expected));
+  assert.ok(position.x < 1000 && position.y === 200);
 });

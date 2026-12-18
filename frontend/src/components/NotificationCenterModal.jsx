@@ -4,6 +4,22 @@ import { apiMarkAnnouncementRead, apiMarkNotificationRead } from '../api/user';
 import useNotificationFeed from '../hooks/useNotificationFeed';
 import { notificationKey, mergeConfirmedReads } from '../utils/NotificationReadState';
 
+const notificationTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function formatNotificationTime(value) {
+  if (value == null || value === '') return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const { year, month, day, hour, minute } = Object.fromEntries(
+    notificationTimeFormatter.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  return `${year}-${month}-${day} ${hour}:${minute}`;
+}
+
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
@@ -93,7 +109,7 @@ function NotificationCard({ item, onOpenDetail }) {
             className="shrink-0 text-[12px] leading-[16px]"
             style={{ fontFamily: FONT, color: '#FFFFFF66' }}
           >
-            {item.created_at}
+            {formatNotificationTime(item.created_at)}
           </time>
         </div>
         <div
@@ -169,7 +185,7 @@ function NotificationDetailModal({ item, onClose }) {
         <div className="flex items-center gap-[16px] justify-between bg-surface-modal py-[16px] px-[24px] rounded-b-large">
           <div className="flex flex-1 items-center">
             <div className="flex-1 font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF66] text-xs leading-[16px]">
-              {item.created_at}
+              {formatNotificationTime(item.created_at)}
             </div>
             <button
               type="button"

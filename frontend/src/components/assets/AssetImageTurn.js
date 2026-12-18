@@ -39,15 +39,18 @@ export function assetImageTurn(api, item, current, now = () => new Date(), owner
           const [, month, date] = day.split('-');
           title = '二次编辑 · ' + Number(month) + '月' + Number(date) + '日';
           let saved;
-          try { saved = JSON.parse(globalThis.localStorage?.getItem(key) || 'null'); } catch {}
+          try { saved = JSON.parse(globalThis.localStorage?.getItem(key) || 'null'); } catch { saved = null; }
           const known = saved?.day === day && items.find(s => s.id === saved.id);
           sessionId = (known || items.find(s => s.title === title && s.createdAt && conversationDay(new Date(s.createdAt)) === day))?.id;
         } catch (error) { reject(error.message); }
         const receipt = await api.submit({ requestId, sessionId, mediaType, input });
         if (!sessionId && current()) {
-          try { globalThis.localStorage?.setItem(key, JSON.stringify({ day, id: receipt.session.id })); } catch {}
+          try { globalThis.localStorage?.setItem(key, JSON.stringify({ day, id: receipt.session.id })); } catch { /* 存储不可用时，下次按正式会话列表查找。 */ }
           // 命名失败不能触发重复生成。
-          try { receipt.session = await api.rename({ sessionId: receipt.session.id, title }); } catch {}
+          try {
+            const renamed = await api.rename({ sessionId: receipt.session.id, title });
+            if (renamed?.id === receipt.session.id) return { ...receipt, session: { ...receipt.session, ...renamed } };
+          } catch { /* 已受理，保留原回执，避免再次生成。 */ }
         }
         return receipt;
       };
@@ -67,7 +70,7 @@ export async function imagePreview(api, receipt, current) {
     try {
       turn = await api.getTurn({ sessionId: receipt.session.id, turnId: receipt.turn.id });
     } catch (error) {
-      if (error.status === 404) throw new Error('该编辑结果已删除或无法访问');
+      if (error.status === 404) throw new Error('该编辑结果已删除或无法访问', { cause: error });
       if (error.status && error.status < 500 && error.status !== 429) throw error;
       // 临时网络中断只重查原轮次，不重复提交生成。
     }

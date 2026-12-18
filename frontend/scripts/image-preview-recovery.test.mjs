@@ -56,25 +56,38 @@ test('严格模式清理后的启动不发解析请求', async () => {
   let calls = 0; const h = setup(() => { calls++; }); h.session.dispose(); h.session.start(); await tick(); assert.equal(calls, 0);
 });
 const source = readFileSync(new URL('../src/api/liveMaterials.js', import.meta.url), 'utf8');
-const body = source.slice(source.indexOf('export async function apiGetLiveMaterialPreviewByRef'), source.indexOf('/** 删除真人素材 */')).replace('export ', '');
-function resolver(groups, assets, preview = async () => ({ previewUrl: '/ok' })) {
-  return new Function('apiListLiveMaterialGroups', 'apiListLiveMaterialAssets', 'apiGetLiveMaterialPreview', body + String.fromCharCode(10) + 'return apiGetLiveMaterialPreviewByRef;')(groups, assets, preview);
+const body = source.slice(source.indexOf('export async function apiGetLiveMaterialPreviewByRef'), source.indexOf('\n}', source.indexOf('export async function apiGetLiveMaterialPreviewByRef')) + 2).replace('export ', '');
+function resolver(resolveMedia) {
+  return new Function('apiResolveMediaAssets', body + '\nreturn apiGetLiveMaterialPreviewByRef;')(resolveMedia);
 }
-test('素材组临时失败不变成空结果缓存，恢复可重新解析', async () => {
-  let fail = true, calls = 0;
-  const read = resolver(async () => [{ id: 'g' }], async () => { calls++; if (fail) throw Error('断网'); return [{ id: 'a', asset_ref_url: 'asset://a' }]; });
-  await assert.rejects(read('asset://a'), /断网/); fail = false; assert.equal(await read('asset://a'), '/ok'); assert.equal(calls, 2);
+test('本地素材预览断网后按同一编号重签，透传取消信号', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const read = resolver(async (input, { signal }) => {
+    assert.deepEqual(input, { assetIds: [], materialIds: ['a'] });
+    assert.equal(signal, controller.signal);
+    if (++calls === 1) throw Error('断网');
+    return { materials: [{ materialId: 'a', available: true, originalUrl: '/ok' }] };
+  });
+  await assert.rejects(read('a', controller), /断网/);
+  assert.equal(await read('a', controller), '/ok');
+  assert.equal(calls, 2);
 });
-test('真正未找到不缓存；成功短时地址也会重新获取', async () => {
-  let found = false, count = 0;
-  const read = resolver(async () => [{ id: 'g' }], async () => found ? [{ id: 'a', asset_ref_url: 'asset://a' }] : [], async () => ({ previewUrl: '/signed/' + ++count }));
-  assert.equal(await read('asset://a'), null); found = true;
-  assert.equal(await read('asset://a'), '/signed/1'); assert.equal(await read('asset://a'), '/signed/2');
+test('不可用或其他素材地址不能串图，恢复后每次获取新签名', async () => {
+  let count = 0;
+  const read = resolver(async () => ({ materials: [
+    { materialId: 'other', available: true, originalUrl: '/wrong' },
+    { materialId: 'a', available: count > 0, originalUrl: '/signed/' + count++ },
+  ] }));
+  assert.equal(await read('a'), null);
+  assert.equal(await read('a'), '/signed/1');
+  assert.equal(await read('a'), '/signed/2');
 });
-test('其他组失败不阻断已找到素材；异常列表拒绝', async () => {
-  const read = resolver(async () => [{ id: 1 }, { id: 2 }], async id => { if (id === 1) throw Error('故障'); return [{ id: 'a', asset_ref_url: 'asset://a' }]; });
-  assert.equal(await read('asset://a'), '/ok');
-  await assert.rejects(resolver(async () => ({}), async () => [])('asset://a'), /响应异常/);
+test('旧供应商地址缺本地编号时明确拒绝，普通网址直出且不发请求', async () => {
+  const read = resolver(() => assert.fail('不应查询素材'));
+  await assert.rejects(read('asset://a'), /缺少本地素材身份/);
+  assert.equal(await read('https://example.org/image'), 'https://example.org/image');
+  assert.equal(await read(''), null);
 });
 
 test('缩略图失败自动回退原图，旧缩略图回执不覆盖原图', async () => {

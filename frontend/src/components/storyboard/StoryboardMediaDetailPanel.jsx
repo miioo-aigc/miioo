@@ -7,7 +7,16 @@ import Toggle from '../Toggle';
 /** 分镜详情编排：共用详情样式，保留首尾帧和多媒体引用分组。 */
 export default function StoryboardMediaDetailPanel({ video, media, prompt, promptContent, completedAt, onDownload, onDelete, onSaveToAsset, onFinalizeChange }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { generation, references } = media;
+  const legacy = media.metadata?.gen_params || {};
+  const generation = media.generation ?? {
+    modelName: legacy.model || media.model, ratio: legacy.ratio ?? legacy.aspect_ratio ?? media.ratio,
+    resolution: legacy.resolution ?? legacy.size ?? media.resolution, durationSeconds: legacy.duration ?? media.duration,
+    mode: legacy.reference_mode, generateAudio: legacy.generate_audio,
+  };
+  const rawReferences = media.generation ? media.references : media.metadata?.asset_bindings;
+  const references = (Array.isArray(rawReferences) ? rawReferences : []).filter(Boolean).map(item => ({
+    ...item, mediaType: item.mediaType || item.media_type || 'image',
+  }));
   const groups = [
     ['首帧', references.filter(item => item.role === 'first_frame')],
     ['尾帧', references.filter(item => item.role === 'last_frame')],

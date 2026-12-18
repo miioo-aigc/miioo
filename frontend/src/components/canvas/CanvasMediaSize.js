@@ -46,6 +46,8 @@ export function getCanvasAssetNodeSize(asset) {
 // Import layout and rendered nodes share the same metadata probe; failed media keeps its default card.
 export function prepareCanvasMediaAsset(asset) {
   if (asset?.asset_type === 'image') {
+    // 本地裁剪或翻转已从输出画布取得像素尺寸。
+    if (asset.localOutputSize === true && getCanvasMediaSize(asset)) return Promise.resolve(asset);
     const url = getCanvasMediaSize(asset)
       ? getCanvasOriginalImage(asset) || getCanvasImagePreview(asset)
       : getCanvasImagePreview(asset) || getCanvasOriginalImage(asset);

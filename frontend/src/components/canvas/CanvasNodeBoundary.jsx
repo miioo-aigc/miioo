@@ -1,5 +1,6 @@
 import { Component } from 'react';
-import RenderDiagnostic, { renderDiagnostic } from '../feedback/RenderDiagnostic';
+import RenderDiagnostic from '../feedback/RenderDiagnostic';
+import { renderDiagnostic } from '../feedback/RenderDiagnosticFormat';
 
 export default class CanvasNodeBoundary extends Component {
   state = { failed: false, detail: '' };

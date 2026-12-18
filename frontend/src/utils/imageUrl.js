@@ -1,5 +1,5 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
-const API_TARGET = import.meta.env.VITE_API_TARGET || '';
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || '';
+const API_TARGET = import.meta.env?.VITE_API_TARGET || '';
 
 function getConfiguredOrigin() {
   // 开发环境 VITE_API_BASE_URL 通常为空，API 走 Vite proxy；

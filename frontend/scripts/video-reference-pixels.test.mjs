@@ -160,8 +160,8 @@ test('资产编号优先读取真实原图，不信任小尺寸预览；详情�
   await assert.rejects(failed.validateVideoRequestImages({ first_frame_asset_id: 'gone' }), /停止生成/);
 });
 
-test('创作、镜头和分镜的底层接口：校验失败均不会发送生成请求', async () => {
-  for (const [file, names] of [['creation.js', ['apiGenerateCreationVideo', 'apiGenerateShotVideo']], ['storyboard.js', ['apiGenerateStoryboardVideo']]]) {
+test('创作与镜头的直接提交接口：校验失败均不会发送生成请求', async () => {
+  for (const [file, names] of [['creation.js', ['apiGenerateCreationVideo', 'apiGenerateShotVideo']]]) {
     const source = readFileSync(new URL('../src/api/' + file, import.meta.url), 'utf8')
       .replace(/^import .*;$/mg, '').replace(/export /g, '').replaceAll('import.meta.env.VITE_API_BASE_URL', "''");
     let calls = 0;
@@ -173,8 +173,8 @@ test('创作、镜头和分镜的底层接口：校验失败均不会发送生�
   }
 });
 
-test('合格原图在全部视频提交接口正常提交并保留绑定', async () => {
-  for (const [file, names] of [['creation.js', ['apiGenerateCreationVideo', 'apiGenerateShotVideo']], ['storyboard.js', ['apiGenerateStoryboardVideo']]]) {
+test('合格原图在视频直接提交接口正常提交并保留绑定', async () => {
+  for (const [file, names] of [['creation.js', ['apiGenerateCreationVideo', 'apiGenerateShotVideo']]]) {
     const source = readFileSync(new URL('../src/api/' + file, import.meta.url), 'utf8')
       .replace(/^import .*;$/mg, '').replace(/export /g, '').replaceAll('import.meta.env.VITE_API_BASE_URL', JSON.stringify(''));
     const submissions = [];
@@ -189,8 +189,7 @@ test('合格原图在全部视频提交接口正常提交并保留绑定', async
     for (const name of names) {
       const data = { first_frame_asset_id: 'asset-original', first_frame_url: '/preview.png' };
       const result = name === 'apiGenerateCreationVideo' ? await api[name](data)
-        : name === 'apiGenerateShotVideo' ? await api[name]('shot', data)
-          : await api[name]('project', 'storyboard', data);
+        : await api[name]('shot', data);
       assert.equal(result.task_id, 'accepted');
       assert.deepEqual(submissions.at(-1).body, data);
       assert.equal(submissions.at(-1).method, 'POST');

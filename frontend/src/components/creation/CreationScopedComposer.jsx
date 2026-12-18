@@ -29,10 +29,13 @@ async function restorePreviews(draft, resolve) {
 }
 
 /** Key by owner/session at the caller. Keep the current editor visible while the next type loads. */
-export default function CreationScopedComposer({ ownerId, sessionKey, genType, onRegisterSaveDraft, previewModels = null, preserveGuestDraft = false, hideLoadingStatus = false, appearClassName = '', onBeforeGenerate, onGenerate, resolveDraftReferences = creationConversationTransport.resolveDraftReferences, ...props }) {
+export default function CreationScopedComposer({ ownerId, sessionKey, genType, onRegisterSaveDraft, previewModels = null, matchPreviewModel, preserveGuestDraft = false, hideLoadingStatus = false, appearClassName = '', onBeforeGenerate, onGenerate, resolveDraftReferences = creationConversationTransport.resolveDraftReferences, ...props }) {
   const previousScope = useRef({ ownerId, sessionKey });
   const reeditModel = props.prefillData?.model;
-  const [loaded, setLoaded] = useState(null);
+  const [ready, setLoaded] = useState(null);
+  const pending = useMemo(() => ({ genType, ownerId, reeditModel, previewModels, data: [], modelOptions: [], capabilitiesMap: {} }),
+    [genType, ownerId, reeditModel, previewModels]);
+  const loaded = ready || pending;
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [model, setModel] = useState('');
@@ -67,7 +70,8 @@ export default function CreationScopedComposer({ ownerId, sessionKey, genType, o
       const { modelOptions, capabilitiesMap } = adaptModels(data, genType);
       const defaultId = data.find((item) => item.is_default && item.is_enabled)?.model_id;
       const defaultOption = modelOptions.find((item) => item.value === defaultId || item.sourceModelIds?.includes(defaultId));
-      const savedOption = modelOptions.find((item) => item.value === draft?.model || item.sourceModelIds?.includes(draft?.model));
+      const savedOption = modelOptions.find((item) => item.value === draft?.model || item.sourceModelIds?.includes(draft?.model))
+        ?? (!previewModels && matchPreviewModel?.(draft?.model, modelOptions));
       const reeditId = data.find(item => item.modelRef === reeditModel)?.model_id;
       const reeditOption = modelOptions.find(item => item.value === reeditId || item.sourceModelIds?.includes(reeditId));
       const selectedModel = reeditOption?.value || savedOption?.value || defaultOption?.value || modelOptions[0]?.value || '';
@@ -80,10 +84,10 @@ export default function CreationScopedComposer({ ownerId, sessionKey, genType, o
       setLoaded({ genType, reeditModel, data, draft: initialDraft, previewModels, ownerId, modelOptions, capabilitiesMap, storage });
     }).catch(error => { if (!cancelled) setError(error.message || '模型或草稿读取失败，请重试'); });
     return () => { cancelled = true; if (!adopted) storage.dispose(); };
-  }, [ownerId, sessionKey, genType, reeditModel, attempt, previewModels, preserveGuestDraft, resolveDraftReferences, props.submissionMode]);
-  useEffect(() => () => loaded?.storage.dispose(), [loaded]);
+  }, [ownerId, sessionKey, genType, reeditModel, attempt, previewModels, matchPreviewModel, preserveGuestDraft, resolveDraftReferences, props.submissionMode]);
+  useEffect(() => () => ready?.storage.dispose(), [ready]);
   const params = useMemo(() => loaded ? getModelParams(loaded.genType, model, loaded.capabilitiesMap) : null, [loaded, model]);
-  if (!loaded) {
+  if (!ready && !props.submissionMode) {
     if (!error && hideLoadingStatus) return null;
     return <RemoteReadStatus loading={!error} error={error} onRetry={() => setAttempt((value) => value + 1)} />;
   }
@@ -96,7 +100,8 @@ export default function CreationScopedComposer({ ownerId, sessionKey, genType, o
     onBeforeGenerate={onBeforeGenerate}
     onGenerate={payload => onGenerate(creationComposerInput(payload, loaded.data))}
     prefillVersion={switching ? 0 : props.prefillVersion} prefillData={switching ? null : props.prefillData}
-    disabled={props.disabled || switching} submissionBlockedReason={switching ? '正在切换生成类型' : props.submissionBlockedReason}
+    draftPending={!ready} disabled={props.disabled || switching}
+    submissionBlockedReason={!ready ? '创作配置加载完成后即可发送' : switching ? '正在切换生成类型' : props.submissionBlockedReason}
     genType={loaded.genType} model={model} onModelChange={setModel}
     modelOptions={loaded.modelOptions} capabilitiesMap={loaded.capabilitiesMap} creationParams={params}
     initialDraft={loaded.draft} draftStorage={loaded.storage} onRegisterSaveDraft={onRegisterSaveDraft} />

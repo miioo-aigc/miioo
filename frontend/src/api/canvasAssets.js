@@ -3,16 +3,26 @@ import { getAuthSessionGeneration } from './request.js';
 import { getImageReferenceId, getImageReferenceUrl, isManagedImageUrl } from './ImageReferences.js';
 
 const pendingUploads = new Map();
+let fileUploads = new WeakMap();
 let uploadSession;
 /** 同一会话、项目、临时素材复用上传；失败可重试，临时预览随画布历史保留。 */
 export function ensureCanvasImageAsset(asset, { projectId } = {}) {
   const session = getAuthSessionGeneration();
-  if (session !== uploadSession) { pendingUploads.clear(); uploadSession = session; }
+  if (session !== uploadSession) { pendingUploads.clear(); fileUploads = new WeakMap(); uploadSession = session; }
   if (getImageReferenceId(asset)) return Promise.resolve(asset);
   const url = getImageReferenceUrl(asset);
   if (!asset?.file && isManagedImageUrl(url)) return Promise.resolve(asset);
   const key = `${session}:${projectId || ''}:${url}`;
-  if (pendingUploads.has(key)) return pendingUploads.get(key);
+  // 尚未生成预览地址时，同名文件也可能来自不同节点，按文件对象隔离。
+  let uploads = pendingUploads;
+  if (!url && asset?.file instanceof File) {
+    uploads = fileUploads.get(asset.file);
+    if (!uploads) {
+      uploads = new Map();
+      fileUploads.set(asset.file, uploads);
+    }
+  }
+  if (uploads.has(key)) return uploads.get(key);
   const pending = (async () => {
     let file = asset?.file;
     if (!file && (url.startsWith('blob:') || url.startsWith('data:image/'))) {
@@ -25,8 +35,8 @@ export function ensureCanvasImageAsset(asset, { projectId } = {}) {
     if (session !== getAuthSessionGeneration()) throw new DOMException('登录状态已变化','AbortError');
     return uploadCanvasAsset(file, 'image', { projectId });
   })();
-  pendingUploads.set(key, pending);
-  pending.catch(() => { if (pendingUploads.get(key) === pending) pendingUploads.delete(key); });
+  uploads.set(key, pending);
+  pending.catch(() => { if (uploads.get(key) === pending) uploads.delete(key); });
   return pending;
 }
 

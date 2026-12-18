@@ -16,11 +16,12 @@ test('失败提示动作读取最新草稿，导出失败明确原因，切换�
     .replace(/^import .*;$/gm, '').replace('export function', 'function');
   const refs = []; let cursor = 0; const effects = []; const layouts = []; const messages = []; const exported = [];
   const use = runInNewContext(source + ';useCanvasFileActions', {
+    AbortController, getAuthSessionGeneration: () => 1,
     isLiveMaterialOnlySaveFailure,
     useRef: (initial) => refs[cursor++] ||= { current: initial }, useState: () => [null, () => {}],
     useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn), useLayoutEffect: (fn) => layouts.push(fn),
     showGlobalToast: (...args) => messages.push(args), getCanvasFailureReason,
-    serializeCanvasFile: async (nodes) => { exported.push(nodes); throw new Error('本地素材读取失败'); },
+    exportPortableCanvas: async (nodes) => { exported.push(nodes); throw new Error('本地素材读取失败'); },
   });
   const render = (nodes) => { cursor = 0; const result = use({ nodes, name: '测试', canvasId: 'a' }); layouts.splice(0).forEach(fn => fn()); return result; };
   const first = render(['旧内容']); const cleanup = effects[0]();

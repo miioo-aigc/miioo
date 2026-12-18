@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test:regression": "node --experimental-vm-modules --test --test-concurrency=6 scripts/*.test.mjs src/utils/*.test.mjs tests/home/*.test.js",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",

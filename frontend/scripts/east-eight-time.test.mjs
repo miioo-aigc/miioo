@@ -32,10 +32,11 @@ test('空值和无法解析的时间安全兜底', () => {
 
 test('主体图片详情使用东八区格式化函数', async () => {
   const source = await readFile(new URL('../src/components/assets/SubjectAssetDetailModal.jsx', import.meta.url), 'utf8');
-  assert.match(source, /formatEastEightDateTime\(currentImg.created_at\)/);
+  assert.match(source, /const timestamp = snapshot\?\.completedAt \|\| currentImg\?\.created_at/);
+  assert.match(source, /formatEastEightDateTime\(timestamp\)/);
 });
 
 test('主体首次生成查看详情也使用东八区格式化函数', async () => {
   const source = await readFile(new URL('../src/components/MediaDetailModal.jsx', import.meta.url), 'utf8');
-  assert.match(source, /formatEastEightDateTime\(generatedAt \|\| currentImg.created_at\)/);
+  assert.match(source, /formatEastEightDateTime\(snapshot\?\.completedAt \|\| currentImg\?\.created_at \|\| generatedAt\)/);
 });

@@ -47,6 +47,6 @@ test('可编辑画布的卡片标题与组标题一致放行单击，分享页�
   const header = readComponent('CanvasNodeHeader.jsx');
   assert.match(header, /selectOnClick = false/);
   assert.match(header, /<CanvasEditableName name=\{title\} onRename=\{onRename\} onStart=\{onStart\} selectOnClick=\{selectOnClick\} \/>/);
-  assert.match(readComponent('CanvasNodeShell.jsx'), /<CanvasNodeHeader[^>]*selectOnClick[^>]*upstreamUpdated=\{Boolean\(data\?\.upstreamUpdated\)\} \/>/);
+  assert.match(readComponent('CanvasNodeShell.jsx'), /<CanvasNodeHeader[^>]*selectOnClick[^>]*upstreamUpdated=\{Boolean\(data\?\.upstreamUpdated\)\}[^>]*\/>/);
   assert.doesNotMatch(readComponent('SharedCanvasNode.jsx'), /selectOnClick/);
 });

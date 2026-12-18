@@ -21,11 +21,10 @@ test('卡片激活态只用白色描边，聚焦输入框不叠加蓝色描边',
   assert.doesNotMatch(css, /\.canvas-node__frame\[data-state='editing'\] \{ border-color: var\(--color-stroke-active\)/);
 });
 
-test('新增或单击节点不描边外壳，多选描边仅作用于卡片本体', () => {
+test('选中与编辑态只描边卡片本体，不改变节点尺寸', () => {
   const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /\.react-flow__node\.selected\s*>\s*\.canvas-node\s*\{/);
-  const selector = '.react-flow__nodes:has(> .react-flow__node.selected ~ .react-flow__node.selected) > .react-flow__node.selected > .canvas-node > .canvas-node__frame';
-  assert.ok(css.includes(`${selector} { border-color: var(--color-stroke-active); }`));
+  assert.match(css, /\.canvas-node--selected > \.canvas-node__frame,\s*\.canvas-node__frame\[data-state='editing'\] \{[^}]*outline: var\(--canvas-node-outline-width, 2px\) solid/);
 });
 
 test('四类节点直接复用公共上传按钮', () => {
@@ -147,7 +146,8 @@ test('新增节点不自动适配缩放，输入框以固定宽度节点为中�
   const page = readFileSync(new URL('../src/pages/CanvasPage.jsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /<ReactFlow\s+fitView\b/);
-  assert.match(page, /defaultViewport=\{\{ x: 0, y: 0, zoom: 1 \}\}/);
+  assert.match(page, /viewport=\{viewport\}/);
+  assert.match(page, /\[viewport, setViewport\] = useState\(\{ x: 0, y: 0, zoom: 1 \}\)/);
   const shell = css.match(/\.canvas-node \{([^}]+)\}/)[1];
   const panel = css.match(/\.canvas-creation-panel \{([^}]+)\}/)[1];
   assert.match(shell, /width: 240px;/);
@@ -159,7 +159,7 @@ test('新增节点不自动适配缩放，输入框以固定宽度节点为中�
 test('移动工具拖节点，抓手工具只移动画布', () => {
   const page = readFileSync(new URL('../src/pages/CanvasPage.jsx', import.meta.url), 'utf8');
   assert.match(page, /nodesDraggable=\{activeTool !== 'hand'\}/);
-  assert.match(page, /panOnDrag=\{activeTool === 'hand'\}/);
+  assert.match(page, /panOnDrag=\{activeTool === 'hand' \? true : \[1\]\}/);
   assert.match(page, /onNodeDragStart=\{handleNodeDragStart\}/);
   assert.match(page, /onNodeDragStop=\{handleNodeDragStop\}/);
 });

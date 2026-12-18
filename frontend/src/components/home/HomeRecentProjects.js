@@ -15,25 +15,13 @@ export function selectHomeCards(projects, examples = HOME_OFFICIAL_EXAMPLES) {
     unique.set(String(project.id), { ...project, kind: project.project_type === 'canvas' ? 'canvas' : 'storyboard', cover: project.cover ?? project.cover_url });
   }
   const sorted = [...unique.values()].sort((a, b) => (projectEditedTime(b) || '').localeCompare(projectEditedTime(a) || '') || String(a.id).localeCompare(String(b.id)));
-  const compact = sorted.length > 2;
-  return { compact, cards: compact ? sorted.slice(0, 3) : [...sorted, ...examples].slice(0, 2) };
-}
-
-/** Server-confirmed successful generation counts as editing even if project.updated_at is stale. */
-export function mergeProjectActivity(projects, tasks) {
-  const latest = new Map();
-  for (const task of tasks) {
-    if (task.project_id == null || !['completed', 'partial'].includes(task.status)) continue;
-    if (task.status === 'partial' && !(Number(task.success_count) > 0)) continue;
-    const time = formatEastEightDateTime(task.updated_at);
-    if (time === '未知') continue;
-    const id = String(task.project_id);
-    if (!latest.has(id) || latest.get(id) < time) latest.set(id, time);
+  // Only edited personal copies should carry the stable source example key.
+  const used = new Set(sorted.map(p => p.sourceExampleId ?? p.source_example_id));
+  const cards = sorted.slice(0, 3);
+  const limit = cards.length ? 3 : 2;
+  for (const example of examples) {
+    if (cards.length === limit) break;
+    if (!used.has(example.id)) cards.push(example);
   }
-  return projects.map(project => {
-    const activity = latest.get(String(project.id));
-    const edited = projectEditedTime(project);
-    return activity && (!edited || activity > edited)
-      ? { ...project, last_edited_at: activity } : project;
-  });
+  return { compact: cards.length === 3, cards };
 }

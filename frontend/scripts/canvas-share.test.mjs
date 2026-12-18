@@ -7,7 +7,7 @@ import { getSharedCanvasPresentation } from '../src/components/canvas/SharedCanv
 const record = (id, props = {}) => ({ id, type: 'free-canvas-node', x: 0, y: 10, props: { nodeType: 'text', ...props } });
 const payload = (records, businessBindings = []) => ({ document: { schemaVersion: 1, engine: 'xyflow', records, businessBindings }, assets: [] });
 
-test('缺少宽高时读取真实素材比例，首次布局同步节点宽度，失败保留默认尺寸', async (t) => {
+test('图片按解码比例纠正请求尺寸，首次布局同步节点宽度，失败保留默认尺寸', async (t) => {
   const sources = [];
   class Media {
     set src(value) {
@@ -38,10 +38,10 @@ test('缺少宽高时读取真实素材比例，首次布局同步节点宽度�
     ...(id === 'known' ? { width: 1600, height: 900 } : {}),
   }));
   const graph = await prepareCanvasShareMedia(readCanvasShareDocument(data));
-  assert.deepEqual(sources, ['https://a/square-thumb', 'https://a/video', 'https://a/failed']);
+  assert.deepEqual(sources, ['https://a/square-thumb', 'https://a/video', 'https://a/failed', 'https://a/known']);
   assert.deepEqual(graph.nodes[0].data.mediaSize, { width: 182, height: 322 });
   assert.deepEqual(graph.nodes[1].data.mediaSize, { width: 322, height: 182 });
-  assert.deepEqual(graph.nodes[4].data.mediaSize, { width: 322, height: 182 });
+  assert.deepEqual(graph.nodes[4].data.mediaSize, { width: 182, height: 322 });
   for (const index of [2, 3, 5]) assert.deepEqual(graph.nodes[index].data.mediaSize, { width: 240, height: 240 });
   for (const node of graph.nodes) assert.equal(node.style.width, node.data.mediaSize.width);
   assert.equal(data.assets[0].width, undefined);

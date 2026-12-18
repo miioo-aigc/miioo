@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import RemoteReadStatus from '../feedback/RemoteReadStatus';
+import DotsLoading from '../DotsLoading';
 import { Button } from '../ui';
 import { captureConversationScroll, restoreConversationScroll } from './CreationConversationScroll';
 import { turnDateLabel } from './CreationConversationDate';
@@ -49,7 +50,9 @@ export default function CreationConversationTurns({ turns, loading, error, hasMo
       if (containerRef.current.scrollTop <= 80) requestOlder();
     }}>
     <div ref={contentRef} style={{ paddingBottom: bottomInset + 24 }} className="mx-auto flex min-h-full max-w-[960px] flex-col gap-[48px] pb-[24px]">
-      <RemoteReadStatus loading={loading} error={error} onRetry={onLoadMore} />
+      {loading ? <div role="status" aria-label="会话内容加载中" className={`flex items-center justify-center ${turns.length ? '' : 'flex-1'}`}>
+        <DotsLoading size={5} color="#2DC3E1" gap={4} />
+      </div> : <RemoteReadStatus error={error} onRetry={onLoadMore} />}
       {hasMore && <div className="flex justify-center"><Button variant="link" disabled={loading} onClick={onLoadMore}>加载更早内容</Button></div>}
       {!loading && !error && turns.length === 0 && <div className="flex flex-1 flex-col items-center justify-center gap-[12px] text-center">
         <h2 className="text-[20pt] text-text-primary">开始你的创作</h2>

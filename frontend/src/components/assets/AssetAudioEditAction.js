@@ -1,5 +1,5 @@
 import { createEditJournal } from '../creation/CreationEditJournal.js';
-import { normalizeConversationSession, normalizeConversationTurn } from '../../api/CreationConversationAdapter.js';
+import { isGenerating, normalizeConversationSession, normalizeConversationTurn } from '../../api/CreationConversationAdapter.js';
 
 /** Asset is the source; the server atomically fixes today's destination on acceptance.
  * Pending identities survive reopening. No derived asset is appended optimistically. */
@@ -43,9 +43,26 @@ export function createAssetAudioEditAction({ transport, isCurrent, captureScope,
       if (typeof result?.taskId === 'string' && result.taskId) journal.save('editAssetAudio', scope, options.mode, requestId, result.taskId);
       if (result?.requestId !== requestId || (previous?.taskId && previous.taskId !== result.taskId)) throw new Error('音频编辑回执请求编号不一致');
       const session = normalizeConversationSession(result.session);
-      const turn = normalizeConversationTurn(result.turn && { ...result.turn,
-        cards: result.turn.cards?.map(card => ({ ...card, status: card.status === 'loading' ? 'running' : card.status })),
+      const raw = result.turn;
+      if (raw?.edit_type !== 'audio_edit' || raw.edit_mode !== options.mode || !Array.isArray(raw.cards)) {
+        throw new Error('音频编辑回执类型不匹配');
+      }
+      // 旧编辑回执没有通用会话字段，先核对归属，再转换展示状态。
+      const legacy = raw.mediaType === undefined && raw.requestId === undefined;
+      const toDomain = status => ({ loading: 'processing', running: 'processing', done: 'completed', error: 'failed' })[status] ?? status;
+      const normalized = normalizeConversationTurn({
+        ...raw,
+        ...(legacy ? { mediaType: 'audio', requestId, input: {} } : {}),
+        state: toDomain(raw.state),
+        cards: raw.cards.map((card, index) => ({ ...(legacy ? { index } : {}), ...card, status: toDomain(card.status) })),
       }, session.id);
+      if (normalized.requestId !== requestId || normalized.mediaType !== 'audio' || (normalized.taskId && normalized.taskId !== result.taskId)) {
+        throw new Error('音频编辑回执归属不一致');
+      }
+      const turn = { ...normalized, edit_type: raw.edit_type, edit_mode: raw.edit_mode,
+        cards: normalized.cards.map(card => ({ ...card, status: isGenerating(card.status) ? 'loading'
+          : ['completed', 'ready'].includes(card.status) ? 'done' : card.status === 'failed' ? 'error' : card.status })),
+      };
       const card = turn.cards?.[0];
       if (turn.edit_type !== 'audio_edit' || turn.edit_mode !== options.mode || turn.cards?.length !== 1 || card?.type !== 'audio'
         || !['loading', 'done', 'error'].includes(card.status)

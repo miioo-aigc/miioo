@@ -199,9 +199,6 @@ export default function SubjectImageList({
   subject,
   generatedImages: originalImages = [],
   candidateImagesLoading = false,
-  selectedModel,
-  selectedRatio,
-  selectedResolution,
   mediaDetailOpen = false,
   mediaDetailActiveIdx = 0,
   onOpenDetail,
@@ -245,9 +242,6 @@ export default function SubjectImageList({
     is_primary: image.settled ?? false,
     prompt: index === detailIndex ? activePrompt : '',
     input_prompt: index === detailIndex ? activePrompt : '',
-    model: image.model ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedModel : null),
-    ratio: image.ratio ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedRatio : null),
-    resolution: image.resolution ?? (image.detailSource === 'ai-generated' || !image.detailSource ? selectedResolution : null),
     detailSource: image.detailSource || (image.source === 'local-upload' ? 'local-upload' : image.source === 'creation-asset' ? 'asset-library' : 'ai-generated'),
     created_at: image.created_at,
     refImages: image.refImages || [],
@@ -257,6 +251,7 @@ export default function SubjectImageList({
     <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px', paddingLeft: '12px', paddingRight: '24px', paddingTop: '8px', paddingBottom: '8px', background: '#161616', height: '100%', boxSizing: 'border-box' }}>
       {mediaDetailOpen && (
         <MediaDetailModal
+          projectId={projectId}
           mode="image"
           images={images}
           name={subject?.name ?? ''}

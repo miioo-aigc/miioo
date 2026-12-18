@@ -21,17 +21,17 @@ test('上传回填独立原图地址，预览地址不替代详情原图', () =>
   assert.equal(explicit.originalUrl, '/full.png');
 });
 
-function setup(payload = { asset_id: assetId, uploaded_url: 'https://media.example.test/a' }) {
+function setup(payload = { assetId, status: 'ready', originalUrl: 'https://media.example.test/a' }) {
   const calls = [];
-  const upload = async (args) => { calls.push(args); return payload; };
+  const upload = async (file, options) => { calls.push({ file, options }); return typeof payload === 'function' ? payload(file) : payload; };
   const api = runInNewContext(`${source}\n({uploadCanvasAsset,normalizeCanvasUploadedAsset,ensureCanvasImageAsset})`, {
     getImageReferenceId, getImageReferenceUrl, isManagedImageUrl, getAuthSessionGeneration: () => 1, File, fetch,
-    apiUploadCreationImage: upload, apiUploadCreationVideo: upload, apiUploadCreationAudio: upload,
+    apiUploadMediaAsset: upload, DOMException,
   });
   return { ...api, calls };
 }
 
-test('三类素材上传保留项目归属与取消信号，不推断会话编号', async () => {
+test('三类素材上传原件并传递取消信号，不推断项目和会话归属', async () => {
   const { uploadCanvasAsset, calls } = setup();
   const signal = new AbortController().signal;
   for (const type of ['image', 'video', 'audio']) {
@@ -39,8 +39,12 @@ test('三类素材上传保留项目归属与取消信号，不推断会话编�
     assert.equal(result.asset_id, assetId);
     assert.equal(result.uploadStatus, 'ready');
   }
-  assert.ok(calls.every((args) => args.project_id === projectId && args.signal === signal
-    && args.category === 'reference' && args.asset_name === file.name && !('session_id' in args)));
+  assert.equal(calls.length, 3);
+  for (const call of calls) {
+    assert.equal(call.file, file);
+    assert.deepEqual(Object.keys(call.options), ['signal']);
+    assert.equal(call.options.signal, signal);
+  }
 });
 
 test('模拟或无效项目不发真实上传，也不降级为个人资产', async () => {
@@ -50,7 +54,9 @@ test('模拟或无效项目不发真实上传，也不降级为个人资产', as
   }
   assert.equal(calls.length, 0);
   await uploadCanvasAsset(file, 'image', { projectId: null });
-  assert.equal(calls[0].project_id, undefined);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].file, file);
+  assert.deepEqual(Object.keys(calls[0].options), ['signal']);
 });
 
 test('只接受永久素材编号，明确的asset_id优先于嵌套普通id，不误用file_id', () => {
@@ -68,4 +74,27 @@ test('后台上传与生成兜底复用同一临时图片，项目隔离', async
  const [a,b] = await Promise.all([api.ensureCanvasImageAsset(asset,{projectId}),api.ensureCanvasImageAsset(asset,{projectId})]);
  assert.equal(api.calls.length,1); assert.equal(a,b);
  await api.ensureCanvasImageAsset(asset,{}); assert.equal(api.calls.length,2);
+});
+
+test('没有预览地址时仅复用同一文件，不混淆同名的不同图片', async () => {
+  const api = setup(async file => ({ assetId, originalUrl: `https://media.example.test/${await file.text()}` }));
+  const first = new File(['one'], '素材.png');
+  const second = new File(['two'], '素材.png');
+  const results = await Promise.all([first, first, second].map(file => api.ensureCanvasImageAsset({ file }, { projectId })));
+  assert.equal(api.calls.length, 2);
+  assert.equal(results[0], results[1]);
+  assert.equal(results[0].originalUrl, 'https://media.example.test/one');
+  assert.equal(results[2].originalUrl, 'https://media.example.test/two');
+});
+
+test('取消后不发起上传，上传过程中取消不回填结果', async () => {
+  const controller = new AbortController();
+  const api = setup(() => {
+    controller.abort();
+    return { assetId, originalUrl: 'https://media.example.test/a' };
+  });
+  const upload = () => api.uploadCanvasAsset(file, 'image', { projectId, signal: controller.signal });
+  await assert.rejects(upload(), { name: 'AbortError' });
+  await assert.rejects(upload(), { name: 'AbortError' });
+  assert.equal(api.calls.length, 1);
 });

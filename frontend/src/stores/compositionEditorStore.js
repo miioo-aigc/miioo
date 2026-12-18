@@ -417,7 +417,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
   },
   projectId: null,
   episodeId: null,
-  compositionId: null,
+  compositionId: null, compositionRevision: null,
   name: '未命名成片',
   segments: [],
   editingVisualId: null,
@@ -668,7 +668,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
     const initGeneration = getAuthSessionGeneration();
     const cancelled = isCancelled;
     isCancelled = () => cancelled() || initGeneration !== getAuthSessionGeneration();
-    set({ saveError: null, saveSequence: 0, compositionId: null, episodeId: episodeId ?? null, segments: [], playing: false, dirty: false, exportModalOpen: false, exportState: { ...initialExportState } });
+    set({ saveError: null, saveSequence: 0, compositionId: null, compositionRevision: null, episodeId: episodeId ?? null, segments: [], playing: false, dirty: false, exportModalOpen: false, exportState: { ...initialExportState } });
     if (!projectId) {
       set({ projectId: null, dirty: false, dirtyRev: 0, loaded: true, exportState: { ...initialExportState } });
       return;

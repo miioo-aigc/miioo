@@ -1,10 +1,11 @@
+import { rememberSubjectSnapshot } from '../src/utils/SubjectHistorySnapshot.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../src/api/DramaSubjects.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replaceAll('export ', '');
 function setup(request) {
  const calls=[];
- const env={ requestJson:async(...args)=>{calls.push(args);return request(...args);},getAuthSessionUserId:()=> 'owner',readSubjectGenerationPreferences:()=>({}),saveSubjectGenerationPreferences(){},getAuthSessionGeneration:()=>1, assertAuthSessionGeneration(){},
+ const env={ rememberSubjectSnapshot, requestJson:async(...args)=>{calls.push(args);return request(...args);},getAuthSessionUserId:()=> 'owner',readSubjectGenerationPreferences:()=>({}),saveSubjectGenerationPreferences(){},getAuthSessionGeneration:()=>1, assertAuthSessionGeneration(){},
  createProjectResource(){throw new Error('未注入');},apiResolveMediaAssets:async({assetIds})=>({assets:assetIds.map(assetId=>({assetId,available:true,originalUrl:'https://media/'+assetId}))})};
  return {calls,api:new Function(...Object.keys(env),source+';return {readSubjectList,readSubjectEditor,readSubjectCandidates,writeSubjectMedia,updateSubjectRecord,setSubjectPrimaryByCandidate};')(...Object.values(env))};
 }

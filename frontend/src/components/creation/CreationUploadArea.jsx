@@ -120,13 +120,22 @@ export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, to
 function useFramePreview(file) {
   const [local, setLocal] = useState(null);
   useEffect(() => {
-    if (!(file instanceof Blob)) {
-      setLocal(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setLocal({ file, url });
-    return () => URL.revokeObjectURL(url);
+    let active = true;
+    let url;
+    // 只为仍在槽位中的文件生成临时地址，快速换帧时丢弃过期工作。
+    queueMicrotask(() => {
+      if (!active) return;
+      if (!(file instanceof Blob)) {
+        setLocal(null);
+        return;
+      }
+      url = URL.createObjectURL(file);
+      setLocal({ file, url });
+    });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
   }, [file]);
   if (file instanceof Blob) return local?.file === file ? local.url : null;
   return file?.previewUrl || file?.url || null;

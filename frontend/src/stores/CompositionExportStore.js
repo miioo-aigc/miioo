@@ -55,7 +55,7 @@ export const useCompositionExportStore = create((set, get) => ({
     const valid=saved.filter(task => task.ownerId===ownerId && task.taskId && task.projectId && task.compositionId);
     const tasks=[...new Map([...valid,...get().tasks].map(task=>[task.taskId,task])).values()];
     set({tasks});
-    for (const task of tasks) if (task.projectId===projectId && task.status==='exporting') void get().watch(task,undefined,{autoDownload:false});
+    for (const task of tasks) if (task.projectId===projectId && task.status==='exporting') void get().watch(task);
   },
   download: async taskId => {
     const owner=getAuthSessionUserId(), generation=getAuthSessionGeneration();
@@ -78,12 +78,13 @@ export const useCompositionExportStore = create((set, get) => ({
       else await feedback.complete();
     }
   },
-  watch: async (record,onUpdate,{autoDownload=true}={}) => {
+  watch: async (record,onUpdate) => {
     const owner=getAuthSessionUserId(),generation=getAuthSessionGeneration();
     if (!owner || record.ownerId && record.ownerId!==owner) return;
     const key=generation+':'+record.taskId;
     if (observers.has(key)) return observers.get(key);
-    if (!get().tasks.some(task=>task.taskId===record.taskId)) return;
+    const existing = get().tasks.find(task => task.taskId === record.taskId && task.ownerId === owner);
+    if (!existing || existing.status === 'completed') return;
     const update=patch=>{
       if (!isCurrent(owner,generation)) return;
       const tasks=get().tasks.map(task=>task.taskId===record.taskId?{...task,...patch}:task);
@@ -106,7 +107,12 @@ export const useCompositionExportStore = create((set, get) => ({
           if (task.state==='succeeded') {
             if (!task.assetId) throw new Error('渲染成功但缺少成片资产编号，请继续查询原任务');
             update({status:'completed',progress:100,assetId:task.assetId});
-            if (autoDownload) { await get().download(record.taskId);if(isCurrent(owner,generation))onUpdate?.(get().tasks.find(item=>item.taskId===record.taskId)); }
+            // 恢复轮询与新导出共用完成路径；历史成片仅允许手动再次下载。
+            const completed = get().tasks.find(item => item.taskId === record.taskId && item.ownerId === owner);
+            if (completed && !completed.downloadStarted && !completed.downloading && isCurrent(owner,generation)) {
+              await get().download(record.taskId);
+              if (isCurrent(owner,generation)) onUpdate?.(get().tasks.find(item => item.taskId === record.taskId));
+            }
             return;
           }
           if (['failed','conflicted'].includes(task.state)) { update({status:'failed',error:'成片渲染失败：'+(task.errorCode || task.state),terminal:true});return; }

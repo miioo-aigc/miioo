@@ -74,9 +74,9 @@ export default function useShotMediaGeneration({ projectId, ownerId, episodeId, 
         if (task.results.length) await applyMediaTaskResults(shot.id, task, type, isCurrent);
         if (task.status === 'unknown') throw new Error('本次生成结果尚未确认，原任务已保留；再次点击将发起新的生成');
         if (['completed','failed'].includes(task.status)) {
+          if (task.status === 'completed' && !task.results.length) throw new Error('任务结束但尚未读到候选，已保留原任务');
           settled = true;
           if (task.status === 'failed') throw new Error(task.error || '生成失败，成功候选已保留');
-          if (!task.results.length) throw new Error('任务结束但没有生成候选，请核对任务结果');
           return { ...task.results[0], candidates: task.results };
         }
       }
@@ -107,7 +107,9 @@ export default function useShotMediaGeneration({ projectId, ownerId, episodeId, 
     batches.current.set(batchId, { type, current: isCurrent });
     setBusy(true); let succeeded = 0; let failed = 0;
     try {
+      assertPendingTaskStorageReady(projectId, ownerId);
       const all = await listStoryboardV1(projectId, { episode_id: episodeId });
+      if (!isCurrent()) return;
       const targets = normalizeStoryboardList(all, storyboardSubjects, 0, projectId)
         .filter(shot => !params.only_undrafted || (!shot.storyboardImage && !shot.storyboardVideo));
       const jobs = targets.map(shot => ({ shot, pendingClientId: batchId + ':' + shot.id }));

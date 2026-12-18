@@ -56,22 +56,17 @@ test('公共生成实际请求：真实资产绑定、原图地址和数量',asy
  assert.deepEqual(body.reference_images,['/original.png']);assert.equal(body.attachments[0].asset_id,id);assert.equal(body.count,4);assert.equal(body.generation_mode,'reference_image');
 });
 
-test('分镜和主体接口在网络请求前拒绝本地地址', async () => {
- for (const [path, name, start] of [
-  ['storyboard.js','apiGenerateStoryboardImage','export async function apiGenerateStoryboardImage'],
-  ['subject.js','apiGenerateSubjectImage','export async function apiGenerateSubjectImage'],
- ]) {
-  const source=readFileSync(new URL('../src/api/'+path,import.meta.url),'utf8');
-  const offset=source.indexOf(start);
-  const end=source.indexOf('\nexport ',offset+1);
-  const body=source.slice(offset,end<0?undefined:end).replace(/^export /,'');
-  let calls=0;
-  const fn=runInNewContext(body+'\n'+name,{assertImageReferenceUrls, normalizeStoryboardImageSize:v=>v, BASE:'https://test.invalid',authFetch:async()=>{calls++;throw Error('网络已调用');}});
-  await assert.rejects(fn('project','item',{reference_images:['blob:local']}),/参考图/);
-  assert.equal(calls,0);
-  await assert.rejects(fn('project','item',{reference_images:['/uploads/a.png']}),/网络已调用/);
-  assert.equal(calls,1);
- }
+test('主体参考图上传失败不写入引用，成功只绑定正式资产编号', async () => {
+ const source = readFileSync(new URL('../src/api/DramaSubjects.js',import.meta.url),'utf8');
+ const body = source.slice(source.indexOf('export async function uploadSubjectMedia'),source.indexOf('export async function setSubjectPrimaryByUrl')).replace('export ', '');
+ const writes = [];
+ const upload = new Function('runProjectWrite','apiUploadMediaAsset','readSubjectRecord','writeSubjectMedia','readSubjectEditor',body+';return uploadSubjectMedia;')(
+   (_,input,run)=>run({},()=>{}), async file=>{ if (!file.size) throw Error('上传失败'); return {assetId:id}; },
+   async()=>({revision:3,references:[]}), async (...args)=>writes.push(args), async()=>({}));
+ await assert.rejects(upload('p','s',new File([],'empty.png'),true),/上传失败/);
+ assert.equal(writes.length,0);
+ await upload('p','s',new File(['image'],'image.png'),true);
+ assert.deepEqual(writes,[['p','s','/references','PUT',{baseRevision:3,assetIds:[id],primaryAssetId:id}]]);
 });
 
 test('图片多任务轮询保留资产编号与空位，不混用创作记录编号',async()=>{

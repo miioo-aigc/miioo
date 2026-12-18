@@ -1,6 +1,9 @@
 import useHistoryMediaEdits from "../../hooks/useHistoryMediaEdits";
 import { VideoEditSubmissionContext } from "../video-edit/VideoEditSubmissionContext";
-import { useMemo, useState } from 'react';
+import { historyImageSnapshot } from '../../utils/SubjectHistorySnapshot';
+import { getAuthSessionGeneration, getAuthSessionUserId } from '../../api/request';
+import { readSubjectCandidateRecords } from '../../api/DramaSubjects';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AsyncImagePreview from '../AsyncImagePreview';
 import CreationAudioDetailModal from '../creation/CreationAudioDetailModal';
@@ -62,6 +65,28 @@ export default function HistoryResultCard({
   const cardLabel = resourceType === 'library_item'
     ? originalName.replace(/\.(?:jpe?g|png|webp|gif|avif|bmp|tiff?|svg|mp4|mov|webm|mkv|avi|m4v|mp3|wav|m4a|aac|ogg|flac|aiff?)$/i, '') || originalName
     : originalName;
+  const [resolved, setResolved] = useState(null);
+  const account = getAuthSessionGeneration();
+  const source = item.sourceSnapshot || item.source_snapshot || {};
+  const subjectId = source.subjectId || item.subjectId || (source.contextType === 'drama_subject' ? source.contextId : null);
+  const assetId = item.assetId || item.asset_id;
+  const historyImage = detailOpen && resourceType === 'generation_history' && mediaType === 'image';
+  const snapshot = historyImage ? historyImageSnapshot(item, account, getAuthSessionUserId()) : {};
+  const needsCandidate = historyImage && subjectId && assetId && !item.sourceDeleted &&
+    !(snapshot.modelName && snapshot.ratio && snapshot.resolution);
+  useEffect(() => {
+    if (!needsCandidate) return;
+    const controller = new AbortController();
+    readSubjectCandidateRecords(subjectId, { signal: controller.signal }).then(({ items }) => {
+      const matches = items.filter(row => row.assetId === assetId && row.generation);
+      if (matches.length === 1 && !controller.signal.aborted && account === getAuthSessionGeneration()) {
+        setResolved({ account, subjectId, assetId, generation: matches[0].generation });
+      }
+    }).catch(error => {
+      if (!controller.signal.aborted) console.warn('[生成历史] 主体生成参数读取失败', error);
+    });
+    return () => controller.abort();
+  }, [needsCandidate, subjectId, assetId, account]);
   const detailAsset = {
     id: media.id || item.media_id || item.id,
     backendId: item.asset_id || item.creation_asset_id || media.asset_id,
@@ -82,6 +107,8 @@ export default function HistoryResultCard({
       Number.isFinite(Number(media.duration_ms)) ? Number(media.duration_ms) / 1000 : ''
     ),
     createdAt: item.completed_at || item.created_at || media.created_at || '',
+    ...(needsCandidate && resolved?.account === account && resolved?.assetId === assetId && resolved?.subjectId === subjectId
+      ? historyImageSnapshot({ ...item, generation: resolved.generation }, account, getAuthSessionUserId()) : snapshot),
   };
 
   function handleOpenDetail() {

@@ -34,7 +34,7 @@ test('首次受理只提升当前临时会话，切换类型不清其他输入�
 
 test('丢响应后查回触发受理回调；重复查询和账号失效不重复触发', async () => {
   const store = createCreationConversationStore('a'); const calls = [];
-  const receipt = { requestId: 'r', session: { id: 's' }, turn: { id: 't', sessionId: 's', sequence: 1, revision: 1 } };
+  const receipt = { requestId: 'r', session: { id: 's' }, turn: { id: 't', sessionId: 's', sequence: 1 } };
   const controller = createCreationConversationController(store, { submit: async () => { throw new Error('lost'); }, findSubmission: async () => receipt }, { onAccepted: (ticket) => calls.push(ticket.requestId) });
   await controller.submit({ requestId: 'r', sessionKey: 'tmp', mediaType: 'image', input: { prompt: 'x' } });
   assert.deepEqual(calls, []);

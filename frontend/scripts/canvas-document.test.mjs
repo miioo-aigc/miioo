@@ -4,6 +4,7 @@ import { serializeCanvasDocument, readCanvasDocument } from '../src/components/c
 import { createCanvasNode } from '../src/components/canvas/canvasNodeUtils.js';
 import { resolveCanvasDocumentAssets } from '../src/components/canvas/CanvasAssetResolver.js';
 import { createCanvasSaveSession } from '../src/components/canvas/CanvasSaveSession.js';
+import { sanitizeCanvasPromptHtml, serializeCanvasPromptHtml } from '../src/components/canvas/CanvasPromptSnapshot.js';
 
 const assetId = '12345678-1234-1234-1234-123456789abc';
 
@@ -239,4 +240,92 @@ test('连续调整文本尺寸只生成一条历史，撤销和重做恢复宽�
   history.redo();
   assert.equal(history.getSnapshot().nodes[0].width, 420);
   assert.equal(history.getSnapshot().nodes[0].height, 384);
+});
+
+
+test('多条连线保存时编号合法且唯一，重开后保留文本引用顺序和媒体槽位', () => {
+  const nodes = ['text', 'text', 'image', 'video'].map(type => createCanvasNode(type, { x: 12, y: 36 }));
+  const refs = [nodes[1].id, nodes[0].id];
+  const slots = [{ sourceId: nodes[2].id, slot: 1 }];
+  Object.assign(nodes[3].data, { textSourceIds: refs, referenceInputs: slots });
+  const document = serializeCanvasDocument(nodes);
+  const bindings = document.businessBindings;
+  assert.equal(new Set(bindings.map(item => item.id)).size, 3);
+  for (const item of bindings) assert.match(item.id, /^[a-zA-Z0-9_-]{1,64}$/);
+  assert.deepEqual(bindings.filter(item => item.role === 'prompt').map(item => [item.fromId, item.order]), [[refs[0], 0], [refs[1], 1]]);
+  const restored = readCanvasDocument({ document }).nodes.find(node => node.id === nodes[3].id);
+  assert.deepEqual(restored.data.textSourceIds, refs);
+  assert.deepEqual(restored.data.referenceInputs, slots);
+  assert.deepEqual(serializeCanvasDocument(nodes).businessBindings, bindings);
+});
+
+
+test('文本连图片保存时按上游类型分组，重开后仍能断开文本并保留图片', () => {
+  const text = createCanvasNode('text', {x:669,y:555}, 'canvas-text-1797408720041-q1vrh2');
+  text.data.content = '你';
+  const image = createCanvasNode('image', {x:993,y:560}, 'canvas-image-1797408722841-soealt');
+  image.data.imageSourceIds = [text.id];
+  const first = serializeCanvasDocument([text, image]);
+  assert.deepEqual(first.records[1].props.textSourceIds, [text.id]);
+  assert.deepEqual(first.records[1].props.imageSourceIds, []);
+  assert.equal(first.businessBindings[0].role, 'prompt');
+  assert.deepEqual(readCanvasDocument({document:first}).nodes[1].data.imageSourceIds, [text.id]);
+  const ref = createCanvasNode('image', {x:0,y:0}, 'ref');
+  image.data.imageSourceIds.push(ref.id);
+  const mixed = serializeCanvasDocument([text, image, ref]);
+  assert.deepEqual(mixed.businessBindings.map(b => b.order), [0,0]);
+  assert.deepEqual(mixed.records[1].props.imageSourceIds, [ref.id]);
+  const {nodes} = readCanvasDocument({document:mixed});
+  nodes[1].data.imageSourceIds = nodes[1].data.imageSourceIds.filter(id => id !== text.id);
+  assert.deepEqual(serializeCanvasDocument(nodes).businessBindings.map(b => b.fromId), [ref.id]);
+});
+
+test('提示词素材标签只序列化引用身份，不把交互按钮、SVG 和内联样式写入画布', () => {
+  const dirtyHtml = '<div><span data-file-ref="asset-node" data-file-name="主角.png" data-remove-visible="true" style="color:#2DC3E1">主角.png<span data-file-remove="true"><svg xmlns="http://www.w3.org/2000/svg"><path d="M1 1L7 7"/></svg></span></span><br style="display:none">第二行</div>';
+  const sanitized = sanitizeCanvasPromptHtml(dirtyHtml);
+  assert.equal(
+    sanitized,
+    '<div><span class="creation-prompt-reference-tag" contenteditable="false" data-file-ref="asset-node" data-file-name="主角.png">主角.png</span><br>第二行</div>',
+  );
+  assert.doesNotMatch(sanitized, /svg|https?:|data:|style=|data-file-remove|data-remove-visible/i);
+
+  const textNode = (value) => ({ nodeType: 3, nodeValue: value });
+  const elementNode = (tagName, dataset, childNodes, textContent = '') => ({
+    nodeType: 1, tagName, dataset, childNodes, textContent,
+  });
+  const removeButton = elementNode('SPAN', { fileRemove: 'true' }, [], '');
+  const fileTag = elementNode('SPAN', { fileRef: 'asset-node', fileName: '主角.png', removeVisible: 'true' }, [
+    elementNode('SPAN', {}, [textNode('主角.png')], '主角.png'),
+    removeButton,
+  ], '主角.png');
+  const editor = elementNode('DIV', {}, [
+    fileTag,
+    elementNode('SPAN', { dubbingInlineTag: 'pause', dubbingInlineValue: '1s' }, [textNode('1s')], '1s'),
+  ], '主角.png1s');
+  assert.equal(
+    serializeCanvasPromptHtml(editor),
+    '<span class="creation-prompt-reference-tag" contenteditable="false" data-file-ref="asset-node" data-file-name="主角.png">主角.png</span><span class="creation-prompt-inline-tag creation-prompt-inline-tag--pause" contenteditable="false" data-dubbing-inline-tag="pause" data-dubbing-inline-value="1s">1s</span>',
+  );
+});
+
+test('画布保存主动清理旧提示词快照中的协议地址，读取后仍保留素材引用和清空结果', () => {
+  const node = createCanvasNode('video', { x: 0, y: 0 }, 'video-node');
+  node.data.prompt = '参考 @主角.png 生成';
+  node.data.promptSnapshot = {
+    requestText: '参考 主角.png 生成',
+    html: '<div>参考 <span data-file-ref="image-node" data-file-name="主角.png" style="color:#2DC3E1">主角.png<span data-file-remove="true"><svg xmlns="http://www.w3.org/2000/svg"></svg></span></span></div>',
+  };
+  const document = serializeCanvasDocument([node]);
+  const serializedJson = JSON.stringify(document);
+  assert.doesNotMatch(serializedJson, /(?:https?|blob|data):|<svg|style=|data-file-remove|data-remove-visible/i);
+  assert.match(serializedJson, /creation-prompt-reference-tag/);
+  assert.match(serializedJson, /data-file-ref/);
+
+  const restored = readCanvasDocument(JSON.parse(serializedJson)).nodes[0];
+  assert.match(restored.data.promptSnapshot.html, /data-file-ref="image-node"/);
+  restored.data.prompt = '';
+  restored.data.promptSnapshot = { requestText: '', html: '' };
+  const cleared = readCanvasDocument(serializeCanvasDocument([restored])).nodes[0];
+  assert.equal(cleared.data.prompt, '');
+  assert.equal(cleared.data.promptSnapshot.html, '');
 });

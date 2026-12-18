@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import test from 'node:test';
-import { isSeedanceVideoModel } from '../src/utils/videoModelCapabilities.js';
+import { after, test } from 'node:test';
+import { createTestViteServer } from './lib/create-test-vite-server.mjs';
+import { createCreationConversationStore } from '../src/stores/creationConversationStore.js';
+import { createCreationConversationController } from '../src/components/creation/CreationConversationController.js';
 import { waitForCreationVideoImages } from '../src/api/CreationVideoReferences.js';
-import { validateSeedance20AudioReferences } from '../src/utils/SeedanceAudioValidation.js';
 
 class DeferredImage {
   static instances = [];
@@ -70,48 +71,203 @@ test('只有预览的历史素材不把预览当原图', () => {
   assert.equal(file.previewUrl, '/preview.png');
 });
 
-const apiSource = readFileSync(new URL('../src/api/creation.js', import.meta.url), 'utf8')
-  .replace(/^import .*;$/mg, '').replace(/export /g, '')
-  .replaceAll('import.meta.env.VITE_API_BASE_URL', JSON.stringify('https://test.invalid'));
-function loadApi(fetcher, wait = async () => {}) {
-  return runInNewContext(apiSource + '\n({apiGenerateCreation})', {
-    authFetch: fetcher, File, FormData, URLSearchParams, URL,
-    setTimeout, clearTimeout, console: { log() {}, warn() {} },
-    validateVideoRequestImages: wait, assertVideoReferencePixels: async () => {}, assertVideoRequestCapabilities() {}, isSeedanceVideoModel,
-    toAbsoluteUrl: (url) => url,
-    validateSeedance20AudioReferences,
-    throwResponseError: async () => { throw new Error('请求失败'); },
+const server = await createTestViteServer({
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom',
+});
+after(() => server.close());
+const { creationConversationTransport } = await server.ssrLoadModule('/src/api/CreationConversationHttp.js');
+const { creationComposerInput } = await server.ssrLoadModule('/src/utils/modelAdapter.js');
+const model = { model_id: 'raw', modelRef: 'team/model', is_enabled: true };
+function capabilities() {
+  return Response.json({ available: true, modelRef: model.modelRef, capabilitiesVersion: 'v17',
+    modes: ['first_frame', 'last_frame', 'start_end', 'text_to_video', 'full', 'reference_subjects', 'video_ref', 'video_edit'].map(mode => ({ mode, supported: true,
+      parameters: { generateAudio: true, certifiedImages: true } })) });
+}
+function fixture() {
+  const store = createCreationConversationStore('甲');
+  const journal = [];
+  const controller = createCreationConversationController(store, creationConversationTransport, {
+    journal: { save: ticket => journal.push(ticket.requestId), remove: id => journal.splice(journal.indexOf(id), 1) },
   });
+  const submit = payload => controller.submit({ mediaType: 'video', requestId: 'r', sessionKey: 'temp',
+    input: creationComposerInput({ ...payload, genType: 'video', model: model.model_id }, [model]) });
+  return { store, journal, submit };
 }
 
-test('普通参考和首尾帧上传失败或返回空地址，都不能调用生成接口', async () => {
-  for (const key of ['files', 'firstFrameFile', 'lastFrameFile']) {
-    for (const failure of ['http', 'empty']) {
-      const calls = [];
-      const api = loadApi(async (url) => {
-        calls.push(url);
-        return Response.json({}, { status: failure === 'http' ? 500 : 200 });
-      });
+test('普通参考和首尾帧直传失败或凭证不完整，不发起会话提交', async t => {
+  const calls = [];
+  let failure;
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(url);
+    if (url.includes('/capabilities?')) return capabilities();
+    return Response.json({}, { status: failure });
+  });
+  for (const [key, mode] of [['files', 'full'], ['firstFrameFile', 'first_frame'], ['lastFrameFile', 'last_frame']]) {
+    for (failure of [500, 200]) {
+      calls.length = 0;
       const file = new File(['png'], 'image.png', { type: 'image/png' });
-      await assert.rejects(api.apiGenerateCreation({ genType: 'video', [key]: key === 'files' ? [file] : file }), /上传失败|未完整上传/);
-      assert.equal(calls.length, 1);
-      assert.ok(calls[0].includes('/upload'));
+      const f = fixture();
+      assert.equal(await f.submit({ generation_mode: mode, [key]: key === 'files' ? [file] : file }), null);
+      assert.deepEqual(calls, ['/api/v1/generations/videos/capabilities?modelRef=team%2Fmodel', '/api/v1/assets/uploads']);
+      assert.equal(f.store.getState().submissions.r.state, 'rejected');
+      assert.deepEqual(f.journal, []);
     }
   }
 });
 
-test('生成请求等待原图检查，提交保留资产编号且HTTP错误直接返回失败', async () => {
-  let finish;
+test('直传确认后才提交，视频仅发送稳定模型、版本与参考身份，5xx 保留原键', async t => {
   const calls = [];
-  const api = loadApi(async (url, options) => {
-    calls.push({ url, options });
-    return Response.json({}, { status: 422 });
-  }, () => new Promise((resolve) => { finish = resolve; }));
-  const pending = api.apiGenerateCreation({ genType: 'video', files: [{ url: '/original.png', assetId: 'asset-1' }] });
-  assert.equal(calls.length, 0);
-  finish();
-  await assert.rejects(pending, /请求失败/);
-  const body = JSON.parse(calls[0].options.body);
-  assert.equal(body.attachments[0].asset_id, 'asset-1');
-  assert.deepEqual(body.reference_image_asset_ids, ['asset-1']);
+  const f = fixture();
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options, journal: [...f.journal] });
+    if (url.includes('/capabilities?')) return capabilities();
+    if (url.endsWith('/uploads')) return Response.json({ assetId: 'frame', uploadUrl: 'https://test.invalid/put', uploadHeaders: {} });
+    if (options.method === 'PUT') return new Response(null);
+    if (url.endsWith('/complete')) return Response.json({ assetId: 'frame', status: 'ready' });
+    return Response.json({ error: { code: 'VIDEO_CAPABILITIES_STALE' } }, { status: 503 });
+  });
+  await f.submit({ prompt: '动起来', generation_mode: 'full', videoRatio: '9:16', videoResolution: '720p',
+    videoDuration: '6s', soundEnabled: false, files: [new Blob(['png'], { type: 'image/png' }),
+      { type: 'video/mp4', url: '/private', assetId: 'existing' }],
+    liveMaterialFiles: [{ isLiveMaterial: true, assetId: 'certified' }] });
+  assert.deepEqual(calls.map(call => call.url), ['/api/v1/generations/videos/capabilities?modelRef=team%2Fmodel',
+    '/api/v1/assets/uploads', 'https://test.invalid/put', '/api/v1/assets/frame/complete', '/api/v1/creation/turns']);
+  assert.equal(calls[2].options.credentials, 'omit');
+  assert.deepEqual(calls.map(call => call.journal), [[], [], [], [], ['r']]);
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { requestId: 'r', kind: 'video.generate', input: {
+    modelRef: 'team/model', expectedCapabilitiesVersion: 'v17', parameters: {
+      mode: 'full', prompt: '动起来', ratio: '9:16', resolution: '720p', durationSeconds: 6, generateAudio: false,
+      references: [{ assetId: 'frame', mediaType: 'image' }, { assetId: 'existing', mediaType: 'video' }, { materialId: 'certified' }],
+    },
+  } });
+  assert.equal(f.store.getState().submissions.r.state, 'unknown');
+  assert.deepEqual(f.journal, ['r']);
+});
+
+function prepareVideo(input) {
+  return creationConversationTransport.prepareSubmission({
+    mediaType: 'video', input: { modelRef: model.modelRef, prompt: '镜头前移', ...input },
+  });
+}
+
+test('切换模式后只上传当前槽位，三张参考图和认证素材不会覆盖首尾帧或文生视频', async t => {
+  const uploads = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.includes('/capabilities?')) return capabilities();
+    if (url.endsWith('/uploads')) {
+      const { filename } = JSON.parse(options.body);
+      uploads.push(filename);
+      return Response.json({ assetId: filename, uploadUrl: 'https://test.invalid/' + filename, uploadHeaders: {} });
+    }
+    if (options.method === 'PUT') return new Response(null);
+    if (url.endsWith('/complete')) return Response.json({ assetId: url.split('/').at(-2), status: 'ready' });
+    throw new Error('意外请求 ' + url);
+  });
+  const image = name => new File(['png'], name, { type: 'image/png' });
+  const draft = {
+    firstFrameFile: image('first.png'), lastFrameFile: image('last.png'),
+    files: ['one.png', 'two.png', 'three.png'].map(image),
+    liveMaterialFiles: [{ isLiveMaterial: true, assetId: 'person' }],
+  };
+  const firstFrame = { assetId: 'first.png' };
+  const lastFrame = { assetId: 'last.png' };
+  for (const [mode, fields, expected] of [
+    ['first_frame', { firstFrame }, ['first.png']],
+    ['last_frame', { lastFrame }, ['last.png']],
+    ['start_end', { firstFrame, lastFrame }, ['first.png', 'last.png']],
+    ['text_to_video', {}, []],
+    ['full', { references: [...draft.files.map(file => ({ assetId: file.name, mediaType: 'image' })),
+      { materialId: 'person' }] }, ['one.png', 'two.png', 'three.png']],
+  ]) {
+    uploads.length = 0;
+    const { parameters } = await prepareVideo({ ...draft, generationMode: mode });
+    assert.deepEqual(uploads, expected, mode);
+    assert.deepEqual(parameters, { mode, prompt: '镜头前移', ...fields });
+  }
+  uploads.length = 0;
+  const empty = await prepareVideo({ ...draft, generationMode: 'full', files: [], liveMaterialFiles: [] });
+  assert.deepEqual(empty.parameters, { mode: 'text_to_video', prompt: '镜头前移' });
+  assert.deepEqual(uploads, []);
+});
+
+test('参考模式忽略已离开的首尾帧，媒体类型依次取明确类型、MIME 和文件特征', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => { calls.push(url); return capabilities(); });
+  const files = [
+    { assetId: 'typed', mediaType: 'audio', type: 'image/png' },
+    { assetId: 'mime', type: 'video/mp4', contentType: 'image/jpeg' },
+    { assetId: 'moved-frame', contentType: 'image/jpeg' },
+    { assetId: 'name', name: '背景音.WAV' },
+    { assetId: 'poster', isAsset: true, url: '/source.mov?x=1', previewUrl: '/poster.png' },
+    { assetId: 'old-frame', isAsset: true, previewUrl: '/frame.webp' },
+  ];
+  const references = ['audio', 'video', 'image', 'audio', 'video', 'image']
+    .map((mediaType, i) => ({ mediaType, assetId: files[i].assetId }));
+  for (const mode of ['full', 'video_ref', 'video_edit']) {
+    const { parameters } = await prepareVideo({ generationMode: mode, files, firstFrameFile: {}, lastFrameFile: {} });
+    assert.deepEqual(parameters, { mode, prompt: '镜头前移', references });
+  }
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(url => url.includes('/capabilities?')));
+});
+
+test('无法判定参考媒体类型时，在直传及登记计费请求前返回可读错误', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => { calls.push(url); return capabilities(); });
+  const f = fixture();
+  await f.submit({ generation_mode: 'full', files: [
+    new Blob(['png'], { type: 'image/png' }), { assetId: 'unknown', contentType: 'application/octet-stream' },
+  ] });
+  assert.equal(f.store.getState().submissions.r.state, 'rejected');
+  assert.match(f.store.getState().submissions.r.error, /无法识别参考素材类型/);
+  assert.deepEqual(f.journal, []);
+  assert.deepEqual(calls, ['/api/v1/generations/videos/capabilities?modelRef=team%2Fmodel']);
+});
+
+test('主体名称去空格、缺省补名并处理后缀碰撞，保留资产顺序', async t => {
+  t.mock.method(globalThis, 'fetch', async () => capabilities());
+  const files = [' 顾客 ', '顾客-2', '顾客', '  ', undefined, '主体4', 'ref.png', 'ref.png']
+    .map((name, index) => ({ name, assetId: 'a' + index, mediaType: 'image' }));
+  const { parameters } = await prepareVideo({ generationMode: 'reference_subjects', files,
+    firstFrameFile: {}, lastFrameFile: {}, liveMaterialFiles: [{ isLiveMaterial: true, assetId: 'stale' }] });
+  const expected = ['顾客', '顾客-2', '顾客-3', '主体4', '主体5', '主体4-2', 'ref.png', 'ref.png-2'];
+  assert.deepEqual(parameters, { mode: 'reference_subjects', prompt: '镜头前移',
+    subjects: expected.map((name, i) => ({ name, images: [{ assetId: files[i].assetId }] })) });
+  assert.equal(files[0].name, ' 顾客 ');
+});
+
+test('全能参考回填后手动提交保留混排槽位，认证项只发送 materialId，普通项保留角色', async t => {
+  const { buildConversationReeditPrefill } = await server.ssrLoadModule('/src/components/creation/useCreationConversationMedia.js');
+  const references = [
+    { assetId: 'clip', mediaType: 'video', role: 'reference_video' },
+    { materialId: 'person', mediaType: 'image' },
+    { assetId: 'music', mediaType: 'audio', role: 'reference_audio' },
+    { materialId: 'motion', mediaType: 'video' },
+    { assetId: 'image', mediaType: 'image' },
+  ];
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url, options.body && JSON.parse(options.body)]);
+    if (url.endsWith('/resolve')) return Response.json({
+      assets: ['clip', 'music', 'image'].map(assetId => ({ assetId, available: true, originalUrl: '/private' })),
+      materials: [{ materialId: 'person', available: true, previewUnavailable: true },
+        { materialId: 'motion', assetId: 'private-local', available: true, previewVideoUrl: '/signed.mp4' }],
+    });
+    if (url.includes('/capabilities?')) return capabilities();
+    if (url.endsWith('/turns')) return Response.json({ error: { code: 'VIDEO_INPUT_CHANGED', message: '输入已变更' } }, { status: 409 });
+    throw new Error('意外请求 ' + url);
+  });
+  const media = await creationConversationTransport.resolveTurnReferences({ turnId: 'source', references });
+  const prefill = buildConversationReeditPrefill({ type: 'video', modelRef: model.modelRef, refMode: 'full', prompt: '镜头前移', sound: false }, media);
+  assert.equal(calls.length, 1);
+  const f = fixture();
+  await f.submit({ prompt: prefill.prompt, generation_mode: 'full', soundEnabled: prefill.soundEnabled, files: prefill.files });
+  assert.deepEqual(calls.map(([url]) => url), ['/api/v1/assets/resolve',
+    '/api/v1/generations/videos/capabilities?modelRef=team%2Fmodel', '/api/v1/creation/turns']);
+  assert.deepEqual(calls.at(-1)[1].input.parameters, {
+    mode: 'full', prompt: '镜头前移', generateAudio: false,
+    references: [references[0], { materialId: 'person' }, references[2], { materialId: 'motion' }, references[4]],
+  });
+  await assert.rejects(prepareVideo({ generationMode: 'first_frame', firstFrameFile: prefill.files[1] }), /认证素材/);
 });

@@ -34,9 +34,12 @@ export function createAssetConversationEditAction({ ownerId, transport, isCurren
         }
       }
       if (!isCurrent()) throw new DOMException('入口或账号已变化，原受理记录保留', 'AbortError');
-      const receipt = normalizeConversationReceipt({ ...raw, turn: { ...raw.turn, cards: raw.turn?.cards?.map(card => ({ ...card, status: card.status === "loading" ? "running" : card.status })) } }, { requestId });
+      const receipt = transport.usesTurns ? raw : normalizeConversationReceipt({ ...raw, turn: { ...raw.turn, cards: raw.turn?.cards?.map(card => ({ ...card, status: card.status === "loading" ? "running" : card.status })) } }, { requestId });
       const outputType = mode === 'frame_extract' ? 'image' : type;
-      if (receipt.turn.edit_type !== type + '_edit' || receipt.turn.edit_mode !== mode
+      const matches = transport.usesTurns
+        ? receipt.requestId === requestId && receipt.turn.requestId === requestId && receipt.session.id === receipt.turn.sessionId && receipt.turn.mediaType === outputType
+        : receipt.turn.edit_type === type + '_edit' && receipt.turn.edit_mode === mode;
+      if (!matches
         || receipt.turn.cards?.length !== 1 || receipt.turn.cards[0].type !== outputType) throw new Error('编辑受理回执缺少对应的新轮次，原请求已保留');
       await onAccepted(receipt, outputType);
       journal.remove('assetEdit', scope, mode);

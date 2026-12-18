@@ -59,6 +59,7 @@ let executable = transformed.code;
 for (const edit of edits.reverse()) executable = executable.slice(0, edit.start) + edit.text + executable.slice(edit.end);
 const Popover = new Function('imports', executable + String.fromCharCode(10) + 'return ' + defaultName + ';')(imports);
 const assetId = '11111111-1111-4111-8111-111111111111';
+const flush = () => new Promise(resolve => setImmediate(resolve));
 function makeResults(type = 'text') {
   let state = protocol.createCanvasNodeResults();
   for (const time of [20, 10]) state = protocol.commitCanvasResultBatch(state, {
@@ -181,20 +182,172 @@ test('不可用、解析中、解析失败和本体未加载的素材不能选�
   }
 });
 
-test('图片本体成功才可选择，失败禁选，重试不切换定稿', () => {
+test('图片加载失败自动重新解析一次，同地址重挂载成功后恢复选择且不切换定稿', async () => {
   const selected = [], retried = [];
+  let settle;
+  const pending = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   const ui = session({ results: makeResults('image'), mediaByResultId: { '结果20': { status: 'ready', src: '/图片.png' } },
-    onSelect: id => selected.push(id), onRetryMedia: id => retried.push(id) });
+    onSelect: id => selected.push(id),
+    onRetryMedia: (id, options) => { retried.push({ id, options }); return pending; } });
+  ui.find('img')[0].props.onLoad(); ui.render();
+  ui.find('img')[0].props.onError(); ui.render();
+  assert.deepEqual(retried, [{ id: '结果20', options: { automatic: true } }]);
+  assert.equal(ui.choose()[0].props.disabled, true);
+  // 第二条历史没有可用素材，仍保留自己的重试入口；正在自动重试的第一条不能显示重试按钮。
+  assert.equal(ui.find('button').filter(node => node.props['aria-label'] === '重试图片结果 1').length, 1);
+  assert.equal(ui.find('media-status').filter(node => node.props.status === 'loading').length, 1);
+  // 重试过程中旧节点仍可能补发错误事件，同一结果不能重复请求。
+  ui.find('img')[0].props.onError(); ui.render();
+  assert.equal(retried.length, 1);
+  settle.resolve({ available: true, availability: 'ready' });
+  await flush(); ui.render();
+  // 地址不变时也会因为重试轮次变化重新挂载，必须等新图片成功后再允许选择。
+  assert.equal(ui.find('img').length, 1);
+  assert.equal(ui.find('img')[0].props.src, '/图片.png');
+  assert.equal(ui.choose()[0].props.disabled, true);
+  assert.deepEqual(selected, []);
   ui.find('img')[0].props.onLoad(); ui.render();
   assert.equal(ui.choose()[0].props.disabled, false);
-  ui.find('img')[0].props.onError(); ui.render();
-  assert.equal(ui.choose()[0].props.disabled, true);
-  ui.find('button').find(node => node.props['aria-label'] === '重试图片结果 1').props.onClick();
-  ui.render();
-  assert.deepEqual(retried, ['结果20']);
   assert.deepEqual(selected, []);
+  ui.choose()[0].props.onChange();
+  assert.deepEqual(selected, ['结果20']);
+});
+
+test('历史图片优先加载缩略图，失败后按预览图和原图回退，全部失败才重新解析', async () => {
+  const retried = [];
+  const ui = session({ results: makeResults('image'),
+    mediaByResultId: { '结果20': {
+      status: 'ready', src: '/thumb.webp', imageSources: ['/thumb.webp', '/preview.webp', '/original.png'],
+    } },
+    onRetryMedia: (id, options) => { retried.push({ id, options }); return Promise.resolve({ available: true, availability: 'ready' }); } });
+
+  assert.equal(ui.find('img')[0].props.src, '/thumb.webp');
+  ui.find('img')[0].props.onError(); ui.render();
+  assert.equal(ui.find('img')[0].props.src, '/preview.webp');
+  assert.equal(retried.length, 0);
+  ui.find('img')[0].props.onError(); ui.render();
+  assert.equal(ui.find('img')[0].props.src, '/original.png');
+  assert.equal(retried.length, 0);
+  ui.find('img')[0].props.onError();
+  await flush(); ui.render();
+  assert.deepEqual(retried, [{ id: '结果20', options: { automatic: true } }]);
   assert.equal(ui.choose()[0].props.disabled, true);
+});
+
+test('自动重试确认素材失效时保留提示、禁止选择，并允许用户手动再试', async () => {
+  const retried = [];
+  const ui = session({ results: makeResults('image'), mediaByResultId: { '结果20': { status: 'ready', src: '/图片.png' } },
+    onRetryMedia: id => { retried.push(id); return Promise.resolve({ available: false, availability: 'missing' }); } });
+  ui.find('img')[0].props.onLoad(); ui.render();
+  ui.find('img')[0].props.onError();
+  await flush(); ui.render();
+  assert.deepEqual(retried, ['结果20']);
+  assert.ok(ui.find('p').some(node => node.props.children === '素材已删除或不存在'));
+  assert.equal(ui.choose()[0].props.disabled, true);
+  const retry = ui.find('button').find(node => node.props['aria-label'] === '重试图片结果 1');
+  assert.equal(typeof retry?.props.onClick, 'function');
+  retry.props.onClick();
+  await flush(); ui.render();
+  assert.deepEqual(retried, ['结果20', '结果20']);
+  assert.equal(ui.choose()[0].props.disabled, true);
+});
+
+test('自动重试请求失败时展示错误，不产生未处理拒绝并允许手动重试', async () => {
+  const retried = [];
+  let succeeds = false;
+  const ui = session({ results: makeResults('image'), mediaByResultId: { '结果20': { status: 'ready', src: '/图片.png' } },
+    onRetryMedia: id => {
+      retried.push(id);
+      return succeeds ? Promise.resolve({ available: true, availability: 'ready' }) : Promise.reject(new Error('重新解析失败'));
+    } });
+  ui.find('img')[0].props.onLoad(); ui.render();
+  ui.find('img')[0].props.onError();
+  await flush(); ui.render();
+  assert.ok(ui.find('p').some(node => node.props.children === '重新解析失败'));
+  assert.equal(ui.choose()[0].props.disabled, true);
+  succeeds = true;
+  ui.find('button').find(node => node.props['aria-label'] === '重试图片结果 1').props.onClick();
+  await flush(); ui.render();
+  assert.deepEqual(retried, ['结果20', '结果20']);
   assert.equal(ui.find('img').length, 1);
+  assert.equal(ui.choose()[0].props.disabled, true);
+  ui.find('img')[0].props.onLoad(); ui.render();
+  assert.equal(ui.choose()[0].props.disabled, false);
+});
+
+test('不可用、无地址或已失败的素材不自动触发重试', () => {
+  for (const media of [{ status: 'unavailable' }, { status: 'error' }, { status: 'ready', src: '' }]) {
+    const retried = [];
+    const ui = session({ results: makeResults('image'), mediaByResultId: { '结果20': media },
+      onRetryMedia: id => { retried.push(id); return Promise.resolve({ available: true }); } });
+    ui.render();
+    assert.deepEqual(retried, []);
+    assert.equal(ui.find('img').length, 0);
+    assert.equal(ui.choose()[0].props.disabled, true);
+  }
+});
+
+test('手动重试在途去重，不会隐式切换当前定稿', async () => {
+  const selected = [], retried = [];
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const ui = session({ results: makeResults('image'), mediaByResultId: { '结果20': { status: 'error', src: '/图片.png', message: '加载失败' } },
+    onSelect: id => selected.push(id),
+    onRetryMedia: id => { retried.push(id); return pending; } });
+  const retry = ui.find('button').find(node => node.props['aria-label'] === '重试图片结果 1');
+  retry.props.onClick();
+  // 连续点击发生在重渲染前时，底层在途请求也必须保持单份。
+  retry.props.onClick();
+  assert.deepEqual(retried, ['结果20']);
+  ui.render();
+  assert.equal(ui.choose()[0].props.disabled, true);
+  assert.equal(ui.choose()[1].props.checked, true);
+  ui.props.mediaByResultId['结果20'] = { status: 'ready', src: '/图片.png' };
+  release({ available: true, availability: 'ready' });
+  await flush(); ui.render();
+  assert.equal(ui.choose()[0].props.disabled, true);
+  assert.deepEqual(selected, []);
+  ui.find('img')[0].props.onLoad(); ui.render();
+  assert.deepEqual(selected, []);
+  assert.equal(ui.choose()[1].props.checked, true);
+});
+
+test('视频和音频加载失败时同样自动重新解析，重新就绪后才允许选择', async () => {
+  for (const type of ['video', 'audio']) {
+    const retried = [];
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const ui = session({ results: makeResults(type),
+      mediaByResultId: { '结果20': { status: 'ready', src: type === 'video' ? '/视频.mp4' : '/音频.mp3' } },
+      onRetryMedia: (id, options) => { retried.push({ id, options }); return pending; } });
+    const media = type === 'video' ? ui.find('video')[0] : ui.find('audio-player')[0];
+    media.props.onError(); ui.render();
+    assert.deepEqual(retried, [{ id: '结果20', options: { automatic: true } }]);
+    assert.equal(ui.choose()[0].props.disabled, true);
+    release({ available: true, availability: 'ready' });
+    await flush(); ui.render();
+    assert.equal(ui.choose()[0].props.disabled, true);
+    const refreshed = type === 'video' ? ui.find('video')[0] : ui.find('audio-player')[0];
+    if (type === 'video') refreshed.props.onLoadedData();
+    else refreshed.props.onReady();
+    ui.render();
+    assert.equal(ui.choose()[0].props.disabled, false);
+  }
+});
+
+test('已加载成功的图片在重渲染及关闭再打开时不重复解析', () => {
+  const retried = [];
+  const ui = session({ results: makeResults('image'), mediaByResultId: { '结果20': { status: 'ready', src: '/图片.png' } },
+    onRetryMedia: id => { retried.push(id); return Promise.resolve({ available: true }); } });
+  ui.find('img')[0].props.onLoad(); ui.render();
+  ui.render();
+  assert.deepEqual(retried, []);
+  ui.props.open = false; ui.render();
+  ui.effects().forEach(effect => effect());
+  ui.props.open = true; ui.render();
+  ui.effects().forEach(effect => effect());
+  ui.render();
+  assert.deepEqual(retried, []);
 });
 
 test('音频历史支持试听，就绪后才允许恢复，失败禁止选择', () => {

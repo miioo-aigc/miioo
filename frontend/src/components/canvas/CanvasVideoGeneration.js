@@ -237,7 +237,7 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
   const snapshot = { prompt: instruction, model, generationMode: mode, params: snapshotParams,
     inputs: sources.map((source) => source.type === 'text' ? { nodeId: source.id, content: source.content }
       : { nodeId: source.id, type: source.type, assetId: source.asset.asset_id || source.asset.assetId || source.asset.backendId || null }) };
-  return { nodeId, prompt: instruction, model, sources, capabilities, generationMode: mode,
+  return { nodeId, prompt: instruction, usesTextAsPrompt: !prompt?.trim(), model, sources, capabilities, generationMode: mode,
     referenceMaterials: prompt?.trim() ? sources.filter((source) => source.type === 'text') : [],
     snapshot, submittedAt: Date.now(), taskIds: [], originalAssetId: assetIdentity(target.data.asset),
     params: { ...effectiveParams, ...modes, liveMaterial, isSeedance: isSeedanceVideoModel({ modelId: model }), videoCapabilities: capabilities, supportedGenerationModes: capabilities.supported_generation_modes, videoDuration: effectiveParams.duration,

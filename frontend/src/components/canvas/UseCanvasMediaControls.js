@@ -47,5 +47,9 @@ export function useCanvasMediaControls(nodeType, selectedModel, onModelChange, o
     ? getCanvasVideoControlValues(creationParams, model, params)
     : { ...params, creationParams };
   const imageReferenceLimit = nodeType === 'image' && model ? getImageReferenceLimit(catalog.capabilities?.[model]) : undefined;
-  return { ...controls, model, requestModel, options: catalog.options, capabilities: catalog.capabilities, videoCapabilities, imageReferenceLimit, loading: catalog.loading, error: catalog.error, retry: directory.retry, onModelChange, onGenerationModeChange };
+  const imageModels = nodeType === 'image' ? catalog.models.filter(item => item.is_enabled !== false &&
+    (item.model_id === model || item.modelRef === model || item.model_ref === model)) : [];
+  const imageModel = imageModels.length === 1 ? imageModels[0] : null;
+  const imageModelRef = imageModel?.modelRef || imageModel?.model_ref || (model?.startsWith?.('onelink:model:') ? model : null);
+  return { ...controls, model, imageModelRef, requestModel, options: catalog.options, capabilities: catalog.capabilities, videoCapabilities, imageReferenceLimit, loading: catalog.loading, error: catalog.error, retry: directory.retry, onModelChange, onGenerationModeChange };
 }

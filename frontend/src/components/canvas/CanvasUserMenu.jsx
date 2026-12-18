@@ -10,7 +10,7 @@ import AccountMenu from '../AccountMenu';
 
 export default function CanvasUserMenu({ currentUser, onLogout, onOpenProfile }) {
   return (
-    <div className="absolute right-[24px] top-[18px] z-20 flex items-end">
+    <div className="absolute right-[24px] top-[18px] z-50 flex items-end">
       <AccountMenu
         nickname={currentUser.nickname ?? ''}
         phone={currentUser.phone_bound ? (currentUser.phone ?? '已绑定') : '未绑定'}

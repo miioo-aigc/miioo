@@ -12,7 +12,7 @@ export function projectRemoteOutputs(node, state) {
     const time = Date.parse(batch.createdAt);
     return normalizeCanvasResultBatch({id:batch.batchId, source:'generation', results,
       requestedCount:Math.max(results.length,...results.map(r=>r.index+1)), submittedAt:time, completedAt:time,
-      snapshot:{},taskIds:[]});
+      snapshot:{inputs: batch.usedInputs ?? (results.some(result => result.id === state.currentResultId) ? state.usedInputs : undefined) ?? []},taskIds:[]});
   });
   if (!batches.length) return node;
   const currentResultId = state.currentResultId;
@@ -37,7 +37,7 @@ export async function restoreCanvasOutputs(canvasId,nodes,states,signal,current,
       const history = await read(canvasId,node.id,{signal});
       if (!current()) return;
       if (history.outputVersion < state.outputVersion) throw new Error('画布节点结果版本落后，请重新加载');
-      restored[i]=projectRemoteOutputs(node,history);
+      restored[i]=projectRemoteOutputs(node,{...history, usedInputs:history.usedInputs ?? state.usedInputs});
     }
   }
   await Promise.all(Array.from({length: Math.min(4,nodes.length)},worker));

@@ -1,28 +1,23 @@
 import { createStore } from 'zustand/vanilla';
+import { isGenerating } from '../api/CreationConversationAdapter.js';
 
-/**
- * Conversation-only state. Does not read or mutate the legacy generation history store.
- * Internal normalized records (not a backend contract): IDs are strings, revision is a
- * monotonic server revision (required for turn snapshots), turns have sessionId and sequence.
- * A store belongs to one mounted account; reset revokes every outstanding ticket.
- */
+/** 每个账号独立实例。请求按发起顺序合并，重置后旧账号的回执失效。 */
 const page = () => ({ ids: [], cursor: null, initialized: false, loading: false, error: null });
 const initial = (ownerId, epoch = 0) => ({
   ownerId, epoch, activeSessionId: null, sessions: {}, sessionPage: page(),
   turns: {}, turnPages: {}, submissions: {}, deletedSessions: {},
 });
-const newer = (previous, incoming) => !previous || (
-  previous.revision != null
-    ? incoming.revision != null && incoming.revision >= previous.revision : true
-);
-const merge = (records, items) => {
+const mergeSessions = (records, items) => {
   const next = { ...records };
-  for (const item of items) if (newer(next[item.id], item)) next[item.id] = { ...next[item.id], ...item };
+  for (const item of items) {
+    const previous = next[item.id];
+    if (!previous || previous.lastAcceptedAt <= item.lastAcceptedAt) next[item.id] = item;
+  }
   return next;
 };
 const unique = (ids) => [...new Set(ids)];
 const byAccepted = (records, ids) => [...ids].sort((a, b) =>
-  String(records[b]?.lastAcceptedAt || '').localeCompare(String(records[a]?.lastAcceptedAt || '')));
+  String(records[b].lastAcceptedAt).localeCompare(String(records[a].lastAcceptedAt)) || b.localeCompare(a));
 const bySequence = (records, ids) => [...ids].sort((a, b) => records[a].sequence - records[b].sequence);
 
 export function createCreationConversationStore(ownerId) {
@@ -30,6 +25,18 @@ export function createCreationConversationStore(ownerId) {
   let serial = 0;
   let mutation = 0;
   const reads = new Map();
+  const snapshots = new Map();
+  function mergeTurns(records, items, order) {
+    const next = { ...records };
+    for (const item of items) {
+      const previous = next[item.id];
+      if (previous && snapshots.get(item.id) > order) continue;
+      if (previous && ['completed', 'ready', 'cancelled', 'deleted'].includes(previous.state) && isGenerating(item.state)) continue;
+      snapshots.set(item.id, order);
+      next[item.id] = item;
+    }
+    return next;
+  }
   const validAccount = (ticket) => ticket.ownerId === store.getState().ownerId && ticket.epoch === store.getState().epoch;
   const validRead = (ticket) => validAccount(ticket) && reads.get(ticket.key) === ticket
     && (!ticket.sessionId || !store.getState().deletedSessions[ticket.sessionId]);
@@ -38,17 +45,21 @@ export function createCreationConversationStore(ownerId) {
     : { sessionPage: { ...state.sessionPage, ...patch } };
 
   return Object.assign(store, {
+    beginSnapshot(sessionId) {
+      const { ownerId, epoch } = store.getState();
+      return { ownerId, epoch, sessionId, serial: ++serial };
+    },
     applyTurnSnapshot(turn, ticket) {
       if (!validAccount(ticket) || store.getState().deletedSessions[ticket.sessionId]) return false;
-      if (!turn?.id || turn.sessionId !== ticket.sessionId || !Number.isFinite(turn.revision) || !Number.isFinite(turn.sequence)) throw new Error('轮次快照归属或版本无效');
+      if (turn.sessionId !== ticket.sessionId) throw new Error('轮次快照归属无效');
       const state = store.getState();
-      const records = merge(state.turns[ticket.sessionId] || {}, [turn]);
+      const records = mergeTurns(state.turns[ticket.sessionId], [turn], ticket.serial ?? ++serial);
       const previous = state.turnPages[ticket.sessionId] || page();
       store.setState({ turns: { ...state.turns, [ticket.sessionId]: records }, turnPages: { ...state.turnPages, [ticket.sessionId]: { ...previous, ids: bySequence(records, unique([...previous.ids, turn.id])) } } });
       return true;
     },
     reset(nextOwnerId) {
-      reads.clear();
+      reads.clear(); snapshots.clear();
       mutation += 1;
       store.setState(initial(String(nextOwnerId), store.getState().epoch + 1), true);
     },
@@ -73,21 +84,17 @@ export function createCreationConversationStore(ownerId) {
     },
     completeRead(ticket, { items, nextCursor = null, total }) {
       if (!validRead(ticket)) return false;
-      if (!Array.isArray(items) || items.some((item) => !item?.id || (ticket.sessionId &&
-        (item.sessionId !== ticket.sessionId || !Number.isFinite(item.sequence) || !Number.isFinite(item.revision))))) {
-        throw new Error('会话分页数据不符合内部约定');
-      }
       const state = store.getState();
       // A list response started before accept/rename/delete cannot overwrite those mutations.
       // Keep cached content and retry from the same cursor rather than swallowing a page.
       if (!ticket.sessionId && ticket.mutation !== mutation) {
         reads.delete(ticket.key);
-        store.setState(updatePage(state, null, { loading: false, error: '对话列表已更新，请重新加载' }));
+        store.setState(updatePage(state, null, { loading: false }));
         return false;
       }
       reads.delete(ticket.key);
       if (ticket.sessionId) {
-        const records = merge(state.turns[ticket.sessionId] || {}, items);
+        const records = mergeTurns(state.turns[ticket.sessionId], items, ticket.serial);
         const previous = state.turnPages[ticket.sessionId] || page();
         // Keep accepted/live rounds even when a recent-page refresh overlaps a submission.
         const ids = bySequence(records, unique([...previous.ids, ...items.map((item) => item.id)]));
@@ -95,11 +102,11 @@ export function createCreationConversationStore(ownerId) {
           ...updatePage(state, ticket.sessionId, { ids, cursor: nextCursor, loading: false, initialized: true, error: null }) });
       } else {
         const visible = items.filter((item) => !state.deletedSessions[item.id]);
-        const records = merge(state.sessions, visible);
+        const records = mergeSessions(state.sessions, visible);
         const ids = byAccepted(records, unique([...(ticket.append ? state.sessionPage.ids : []), ...visible.map((item) => item.id)]));
         store.setState({ sessions: records, ...updatePage(state, null,
           { ids, cursor: nextCursor, loading: false, initialized: true, error: null,
-            total: Number.isInteger(total) && total >= 0 ? total : ticket.append ? state.sessionPage.total : undefined }) });
+            total }) });
       }
       return true;
     },
@@ -111,9 +118,9 @@ export function createCreationConversationStore(ownerId) {
     },
     renameSession(session) {
       const state = store.getState();
-      if (!state.sessions[session.id] || state.deletedSessions[session.id] || !newer(state.sessions[session.id], session)) return false;
+      if (!state.sessions[session.id] || state.deletedSessions[session.id]) return false;
       mutation += 1;
-      store.setState({ sessions: merge(state.sessions, [session]) });
+      store.setState({ sessions: { ...state.sessions, [session.id]: { ...state.sessions[session.id], title: session.title } } });
       return true;
     },
     removeSession(sessionId) {
@@ -122,6 +129,7 @@ export function createCreationConversationStore(ownerId) {
       const sessions = { ...state.sessions };
       const turns = { ...state.turns };
       const turnPages = { ...state.turnPages };
+      for (const turnId of Object.keys(turns[sessionId] || {})) snapshots.delete(turnId);
       delete sessions[sessionId]; delete turns[sessionId]; delete turnPages[sessionId];
       store.setState({ sessions, turns, turnPages,
         activeSessionId: state.activeSessionId === sessionId ? null : state.activeSessionId,
@@ -133,7 +141,7 @@ export function createCreationConversationStore(ownerId) {
       if (!requestId || !sessionKey || !['image', 'video', 'dubbing'].includes(mediaType)) throw new Error('提交信息不完整');
       if (sessionId && state.deletedSessions[sessionId]) throw new Error('此会话已删除');
       if (state.submissions[requestId]) throw new Error('此请求已登记，请查询原请求');
-      const ticket = Object.freeze({ ownerId: state.ownerId, epoch: state.epoch, requestId, sessionKey, sessionId, mediaType });
+      const ticket = Object.freeze({ ownerId: state.ownerId, epoch: state.epoch, requestId, sessionKey, sessionId, mediaType, serial: ++serial });
       store.setState({ submissions: { ...state.submissions, [requestId]:
         { ...ticket, draftContext: draftContext ? { ...draftContext } : null, input: structuredClone(input), state: 'submitting', error: null } } });
       return ticket;
@@ -145,29 +153,28 @@ export function createCreationConversationStore(ownerId) {
       if (!previous || ['accepted', 'rejected'].includes(previous.state)) return false;
       if (!['unknown', 'rejected'].includes(stateName)) throw new Error('无效提交状态');
       store.setState({ submissions: { ...state.submissions, [ticket.requestId]:
-        { ...previous, state: stateName, error: error?.message || null } } });
+        { ...previous, state: stateName, error: stateName === 'unknown' ? '结果待确认，请查询原请求，勿重复提交' : error?.message } } });
       return true;
     },
     acceptSubmission(ticket, { requestId, session, turn }) {
       if (!validAccount(ticket)) return false;
       const state = store.getState();
       const previous = state.submissions[ticket.requestId];
-      if (!previous || state.deletedSessions[session?.id]) return false;
-      if (requestId !== ticket.requestId || !session?.id || !turn?.id || turn.sessionId !== session.id
-        || (ticket.sessionId && session.id !== ticket.sessionId) || !Number.isFinite(turn.sequence) || !Number.isFinite(turn.revision)) {
+      if (!previous || state.deletedSessions[session.id]) return false;
+      if (requestId !== ticket.requestId || (ticket.sessionId && session.id !== ticket.sessionId)) {
         throw new Error('提交回执与原请求不一致');
       }
       if (previous.state === 'accepted') return previous.turnId === turn.id && previous.acceptedSessionId === session.id;
       // A definitive rejection cannot later become an accepted local request.
       if (previous.state === 'rejected') return false;
       mutation += 1;
-      const sessions = merge(state.sessions, [session]);
-      const turns = merge(state.turns[session.id] || {}, [turn]);
+      const sessions = mergeSessions(state.sessions, [session]);
+      const turns = mergeTurns(state.turns[session.id], [turn], ticket.serial);
       const previousPage = state.turnPages[session.id] || page();
       store.setState({ sessions, turns: { ...state.turns, [session.id]: turns },
-        sessionPage: { ...state.sessionPage, ids: byAccepted(sessions, unique([...state.sessionPage.ids, session.id])), total: state.sessions[session.id] ? state.sessionPage.total : undefined },
+        sessionPage: { ...state.sessionPage, ids: byAccepted(sessions, unique([...state.sessionPage.ids, session.id])), total: state.sessionPage.total == null || ticket.sessionId || state.sessions[session.id] ? state.sessionPage.total : state.sessionPage.total + 1 },
         turnPages: { ...state.turnPages, [session.id]: { ...previousPage, ids: bySequence(turns, unique([...previousPage.ids, turn.id])) } },
-        submissions: { ...state.submissions, [requestId]: { ...previous, state: 'accepted',
+        submissions: { ...state.submissions, [requestId]: { ...previous, input: undefined, state: 'accepted',
           acceptedSessionId: session.id, turnId: turn.id, error: null } } });
       // Never change selection here: the user may now be in a different conversation.
       return true;

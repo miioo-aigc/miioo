@@ -1,5 +1,5 @@
 import { downloadCanvasText } from './CanvasTextDownload';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NodeResizeControl } from '@xyflow/react';
 import CanvasNodeShell from './CanvasNodeShell';
 import FileUploadButton from '../ui/FileUploadButton';
@@ -11,6 +11,26 @@ import { useCanvasTextOverflow } from './UseCanvasTextOverflow';
 import { useCanvasTextWheel } from './UseCanvasTextWheel';
 
 export default function TextCanvasNode({ id, data, selected, width, height }) {
+  const [resizeHidden, setResizeHidden] = useState(false);
+  const delay = useRef(null);
+  const finishResize = useCallback(() => {
+    clearTimeout(delay.current);
+    delay.current = null;
+    setResizeHidden(false);
+  }, []);
+  const startResize = useCallback(() => {
+    clearTimeout(delay.current);
+    delay.current = setTimeout(() => setResizeHidden(true), 300);
+  }, []);
+  useEffect(() => {
+    if (!selected) return;
+    const events = ['pointerup', 'pointercancel', 'mouseup', 'blur'];
+    events.forEach(name => window.addEventListener(name, finishResize));
+    return () => {
+      clearTimeout(delay.current);
+      events.forEach(name => window.removeEventListener(name, finishResize));
+    };
+  }, [selected, finishResize]);
   const [editing, setEditing] = useState(false);
   const [fileError, setFileError] = useState('');
   const contentRef = useRef(null);
@@ -57,8 +77,8 @@ export default function TextCanvasNode({ id, data, selected, width, height }) {
   };
 
   return <>
-    {selected && !data?.submissionLocked && <NodeResizeControl nodeId={id} position="bottom-right" minWidth={240} minHeight={264} maxWidth={960} maxHeight={1200} className="canvas-text-resize nodrag nopan" style={{ background: 'transparent', border: 0, width: 20, height: 20 }}><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M4 11 11 4M8 11l3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></NodeResizeControl>}
-    <CanvasNodeShell nodeType="text" title={data?.label || '文本'} selected={selected} data={{ ...data, nodeId: id, textWidth: width || 240, textHeight: (height || 264) - 24, editing, onToolbarAction: handleToolbarAction }} onPromptChange={data?.onPromptChange} onAddReference={data?.onAddReference} onGenerate={data?.onGenerate}>
+    {selected && !data?.submissionLocked && <NodeResizeControl nodeId={id} onResizeStart={startResize} onResizeEnd={finishResize} position="bottom-right" minWidth={240} minHeight={264} maxWidth={960} maxHeight={1200} className="canvas-text-resize nodrag nopan" style={{ background: 'transparent', border: 0, width: 20, height: 20 }}><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M4 11 11 4M8 11l3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg></NodeResizeControl>}
+    <CanvasNodeShell nodeType="text" title={data?.label || '文本'} selected={selected} data={{ ...data, nodeId: id, resizeHidden, textWidth: width || 240, textHeight: (height || 264) - 24, editing, onToolbarAction: handleToolbarAction }} onPromptChange={data?.onPromptChange} onAddReference={data?.onAddReference} onGenerate={data?.onGenerate}>
     <div ref={contentRef} data-text-preview={!editing} data-scroll-enabled={Boolean(selected)} className={`canvas-node__text-content ${editing ? 'nodrag nowheel nopan' : ''}`} onDoubleClick={handleDoubleClick}>
       {editing ? <CanvasInlineTextEditor
         initialContent={data?.content || ''}

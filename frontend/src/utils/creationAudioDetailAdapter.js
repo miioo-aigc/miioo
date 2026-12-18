@@ -12,7 +12,7 @@ function readMetadata(value) {
 }
 
 function firstValue(...values) {
-  return values.find((value) => value !== undefined && value !== null && value !== '') ?? '';
+  return values.find(value => value != null && value !== '');
 }
 
 function hasFavoriteField(value) {

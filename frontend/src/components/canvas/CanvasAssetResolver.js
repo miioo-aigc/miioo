@@ -75,7 +75,9 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
       views.set(id, { asset_id: id, asset_type: view.media_type, availability: view.availability,
         ...(visible ? { originalUrl: mediaUrl(view.original_url, normalizeMediaUrl) || mediaUrl(view.download_url, normalizeMediaUrl) } : {}),
         ...(visible ? { name: view.title, url, thumbnailUrl: mediaUrl(view.thumbnail_url, normalizeMediaUrl), previewUrl: mediaUrl(view.preview_url, normalizeMediaUrl), posterUrl: mediaUrl(view.poster_url, normalizeMediaUrl),
-          width: view.width, height: view.height, duration_ms: view.duration_ms, ...(transcript ? { transcript } : {}) } : {}) });
+          width: view.width, height: view.height, duration_ms: view.duration_ms,
+          ...(Number.isFinite(view.expires_in) && view.expires_in >= 0 ? { expires_in: view.expires_in } : {}),
+          ...(transcript ? { transcript } : {}) } : {}) });
     }
   }
   return nodes.map((node, index) => {

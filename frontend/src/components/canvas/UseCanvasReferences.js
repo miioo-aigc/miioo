@@ -36,14 +36,18 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
   const onPulseMeasure = useCallback((pulseId, pathLength, kind) => {
     if (!Number.isFinite(pathLength) || pathLength <= 0) return;
     const startedAt = performance.now();
-    setPulses((current) => current.map((pulse) => {
+    setPulses((current) => {
+      const index = current.findIndex((pulse) => pulse.id === pulseId);
+      if (index < 0) return current;
+      const pulse = current[index];
       const field = kind === 'card' ? 'cardLength' : 'edgeLength';
-      if (pulse.id !== pulseId || pulse[field] === pathLength) return pulse;
+      if (pulse[field] === pathLength) return current;
       const measured = { ...pulse, [field]: pathLength };
       const timing = getCanvasPulseTiming(measured.edgeLength, measured.cardLength);
-      if (!timing) return measured;
-      return { ...measured, ...timing, startedAt: pulse.startedAt ?? startedAt };
-    }));
+      const next = current.slice();
+      next[index] = timing ? { ...measured, ...timing, startedAt: pulse.startedAt ?? startedAt } : measured;
+      return next;
+    });
   }, []);
   const [hoveredEdgeId, setHoveredEdgeId] = useState(null);
   const addReference = useCallback(async (nodeId, source, mode, file) => {
@@ -92,16 +96,16 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
     }),
     ...getTextAudioEdges(nodes), ...getCanvasTextEdges(nodes), ...getCanvasImageEdges(nodes), ...getCanvasVideoEdges(nodes),
   ], [nodes]);
-  const hoveredEdgeIds = hoveredEdgeId ? new Set([hoveredEdgeId]) : new Set();
+
   const activeAdjacentEdgeIds = useMemo(() => getActiveAdjacentEdgeIds(nodes, graphEdges), [nodes, graphEdges]);
-  const edges = graphEdges.map((edge) => ({ ...edge, type: 'canvasConnection', data: {
+  const edges = useMemo(() => graphEdges.map((edge) => ({ ...edge, type: 'canvasConnection', data: {
     ...edge.data,
     pulses: pulses.filter((pulse) => pulse.source === edge.source && pulse.target === edge.target),
     onPulseMeasure,
-    highlighted: hoveredEdgeIds.has(edge.id) || activeAdjacentEdgeIds.has(edge.id),
+    highlighted: hoveredEdgeId === edge.id || activeAdjacentEdgeIds.has(edge.id),
     onHover: setHoveredEdgeId,
     onDelete: (edgeId) => removeEdges([edgeId]),
-  } }));
+  } })), [graphEdges, pulses, onPulseMeasure, hoveredEdgeId, activeAdjacentEdgeIds, removeEdges]);
   return {
     nodes: nodes.map((node) => ({ ...node, data: { ...node.data, onPulseMeasure, connectionPulses: pulses.filter((pulse) => pulse.target === node.id && graphEdges.some((edge) => edge.source === pulse.source && edge.target === pulse.target)), references: getCanvasPromptReferences(nodes, node.id), onAddReference: addReference, onRemoveReference: removeReference } })),
     edges,
@@ -115,7 +119,7 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
         isCanvasImageConnection(candidates, connection) || isCanvasVideoConnection(candidates, connection)
       )))) {
         const pulse = { id: crypto.randomUUID(), source: connection.source, target: connection.target, createdAt: performance.now(), startedAt: null, edgeDuration: null };
-        setPulses((current) => [...current, pulse]);
+        setPulses((current) => [...current.slice(-2), pulse]);
       }
       setNodes((current) => connectNodes(addedNode ? appendCanvasNode(current, addedNode) : current, connection, { retainInvalid: Boolean(addedNode) }));
     },

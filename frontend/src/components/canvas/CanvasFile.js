@@ -78,12 +78,15 @@ export async function serializeCanvasFile(nodes, name) {
   return text;
 }
 
-export function mergeCanvasFile(current, imported, makeId) {
-  if (!imported.length) return current;
+export function canvasImportPosition(current) {
   const positions = current.map((node) => ({ node, ...getCanvasAbsolutePosition(current, node) }));
-  const position = current.length ? {
+  return current.length ? {
     x: Math.max(...positions.map(({ node, x }) => x + (node.style?.width || node.measured?.width || 240))) + 120,
     y: Math.min(...positions.map(({ y }) => y)),
   } : { x: 0, y: 0 };
-  return pasteCanvasNodes(current, imported, position, makeId, { preserveLabels: true });
+}
+
+export function mergeCanvasFile(current, imported, makeId) {
+  if (!imported.length) return current;
+  return pasteCanvasNodes(current, imported, canvasImportPosition(current), makeId, { preserveLabels: true });
 }

@@ -9,7 +9,7 @@ export function getImportedCanvasPath(result) {
   if (!projectId || !canvasId) {
     throw new Error('画布项目创建完成，但服务端未返回项目编号或画布编号');
   }
-  return `/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}`;
+  return `/workspace/canvas/${encodeURIComponent(canvasId)}?project_id=${encodeURIComponent(projectId)}&centerImport=1`;
 }
 
 export async function importAssetsToNewCanvas({ api, resources, openTab, signal, isCurrent = () => true }) {

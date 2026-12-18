@@ -50,7 +50,17 @@ export async function listAssets(groupId, { refresh = false, signal } = {}) {
 export async function createAigcGroup({ name }) { return groupView(await createMaterialGroup(name)); }
 export async function updateGroup(id, { name }) { return groupView(await renameMaterialGroup(id, name)); }
 export async function getAsset(id, options) { return materialView(await readMaterial(id, options), options); }
-export async function uploadAsset(groupId, file, _type, name) {
+export async function uploadAsset(groupId, file, _type, name, sourceAssetId) {
+  // 已有资产直接用原编号登记，刷新后仍能按 sourceAssetId 禁选。
+  if (sourceAssetId) {
+    return runProjectWrite('material-library:' + groupId + ':' + sourceAssetId, { sourceAssetId }, async (record, save) => {
+      if (!record.materialId) {
+        record.materialId = (await registerInOrder(groupId, sourceAssetId, name || file.name)).materialId;
+        save();
+      }
+      return materialView(await readMaterial(record.materialId));
+    });
+  }
   return runProjectWrite('material-upload:' + groupId + ':' + JSON.stringify([file.name, file.size, file.lastModified]), { name: file.name, size: file.size, modified: file.lastModified }, async (record, save) => {
     if (!record.assetId) { record.assetId = (await apiUploadMediaAsset(file)).assetId; save(); }
     if (!record.materialId) {

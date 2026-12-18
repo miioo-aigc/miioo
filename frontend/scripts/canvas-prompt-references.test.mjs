@@ -105,12 +105,14 @@ test('同名素材用源节点身份区分，首尾帧与图片模式限制可�
   assert.equal(getCanvasPromptFiles([{ id: 'empty', asset: {} }], 'image', 'all').length, 0);
 });
 
-test('复用创作编辑器并保留草稿、缩放定位、中文组词与失效引用清理', () => {
+test('复用创作编辑器并保留草稿、光标相对定位、中文组词与失效引用清理', () => {
   const source = readFileSync(new URL('../src/components/canvas/CanvasMediaPromptEditor.jsx', import.meta.url), 'utf8');
   assert.match(source, /<CreationPromptEditor/);
   assert.match(source, /useCreationPromptInteraction/);
   assert.match(source, /showFileCards=\{false\}/);
-  assert.match(source, /editor\.mentionPos\.top \/ zoom/);
+  assert.match(source, /mentionPos=\{editor\.mentionPos\}/);
+  assert.doesNotMatch(source, /editor\.mentionPos\.(?:top|left)\s*\//);
+  assert.doesNotMatch(source, /useViewport/);
   assert.match(source, /onCompositionEnd/);
   assert.match(source, /ids\.has\(tag\.dataset\.fileRef\)/);
   assert.match(source, /restoreContent\(\{ text: prompt, html: snapshot\?\.html/);
@@ -119,6 +121,14 @@ test('复用创作编辑器并保留草稿、缩放定位、中文组词与失�
   assert.match(source, /querySelectorAll\('\[data-file-ref\]'\)/);
   const interaction = readFileSync(new URL('../src/components/creation/useCreationPromptInteraction.js', import.meta.url), 'utf8');
   assert.match(interaction, /canInsertMention\(file, replacingFileRef, editorRef\.current\)/);
+  assert.match(source, /snapshotHtmlSerializer:\s*serializeCanvasPromptHtml/);
+  assert.match(interaction, /tag\.className = 'creation-prompt-reference-tag'/);
+  assert.doesNotMatch(interaction, /tag\.style\.cssText/);
+  const audio = readFileSync(new URL('../src/components/canvas/CanvasAudioCreationPanel.jsx', import.meta.url), 'utf8');
+  assert.match(audio, /snapshotHtmlSerializer:\s*serializeCanvasPromptHtml/);
+  const styles = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.creation-prompt-reference-tag\s*\{/);
+  assert.match(styles, /\.creation-prompt-reference-tag\[data-remove-visible='true'\]\s+\.creation-prompt-reference-tag__remove\s*\{/);
   const panel = readFileSync(new URL('../src/components/canvas/CanvasCreationPanel.jsx', import.meta.url), 'utf8');
   assert.match(panel, /promptHTML: snapshot\?\.html/);
   assert.match(panel, /onPromptChange\?\.\(snapshot.requestText, snapshot\)/);

@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CANVAS_ASSETS_CHANGED_EVENT } from '../../utils/canvasAssetsEvents';
 import { publishAssetChange, subscribeAssetChanges } from '../../utils/assetManagementEvents';
 import { ArrowDownToLine, Trash2, X } from 'lucide-react';
 import {
   apiDeleteCanvasGenerationHistory,
   apiListCanvasGenerationHistory,
-  apiResolveCanvasAssetViews,
 } from '../../api/canvas';
-import { apiDownloadAsset } from '../../api/assets';
-import { apiResolveCanvasAssetViews as resolveHistoryAsset } from '../../api/canvas';
+import { apiResolveMediaAssets, apiResolveMediaDownload } from '../../api/MediaAssets';
+import { downloadResolvedAsset } from '../../api/assetDownload';
 import CanvasLibraryDetail from '../assets/CanvasLibraryDetail';
 import { canvasLibraryAudioUrl } from '../assets/CanvasLibraryItems';
 import ConfirmDialog from '../ConfirmDialog';
 import { showGlobalToast } from '../../stores/toastStore';
 import { startDownloadFeedback } from '../../utils/downloadFeedback';
-import { downloadBlob } from '../../utils/downloadBlob';
 import {
   canvasGenerationFilename,
   canvasGenerationRecordKey,
   groupCanvasGenerationRecords,
+  historyAssetViews,
   isCanvasGenerationRecordReady,
   mergeCanvasGenerationResolvedAssets,
   mergeCanvasGenerationRecords,
@@ -55,8 +55,15 @@ function generationHistoryErrorMessage(error, fallback = '生成历史读取失�
   }
 }
 
-async function resolveCanvasGenerationRecords(sourceCanvasId, records, signal) {
-  const readyRecords = records.filter((record) => isCanvasGenerationRecordReady(record));
+// 历史条目在节点移除后仍可选用。重取地址按活动资产解析，不要求原画布仍持有节点。
+async function resolveHistoryViews(assetIds, signal) {
+  const { assets } = await apiResolveMediaAssets({ assetIds }, { signal });
+  return historyAssetViews(assets);
+}
+
+async function resolveCanvasGenerationRecords(records, signal) {
+  const readyRecords = records.filter(record => isCanvasGenerationRecordReady(record)
+    && !record.asset.original_url && !record.asset.preview_url && !record.asset.thumbnail_url && !record.asset.poster_url);
   const assetIds = [...new Set(readyRecords.map((record) => record.assetId).filter(Boolean))];
   if (!assetIds.length) return records;
 
@@ -66,7 +73,7 @@ async function resolveCanvasGenerationRecords(sourceCanvasId, records, signal) {
     const batchIdSet = new Set(batchIds);
     const batchRecords = readyRecords.filter((record) => batchIdSet.has(record.assetId));
     try {
-      const response = await apiResolveCanvasAssetViews(sourceCanvasId, batchIds, { signal });
+      const response = await resolveHistoryViews(batchIds, signal);
       for (const record of mergeCanvasGenerationResolvedAssets(batchRecords, response)) {
         resolvedByKey.set(canvasGenerationRecordKey(record), record);
       }
@@ -136,8 +143,18 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
     setPreviewFailed(new Set());
   }, []);
 
+  useEffect(() => {
+    const refresh = event => {
+      if (event.detail?.canvasId === sourceCanvasId) {
+        setSelection(current => ({ ...current, retry: current.retry + 1 }));
+      }
+    };
+    window.addEventListener(CANVAS_ASSETS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(CANVAS_ASSETS_CHANGED_EVENT, refresh);
+  }, [sourceCanvasId]);
+
   useEffect(() => subscribeAssetChanges(({ domain, detail }) => {
-    if (domain !== 'history' && domain !== 'focus') return;
+    if (domain !== 'history') return;
     if (detail?.action === 'delete') (detail.historyIds || []).forEach((id) => deletedIds.current.add(id));
     else deletedIds.current.clear();
     setSelected(null);
@@ -185,7 +202,7 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
         setRecords(initialRecords);
         setCursor(page?.next_cursor || null);
         setError('');
-        void resolveCanvasGenerationRecords(sourceCanvasId, initialRecords, requestController.signal)
+        void resolveCanvasGenerationRecords(initialRecords, requestController.signal)
           .then((resolvedRecords) => {
             if (!requestController.signal.aborted && requestGeneration === generation.current) {
               applyResolvedViews(resolvedRecords);
@@ -211,7 +228,7 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
     if (!isCanvasGenerationRecordReady(record)) throw new Error(record?.availabilityLabel || '素材不可用');
     let detail;
     try {
-      const views = await resolveHistoryAsset(sourceCanvasId,[record.assetId]);
+      const views = await resolveHistoryViews([record.assetId]);
       const view = views.items.find(item => item.asset_id === record.assetId);
       if (view?.availability !== 'ready') throw new Error('当前素材暂不可用');
       detail = { ...record.asset, ...view, id: record.assetId, asset_type: view.media_type,
@@ -230,7 +247,7 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
       return next;
     });
     return refreshed;
-  }, [replaceRecord, sourceCanvasId]);
+  }, [replaceRecord]);
 
   const refreshPreview = useCallback(async (record) => {
     if (!isCanvasGenerationRecordReady(record) || previewLoading.current.has(record.assetId)) return;
@@ -272,9 +289,10 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
     setBusyId(actionId);
     const feedback = startDownloadFeedback();
     try {
-      const refreshed = await refreshRecord(record);
-      const blob = await apiDownloadAsset(refreshed.assetId, { onProgress: feedback.setProgress });
-      downloadBlob(blob, canvasGenerationFilename(refreshed));
+      await downloadResolvedAsset(
+        () => apiResolveMediaDownload({ kind: 'generation_history', historyId: record.historyId }),
+        { filename: canvasGenerationFilename(record) },
+      );
       await feedback.complete('下载成功');
     } catch (downloadError) {
       await feedback.fail(downloadError.message || '下载失败，请稍后重试');
@@ -349,7 +367,7 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
       setRecords((current) => mergeCanvasGenerationRecords(current, pageRecords));
       const returnedCursor = page?.next_cursor || null;
       setCursor(returnedCursor === nextCursor ? null : returnedCursor);
-      void resolveCanvasGenerationRecords(sourceCanvasId, pageRecords)
+      void resolveCanvasGenerationRecords(pageRecords)
         .then((resolvedRecords) => {
           if (requestGeneration === generation.current) applyResolvedViews(resolvedRecords);
         })
@@ -376,10 +394,12 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
   const groups = useMemo(() => groupCanvasGenerationRecords(records), [records]);
 
   const changeSource = (value) => {
+    if (value === sourceCanvasId) return;
     resetLoadedState({ resetDeletedIds: true });
     setSelection((current) => ({ ...current, sourceCanvasId: value }));
   };
   const changeType = (value) => {
+    if (value === selection.type) return;
     resetLoadedState();
     setSelection((current) => ({ ...current, type: value }));
   };
@@ -456,7 +476,8 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
                   const videoPoster = record.type === 'video'
                     ? record.asset.thumbnail_url || record.asset.poster_url
                     : '';
-                  const preview = record.asset.preview_url
+                  const preview = (record.type === 'image' && record.asset.thumbnail_url)
+                    || record.asset.preview_url
                     || record.asset.url
                     || canvasLibraryAudioUrl(record.asset);
                   const previewUnavailable = !ready || previewFailed.has(record.assetId) || !(videoPoster || preview);

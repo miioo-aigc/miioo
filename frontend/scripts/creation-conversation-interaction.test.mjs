@@ -12,7 +12,7 @@ test('账号重置后管理迟到回执不覆盖新账号同名会话', async ()
   const pending = management.rename({ id: 'same' }, '旧响应');
   store.reset('B');
   store.completeRead(store.beginRead(), { items: [{ id: 'same', title: 'B' }] });
-  resolve({ id: 'same', title: '旧响应', revision: 99 });
+  resolve({ id: 'same', title: '旧响应' });
   assert.equal(await pending, false);
   assert.equal(store.getState().sessions.same.title, 'B');
 });
@@ -85,22 +85,32 @@ test('会话编辑使用独立提交入口，早于旧编辑源准备/目的地�
   const hook = await readFile(new URL('../src/hooks/useImageEditSubmission.js', import.meta.url), 'utf8');
   assert.ok(hook.indexOf('if (onSave?.submitEdit)') < hook.indexOf('await apiPrepareEditSource'));
   assert.ok(hook.includes('return result;'));
-  const card = await readFile(new URL('../src/components/creation/CreationImageResultCard.jsx', import.meta.url), 'utf8');
-  assert.ok(card.includes('useLocalImageEdits(conversationMode ? null : scope)'));
-  assert.ok(card.includes('conversationMode ? onCreateImage : edits.save'));
+  const results = await readFile(new URL('../src/components/creation/CreationConversationResults.jsx', import.meta.url), 'utf8');
+  assert.match(results, /onSave=\{\{ submitEdit \}\}/);
+  assert.match(results, /if \(options.file\)[\s\S]*return options.file;[\s\S]*actions.editImage/);
+  assert.doesNotMatch(results, /apiSubmitImageEdit|apiPrepareEditSource|useLocalImageEdits/);
 });
 
-test('编辑回执写入来源会话新轮次，切换视图不改变目的地，错误回执不落库', async () => {
-  const { applyConversationEditReceipt } = await import('../src/components/creation/CreationConversationEditReceipt.js');
+test('图片编辑拒绝已删除的来源，错误归属的回执保持待确认且不污染当前会话', async () => {
+  const { createCreationConversationController } = await import('../src/components/creation/CreationConversationController.js');
+  const { createConversationAdapter } = await import('../src/api/CreationConversationAdapter.js');
   const store = createCreationConversationStore('A');
   store.selectSession('other');
-  const destination = { sessionId: 'source', turnId: 'original' };
-  const account = { ownerId: 'A', epoch: 0 };
-  const response = { turn: { id: 'edit', sessionId: 'source', sequence: 2, revision: 1 }, image: { id: 'image' } };
-  assert.deepEqual(applyConversationEditReceipt(store, response, destination, account), { id: 'image' });
-  assert.ok(store.getState().turns.source.edit);
+  const card = { id: 'out', index: 0, assetId: 'image', type: 'image', status: 'ready' };
+  const turn = { id: 'original', sessionId: 'source', sequence: 1, state: 'completed', mediaType: 'image', cards: [card], input: {} };
+  const destination = { sessionId: 'source', turnId: 'original', slotIndex: 0, outputId: 'out' };
+  const options = { mode: 'multi_angle', internal_prompt: '旋转' };
+  const api = createConversationAdapter({ submit: async ({ requestId }) => ({
+    requestId, session: { id: 'wrong', title: '其他', lastAcceptedAt: '2026-12-16T00:00:00Z' },
+    turn: { ...turn, id: 'edited', sessionId: 'wrong', requestId },
+  }) });
+  const controller = createCreationConversationController(store, api);
+  store.applyTurnSnapshot({ ...turn, cards: [{ ...card, status: 'deleted' }] }, store.beginSnapshot('source'));
+  await assert.rejects(controller.submitImageEdit(card, destination, options), /来源图片已变化/);
+  assert.deepEqual(store.getState().submissions, {});
+  store.applyTurnSnapshot(turn, store.beginSnapshot('source'));
+  await assert.rejects(controller.submitImageEdit({ ...card, modelRef: 'model' }, destination, options), /结果待确认/);
+  assert.deepEqual(store.getState().turnPages.source.ids, ['original']);
   assert.equal(store.getState().activeSessionId, 'other');
-  assert.throws(() => applyConversationEditReceipt(store, { ...response, turn: { ...response.turn, sessionId: 'wrong' } }, destination, account));
-  store.reset('B');
-  assert.equal(applyConversationEditReceipt(store, response, destination, account), null);
+  assert.deepEqual(Object.values(store.getState().submissions).map(item => item.state), ['unknown']);
 });

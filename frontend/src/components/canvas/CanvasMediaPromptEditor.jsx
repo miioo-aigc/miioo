@@ -1,18 +1,17 @@
 /** 2026-11-19：中文组字开始即隐藏占位提示，组字期间不改写编辑正文。
  * 图片/视频提示词适配：复用创作页编辑器及卡片引用，保留节点草稿并隔离画布事件。 */
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { useViewport } from '@xyflow/react';
 import CreationPromptEditor from '../creation/CreationPromptEditor';
 import { useCreationPromptInteraction } from '../creation/useCreationPromptInteraction';
 import { showGlobalToast } from '../../stores/toastStore';
 import { getCanvasPromptFiles } from './CanvasPromptReferences';
 import { validateCanvasVideoMedia } from './CanvasVideoGeneration';
+import { serializeCanvasPromptHtml } from './CanvasPromptSnapshot';
 
-export default function CanvasMediaPromptEditor({ ref, nodeType, mode, model, capabilities, placeholder, references, prompt, snapshot, onChange, onFocusChange, onSend, composingRef, expanded = false }) {
+export default function CanvasMediaPromptEditor({ ref, nodeType, mode, model, capabilities, placeholder, references, prompt, snapshot, onChange, onFocusChange, onSend, composingRef }) {
   const files = getCanvasPromptFiles(references, nodeType, mode);
   const [isComposing, setIsComposing] = useState(false);
   const [prefillData] = useState(() => ({ prompt, promptHTML: snapshot?.html, files }));
-  const { zoom } = useViewport();
   const canInsertMention = useCallback((file, replacingFileRef = '', editor) => {
     if (nodeType !== 'video') return true;
     const selectedIds = Array.from(editor?.querySelectorAll('[data-file-ref]') || [])
@@ -29,6 +28,7 @@ export default function CanvasMediaPromptEditor({ ref, nodeType, mode, model, ca
     showToast: (type, message) => showGlobalToast(type, message),
     handleFileSelect: () => showGlobalToast('warning', '请通过添加按钮上传参考素材'),
     canInsertMention,
+    snapshotHtmlSerializer: serializeCanvasPromptHtml,
   });
   const { editorRef, getPromptSnapshot, restoreContent, handleInput } = editor;
   const latest = useRef(onChange);
@@ -93,7 +93,7 @@ export default function CanvasMediaPromptEditor({ ref, nodeType, mode, model, ca
       onFocus={() => { editor.handleEditorFocus(); onFocusChange(true); }}
       onBlur={() => { editor.handleEditorBlur(); onFocusChange(false); sync(); }}
       mentionOpen={editor.mentionOpen} mentionQuery={editor.mentionQuery}
-      mentionPos={{ top: editor.mentionPos.top / (expanded ? 1 : zoom), left: editor.mentionPos.left / (expanded ? 1 : zoom) }}
+      mentionPos={editor.mentionPos}
       mentionMenuRef={editor.mentionMenuRef} mentionIndex={editor.mentionIndex}
       onMentionSelect={(file) => { if (editor.insertMention(file)) sync(); }}
       onMentionIndexChange={editor.setMentionIndex}

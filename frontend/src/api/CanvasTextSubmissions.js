@@ -13,7 +13,7 @@ export async function apiSubmitCanvasText(canvasId, nodeId, body, signal) {
   const run = await apiSubmitCanvasExecution(canvasId, {
     requestId: body.client_submission_id, nodeId, baseRevision: body.baseRevision,
     expectedOutputVersion: body.expected_version, operation: 'text.generate',
-    modelRef: body.model?.modelRef || body.model?.id || body.model,
+    modelRef: body.model?.modelRef || body.model?.model_ref || body.model?.id || body.model,
     parameters: { prompt: body.prompt || undefined },
   }, {signal});
   return receipt(run, body.client_submission_id);

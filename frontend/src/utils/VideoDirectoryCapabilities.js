@@ -5,7 +5,7 @@ const fields = {
   maxVideos: 'max_reference_videos', maxAudios: 'max_reference_audios',
   maxInputs: 'max_total_attachments', maxSubjects: 'max_subjects',
   maxSubjectImages: 'max_subject_images_per_subject', generateAudio: 'supports_audio',
-  maxPromptCodepoints: 'max_prompt_codepoints',
+  maxPromptCodepoints: 'max_prompt_codepoints', certifiedImages: 'supports_live_material',
   referenceAudioRequiresVisual: 'reference_audio_requires_visual',
 };
 export function adaptVideoDirectoryCapabilities(video) {

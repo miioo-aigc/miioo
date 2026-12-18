@@ -1489,7 +1489,7 @@ function AccountAssetPickerModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* ── Header ── */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px 8px', flexShrink: 0 }}>
           <span style={{ fontFamily: FONT_MEDIUM, fontWeight: 500, fontSize: '16px', lineHeight: '20px', color: '#FFFFFF' }}>从资产中选择</span>
           <button
             type="button"
@@ -1531,7 +1531,7 @@ function AccountAssetPickerModal({
             );
           })}
           {/* 右侧搜索框 */}
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '16px', height: '48px' }}>
+          <div style={{ flex: '1 1 0%', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '16px', height: 'auto', alignSelf: 'auto' }}>
             {/* 生成历史不提供名称搜索。 */}
             {activeTab !== 'history' && <div style={{
               display: 'flex', alignItems: 'center', height: '36px', width: '232px',
@@ -1562,7 +1562,7 @@ function AccountAssetPickerModal({
         </div>
 
         {/* ── 子 Tab 栏 ── */}
-        <div style={{ display: 'flex', alignItems: 'center', paddingLeft: '24px', paddingRight: '24px', paddingTop: '12px', gap: '24px', flexShrink: 0 }}>
+        <div className="flex shrink-0 items-center gap-[24px] px-[24px] pt-[12px] empty:hidden">
           {activeTab === 'project' && (
             <>
               {/* 项目名称下拉 */}
@@ -1687,7 +1687,7 @@ function AccountAssetPickerModal({
         <div onScroll={handleContentScroll} style={{ flex: 1, minHeight: 0, overflowY: activeTab === 'canvas' ? 'hidden' : 'auto', padding: '8px 24px', display: 'flex', flexDirection: 'column' }}>
           {confirmError && <RemoteReadStatus error={confirmError} />}
           {['history', 'library'].includes(activeTab) ? (
-            <AssetManagementPickerPanel source={activeTab} accept={accept} search={activeTab === 'library' ? search : ''} selected={selected} onToggle={toggle} onAssetsLoaded={rememberManagedAssets} assetFilter={assetFilter} />
+            <AssetManagementPickerPanel isDisabled={isExcludedAsset} isPreSelected={isPreSelected} source={activeTab} accept={accept} search={activeTab === 'library' ? search : ''} selected={selected} onToggle={toggle} onAssetsLoaded={rememberManagedAssets} assetFilter={assetFilter} />
           ) : activeTab === 'canvas' ? (
             <CanvasAssetPickerPanel
               selected={selected} onToggle={toggle} onAssetsLoaded={rememberCanvasAssets}

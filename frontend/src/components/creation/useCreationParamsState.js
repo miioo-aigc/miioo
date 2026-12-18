@@ -11,7 +11,7 @@
  * ─── 状态转换 ───────────────────────────────────────────────────
  *   creationParams 或 genType 变化                               默认值与联动重置
  *   genType 离开 dubbing                                          配音参数恢复默认值
- *   prefillVersion 变化                                          重新编辑/复用时回填参数
+ *   prefillVersion 变化                                          重新编辑/复用时回填参数 L171–L199
  *   resetDubbingParams                                            发送后恢复配音参数
  *
  * ─── 边界说明 ───────────────────────────────────────────────────
@@ -20,6 +20,7 @@
  *   CreationPage 持有。
  *
  * ─── 更新记录 ───────────────────────────────────────────────────
+ *   2026-12-17  重新编辑按轮次回填音效，保留显式关闭。
  *   2026-08-31  离开配音一级 Tab 时恢复语速、声调和音量默认值
  *   2026-08-18  配音参数由语速/情绪调整为语速/声调/音量，并补齐默认值与重置
  *   2026-07-16  从 CreationPage 的 InputCard 抽离参数状态与默认值联动
@@ -182,6 +183,7 @@ export function useCreationParamsState({
         if (nextVideoRatio !== undefined) setVideoRatio(nextVideoRatio);
         if (nextVideoResolution !== undefined) setVideoResolution(nextVideoResolution);
         if (nextVideoDuration !== undefined) setVideoDuration(nextVideoDuration);
+        if (prefillData.soundEnabled != null) setSoundEnabled(prefillData.soundEnabled);
         if (prefillData.refMode !== undefined) setRefMode(prefillData.refMode);
       } else if (genType === 'image') {
         if (prefillData.ratio !== undefined) setRatio(prefillData.ratio);

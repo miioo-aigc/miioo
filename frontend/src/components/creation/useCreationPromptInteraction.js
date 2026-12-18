@@ -245,6 +245,7 @@ function findEmotionEnd(text, key, startIndex) {
  */
 export function useCreationPromptInteraction({
   files,
+  availableFiles,
   disabled = false,
   genType,
   refMode,
@@ -256,6 +257,7 @@ export function useCreationPromptInteraction({
   dubbingAdvancedEnabled = false,
   onTextChange,
   canInsertMention,
+  snapshotHtmlSerializer,
 }) {
   const [focused, setFocused] = useState(false);
   const [hasContent, setHasContent] = useState(false);
@@ -356,12 +358,12 @@ export function useCreationPromptInteraction({
     if (!closeButton) {
       closeButton = document.createElement('span');
       closeButton.dataset.emotionRemove = 'true';
+      closeButton.className = 'creation-prompt-emotion-remove-icon';
       closeButton.contentEditable = 'false';
       closeButton.setAttribute('role', 'button');
       closeButton.setAttribute('aria-label', '移除情绪');
       label.appendChild(closeButton);
     }
-    closeButton.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;overflow:visible;flex-shrink:0"><path d="M1.666 1.666L8.334 8.334" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"/><path d="M1.666 8.334L8.334 1.666" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     closeButton.style.cssText = 'display:flex;position:absolute;left:29px;top:-7px;z-index:2;align-items:center;justify-content:center;padding:2px;border:1px solid rgba(255,255,255,0.08);border-radius:50%;background:rgba(0,0,0,0.50);opacity:0;visibility:hidden;pointer-events:none;cursor:pointer;transition:opacity 120ms ease;';
     label.style.position = 'relative';
     label.style.overflow = 'visible';
@@ -554,13 +556,13 @@ export function useCreationPromptInteraction({
 
   const buildInlineTag = useCallback((text, type) => {
     const tag = document.createElement('span');
+    tag.className = type === 'pause'
+      ? 'creation-prompt-inline-tag creation-prompt-inline-tag--pause'
+      : 'creation-prompt-inline-tag creation-prompt-inline-tag--interjection';
     tag.contentEditable = 'false';
     tag.dataset.dubbingInlineTag = type;
     tag.dataset.dubbingInlineValue = text;
     tag.textContent = text;
-    tag.style.cssText = type === 'pause'
-      ? 'display:inline-flex;align-items:center;height:20px;margin:0 2px;padding:1px 8px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);background:rgba(45,195,225,0.10);color:#2DC3E1;font-family:' + FONT + ';font-size:14px;line-height:18px;vertical-align:middle;user-select:none;white-space:nowrap;cursor:pointer;'
-      : 'display:inline-flex;align-items:center;height:20px;margin:0 2px;padding:1px 8px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);background:rgba(232,161,255,0.10);color:#E8A1FF;font-family:' + FONT + ';font-size:14px;line-height:18px;vertical-align:middle;user-select:none;white-space:nowrap;cursor:pointer;';
     return tag;
   }, []);
 
@@ -678,6 +680,7 @@ export function useCreationPromptInteraction({
     mentionFromTagRef.current = true;
     setMentionTargetTag(tagElement);
     setMentionQuery('');
+    setMentionIndex(0);
     setMentionAnchorRange(null);
     const rect = tagElement.getBoundingClientRect();
     const editorRect = editorRef.current.getBoundingClientRect();
@@ -690,32 +693,39 @@ export function useCreationPromptInteraction({
 
   const buildTagElement = useCallback((file) => {
     const tag = document.createElement('span');
+    tag.className = 'creation-prompt-reference-tag';
     tag.contentEditable = 'false';
     tag.dataset.fileRef = file._uid || file.name;
     tag.dataset.fileName = file.name || '';
-    tag.style.cssText = 'display:inline-flex;align-items:center;background:rgba(45,195,225,0.10);color:#2DC3E1;border-radius:6px;padding:0 4px;font-size:14px;line-height:22px;height:22px;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.08);user-select:none;cursor:pointer;white-space:nowrap;font-family:' + FONT + ';';
+    tag.dataset.removeVisible = 'false';
 
     const label = document.createElement('span');
-    label.textContent = formatMentionLabel(file.name);
-    label.style.cssText = 'pointer-events:none;';
+    label.className = 'creation-prompt-reference-tag__label';
+    label.textContent = `@${formatMentionLabel((file.name || '').replace(/^@+/, ''))}`;
     tag.appendChild(label);
 
     const closeButton = document.createElement('span');
-    closeButton.style.cssText = 'display:none;width:12px;height:12px;margin-left:3px;border-radius:50%;background:rgba(255,255,255,0.15);align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;';
-    closeButton.innerHTML = '<svg width="7" height="7" viewBox="0 0 8 8" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1.5 1.5L6.5 6.5M6.5 1.5L1.5 6.5" stroke="#FFFFFFCC" stroke-width="1.2" stroke-linecap="round"/></svg>';
+    closeButton.className = 'creation-prompt-reference-tag__remove';
+    closeButton.dataset.fileRemove = 'true';
+    closeButton.setAttribute('role', 'button');
+    closeButton.setAttribute('aria-label', '移除素材');
     closeButton.addEventListener('mousedown', (event) => {
       event.preventDefault();
       event.stopPropagation();
+      mentionFromTagRef.current = false;
+      setMentionOpen(false);
+      setMentionTargetTag(null);
       tag.remove();
       setHasContent(hasEditorContent(editorRef.current));
+      editorRef.current?.dispatchEvent(new Event('input', { bubbles: true }));
     });
     tag.appendChild(closeButton);
 
     tag.addEventListener('mouseenter', () => {
-      closeButton.style.display = 'inline-flex';
+      tag.dataset.removeVisible = 'true';
     });
     tag.addEventListener('mouseleave', () => {
-      closeButton.style.display = 'none';
+      tag.dataset.removeVisible = 'false';
     });
     tag.addEventListener('click', (event) => handleTagClick(event, tag));
 
@@ -962,6 +972,7 @@ export function useCreationPromptInteraction({
   const insertMention = useCallback((file) => {
     const replacingFileRef = mentionTargetTag?.dataset?.fileRef || '';
     if (canInsertMention && !canInsertMention(file, replacingFileRef, editorRef.current)) return false;
+    mentionFromTagRef.current = false;
     setMentionOpen(false);
     const targetTag = mentionTargetTag;
     if (targetTag) {
@@ -1030,6 +1041,8 @@ export function useCreationPromptInteraction({
     if (atIdx !== -1) {
       const query = textBefore.slice(atIdx + 1);
       if (!query.includes(' ') && !query.includes('\n')) {
+        mentionFromTagRef.current = false;
+        setMentionTargetTag(null);
         setMentionQuery(query);
         setMentionIndex(0);
         setMentionOpen(true);
@@ -1173,7 +1186,7 @@ export function useCreationPromptInteraction({
 
   const handleKeyDown = useCallback((event, onSubmit) => {
     if (mentionOpen) {
-      const mentionFiles = files.filter((file) => (
+      const mentionFiles = (availableFiles ?? files).filter((file) => (
         mentionQuery === '' || file.name.toLowerCase().includes(mentionQuery.toLowerCase())
       ));
       if (event.key === 'Escape') {
@@ -1233,7 +1246,7 @@ export function useCreationPromptInteraction({
       event.preventDefault();
       onSubmit?.();
     }
-  }, [files, insertMention, mentionIndex, mentionOpen, mentionQuery]);
+  }, [availableFiles, files, insertMention, mentionIndex, mentionOpen, mentionQuery]);
 
   const getPromptSnapshot = useCallback(() => {
     if (!editorRef.current) return { text: '', html: '' };
@@ -1245,9 +1258,11 @@ export function useCreationPromptInteraction({
       requestText: genType === 'dubbing' && dubbingAdvancedEnabled
         ? serializeDubbingText(editorRef.current)
         : clone.innerText?.trim() ?? '',
-      html: editorRef.current.innerHTML ?? '',
+      html: snapshotHtmlSerializer
+        ? snapshotHtmlSerializer(editorRef.current)
+        : editorRef.current.innerHTML ?? '',
     };
-  }, [dubbingAdvancedEnabled, genType]);
+  }, [dubbingAdvancedEnabled, genType, snapshotHtmlSerializer]);
 
   const clearContent = useCallback(() => {
     if (editorRef.current) {

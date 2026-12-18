@@ -112,21 +112,16 @@ export function getReferenceLimitLabels(files = [], capabilities = {}, previousF
 }
 
 export function trimFilesToModelReferenceLimits(files = [], capabilities = {}) {
-  const effectiveCapabilities = getEffectiveReferenceCapabilities(files, capabilities);
-  const images = files.filter(isImageFile);
-  const videos = files.filter(isVideoFile);
-  const audios = files.filter(isAudioFile);
-  const others = files.filter((file) => !isImageFile(file) && !isVideoFile(file) && !isAudioFile(file));
-  const trimmedImages = effectiveCapabilities.max_reference_images != null
-    ? images.slice(0, effectiveCapabilities.max_reference_images)
-    : images;
-  const trimmedVideos = effectiveCapabilities.max_reference_videos != null
-    ? videos.slice(0, effectiveCapabilities.max_reference_videos)
-    : videos;
-  const trimmedAudios = effectiveCapabilities.max_reference_audios != null
-    ? audios.slice(0, effectiveCapabilities.max_reference_audios)
-    : audios;
-  return [...trimmedImages, ...trimmedVideos, ...trimmedAudios, ...others];
+  const limits = getEffectiveReferenceCapabilities(files, capabilities);
+  let images = limits.max_reference_images ?? Infinity;
+  let videos = limits.max_reference_videos ?? Infinity;
+  let audios = limits.max_reference_audios ?? Infinity;
+  return files.filter(file => {
+    if (isVideoFile(file)) return videos-- > 0;
+    if (isAudioFile(file)) return audios-- > 0;
+    if (isImageFile(file)) return images-- > 0;
+    return true;
+  });
 }
 
 export function appendFilesWithinLimit(files = [], additions = [], maxFiles = MAX_CREATION_FILES) {
@@ -163,6 +158,7 @@ function hasAssetExtension(file, extensions) {
 }
 
 export function isImageFile(file) {
+  if (file?.mediaType) return file.mediaType === 'image';
   if (file?.type?.startsWith('image/')) return true;
   if (hasAssetExtension(file, /\.(jpg|jpeg|png|webp|gif|bmp|tiff?|heic|heif)$/i)) return true;
   const ext = '.' + (file?.name || '').split('.').pop().toLowerCase();
@@ -170,6 +166,7 @@ export function isImageFile(file) {
 }
 
 export function isVideoFile(file) {
+  if (file?.mediaType) return file.mediaType === 'video';
   if (file?.type?.startsWith('video/')) return true;
   if (hasAssetExtension(file, /\.(mp4|mov|avi|webm|mkv|wmv|flv)$/i)) return true;
   const ext = '.' + (file?.name || '').split('.').pop().toLowerCase();
@@ -177,8 +174,22 @@ export function isVideoFile(file) {
 }
 
 export function isAudioFile(file) {
+  if (file?.mediaType) return file.mediaType === 'audio';
   if (file?.type?.startsWith('audio/')) return true;
   if (hasAssetExtension(file, /\.(mp3|wav|aac|ogg|flac|m4a|wma)$/i)) return true;
   const ext = '.' + (file?.name || '').split('.').pop().toLowerCase();
   return AUDIO_EXTS_SET.has(ext);
+}
+
+// 只筛选此次可用的参考，不改变会话草稿及原始顺序。
+export function conversationReferences(files, { genType, refMode, allowsVideoAudio, isCurrentSeedance, capabilities = {} }) {
+  if (genType === 'dubbing' || (genType === 'video' && refMode === 'frame')) return [];
+  const eligible = files.filter(file => {
+    if (file.isLiveMaterial || file.isAigcMaterial) return genType === 'video' && isCurrentSeedance;
+    if (isVideoFile(file)) return genType === 'video' && capabilities.supports_reference_video !== false
+      && capabilities.happyhorse_upload_reference_capabilities?.withVideo?.isAvailable !== false;
+    if (isAudioFile(file)) return genType === 'video' && allowsVideoAudio;
+    return isImageFile(file) && capabilities.supports_reference_image !== false;
+  });
+  return trimFilesToModelReferenceLimits(eligible, capabilities);
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createConversationAdapter } from '../src/api/CreationConversationAdapter.js';
 import { conversationCapacityReason } from '../src/components/creation/CreationConversationCapacity.js';
 import { createCreationConversationStore } from '../src/stores/creationConversationStore.js';
 import { createCreationConversationController } from '../src/components/creation/CreationConversationController.js';
@@ -20,7 +21,8 @@ test('server total controls new sessions only, never loaded page size', () => {
 
 test('capacity race is definitive rejection, clears original journal without unknown retry', async () => {
   const store = createCreationConversationStore('u'); const removed = [];
-  const controller = createCreationConversationController(store, { submit: async () => { throw Object.assign(new Error('limit'), { code: 'SESSION_LIMIT_REACHED' }); } }, { journal: { save() {}, remove: id => removed.push(id) } });
+  const api = createConversationAdapter({ submit: async () => { throw Object.assign(new Error('limit'), { status: 409, code: 'SESSION_LIMIT_REACHED' }); } });
+  const controller = createCreationConversationController(store, api, { journal: { save() {}, remove: id => removed.push(id) } });
   await controller.submit({ requestId: 'r', sessionKey: 'tmp', mediaType: 'image', input: {} });
   assert.equal(store.getState().submissions.r.state, 'rejected');
   assert.equal(store.getState().sessionPage.total, 100);

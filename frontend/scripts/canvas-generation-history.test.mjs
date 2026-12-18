@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { getResponseErrorCode } from '../src/api/error.js';
 import { getCanvasViewportCenterNodePosition } from '../src/components/canvas/CanvasImportLayout.js';
 import {
+  historyAssetViews,
   canvasGenerationRecordKey,
   filterCanvasGenerationSources,
   getCanvasGenerationAssetType,
@@ -198,4 +199,24 @@ test('批量解析结果合并可用、缺失、无权及遗漏资产', () => {
   assert.equal(byHistory.get('h-b').asset.download_url, undefined);
   assert.equal(byHistory.get('h-c').availability, 'unavailable');
   assert.equal(byHistory.get('h-c').asset.preview_url, undefined);
+});
+
+
+test('画布生成历史读取新版三类预览，保留分页，禁止返回不可用原件', () => {
+  const rows = ['image', 'video', 'audio'].map((mediaType, i) => ({
+    historyId: `h${i}`, assetId: `a${i}`, mediaType, available: true,
+    displayName: '素材', displayPrompt: '提示词', completedAt: '2026-12-16T01:00:00Z',
+    preview: {originalUrl: '/original', thumbnailUrl: '/thumb', previewVideoUrl: mediaType === 'video' ? '/movie' : null},
+  }));
+  const records = mergeCanvasGenerationRecords(mergeCanvasGenerationRecords(rows.slice(0,2)), rows.slice(1));
+  assert.equal(records.length,3);
+  assert.ok(records.every(isCanvasGenerationRecordReady));
+  assert.equal(records.find(r=>r.type==='video').asset.preview_url,'/movie');
+  assert.equal(records.find(r=>r.type==='image').asset.thumbnail_url,'/thumb');
+  const unavailable=normalizeCanvasGenerationRecord({...rows[0],available:false});
+  assert.equal(unavailable.asset.original_url,undefined);
+  const pending=normalizeCanvasGenerationRecord({...rows[0],preview:null});
+  const [fresh]=mergeCanvasGenerationResolvedAssets([pending],historyAssetViews([{assetId:'a0',contentType:'image/png',available:true,originalUrl:'/new'}]));
+  assert.equal(fresh.asset.original_url,'/new');
+  assert.equal(fresh.asset.prompt,'提示词');
 });

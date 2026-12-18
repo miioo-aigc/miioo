@@ -2,6 +2,7 @@ import { createCanvasNode, CANVAS_NODE_TYPES } from './canvasNodeUtils.js';
 import { orderParentsFirst } from './CanvasGroups.js';
 import { readCanvasResultDocument } from './CanvasResultDocument.js';
 import { projectCanvasCurrentResult, removeCanvasResultsByAssetIds } from './CanvasNodeResults.js';
+import { normalizeCanvasPromptSnapshot } from './CanvasPromptSnapshot.js';
 
 const TRANSIENT_NODE_FIELDS = new Set([
   'selected', 'measured', 'dragging', 'resizing', 'creationPanelOpen', 'editing',
@@ -219,6 +220,9 @@ export function serializeCanvasNode(node) {
     }
   }
   const props = cleanObject(node.data || {}, TRANSIENT_DATA_FIELDS);
+  if (props.promptSnapshot) {
+    props.promptSnapshot = normalizeCanvasPromptSnapshot(props.promptSnapshot);
+  }
   if (nodeResults !== undefined) {
     props.nodeResults = nodeResults;
     props.content = content ?? '';
@@ -254,12 +258,21 @@ export function serializeCanvasNode(node) {
 
 export function serializeCanvasDocument(nodes, edges = [], viewport = { x: 0, y: 0, zoom: 1 }) {
   const records = orderParentsFirst(nodes).map(serializeCanvasNode);
+  // 2.5 图片节点共用引用列表；服务端按上游类型校验，并分别计算顺序。
+  const texts = new Set(nodes.filter(node => node.type === 'text').map(node => node.id));
+  for (const { props } of records) {
+    if (props.nodeType !== 'image' || !props.imageSourceIds?.some(id => texts.has(id))) continue;
+    const sources = props.imageSourceIds;
+    props.textSourceIds = [...new Set([...(props.textSourceIds || []), ...sources.filter(id => texts.has(id))])];
+    props.imageSourceIds = sources.filter(id => !texts.has(id));
+  }
   const businessBindings = [];
+  // 连线编号只在当前文档内要求唯一；端点独立保存，避免拼入引号、方括号或超长节点编号。
   const ids = new Set(nodes.map((node) => node.id));
   const add = (source, target, order = 0) => {
     if (!ids.has(source) || source === target || businessBindings.some((item) => item.fromId === source && item.toId === target)) return;
     const type = nodes.find((node) => node.id === source)?.type;
-    businessBindings.push({ id: `binding:${JSON.stringify([source, target])}`, fromId: source, toId: target,
+    businessBindings.push({ id: `binding-${businessBindings.length + 1}`, fromId: source, toId: target,
       role: type === 'text' ? 'prompt' : 'reference', order, enabled: true });
   };
   for (const record of records) {
@@ -345,6 +358,12 @@ export function readCanvasDocument(item) {
         }
       }
     }
+  }
+  // 还原编辑器的单一来源列表，避免断开后残留另一份文本引用。
+  for (const node of nodes) {
+    if (node.type !== 'image' || !node.data.textSourceIds?.length) continue;
+    node.data.imageSourceIds = [...new Set([...(node.data.imageSourceIds || []), ...node.data.textSourceIds])];
+    delete node.data.textSourceIds;
   }
   return { nodes: orderParentsFirst(nodes), edges: [], viewport };
 }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { accountCreationEditScope, creationEditOwner, accountImageEditScope, imageEditOwner, imageEditBusinessScope } from '../src/utils/CreationEditScope.js';
-import { createCreationHistoryVisit } from '../src/utils/CreationHistoryScope.js';
+import { createCreationConversationStore } from '../src/stores/creationConversationStore.js';
+import { createConversationOutputActions } from '../src/components/creation/CreationConversationOutputActions.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 test('创作编辑按账号隔离，特殊字符不碰撞，非创作作用域保持原样', () => {
@@ -45,47 +46,56 @@ function deferred() {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-function favoriteFixture() {
-  let owner = '甲', session = 1, liked = false, pending = false, confirms = 0, rollbacks = 0;
+function saveFixture() {
+  const store = createCreationConversationStore('甲');
+  const slot = { id: 'card', status: 'ready', historyId: 'history', assetId: 'asset' };
+  const target = { sessionId: 'A', turnId: 'turn', slotIndex: 0, outputId: slot.id };
+  store.applyTurnSnapshot({ id: target.turnId, sessionId: 'A', cards: [slot], mediaType: 'image', state: 'completed' }, store.beginSnapshot('A'));
+  const calls = [];
   const request = deferred();
-  const visit = createCreationHistoryVisit(owner, session, () => owner, () => session);
-  const state = { get ownerId() { return owner; }, get pendingFavoriteToggles() { return new Set(pending ? ['卡'] : []); },
-    confirmFavoriteToggle() { pending = false; confirms++; },
-    rollbackFavoriteToggle() { pending = false; liked = !liked; rollbacks++; } };
-  const source = read('../src/components/assets/AssetsCreativePanel.jsx');
-  const body = source.slice(source.indexOf('  function toggleStar('), source.indexOf('  async function deleteSingle('));
-  const toggle = new Function('visitRef', 'useCreationStore', 'favorites', 'storeToggleFavorite', 'setAudioDetail',
-    'showToast', 'activeType', 'apiToggleVideoFavorite', 'apiToggleAudioFavorite', 'apiToggleImageFavorite',
-    'createCreationHistoryVisit', 'getAuthSessionGeneration', body + '\nreturn toggleStar;')(
-    { current: visit }, { getState: () => state }, new Set(), () => { liked = !liked; pending = true; },
-    () => {}, () => {}, 'image', () => request.promise, () => request.promise, () => request.promise,
-    createCreationHistoryVisit, () => session);
-  return { toggle, request, switchAccount: () => { owner = '乙'; }, relogin: () => { session++; },
-    leave: () => visit.stop(), snapshot: () => ({ liked, pending, confirms, rollbacks }) };
+  const actions = createConversationOutputActions(store, {
+    saveToAsset(args) { calls.push(args); return calls.length === 1 ? request.promise : Promise.resolve(); },
+  });
+  return { store, calls, request, save: () => actions.saveToAsset(slot, target) };
 }
-test('实际收藏成功释放等待标记，并阻止同卡重复提交', async () => {
-  const f = favoriteFixture();
-  f.toggle('卡', '1'); f.toggle('卡', '1');
-  assert.equal(f.snapshot().liked, true);
+
+test('同卡重复保存只写一次，成功后解除占用', async () => {
+  const f = saveFixture();
+  const first = f.save();
+  assert.equal(await f.save(), false);
+  assert.deepEqual(f.calls.map(call => call.historyId), ['history']);
   f.request.resolve();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(f.snapshot(), { liked: true, pending: false, confirms: 1, rollbacks: 0 });
+  assert.equal(await first, true);
+  assert.equal(await f.save(), true);
+  assert.equal(f.calls.length, 2);
 });
-test('实际收藏失败回滚并释放等待标记', async () => {
-  const f = favoriteFixture(); f.toggle('卡', '1'); f.request.reject(new Error('弱网'));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(f.snapshot(), { liked: false, pending: false, confirms: 0, rollbacks: 1 });
+
+test('保存失败向上传递，允许用户再次保存', async () => {
+  const f = saveFixture();
+  const pending = f.save();
+  f.request.reject(new Error('弱网'));
+  await assert.rejects(pending, /弱网/);
+  assert.equal(await f.save(), true);
 });
-test('只离开面板不切账号，收藏回执仍释放共享等待标记', async () => {
-  const f = favoriteFixture(); f.toggle('卡', '1'); f.leave(); f.request.resolve();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(f.snapshot().pending, false);
+
+test('同账号切换会话不改变原保存目标', async () => {
+  const f = saveFixture();
+  const pending = f.save();
+  f.store.selectSession('B');
+  f.request.resolve();
+  assert.equal(await pending, true);
+  assert.equal(f.calls[0].sessionId, 'A');
+  assert.equal(f.store.getState().activeSessionId, 'B');
 });
-for (const change of ['switchAccount', 'relogin']) {
-  test('实际收藏迟到失败不回滚新会话：' + change, async () => {
-    const f = favoriteFixture(); f.toggle('卡', '1'); f[change](); f.request.reject(new Error('迟到失败'));
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(f.snapshot().rollbacks, 0);
+
+for (const owner of ['乙', '甲']) {
+  test('切号或重新登录后，迟到保存回执不在当前页面生效 ' + owner, async () => {
+    const f = saveFixture();
+    const pending = f.save();
+    f.store.reset(owner);
+    f.request.resolve();
+    assert.equal(await pending, false);
+    assert.deepEqual(f.store.getState().turns, {});
   });
 }
 

@@ -27,7 +27,7 @@ export function resolveDubbingDraftState(draft) {
 const DATABASE_NAME = 'miioo-creation-drafts';
 const STORE_NAME = 'drafts';
 const DATABASE_VERSION = 1;
-const SUPPORTED_TYPES = new Set(['image', 'video', 'dubbing', 'music']);
+const SUPPORTED_TYPES = new Set(['image', 'video', 'dubbing', 'music', 'shared']);
 const MEMORY_STORE_KEY = '__miiooCreationDrafts__';
 const PROMPT_STORAGE_PREFIX = 'miioo:creation_draft_prompt:';
 export const CREATION_DRAFTS_CLEARED_EVENT = 'creation:drafts-cleared';
@@ -207,17 +207,31 @@ export async function clearCreationDrafts() {
 
 
 /** A mounted composer's lease: clearing/logout/disposal prevents late callbacks from saving. */
-export function createScopedCreationDraftStorage(scope, isCurrent = () => true) {
+export function createScopedCreationDraftStorage(scope, isCurrent = () => true, shareContent = false) {
   const epoch = storageEpoch;
   let disposed = false;
   const active = () => !disposed && epoch === storageEpoch && isCurrent();
   return {
-    save: (type, draft) => active() ? saveCreationDraft(type, draft, scope) : Promise.resolve(),
-    readMemory: (type) => active() ? readCreationDraftFromMemory(type, scope) : null,
+    save(type, draft) {
+      if (!active()) return Promise.resolve();
+      if (!shareContent) return saveCreationDraft(type, draft, scope);
+      const { prompt, promptHTML, files, firstFrameFile, lastFrameFile, ...settings } = draft;
+      return Promise.all([
+        saveCreationDraft('shared', { prompt, promptHTML, files, firstFrameFile, lastFrameFile }, scope),
+        saveCreationDraft(type, settings, scope),
+      ]);
+    },
+    readMemory(type) {
+      if (!active()) return null;
+      const settings = readCreationDraftFromMemory(type, scope);
+      const shared = shareContent && readCreationDraftFromMemory('shared', scope);
+      return shared ? { ...settings, ...shared } : settings;
+    },
     read: async (type) => {
       if (!active()) return null;
-      const draft = await readCreationDraft(type, scope);
-      return active() ? draft : null;
+      const [draft, shared] = await Promise.all([readCreationDraft(type, scope), shareContent && readCreationDraft('shared', scope)]);
+      if (!active()) return null;
+      return shared ? { ...draft, ...shared } : draft;
     },
     dispose: () => { disposed = true; },
   };
@@ -227,7 +241,7 @@ export function createScopedCreationDraftStorage(scope, isCurrent = () => true) 
 export async function expireCreationDraftScope(scope) {
   const rawScope = JSON.stringify([String(scope.ownerId), String(scope.sessionKey)]);
   // Expiring an old temporary alias must never delete its formal destination.
-  const keys = scopeAliases.has(rawScope) ? [] : ['image', 'video', 'dubbing'].map((type) => creationDraftKey(type, scope)).filter(Boolean);
+  const keys = scopeAliases.has(rawScope) ? [] : ['image', 'video', 'dubbing', 'shared'].map((type) => creationDraftKey(type, scope)).filter(Boolean);
   revokedScopes.add(JSON.stringify([String(scope.ownerId), String(scope.sessionKey)]));
   for (const key of keys) {
     memoryDrafts.delete(key);
@@ -237,16 +251,17 @@ export async function expireCreationDraftScope(scope) {
 }
 
 /** Move all media drafts after acceptance; old mounted saves redirect to the formal scope.
- * Clear content only when the stored revision still equals the submitted snapshot.
+ * Keep the complete draft after acceptance.
  * isCurrent protects logout/account changes across asynchronous storage reads. */
-export async function acceptCreationDraftScope({ ownerId, fromKey, toKey, mediaType, submittedRevision, isCurrent = () => true }) {
+export async function acceptCreationDraftScope({ ownerId, fromKey, toKey, isCurrent = () => true }) {
   const epoch = storageEpoch;
   const current = () => epoch === storageEpoch && isCurrent();
+  if (fromKey === toKey) return current();
   const aliasKey = JSON.stringify([String(ownerId), String(fromKey)]);
   if (fromKey !== toKey && scopeAliases.get(aliasKey) === String(toKey)) return true;
   const from = { ownerId, sessionKey: fromKey };
   const to = { ownerId, sessionKey: toKey };
-  const types = ['image', 'video', 'dubbing'];
+  const types = ['image', 'video', 'dubbing', 'shared'];
   const drafts = await Promise.all(types.map((type) => readCreationDraft(type, from)));
   if (!current()) return false;
   const targets = await Promise.all(types.map((type) => readCreationDraft(type, to)));
@@ -258,10 +273,8 @@ export async function acceptCreationDraftScope({ ownerId, fromKey, toKey, mediaT
     const target = readCreationDraftFromMemory(type, to) || targets[index];
     if (fromKey !== toKey && target) continue;
     if (!source) continue;
-    const next = type === mediaType && submittedRevision != null && source.draftRevision === submittedRevision
-      ? { ...source, prompt: '', promptHTML: '', files: [], firstFrameFile: null, lastFrameFile: null } : source;
     // save updates memory synchronously; do not yield between the final read and write.
-    void saveCreationDraft(type, next, to);
+    void saveCreationDraft(type, source, to);
   }
   if (fromKey !== toKey) {
     const oldKeys = types.map((type) => creationDraftKey(type, from));

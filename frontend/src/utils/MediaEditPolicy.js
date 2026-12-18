@@ -1,3 +1,6 @@
+export const IMAGE_EDIT_SCENES = Object.freeze({ upscale: 'image.smart_upscale', outpaint: 'image.outpaint' });
+const sceneModes = new Map(Object.entries(IMAGE_EDIT_SCENES).map(([mode, scene]) => [scene, mode]));
+
 export const EDIT_MODE_LABELS = Object.freeze({
   multi_angle: '多机位', inpaint: '局部重绘', erase: '消除笔', upscale: '智能超清',
   outpaint: '扩图', crop: '裁剪', flip: '翻转', subtitle_remove: '去字幕',
@@ -22,8 +25,9 @@ export function readEditMetadata(asset = {}) {
   if (typeof metadata === 'string') {
     try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
   }
-  const mode = asset.edit_mode || asset.editMode || metadata?.edit_mode || metadata?.editMode;
-  const type = asset.edit_type || asset.editType || metadata?.edit_type || metadata?.editType;
+  const sceneMode = sceneModes.get(asset.input?.sceneKey ?? asset.sceneKey);
+  const mode = sceneMode || asset.edit_mode || asset.editMode || metadata?.edit_mode || metadata?.editMode;
+  const type = sceneMode ? 'image_edit' : asset.edit_type || asset.editType || metadata?.edit_type || metadata?.editType;
   return { edit_mode: mode, edit_type: type, source_asset_id: asset.source_asset_id || asset.parent_asset_id || metadata?.source_asset_id || metadata?.parent_asset_id };
 }
 

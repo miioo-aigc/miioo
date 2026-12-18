@@ -104,6 +104,7 @@ export default function HomeGlassBackground() {
             float influence = uGlassPull.z * glassLobe(toCursor, .22);
             pGlass += toCursor * influence * .8;
             float tGlass = uGlassTime;
+            /* 原版青色融球，保留用于切回。
             float fieldGlass = glassLobe(pGlass - vec2(.12*sin(tGlass*.53), .06*cos(tGlass*.64)), .205)
               + .8*glassLobe(pGlass - vec2(-.19+.1*cos(tGlass*.72), .1*sin(tGlass*.47)), .165)
               + .85*glassLobe(pGlass - vec2(.18+.09*sin(tGlass*.61), .105*cos(tGlass*.81)), .175)
@@ -118,6 +119,21 @@ export default function HomeGlassBackground() {
             float hueShift = sin(6.2831853 * (1.25*pGlass.x + .48*pGlass.y + .035*tGlass));
             vec3 rimTint = mix(glassCyan, vec3(.002, .045, .108), .5 + .5 * hueShift);
             gl_FragColor.rgb += vec3(.005605392) + mix(glassCyan, rimTint, glassEdge) * cyanGlow;
+            */
+            // 颜色跟随各自的融球，重叠处按贡献混色，避免叠加过曝。
+            float coolBall = .8 * glassLobe(pGlass - vec2(-.19+.1*cos(tGlass*.72), .1*sin(tGlass*.47)), .165);
+            float violetBall = glassLobe(pGlass - vec2(.12*sin(tGlass*.53), .06*cos(tGlass*.64)), .205);
+            float amberBall = .85 * glassLobe(pGlass - vec2(.18+.09*sin(tGlass*.61), .105*cos(tGlass*.81)), .175);
+            float totalGlass = coolBall + violetBall + amberBall;
+            float fieldGlass = totalGlass + .42 * influence;
+            vec3 tintGlass = (coolBall * vec3(.002,.060,.109)
+                            + violetBall * vec3(.038,.030,.112)
+                            + amberBall * vec3(.126,.031,.010)) / max(totalGlass, .00001);
+            float softGlass = 1.0 - exp(-1.35 * fieldGlass);
+            float glowGlass = mix(smoothstep(.0, 1.32, fieldGlass), softGlass, .38)
+              * (1.0 - smoothstep(.20, .56, glassUV.y));
+            gl_FragColor.rgb *= mix(.32, 1.0, smoothstep(.0,.45,glassUV.y));
+            gl_FragColor.rgb += vec3(.005605392) + tintGlass * glowGlass;
           `);
         }
       };

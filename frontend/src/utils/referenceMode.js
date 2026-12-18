@@ -1,14 +1,11 @@
-/**
- * 将后端视频参考模式转换为详情弹窗使用的中文展示文案。
- * 后端值保留在数据层，只有展示层做语义化映射。
- */
+const modeNames = new Map([
+  ['start_end', '首尾帧'], ['first_frame', '首帧'], ['last_frame', '尾帧'],
+  ['text_to_video', '文生视频'], ['reference_subjects', '参考主体'], ['full', '全能参考'],
+  ['frame', '首尾帧'], ['frame_ref', '首尾帧'], ['all', '全能参考'], ['full_ref', '全能参考'],
+]);
+
+/** 优先保留服务端展示文案；两处都可能收到模式枚举。 */
 export function formatReferenceMode(value, label) {
-  const normalizedLabel = String(label || '').trim();
-  if (['first_frame', 'start_end', 'last_frame'].includes(normalizedLabel.toLowerCase())) return '首尾帧';
-  if (normalizedLabel) return normalizedLabel;
-  if (value === undefined || value === null || value === '') return '';
-  const normalized = String(value).trim().toLowerCase();
-  if (['full', 'full_ref', 'all'].includes(normalized)) return '全能参考';
-  if (['frame', 'frame_ref'].includes(normalized)) return '首尾帧';
-  return String(value);
+  const text = String(label ?? '').trim() || String(value ?? '').trim();
+  return modeNames.get(text.toLowerCase()) || text;
 }

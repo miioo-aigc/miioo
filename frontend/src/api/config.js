@@ -144,10 +144,33 @@ export function apiUpdateProviderModel(
   });
 }
 
+async function readModelItems(url, signal) {
+  const data = await requestJson(url, { signal });
+  if (!Array.isArray(data?.items)) throw new Error('模型目录响应异常，请重试');
+  return data.items;
+}
+
+// 同一会话的轮次和详情共用目录。只读当前名称，不用默认模型或执行端的原始 ID 补位。
+const ttsModelsUrl = `${AUDIO_MODELS_URL}?operation=tts`;
+export function apiGetCreationModelNames(mediaType) {
+  const audio = mediaType === 'audio';
+  const generation = getAuthSessionGeneration();
+  const key = K.models(`names:${generation}:${audio ? 'tts' : 'providers'}`);
+  return cached(key, async () => {
+    assertAuthSessionGeneration(generation);
+    const items = await readModelItems(audio ? ttsModelsUrl : '/api/v1/providers/models');
+    const names = new Map();
+    for (const { modelRef, name } of items) {
+      if (typeof modelRef !== 'string' || !modelRef) throw new Error('模型引用无效');
+      if (typeof name === 'string' && name.trim() && name !== modelRef) names.set(modelRef, name);
+    }
+    return names;
+  }, { ttl: TTL.LIST, swr: false });
+}
+
 async function listAudioGenerationModels({ signal } = {}) {
-  const data = await requestJson(`${AUDIO_MODELS_URL}?${new URLSearchParams({ operation: 'tts' })}`, { signal });
-  if (!Array.isArray(data?.items)) throw new Error('配音模型目录响应异常，请重试');
-  return data.items.map(item => ({
+  const items = await readModelItems(ttsModelsUrl, signal);
+  return items.map(item => ({
     ...item,
     id: item.modelRef,
     modelRef: item.modelRef,

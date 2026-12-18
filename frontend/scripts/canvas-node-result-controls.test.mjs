@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { parse } from 'acorn';
 import { transformWithOxc } from 'vite';
 import * as protocol from '../src/components/canvas/CanvasNodeResults.js';
+import * as mediaSources from '../src/components/canvas/CanvasMediaSources.js';
 
 const read = name => readFile(new URL('../src/components/canvas/' + name, import.meta.url), 'utf8');
 const element = (type, props, key) => ({ type, props: props || {}, key });
@@ -46,6 +47,7 @@ const Controls = await load('CanvasNodeResultControls.jsx', {
   'lucide-react': { History: 'history' }, '../ui': { IconButton: 'button', Tooltip: 'tooltip' },
   './CanvasNodeReplaceControl': { default: 'replace-control' },
   './CanvasNodeResultsPopover': { default: 'popover' }, './CanvasNodeResults.js': protocol,
+  './CanvasMediaSources': mediaSources,
   './CanvasNodeResultControls.css': {},
 });
 
@@ -214,6 +216,47 @@ test('按资产编号适配预览，拒绝其他当前素材和不可用地址',
   assert.equal(ui.find('popover')[0].props.mediaByResultId['结果'].src, undefined);
   node.resultAssetViews[assetId] = { availability: 'trashed', url: '/history', posterUrl: '/poster' }; ui.render();
   assert.deepEqual(ui.find('popover')[0].props.mediaByResultId['结果'], { status: 'ready', src: '/history', poster: '/poster', message: undefined, transcript: undefined });
+});
+
+test('媒体重试透传运行态轮次与节点级回调，未重试时不注入空字段', () => {
+  environment();
+  const calls = [];
+  const node = data('image', 2);
+  node.resultAssetViews = { [assetId]: { availability: 'ready', url: '/history' } };
+  node.resultMediaRevisions = { [assetId]: 2 };
+  node.onRetryMedia = (...args) => calls.push(args);
+  const ui = host(Controls, { data: node, nodeType: 'image' });
+  const popover = ui.find('popover')[0].props;
+  assert.equal(popover.mediaByResultId['结果'].revision, 2);
+  popover.onRetryMedia('结果', { automatic: true });
+  assert.deepEqual(calls, [['节点', '结果', { automatic: true }]]);
+  node.resultMediaRevisions = {};
+  ui.render();
+  assert.equal(Object.hasOwn(ui.find('popover')[0].props.mediaByResultId['结果'], 'revision'), false);
+});
+
+test('历史图片优先使用缩略图和预览图，完整原图仅作为回退地址', () => {
+  environment();
+  const node = data('image', 2);
+  node.resultAssetViews = {
+    [assetId]: {
+      availability: 'ready',
+      thumbnailUrl: '/thumb.webp',
+      previewUrl: '/preview.webp',
+      originalUrl: '/original.png',
+      url: '/original.png',
+    },
+  };
+  const ui = host(Controls, { data: node, nodeType: 'image' });
+  const media = ui.find('popover')[0].props.mediaByResultId['结果'];
+  assert.equal(media.src, '/thumb.webp');
+  assert.deepEqual(media.imageSources, ['/thumb.webp', '/preview.webp', '/original.png']);
+
+  node.resultAssetViews[assetId] = {
+    availability: 'ready', previewUrl: '/preview.webp', originalUrl: '/original.png', url: '/original.png',
+  };
+  ui.render();
+  assert.equal(ui.find('popover')[0].props.mediaByResultId['结果'].src, '/preview.webp');
 });
 
 test('生成仍可浏览，所有保护阻止切换，提交锁定关闭并禁用入口', () => {

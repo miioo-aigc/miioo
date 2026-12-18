@@ -5,10 +5,12 @@
  * ─── 视频详情适配 ─────────────────────────────────────────
  *   normalizeCreationVideoDetailMedia 将详情中的 asset_bindings 转为结果弹窗素材
  *   mergeCreationVideoDetail 将详情字段合并到已打开的轻量卡片
+ *   L217–L267  buildCreationVideoReeditPrefill / buildCreationImageReeditPrefill 按原始槽位回填
  *   buildCreationImageReferencePrefill 分离原图提交地址与预览地址；无可用原图时返回 null
  *
  * ─── 依赖边界 ─────────────────────────────────────────────
  *   只接收详情数据并返回新对象；不调用 API、Store、缓存或 React 状态。
+ *   2026-12-17 创作会话保留混合参考顺序、身份、文件信息、生成张数和视频声音设置。
  *   2026-09-08 修复用作参考图误传派生预览图。
  *   2026-10-23 视频重新编辑保留资产编号，分离原图与预览并清空缺失首尾帧。
  */
@@ -212,49 +214,37 @@ export function toCreationRefMode(value) {
   return FRAME_REFERENCE_MODES.has(value) ? 'frame' : 'all';
 }
 
-function toPrefillAsset(item, type, defaults) {
+function toPrefillAsset(item, type, name = '') {
   return {
     ...item,
-    name: item.name || defaults.name,
-    url: item.originalUrl ?? item.url ?? '',
+    name: item.name || item.filename || name,
+    url: item.isLiveMaterial ? item.previewUrl || item.url || '' : item.originalUrl ?? item.url ?? '',
     previewUrl: item.previewUrl || item.url || '',
     assetId: item.assetId || item.asset_id,
-    type,
+    type: item.contentType || item.type || type,
     isAsset: true,
-    size: 0,
+    size: item.size ?? 0,
   };
 }
 
 export function buildCreationVideoReeditPrefill(card, media) {
   const refMode = toCreationRefMode(card.refMode);
-  const refImages = media.refImages || [];
-  const refVideos = media.refVideos || [];
-  const refAudios = media.refAudios || [];
-
+  // 轮次的有序槽位包含可复用但没有预览的认证素材。旧详情只有分类后的绑定列表。
+  const files = media.referenceFiles
+    ? media.referenceFiles.filter(item => !['first_frame', 'last_frame'].includes(item.role)).map(item => toPrefillAsset(item))
+    : refMode === 'frame' ? [] : [
+      ...(media.refImages || []).map(item => toPrefillAsset(item, item.isLiveMaterial ? 'image/jpeg' : 'image/png', item.isLiveMaterial ? '真人素材' : 'ref.png')),
+      ...(media.refVideos || []).map(item => toPrefillAsset(item, 'video/mp4', 'ref.mp4')),
+      ...(media.refAudios || []).map(item => toPrefillAsset(item, 'audio/mpeg', 'ref.mp3')),
+    ];
   return {
     prompt: card.prompt,
     promptHTML: card.promptHTML || '',
-    files: refMode === 'frame' ? [] : [
-      ...refImages.filter((item) => !item.isLiveMaterial).map((item) => toPrefillAsset(item, 'image/png', { name: 'ref.png' })),
-      ...refImages.filter((item) => item.isLiveMaterial).map((item) => ({
-        isAsset: true,
-        isLiveMaterial: true,
-        assetId: item.assetId,
-        groupId: item.groupId,
-        groupType: item.groupType,
-        assetRefUrl: item.assetRefUrl,
-        url: item.previewUrl || item.url || '',
-        previewUrl: item.previewUrl || item.url || '',
-        name: item.name || '真人素材',
-        type: 'image/jpeg',
-        size: 0,
-      })),
-      ...refVideos.map((item) => toPrefillAsset(item, 'video/mp4', { name: 'ref.mp4' })),
-      ...refAudios.map((item) => toPrefillAsset(item, 'audio/mpeg', { name: 'ref.mp3' })),
-    ],
+    files,
     ratio: card.ratio,
     resolution: card.resolution,
     duration: card.duration,
+    soundEnabled: card.sound,
     refMode,
     firstFrameFile: card.firstFrameFile || (card.firstFrameUrl
       ? { url: card.firstFrameUrl, previewUrl: card.firstFrameUrl, name: 'first-frame.png', size: 0 }
@@ -269,10 +259,10 @@ export function buildCreationImageReeditPrefill(card) {
   return {
     prompt: card.prompt,
     promptHTML: card.promptHTML || '',
-    files: (card.refImages || []).map((item) => toPrefillAsset(item, 'image/png', { name: 'ref.png' })),
+    files: (card.refImages || []).map((item) => toPrefillAsset(item, 'image/png', 'ref.png')),
     ratio: card.ratio,
     resolution: card.resolution,
-    count: undefined,
+    count: card.count,
   };
 }
 

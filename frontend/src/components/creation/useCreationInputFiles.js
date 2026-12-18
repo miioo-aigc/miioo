@@ -40,7 +40,8 @@ function enrichLocalFile(file) {
 
 function getFileIdentity(file) {
   if (!file) return null;
-  if (!file.isAsset) return file._uid || null;
+  // 轮次中的同一资产可能对应多个主体或用途，按各自的输入槽位去重。
+  if (!file.isAsset || file.turnId) return file._uid || null;
   return file.assetId
     || file.asset_id
     || file.assetRefUrl
@@ -64,6 +65,7 @@ function getFileIdentity(file) {
 export function useCreationInputFiles({
   model,
   refMode,
+  preserveReferences = false,
   capabilitiesMap = {},
   onToast,
   onFileTooLarge,
@@ -240,7 +242,7 @@ export function useCreationInputFiles({
     // 资产视频可能带有图片封面地址，必须优先排除视频/音频，避免封面被当作首帧图片。
     const imageFiles = currentFiles.filter((file) => isImageFile(file) && !isVideoFile(file) && !isAudioFile(file));
     const discardedFiles = currentFiles.filter((file) => !imageFiles.includes(file));
-    if (discardedFiles.length > 0) {
+    if (!preserveReferences && discardedFiles.length > 0) {
       setFiles(imageFiles);
       onToastRef.current?.('warning', '首尾帧模式，只允许传入图片素材，非图片素材已移除');
     }
@@ -253,7 +255,7 @@ export function useCreationInputFiles({
     filesToMove.forEach((file, index) => emptySlots[index](file));
     setFiles((previousFiles) => previousFiles.filter((file) => !filesToMove.includes(file)));
     return true;
-  }, [setFiles, setFirstFrameFile, setLastFrameFile]);
+  }, [setFiles, setFirstFrameFile, setLastFrameFile, preserveReferences]);
 
   const swapFrameFiles = useCallback(() => {
     const first = firstFrameFileRef.current;
@@ -310,6 +312,7 @@ export function useCreationInputFiles({
   }, [setFiles]);
 
   useEffect(() => {
+    if (preserveReferences) return;
     const modelCap = getModelReferenceLimits(capabilitiesMap, model);
     if (!modelCap) return undefined;
 
@@ -324,7 +327,7 @@ export function useCreationInputFiles({
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [capabilitiesMap, model, setFiles]);
+  }, [capabilitiesMap, model, setFiles, preserveReferences]);
 
   useEffect(() => {
     if (!trimmedToastRef.current) return undefined;
@@ -335,12 +338,12 @@ export function useCreationInputFiles({
   });
 
   useEffect(() => {
-    if (refMode === 'frame') return undefined;
+    if (preserveReferences || refMode === 'frame') return undefined;
     const timer = setTimeout(() => {
       clearFrameFiles();
     }, 0);
     return () => clearTimeout(timer);
-  }, [clearFrameFiles, refMode]);
+  }, [clearFrameFiles, refMode, preserveReferences]);
 
   useEffect(() => () => {
     const released = new Set();

@@ -131,6 +131,7 @@ function CreationPromptEditor({
   voiceControl,
   allowDocumentUpload = true,
   voiceWrapGap: requestedVoiceWrapGap = 16,
+  availableFiles,
   showFileCards = true,
   placeholderText,
   lineHeight,
@@ -197,7 +198,7 @@ function CreationPromptEditor({
     if (!outside.textContent) outside.remove();
   };
   const [voiceControlSize, setVoiceControlSize] = useState({ width: 0, height: 0 });
-  const mentionFiles = files.filter((file) => (
+  const mentionFiles = (availableFiles ?? files).filter((file) => (
     mentionQuery === '' || file.name.toLowerCase().includes(mentionQuery.toLowerCase())
   ));
 

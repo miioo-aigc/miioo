@@ -6,6 +6,18 @@ export function getCanvasImagePreview(asset) {
     asset?.url, asset?.originalUrl, asset?.original_url);
 }
 
+/** 历史结果按轻量资源到原图排序；去重后保留回退顺序。 */
+export function getCanvasImageSources(asset) {
+  return [...new Set([
+    asset?.thumbnailUrl, asset?.thumbnail_url,
+    asset?.previewUrl, asset?.preview_url,
+    asset?.originalUrl, asset?.original_url,
+    asset?.url,
+    asset?.downloadUrl, asset?.download_url,
+    asset?.fileUrl, asset?.file_url,
+  ].filter((value) => typeof value === 'string' && value.trim()).map((value) => value.trim()))];
+}
+
 export function getCanvasVideoPoster(asset) {
   return first(asset?.thumbnailUrl, asset?.thumbnail_url, asset?.posterUrl, asset?.poster_url);
 }

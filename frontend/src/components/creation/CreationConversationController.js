@@ -1,3 +1,4 @@
+import { IMAGE_EDIT_SCENES } from '../../utils/MediaEditPolicy.js';
 import { acceptCreationDraftScope } from './CreationDraftStorage.js';
 
 /**
@@ -29,7 +30,10 @@ export function createCreationConversationController(store, transport, { journal
     loads.set(ticket, abort);
     try {
       const result = await read({ sessionId, cursor: ticket.cursor, limit: ticket.limit, signal: abort.signal });
-      return store.completeRead(ticket, result);
+      const applied = store.completeRead(ticket, result);
+      // 首轮受理或管理操作与旧分页重叠时，只重新读取被作废的那一页。
+      if (!applied && !sessionId && current(ticket) && !abort.signal.aborted) return load(null, append);
+      return applied;
     } catch (error) {
       store.failRead(ticket, error);
       return false;
@@ -59,7 +63,7 @@ export function createCreationConversationController(store, transport, { journal
     if (lookups.has(ticket.requestId)) return lookups.get(ticket.requestId);
     const promise = (async () => {
       try {
-        const receipt = await query({ requestId: ticket.requestId });
+        const receipt = await query({ requestId: ticket.requestId, sessionId: ticket.sessionId });
         // An inconclusive lookup is still unknown, never an invitation to resubmit.
         if (!receipt) return null;
         return await accepted(ticket, receipt);
@@ -74,16 +78,69 @@ export function createCreationConversationController(store, transport, { journal
     return promise;
   }
 
+  async function submit(input) {
+    const send = method('submit');
+    const pending = Object.values(store.getState().submissions).some(item => item.sessionKey === input.sessionKey
+      && (item.state === 'unknown' || (!input.sessionId && item.state === 'submitting')));
+    if (pending) throw new Error('此对话有待确认的提交，请先查询原请求');
+    const ticket = store.beginSubmission(input);
+    submissions.set(ticket.requestId, ticket);
+    // 直传与版本查询不计费。仅在即将提交轮次时登记查回日志。
+    let body = store.getState().submissions[ticket.requestId].input;
+    try {
+      if (transport.prepareSubmission) body = await transport.prepareSubmission({ mediaType: ticket.mediaType, input: body });
+      if (!current(ticket) || store.getState().deletedSessions[ticket.sessionId]) return null;
+      journal?.save(ticket, input.draftContext);
+    } catch (error) {
+      store.settleSubmission(ticket, 'rejected', error);
+      return null;
+    }
+    const { requestId, sessionId, mediaType } = ticket;
+    let receipt;
+    try {
+      receipt = await send({ requestId, sessionId, mediaType, input: body });
+    } catch (error) {
+      // Only an explicit server rejection is definitive. A lost response might be billed.
+      const rejected = error.definitiveRejection === true;
+      if (rejected && current(ticket) && error.code === 'SESSION_LIMIT_REACHED') {
+        store.setState({ sessionPage: { ...store.getState().sessionPage, total: 100 } });
+        error.message = '会话已达100个上限，请删除不需要的会话，或选择已有会话继续创作';
+      }
+      store.settleSubmission(ticket, rejected ? 'rejected' : 'unknown', error);
+      if (current(ticket) && rejected) journal?.remove(ticket.requestId);
+      return null;
+    }
+    return accepted(ticket, receipt);
+  }
+
   return {
+    async submitImageEdit(card, { sessionId, turnId, slotIndex, outputId }, options) {
+      const source = store.getState().turns[sessionId]?.[turnId]?.cards[slotIndex];
+      if (!source || source.id !== outputId || source.type !== 'image' || !source.assetId || source.status !== 'ready') {
+        throw new Error('来源图片已变化');
+      }
+      const input = { files: [{ assetId: source.assetId }] };
+      if (options.mode === 'outpaint') {
+        Object.assign(input, { sceneKey: IMAGE_EDIT_SCENES.outpaint, prompt: options.prompt, geometry: options.geometry });
+      } else if (options.mode === 'upscale') {
+        Object.assign(input, { sceneKey: IMAGE_EDIT_SCENES.upscale, prompt: card.prompt?.trim() || '保持原图内容，提升清晰度', resolution: options.target_resolution });
+      } else if (options.mode === 'multi_angle') {
+        Object.assign(input, { modelRef: card.modelRef, prompt: options.internal_prompt });
+      } else throw new Error('不支持此编辑方式');
+      const requestId = crypto.randomUUID();
+      const receipt = await submit({ requestId, sessionId, sessionKey: sessionId, mediaType: 'image', input });
+      if (!receipt) throw new Error(store.getState().submissions[requestId]?.error || '结果待确认');
+      return receipt.turn;
+    },
     setOnAccepted(callback) { onAccepted = callback; },
     loadSessions: ({ append = false } = {}) => load(null, append),
     loadTurns: (sessionId, { append = false } = {}) => load(sessionId, append),
     refreshLoadedTurns(sessionId) {
       if (refreshes.has(sessionId)) return refreshes.get(sessionId);
-      const { ownerId, epoch, turns } = store.getState();
+      const { turns } = store.getState();
       const remaining = new Set(Object.keys(turns[sessionId] || {}));
       if (!remaining.size) return Promise.resolve(false);
-      const ticket = { ownerId, epoch, sessionId };
+      const ticket = store.beginSnapshot(sessionId);
       const abort = new AbortController();
       loads.set(ticket, abort);
       const promise = (async () => {
@@ -128,30 +185,7 @@ export function createCreationConversationController(store, transport, { journal
       }
       return results;
     },
-    async submit(input) {
-      const send = method('submit');
-      const ticket = store.beginSubmission(input);
-      submissions.set(ticket.requestId, ticket);
-      try { journal?.save(ticket, input.draftContext); } catch (error) {
-        store.settleSubmission(ticket, 'rejected', error);
-        return null;
-      }
-      try {
-        const payload = { ...input }; delete payload.draftContext;
-        const receipt = await send({ ...payload, input: store.getState().submissions[ticket.requestId].input });
-        return await accepted(ticket, receipt);
-      } catch (error) {
-        // Only an explicit server rejection is definitive. A lost response might be billed.
-        const rejected = error.definitiveRejection === true || ['SESSION_DELETED', 'SESSION_LIMIT_REACHED'].includes(error.code);
-        if (current(ticket) && error.code === 'SESSION_LIMIT_REACHED') {
-          store.setState({ sessionPage: { ...store.getState().sessionPage, total: 100 } });
-          error.message = '会话已达100个上限，请删除不需要的会话，或选择已有会话继续创作';
-        }
-        store.settleSubmission(ticket, rejected ? 'rejected' : 'unknown', error);
-        if (current(ticket) && rejected) journal?.remove(ticket.requestId);
-        return null;
-      }
-    },
+    submit,
     lookupSubmission(requestId) {
       const ticket = submissions.get(requestId);
       if (!ticket) throw new Error('当前账号没有此待确认请求');

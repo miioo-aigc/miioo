@@ -29,3 +29,14 @@ test('编辑元数据支持序列化格式与选帧的视频编辑类型', () =>
   });
   assert.doesNotThrow(() => readEditMetadata({ metadata_json: '无效数据' }));
 });
+
+test('图片编辑只认明确场景，轮次与卡片规则一致，不从提示词识别多机位', () => {
+  for (const [sceneKey, mode] of [['image.smart_upscale', 'upscale'], ['image.outpaint', 'outpaint']]) {
+    for (const source of [{ sceneKey }, { input: { sceneKey } }]) {
+      assert.equal(readEditMetadata(source).edit_mode, mode);
+      assert.equal(readEditMetadata(source).edit_type, 'image_edit');
+      assert.equal(mayShowEditPrompt(source), mode === 'outpaint');
+    }
+  }
+  assert.equal(readEditMetadata({ prompt: '多机位转动镜头' }).edit_mode, undefined);
+});

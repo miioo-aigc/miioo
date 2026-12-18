@@ -1,3 +1,5 @@
+import { needsConfirmation } from '../../api/CreationConversationAdapter.js';
+
 /** Server mutations are injected; local checks never replace authoritative server validation. */
 export function createConversationManagement(store, transport, { notify = () => {}, refresh = () => {} } = {}) {
   const pending = new Set();
@@ -7,21 +9,21 @@ export function createConversationManagement(store, transport, { notify = () => 
     if (kind === 'rename' && !title?.trim()) throw new Error('请输入对话名称');
     const state = store.getState();
     if (state.deletedSessions[session.id]) { notify('此会话已删除'); refresh(); return false; }
-    if (kind === 'delete' && (Object.values(state.turns[session.id] || {}).some((turn) => ['pending', 'running', 'unknown'].includes(turn.state))
+    if (kind === 'delete' && (Object.values(state.turns[session.id] || {}).some(needsConfirmation)
       || Object.values(state.submissions).some((submission) => submission.sessionId === session.id && ['submitting', 'unknown'].includes(submission.state)))) {
       throw new Error('此会话有未完成或待确认任务，暂时无法删除');
     }
     if (typeof transport?.[kind] !== 'function') throw new Error('会话管理接口尚未接入');
     pending.add(session.id);
     try {
-      const response = await transport[kind]({ sessionId: session.id, title: title?.trim(), revision: session.revision });
+      const response = await transport[kind]({ sessionId: session.id, title: title?.trim() });
       if (!valid(state.ownerId, state.epoch)) return false;
       if (kind === 'rename') store.renameSession(response);
       else store.removeSession(session.id);
       return true;
     } catch (error) {
       if (!valid(state.ownerId, state.epoch)) return false;
-      if (error.code === 'SESSION_DELETED') { store.removeSession(session.id); notify('此会话已删除'); refresh(); }
+      if (error.code === 'SESSION_DELETED' && !store.getState().deletedSessions[session.id]) { store.removeSession(session.id); notify('此会话已删除'); refresh(); }
       throw error;
     } finally { pending.delete(session.id); }
   }

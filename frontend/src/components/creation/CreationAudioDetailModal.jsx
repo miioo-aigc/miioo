@@ -1,16 +1,9 @@
-import { Download } from 'lucide-react';
-import DeletedTimeRow from '../DeletedTimeRow';
-import CreationAudioSpeedModal from './CreationAudioSpeedModal';
-import CreationAudioTrimModal from './CreationAudioTrimModal';
-import CreationDetailScrollArea from './CreationDetailScrollArea';
-import CreationConversationPromptTags from './CreationConversationPromptTags';
-import CreationSaveAssetIcon from './CreationSaveAssetIcon';
-import { showGlobalToast } from '../../stores/toastStore';
-import CreationDetailEditIcon from './CreationDetailEditIcon';
-import CreationAudioEditIcon from './CreationAudioEditIcon';
 /**
  * @file CreationAudioDetailModal.jsx
  * @structure-index
+ *   辅助工具 L43–L82  操作按钮与时间显示
+ *   CreationAudioDetailModal L84–L298  配音记录补查、播放、提示词及历史参数
+ * 2026-12-17 按配音任务和原件核对音色快照，详情关闭或切换时取消读取。
  * 2026-12-04：卡片与详情接入整段音频变速弹窗。
  * 2026-12-03：音色名称合并到参数标签；变速复用卡片图标。
  * 2026-12-03：详情波形复用卡片真实音轨组件，并接入详情播放器时钟。
@@ -23,6 +16,18 @@ import CreationAudioEditIcon from './CreationAudioEditIcon';
  * 右侧信息区完整对齐图片详情弹窗，保留配音业务字段和高级提示词预览。
  */
 
+import { Download } from 'lucide-react';
+import DeletedTimeRow from '../DeletedTimeRow';
+import CreationAudioSpeedModal from './CreationAudioSpeedModal';
+import CreationAudioTrimModal from './CreationAudioTrimModal';
+import CreationDetailScrollArea from './CreationDetailScrollArea';
+import CreationConversationPromptTags from './CreationConversationPromptTags';
+import CreationSaveAssetIcon from './CreationSaveAssetIcon';
+import { showGlobalToast } from '../../stores/toastStore';
+import CreationDetailEditIcon from './CreationDetailEditIcon';
+import CreationAudioEditIcon from './CreationAudioEditIcon';
+import { readDubbingRecord } from '../../api/CreationConversationHttp';
+import { getAuthSessionGeneration } from '../../api/request';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import CreationAudioTrack from './CreationAudioTrack';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
@@ -35,6 +40,9 @@ import { AddToCanvasButton } from '../actions';
 import { stopVoicePreview } from '../../utils/voicePreviewPlayer';
 import CopyPromptButton from '../ui/CopyPromptButton';
 
+const voiceSources = new Map([
+  ['system', '系统音色'], ['voice_cloning', '复刻音色'], ['voice_generation', '生成音色'],
+]);
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 
 function PanelAction({ icon, label, onClick, active = false }) {
@@ -76,7 +84,10 @@ function formatCreatedAt(value) {
 export default function CreationAudioDetailModal({
   onClose,
   audioUrl,
-  prompt = '',
+  taskId,
+  assetId,
+  prompt: originalPrompt,
+  voiceSnapshot,
   model = '',
   speed,
   pitch,
@@ -106,6 +117,22 @@ export default function CreationAudioDetailModal({
   deleteConfirmText = '确认删除',
 }) {
   const { width: modalW, height: modalH, scale: modalScale } = useModalSize(1200, 800, false);
+  const generation = getAuthSessionGeneration();
+  const [record, setRecord] = useState(null);
+  const scope = [generation, taskId, assetId, voiceId].join(':');
+  useEffect(() => {
+    if (!taskId || !assetId) return;
+    const controller = new AbortController();
+    readDubbingRecord({ taskId, assetId, voiceId, signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted && generation === getAuthSessionGeneration()) setRecord({ scope, value });
+    }, error => {
+      if (!controller.signal.aborted && error.name !== 'AbortError') console.warn('配音记录读取失败', error.code || error.name);
+    });
+    return () => controller.abort();
+  }, [taskId, assetId, voiceId, generation, scope]);
+  const detail = record?.scope === scope ? record.value : null;
+  const snapshot = voiceSnapshot || detail?.voiceSnapshot;
+  const prompt = originalPrompt || detail?.text || '';
   const audioRef = useRef(null);
   const waveformRef = useRef(null);
   const [trimOpen, setTrimOpen] = useState(false);
@@ -177,7 +204,6 @@ export default function CreationAudioDetailModal({
   }
 
   const progress = audioDuration > 0 ? Math.min(1, currentTime / audioDuration) : 0;
-  const voiceDisplayName = voiceName || voiceId || '未命名音色';
   return (
     <>
       {speedOpen && <CreationAudioSpeedModal onSave={onSpeed} url={audioUrl} onClose={() => setSpeedOpen(false)} />}
@@ -239,7 +265,14 @@ export default function CreationAudioDetailModal({
 
 
 
-                <section style={{ padding: '6px 20px 12px' }}><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'dubbing', model, speed, pitch, volume, edit_type, edit_mode, metadata_json, start_time, end_time }} extraTags={[voiceDisplayName, voiceOriginLabel, audioDuration ? formatDuration(audioDuration) : null]} /></section>
+                <section style={{ padding: '6px 20px 12px' }}>
+                  <CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null}
+                    turn={{ genType: 'dubbing', model, edit_type, edit_mode, metadata_json, start_time, end_time,
+                      speed: speed ?? detail?.parameters?.speed, pitch: pitch ?? detail?.parameters?.pitch,
+                      volume: volume ?? detail?.parameters?.volume }}
+                    extraTags={[snapshot?.name || voiceName, voiceSources.get(snapshot?.source) || voiceOriginLabel,
+                      audioDuration ? formatDuration(audioDuration) : null]} />
+                </section>
               <DeletedTimeRow originalPath={originalPath} value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
               {!historyMode && showEditActions && <div className="shrink-0  bg-[#161616] px-[20px] py-[16px]">
 

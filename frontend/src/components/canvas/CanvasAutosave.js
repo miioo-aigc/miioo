@@ -62,6 +62,8 @@ export function createCanvasAutosave({ schedule = setTimeout, cancel = clearTime
     fail() { if (!disposed) { requests = Math.max(0, requests - 1); publish('error'); } },
     acknowledge(key) {
       if (disposed) return;
+      conflict = false;
+      blockedKey = undefined;
       saved = key;
       const completed = requests > 0;
       requests = Math.max(0, requests - 1);

@@ -12,9 +12,11 @@ import {
 } from '@paper-design/shaders';
 import CanvasEffectBoundary from './CanvasEffectBoundary';
 
+import { generationBudget } from './CanvasAnimationBudget';
+
 const CONTEXT_ATTRIBUTES = {
   alpha: true,
-  antialias: true,
+  antialias: false,
   depth: false,
   premultipliedAlpha: true,
   preserveDrawingBuffer: false,
@@ -158,20 +160,8 @@ function createGuardedMount({ fragmentShader, frame, host, onFailure, speed, uni
 function PaperShaderLayer({ layer, reducedMotion }) {
   const hostRef = useRef(null);
   const [available, setAvailable] = useState(true);
-  const [visible, setVisible] = useState(true);
-
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => {
-      setVisible(Boolean(entry?.isIntersecting));
-    }, { rootMargin: '160px' });
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!available || !visible) return;
+    if (!available) return;
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;
@@ -192,6 +182,7 @@ function PaperShaderLayer({ layer, reducedMotion }) {
             if (cancelled) return;
             console.warn(`[画布] Paper Shaders ${layer} 背景运行失败，已降级:`, error);
             setAvailable(false);
+            generationBudget.disable();
           },
           speed: reducedMotion ? 0 : (isDotOrbit ? 1 : 2),
           uniforms,
@@ -201,6 +192,7 @@ function PaperShaderLayer({ layer, reducedMotion }) {
         console.warn(`[画布] Paper Shaders ${layer} 背景初始化失败，已降级:`, error);
         host.replaceChildren();
         setAvailable(false);
+        generationBudget.disable();
       }
     };
 
@@ -210,13 +202,13 @@ function PaperShaderLayer({ layer, reducedMotion }) {
       cancelAnimationFrame(frame);
       cleanup?.();
     };
-  }, [available, layer, reducedMotion, visible]);
+  }, [available, layer, reducedMotion]);
 
   if (!available) return null;
   return <div ref={hostRef} className={`canvas-generation-loading__shader canvas-generation-loading__shader--${layer}`} />;
 }
 
-export default function CanvasGenerationShader({ reducedMotion }) {
+function ActiveLayers({ reducedMotion }) {
   return <>
     <CanvasEffectBoundary fallback={null}>
       <PaperShaderLayer layer="orbit" reducedMotion={reducedMotion} />
@@ -225,4 +217,40 @@ export default function CanvasGenerationShader({ reducedMotion }) {
       <PaperShaderLayer layer="mesh" reducedMotion={reducedMotion} />
     </CanvasEffectBoundary>
   </>;
+}
+
+export default function CanvasGenerationShader({ reducedMotion }) {
+  const host = useRef(null);
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (reducedMotion || !host.current || typeof IntersectionObserver === 'undefined') return;
+    let visible = false;
+    let release;
+    let disposed = false;
+    const sync = () => {
+      if (disposed) return;
+      if (visible && !document.hidden) {
+        release ??= generationBudget.subscribe(setActive);
+      } else {
+        release?.();
+        release = undefined;
+        setActive(false);
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = Boolean(entry?.isIntersecting);
+      sync();
+    });
+    observer.observe(host.current);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+      release?.();
+    };
+  }, [reducedMotion]);
+  return <div ref={host} className="canvas-generation-loading__shader" aria-hidden="true">
+    {active && !reducedMotion ? <ActiveLayers reducedMotion={false} /> : <div className="canvas-generation-loading__fallback" />}
+  </div>;
 }

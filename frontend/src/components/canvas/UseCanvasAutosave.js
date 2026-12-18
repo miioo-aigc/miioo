@@ -7,14 +7,6 @@ import { isActiveText } from './CanvasDurableText.js';
 export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, paused, acknowledgeRef, canvasId, onSaveError }) {
   const controller = useRef(null);
   const [status, setStatus] = useState('idle');
-  let key;
-  let canSave = !paused && !nodes.some((node) => isActiveText(node) || node.data?.generating || node.data?.generationPending);
-  try { key = JSON.stringify(serializeCanvasDocument(nodes, edges, viewport)); }
-  catch {
-    // 上传中仍是未保存状态，但不能把临时素材写入后端。
-    key = JSON.stringify({ nodes, edges, viewport });
-    canSave = false;
-  }
   useLayoutEffect(() => {
     const instance = createCanvasAutosave({
       onState: setStatus,
@@ -44,8 +36,18 @@ export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, pa
     };
   }, [acknowledgeRef, canvasId, onSaveError]);
   useLayoutEffect(() => {
-    if (enabled) controller.current.update(key, canSave, persist);
-  }, [enabled, key, canSave, persist, canvasId]);
+    if (!enabled) return;
+    const instance = controller.current;
+    let canSave = !paused && !nodes.some((node) => isActiveText(node) || node.data?.generating || node.data?.generationPending);
+    let key;
+    try { key = JSON.stringify(serializeCanvasDocument(nodes, edges, viewport)); }
+    catch {
+      canSave = false;
+      // 无法序列化的临时素材只标记为脏，不再尝试序列化原始节点。
+      key = 'unserializable';
+    }
+    instance.update(key, canSave, persist);
+  }, [enabled, nodes, edges, viewport, paused, persist, canvasId, onSaveError]);
   const leave = async (action) => {
     if (!action) return;
     const instance = controller.current;

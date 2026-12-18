@@ -62,8 +62,9 @@
   height: 130%;
   left: -24%;
   top: -28%;
-  transform: scaleY(-1);
-  filter: blur(18px);
+  transform: translate(calc(-65% * sin(var(--card-rotate-y, 0deg))), calc(38% * sin(var(--card-rotate-x, 0deg)))) scaleY(-1);
+  transition: transform 350ms ease-out, filter 180ms ease;
+  filter: blur(18px) saturate(50%);
   opacity: .28;
   mix-blend-mode: screen;
   mask-image: linear-gradient(to top, #000 18%, transparent 94%);
@@ -86,7 +87,8 @@
   transition: opacity 300ms ease, background-position 100ms ease-out;
 }
 .home-comparison__create[data-tilting]::after { opacity: calc(1 / 3); }
-.home-comparison__create:hover [data-home-reflection] { filter: blur(18px) saturate(110%); }
+.home-comparison__create:hover [data-home-reflection] { filter: blur(18px) saturate(130%); }
+.home-comparison__create[data-tilting] [data-home-reflection] { transition-duration: 100ms, 180ms; }
 .home-comparison__create:active { background: #202020; }
 .home-comparison__create:focus-visible { outline: 2px solid var(--color-brand-main) !important; outline-offset: 3px; }
 .home-comparison__card .home-comparison__card-content { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; width: 100%; height: 100%; gap: 16px; }

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createConversationAdapter } from '../src/api/CreationConversationAdapter.js';
 import { createCreationConversationStore } from '../src/stores/creationConversationStore.js';
 import { createCreationConversationController } from '../src/components/creation/CreationConversationController.js';
 
-const session = (id, date = '2026-11-30T10:00:00Z', revision = 1) => ({ id, title: id, lastAcceptedAt: date, revision });
-const turn = (id, sessionId, sequence, revision = 1, state = 'pending') => ({ id, sessionId, sequence, revision, state });
+const session = (id, date = '2026-11-30T10:00:00Z') => ({ id, title: id, lastAcceptedAt: date });
+const turn = (id, sessionId, sequence, state = 'queued') => ({ id, sessionId, sequence, state, mediaType: 'image', requestId: id, input: {}, cards: [] });
 const request = (requestId, sessionId = 'A') => ({ requestId, sessionId, sessionKey: sessionId || 'temporary', mediaType: 'image', input: { prompt: '独立输入', references: [] } });
 const receipt = (requestId, sessionId = 'A', sequence = 1) => ({ requestId, session: session(sessionId), turn: turn(requestId + '-turn', sessionId, sequence) });
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
@@ -54,8 +55,8 @@ test('账号重置及删除使旧响应失效；删除不会被列表迟到响�
 
 test('旧轮次快照不覆盖已完成结果；读取错误不改任务状态', () => {
   const store = createCreationConversationStore('甲');
-  store.completeRead(store.beginRead('A'), { items: [turn('t', 'A', 1, 3, 'completed')] });
-  store.completeRead(store.beginRead('A'), { items: [turn('t', 'A', 1, 2, 'pending')] });
+  store.completeRead(store.beginRead('A'), { items: [turn('t', 'A', 1, 'completed')] });
+  store.completeRead(store.beginRead('A'), { items: [turn('t', 'A', 1, 'queued')] });
   store.failRead(store.beginRead('A'), new Error('500'));
   assert.equal(store.getState().turns.A.t.state, 'completed');
   assert.equal(store.getState().turnPages.A.error, '500');
@@ -65,17 +66,19 @@ test('重命名不改变列表顺序；接收新提交后旧列表不得覆盖�
   const store = createCreationConversationStore('甲');
   store.completeRead(store.beginRead(), { items: [session('A'), session('B', '2026-11-30T11:00:00Z')] });
   const oldRead = store.beginRead();
-  store.renameSession({ id: 'A', title: '新名字', revision: 2 });
+  store.renameSession({ id: 'A', title: '新名字' });
   assert.deepEqual(store.getState().sessionPage.ids, ['B', 'A']);
   assert.equal(store.completeRead(oldRead, { items: [session('A')] }), false);
   assert.equal(store.getState().sessions.A.title, '新名字');
 });
 
-test('拒绝错误归属的回执和分页，不污染任何会话', () => {
+test('拒绝错误归属的回执和分页，不污染任何会话', async () => {
   const store = createCreationConversationStore('甲');
   const ticket = store.beginSubmission(request('r'));
   assert.throws(() => store.acceptSubmission(ticket, receipt('r', 'B')), /不一致/);
-  assert.throws(() => store.completeRead(store.beginRead('A'), { items: [turn('wrong', 'B', 1)] }), /不符合/);
+  const api = createConversationAdapter({ listTurns: async () => ({ items: [turn('wrong', 'B', 1)], nextCursor: null }) });
+  assert.equal(await createCreationConversationController(store, api).loadTurns('A'), false);
+  assert.match(store.getState().turnPages.A.error, /响应结构无效/);
   assert.deepEqual(store.getState().turns, {});
 });
 
@@ -138,14 +141,13 @@ test('读取与提交未返回时卸载撤销回调；未配置transport不会�
   assert.deepEqual(store.getState().submissions, {});
 });
 
-test('无版本轮次不能覆盖已确认终态；分页错误保留原数据供重试', () => {
+test('无服务端版本号，较晚返回的历史页不能覆盖轮询已确认的终态', () => {
   const store = createCreationConversationStore('甲');
-  store.completeRead(store.beginRead('A'), { items: [turn('t', 'A', 1, 3, 'completed')] });
-  const ticket = store.beginRead('A');
-  const invalid = turn('t', 'A', 1); delete invalid.revision;
-  assert.throws(() => store.completeRead(ticket, { items: [invalid] }), /不符合/);
-  store.failRead(ticket, new Error('缺少版本'));
+  const early = store.beginRead('A');
+  store.applyTurnSnapshot(turn('t', 'A', 1, 'completed'), store.beginSnapshot('A'));
+  store.completeRead(early, { items: [turn('t', 'A', 1, 'processing'), turn('next', 'A', 2)] });
   assert.equal(store.getState().turns.A.t.state, 'completed');
+  assert.deepEqual(store.getState().turnPages.A.ids, ['t','next']);
   assert.ok(store.beginRead('A'));
 });
 

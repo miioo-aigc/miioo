@@ -91,14 +91,18 @@ export default function AssetMediaCardShell({
           />
         </span>
       )}
-        {showVideoPlayIcon && !hovered && (
-          <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] grid place-items-center">
-            <span className="grid size-[32px] place-items-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm">
-              <Play className="ml-px" size={14} fill="currentColor" />
-            </span>
-          </span>
-        )}
+        {showVideoPlayIcon && !hovered && <VideoPlayIndicator />}
       {renderOverlay?.({ hovered })}
     </div>
+  );
+}
+
+export function VideoPlayIndicator() {
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] grid place-items-center">
+      <span className="grid size-[32px] place-items-center rounded-full border border-white/25 bg-black/35 text-white backdrop-blur-sm">
+        <Play className="ml-px" size={14} fill="currentColor" />
+      </span>
+    </span>
   );
 }

@@ -1,16 +1,15 @@
 /**
  * 模型适配器
  *
- * 将后端 GET /api/models 返回的 ModelConfigResponse[] 转换为 CreationPage 需要的格式：
+ * 将模型目录转换为输入卡片需要的格式：
  *   - modelOptions: [{ value, label }] 供下拉框使用
  *   - capabilitiesMap: { [model_id]: capabilities } 供参数推导使用
  *
- * 策略：后端优先；单个模型 capabilities 为 null 时回退到本地配置文件。
+ * 创作提交从所选路由取稳定的 modelRef，能力由目录声明。
  */
 
 import {
   getAvailableVideoReferenceModes,
-  isSeedanceVideoModel,
   normalizeSupportedGenerationModes,
 } from './videoModelCapabilities';
 import { normalizeVideoModelList, sortVideoModelOptions } from './videoModelAdapter';
@@ -25,7 +24,9 @@ export function adaptModels(backendModels, genType) {
   }
 
   if (genType === 'video') {
-    const videoOptions = sortVideoModelOptions(normalizeVideoModelList(backendModels));
+    const videoOptions = sortVideoModelOptions(normalizeVideoModelList(backendModels)).map(option => ({
+      ...option, supportsLiveMaterial: option.capabilities.supports_live_material === true,
+    }));
     const videoCaps = Object.fromEntries(videoOptions.flatMap((option) => [
       [option.value, option.capabilities],
       // 聚合模型的子模型 ID 也映射到聚合能力，避免默认模型或旧草稿绕过上传校验。
@@ -41,7 +42,6 @@ export function adaptModels(backendModels, genType) {
     if (!m.is_enabled) continue;
     const cat = (m.category || '').toLowerCase();
     if (genType === 'image' && !cat.includes('image')) continue;
-    if (genType === 'video' && !cat.includes('video')) continue;
 
     if (genType === 'dubbing') {
       if (!cat.includes('dubbing') && !cat.includes('audio') && !cat.includes('tts') && !cat.includes('speech') && !cat.includes('voice')) continue;
@@ -61,21 +61,13 @@ export function adaptModels(backendModels, genType) {
       continue;
     }
 
-    if (genType === 'dubbing' || genType === 'music') return { modelOptions: options, capabilitiesMap: caps };
-
     const supportedGenerationModes = normalizeSupportedGenerationModes(m.capabilities);
     const availableReferenceModes = getAvailableVideoReferenceModes(m.capabilities);
-    // 支持真人素材：通过能力字段 or 模型 ID 前缀判断
-    const supportsLiveMaterial = !!(
-      m.capabilities?.supports_live_material ||
-      /^(doubao-)?seedance/i.test(m.model_id)
-    );
     options.push({
       value: m.model_id, label: m.name,
       supportedGenerationModes,
       availableReferenceModes,
-      isSeedance: isSeedanceVideoModel({ modelId: m.model_id, modelName: m.name, capabilities: m.capabilities }),
-      supportsLiveMaterial,
+      supportsLiveMaterial: m.capabilities?.supports_live_material === true,
     });
 
     if (m.capabilities && typeof m.capabilities === 'object' && Object.keys(m.capabilities).length > 0) {
@@ -91,9 +83,9 @@ export function adaptModels(backendModels, genType) {
  */
 export function getModelParams(genType, modelId, capabilitiesMap) {
   const backendCap = capabilitiesMap?.[modelId];
+  if (genType === 'dubbing') return getDubbingModelParamsFromCap(backendCap || {});
   if (backendCap) {
     if (genType === 'image') return getImageModelParamsFromCap(backendCap);
-    if (genType === 'dubbing') return getDubbingModelParamsFromCap(backendCap);
     if (genType === 'music') return {
       ratios: [], resolutionRatios: {}, resolutions: [], counts: [],
       defaults: { ratio: '', resolution: '', count: '' },
@@ -108,19 +100,10 @@ export function getModelParams(genType, modelId, capabilitiesMap) {
 }
 
 // ── Dubbing model params ──────────────────────────────────────────────────────
-const DEFAULT_DUBBING_EMOTIONS = ['中性', '愤怒', '开心', '悲伤', '恐惧', '冷漠', '惊讶', '温柔'];
-const DEFAULT_DUBBING_SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-
 function getDubbingModelParamsFromCap(capabilities) {
-  const emotions = Array.isArray(capabilities?.supported_emotions) && capabilities.supported_emotions.length > 0
-    ? capabilities.supported_emotions
-    : DEFAULT_DUBBING_EMOTIONS;
-  const speeds = Array.isArray(capabilities?.supported_speeds) && capabilities.supported_speeds.length > 0
-    ? capabilities.supported_speeds
-    : DEFAULT_DUBBING_SPEEDS;
-  const defaultSpeed = capabilities?.defaults?.speed ?? 1.0;
-  const defaultEmotion = capabilities?.defaults?.emotion ?? (emotions[0] || '');
-  return { emotions, speeds, defaults: { speed: defaultSpeed, emotion: defaultEmotion } };
+  const emotions = capabilities.supported_emotions ?? [];
+  const speeds = capabilities.supported_speeds ?? [];
+  return { emotions, speeds, defaults: { speed: capabilities.defaults?.speed, emotion: capabilities.defaults?.emotion } };
 }
 
 function getImageModelParamsFromCap(capabilities) {
@@ -172,7 +155,7 @@ function getImageModelParamsFromCap(capabilities) {
       resolutionRatios[res] = Object.keys(map).filter(r => /^\d+:\d+$/.test(r));
     }
 
-    maxCount = capabilities.max_output_images || 4;
+    maxCount = capabilities.max_output_images;
   } else {
     // Local config format: resolutions = { "2K": [{ratio, width, height}, ...] }
 
@@ -202,7 +185,7 @@ function getImageModelParamsFromCap(capabilities) {
       }
     }
 
-    maxCount = capabilities.features?.maxImagesTotal || 4;
+    maxCount = capabilities.features?.maxImagesTotal;
   }
 
   const counts = Array.from({ length: maxCount }, (_, i) => `${i + 1}张`);
@@ -213,9 +196,9 @@ function getImageModelParamsFromCap(capabilities) {
     resolutions,
     counts,
     defaults: capabilities.defaults || {
-      ratio: ratios[0]?.value || '16:9',
-      resolution: resolutions[0] || '2K',
-      count: '1张',
+      ratio: ratios[0]?.value,
+      resolution: resolutions[0],
+      count: counts[0],
     },
   };
 }
@@ -290,7 +273,7 @@ function getVideoModelParamsFromCap(capabilities) {
       }
     }
 
-    const [minDuration, maxDuration] = capabilities.outputVideo?.durationRange || [4, 15];
+    const [minDuration, maxDuration] = capabilities.outputVideo?.durationRange || [];
     durations = Array.from(
       { length: maxDuration - minDuration + 1 },
       (_, i) => `${minDuration + i}s`,
@@ -308,10 +291,30 @@ function getVideoModelParamsFromCap(capabilities) {
     refModes,
     supportsAudio,
     defaults: capabilities.defaults || {
-      ratio: ratios[0]?.value || '16:9',
-      resolution: resolutions[0] || '1080P',
-      duration: durations[0] || '5s',
+      ratio: ratios[0]?.value,
+      resolution: resolutions[0],
+      duration: durations[0],
       refMode: refModes[0]?.value,
     },
   };
+}
+
+/** 输入卡片会把聚合选项展开为实际子路由。只携带用户选择，不转发旧接口参数包。 */
+export function creationComposerInput(payload, models) {
+  const matches = models.filter(item => item.model_id === payload.model && item.is_enabled);
+  if (matches.length !== 1 || !matches[0].modelRef) throw new Error('所选模型不可用或身份不明确，请重新选择');
+  const { genType, submittedRevision, prompt, files } = payload;
+  const base = { genType, submittedRevision, prompt, modelRef: matches[0].modelRef };
+  if (genType === 'dubbing') {
+    const { voiceId, pitch, speed, volume, voice_modify: effects } = payload;
+    const voiceModify = effects && { pitch: effects.pitch, intensity: effects.intensity,
+      timbre: effects.timbre, soundEffects: effects.sound_effects };
+    return { ...base, voiceId, pitch, speed, volume, voiceModify };
+  }
+  if (genType === 'video') {
+    const { videoRatio, videoResolution, videoDuration, soundEnabled, firstFrameFile, lastFrameFile, liveMaterialFiles } = payload;
+    return { ...base, files, videoRatio, videoResolution, videoDuration, soundEnabled, firstFrameFile, lastFrameFile,
+      generationMode: payload.generation_mode, liveMaterialFiles };
+  }
+  return { ...base, files, ratio: payload.ratio, resolution: payload.resolution, count: payload.count };
 }

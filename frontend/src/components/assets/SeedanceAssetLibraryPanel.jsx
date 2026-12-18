@@ -56,7 +56,7 @@ import { createVideoFirstFrame, validateSeedanceUpload } from './SeedanceUploadV
 import SeedanceResolutionDialog from './SeedanceResolutionDialog';
 import SeedanceAssetPreviewModal from './SeedanceAssetPreviewModal';
 import AssetPickerModal from '../AssetPickerModal';
-import { apiDownloadAsset } from '../../api/assets';
+import { apiResolveMediaAssets } from '../../api/MediaAssets.js';
 import { authFetch, getAuthSessionUserId } from '../../api/request';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import { downloadBlob } from '../../utils/downloadBlob';
@@ -389,7 +389,7 @@ export default function SeedanceAssetLibraryPanel({
     refreshStatus();
   };
 
-  const uploadAsset = async (file, { groupId, isCurrent, placeholderId }) => {
+  const uploadAsset = async (file, { groupId, isCurrent, placeholderId, sourceAssetId }) => {
     const placeholderType = String(file.type || '').toLowerCase().startsWith('video/') ? 'video' : 'image';
     const uploadingPlaceholder = {
       id: placeholderId,
@@ -409,7 +409,7 @@ export default function SeedanceAssetLibraryPanel({
         }
         return { error: validation.error || '当前素材类型暂不支持上传' };
       }
-      const asset = await api.uploadAsset(groupId, file, validation.type, file.name);
+      const asset = await api.uploadAsset(groupId, file, validation.type, file.name, sourceAssetId);
       if (!isCurrent()) return;
       if (!asset?.id) throw new Error('上传未返回素材编号');
       if (asset?.id) {
@@ -476,8 +476,16 @@ export default function SeedanceAssetLibraryPanel({
     let blob;
 
     if (assetId) {
-      // 资产库的下载接口返回原文件，避免把卡片使用的 AVIF 缩略图当作上传文件。
-      blob = await apiDownloadAsset(assetId, { prefer_origin: true });
+      // 认证需要原件，不能使用卡片缩略图或过期的预览地址。
+      const resolved = await apiResolveMediaAssets({ assetIds: [assetId] });
+      const original = resolved?.assets?.find(item => item.assetId === assetId && item.available);
+      if (!original?.originalUrl) throw new Error('无法获取原文件，请确认资产仍可用');
+      const response = await fetch(original.originalUrl, { credentials: 'omit' });
+      if (!response.ok) throw new Error(`读取原文件失败：${response.status}`);
+      blob = await response.blob();
+      if (!blob.size || blob.type.startsWith('text/') || blob.type.includes('application/json')) {
+        throw new Error('未获取到有效素材文件');
+      }
     } else {
       const url = normalizeImageUrl(
         asset?.downloadUrl
@@ -526,7 +534,7 @@ export default function SeedanceAssetLibraryPanel({
       const results = await runSeedanceUploadQueue(items, async (item, index) => {
         const file = fromLibrary ? await assetToFile(item) : item;
         if (!isCurrent()) return;
-        return uploadAsset(file, { groupId, isCurrent, placeholderId: `uploading-${batchId}-${index}` });
+        return uploadAsset(file, { groupId, isCurrent, sourceAssetId: fromLibrary ? (item.assetId || item.asset_id) : undefined, placeholderId: `uploading-${batchId}-${index}` });
       }, isCurrent);
       if (!isCurrent()) return;
       const succeeded = results.filter((result) => result?.success).length;
@@ -551,7 +559,8 @@ export default function SeedanceAssetLibraryPanel({
   const handleUploadAssets = (files) => uploadBatch(files);
   const handleSelectLibraryAssets = (selectedAssets) => {
     setAssetPickerOpen(false);
-    return uploadBatch(selectedAssets, true);
+    const unique = new Map(selectedAssets.map(item => [item.assetId || item.asset_id || item.id, item]));
+    return uploadBatch([...unique.values()], true);
   };
 
   const handleDeleteManyAssets = async (assets) => {
@@ -900,6 +909,7 @@ export default function SeedanceAssetLibraryPanel({
       <SeedanceAssetPreviewModal asset={previewAsset} onClose={() => setPreviewAsset(null)} />
       <AssetPickerModal
         open={assetPickerOpen}
+        excludedAssetIds={folderAssets.map(asset => asset.source_asset_id || asset.sourceAssetId).filter(Boolean)}
         accept="media"
         selectionMode="multiple"
         onClose={() => setAssetPickerOpen(false)}

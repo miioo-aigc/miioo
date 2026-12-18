@@ -1,96 +1,86 @@
-import { createEditJournal, withEditRecovery } from './CreationEditJournal';
-import { hasSubmittedReferences, resolveSubmittedReferences } from './CreationReferenceAvailability';
-import { publishAssetChange } from '../../utils/assetManagementEvents';
-import { createVideoEditAction } from './CreationVideoEditAction';
-import { createAudioEditAction } from './CreationAudioEditAction';
-import { applyConversationEditReceipt } from './CreationConversationEditReceipt';
+import { startGlobalDownloadToast, hideGlobalDownloadToast } from '../../stores/toastStore';
 import { useEffect, useState } from 'react';
-import { useCreationResultPrefill } from './useCreationResultPrefill';
+import { publishAssetChange } from '../../utils/assetManagementEvents';
+import { captureVideoLastFrame } from '../../utils/videoUtils';
+import { buildCreationImageReferencePrefill, buildCreationImageReeditPrefill,
+  buildCreationVideoReeditPrefill, createCreationFirstFramePrefill } from '../../utils/creationDetailAdapter';
 import { createConversationActionGuard } from './CreationConversationActionGuard';
 import { createConversationOutputActions } from './CreationConversationOutputActions';
 import { downloadBlob } from '../../utils/downloadBlob';
 import { conversationDownloadFilename } from './CreationConversationDownload';
 import { showGlobalToast } from '../../stores/toastStore';
 
-/** Shared preview/live media lifecycle. Destination is captured by the card, not selection. */
-export function useCreationConversationMedia({ store, transport, saveRef, changeType, onChanged }) {
-  const [editJournal] = useState(() => createEditJournal(store.getState().ownerId));
-  const [editTransport] = useState(() => withEditRecovery(transport, editJournal));
-  const [editVideo] = useState(() => createVideoEditAction(store, editTransport, onChanged, { journal: editJournal }));
-  const [editAudio] = useState(() => createAudioEditAction(store, editTransport, onChanged, { journal: editJournal }));
+export function buildConversationReeditPrefill(card, media) {
+  const source = { ...card, ...media };
+  // 展示使用数值，编辑器选项值包含单位。
+  if (card.type === 'image' && Number.isInteger(source.count)) source.count = `${source.count}张`;
+  if (card.type === 'video' && Number.isFinite(source.duration)) source.duration = `${source.duration}s`;
+  const data = card.type === 'video' ? buildCreationVideoReeditPrefill(source, media) : buildCreationImageReeditPrefill(source);
+  return { ...data, model: card.modelRef };
+}
+
+/** 输入回填随会话切换失效。已受理的输出始终回到来源轮次所属会话。 */
+export function useCreationConversationMedia({ store, transport, controller, saveRef, changeType, onChanged }) {
   const [guard] = useState(createConversationActionGuard);
   useEffect(() => () => guard.invalidate(), [guard]);
-  const prefill = useCreationResultPrefill({ showToast: (kind, message) => showGlobalToast(message, kind), actionGuard: guard });
-  const [detail, setDetail] = useState(null);
+  const [prefillData, setPrefill] = useState(null);
+  const [prefillVersion, setVersion] = useState(0);
   const [outputs] = useState(() => createConversationOutputActions(store, transport, {
-    onDownload: (blob, card) => {
-      if (!(blob instanceof Blob) || !blob.size) throw new Error('下载文件为空，请重试');
-      downloadBlob(blob, conversationDownloadFilename(blob, card));
-    },
+    onDownload: (blob, card) => downloadBlob(blob, conversationDownloadFilename(blob, card)),
   }));
-  const leaveInput = () => { guard.invalidate(); prefill.clearPrefill(); saveRef.current?.(); setDetail(null); };
-  const run = (name) => async (card, destination) => {
+  const leaveInput = () => { guard.invalidate(); setPrefill(null); saveRef.current?.(); };
+  const run = name => async (card, destination) => {
     try {
       const success = await outputs[name](card, destination);
-      if (success && name === 'saveToAsset') showGlobalToast('已保存到资产', 'success');
-      if (success && name !== 'download') onChanged?.(destination.sessionId);
-      if (success && name === 'delete') {
-        publishAssetChange('history', { action: 'delete' });
-        publishAssetChange('recycle');
-        setDetail((old) => old?.destination.outputId === destination.outputId ? null : old);
+      if (!success) return false;
+      if (name === 'saveToAsset') {
+        publishAssetChange('library');
+        showGlobalToast('已保存到资产', 'success');
       }
-      if (success && name === 'saveToAsset') publishAssetChange('library');
-      return success;
+      if (name === 'delete') {
+        publishAssetChange('history', { action: 'delete', outputId: destination.outputId, historyIds: [card.historyId] });
+        publishAssetChange('recycle');
+      }
+      if (name === 'stopDubbing' || name === 'recover') onChanged(destination.sessionId);
+      return true;
     } catch (error) { showGlobalToast(error.message, 'error'); return false; }
   };
-  const currentInput = (destination) => store.getState().activeSessionId === destination.sessionId && !store.getState().deletedSessions[destination.sessionId];
-  const open = async (card, destination) => {
-    if (!currentInput(destination)) return;
-    setDetail({ card, destination });
-    if (!card._needsDetail) return;
+
+  const fill = async (destination, type, read) => {
+    if (store.getState().activeSessionId !== destination.sessionId) return;
+    leaveInput();
     const current = guard.ticket();
     try {
-      if (!transport?.getOutputDetail) throw new Error('结果详情补全接口尚未接入');
-      const data = await transport.getOutputDetail(destination);
-      if (!current()) return;
-      setDetail((old) => old?.destination.outputId === destination.outputId && old.destination.turnId === destination.turnId
-        ? { ...old, card: { ...card, ...data } } : old);
+      const data = await read();
+      if (!current() || store.getState().activeSessionId !== destination.sessionId) return;
+      if (!data) throw new Error('未找到可用原图，请重新选择参考素材');
+      changeType(type);
+      setPrefill(data);
+      setVersion(value => value + 1);
     } catch (error) { if (current()) showGlobalToast(error.message, 'error'); }
   };
-  const editImage = async (card, destination, options) => {
-    if (!transport?.editImage) throw new Error('会话图片编辑接口尚未接入');
-    const { ownerId, epoch } = store.getState();
-    if (store.getState().deletedSessions[destination.sessionId]) throw new Error('此会话已删除');
-    const response = await transport.editImage({ source: card, destination, options });
-    const image = applyConversationEditReceipt(store, response, destination, { ownerId, epoch });
-    if (!image) return null;
-    onChanged?.(destination.sessionId);
-    return image;
-  };
-  return { leaveInput, detail, closeDetail: () => { guard.invalidate(); setDetail(null); }, prefill,
-    actions: { saveToAsset: run('saveToAsset'), delete: run('delete'), favorite: run('favorite'), download: run('download'), editImage, editAudio, editVideo,
-      videoDetail: open, audioDetail: open,
-      reedit: (card, destination) => {
-        if (!currentInput(destination)) return;
-        leaveInput(); changeType(card.type === 'video' ? 'video' : 'image');
-        const current = guard.ticket();
-        return (async () => {
-          try {
-            const turn = store.getState().turns[destination.sessionId]?.[destination.turnId];
-            const data = { ...turn, ...turn?.generation, ...turn?.input };
-            let next = card;
-            if (hasSubmittedReferences(data) || hasSubmittedReferences(card) || card._needsDetail) {
-              const references = await resolveSubmittedReferences(transport, destination);
-              if (!current() || !currentInput(destination)) return;
-              next = { ...card, ...references, _needsDetail: false };
-            }
-            if (card.type === 'video') return await prefill.reeditVideo(next);
-            prefill.reeditImage(next);
-          } catch (error) { if (current()) showGlobalToast(error.message, 'error'); }
-        })();
+  const reedit = (card, destination) => fill(destination, card.type, async () => {
+    const { references } = card;
+    const media = references.length ? await transport.resolveTurnReferences({ ...destination, references }) : card;
+    return buildConversationReeditPrefill(card, media);
+  });
+  return {
+    leaveInput, prefill: { prefillVersion, prefillData, clearPrefill: () => setPrefill(null) },
+    actions: {
+      resolveTurnReferences: transport.resolveTurnReferences,
+      saveToAsset: run('saveToAsset'), delete: run('delete'), download: async (...args) => {
+        const id = startGlobalDownloadToast('正在下载···');
+        try { return await run('download')(...args); }
+        finally { hideGlobalDownloadToast(id); }
       },
-      reference: (card, destination) => { if (currentInput(destination)) { leaveInput(); changeType('image'); prefill.applyReference(card); } },
-      firstFrame: (card, destination) => { if (currentInput(destination)) { leaveInput(); changeType('video'); return prefill.applyFirstFrame(card); } },
+      recover: run('recover'), stopDubbing: run('stopDubbing'), reedit,
+      editImage: (card, destination, options) => controller.submitImageEdit(card, destination, options),
+      reference: (card, destination, file) => fill(destination, 'image', () => file
+        ? { appendFiles: [file] } : buildCreationImageReferencePrefill(card)),
+      firstFrame: (card, destination) => fill(destination, 'video', async () => {
+        const { url, blob } = await captureVideoLastFrame(card.originalUrl || card.videoUrl);
+        return createCreationFirstFramePrefill(blob, url);
+      }),
     },
   };
 }

@@ -23,7 +23,7 @@ function objectMetadata(value) {
 }
 
 function mediaType(item, asset) {
-  const raw = text(item?.type) || text(asset?.media_type) || text(asset?.asset_type) || text(item?.media_type);
+  const raw = text(item?.mediaType) || text(item?.type) || text(asset?.media_type) || text(asset?.asset_type) || text(item?.media_type);
   const normalized = raw.toLowerCase().split('/')[0];
   return HISTORY_TYPES.has(normalized) ? normalized : '';
 }
@@ -32,7 +32,8 @@ export function getCanvasGenerationAssetType(asset) {
   const raw = text(asset?.asset_type)
     || text(asset?.assetType)
     || text(asset?.type)
-    || text(asset?.media_type);
+    || text(asset?.media_type)
+    || text(asset?.mediaType);
   const normalized = raw.toLowerCase().split('/')[0];
   return HISTORY_TYPES.has(normalized) ? normalized : '';
 }
@@ -80,16 +81,46 @@ function normalizedDate(value) {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
+// 画布历史与资产库共用媒体摘要。预览可能为空，不能用历史编号替代资产编号。
+function historyPreview(item) {
+  const view = item.preview || {};
+  if (item.available !== true) return { availability: 'unavailable' };
+  return {
+    availability: 'ready',
+    ...(item.displayName ? { name: item.displayName } : {}),
+    ...(item.displayPrompt ? { prompt: item.displayPrompt } : {}),
+    ...(item.completedAt ? { created_at: item.completedAt } : {}),
+    ...((item.transcript ?? view.transcript) != null ? { transcript: item.transcript ?? view.transcript } : {}),
+    width: view.width,
+    height: view.height,
+    durationSeconds: view.durationSeconds,
+    original_url: view.originalUrl,
+    preview_url: view.previewVideoUrl || view.originalUrl,
+    poster_url: view.posterUrl,
+    thumbnail_url: view.thumbnailUrl,
+    download_url: view.downloadUrl,
+  };
+}
+
+export function historyAssetViews(assets) {
+  return { items: assets.map(asset => ({
+    asset_id: asset.assetId,
+    media_type: asset.mediaType || asset.contentType?.split('/')[0],
+    ...historyPreview({ available: asset.available && Boolean(asset.originalUrl), preview: asset }),
+  })) };
+}
+
 /**
  * Normalize one history item without treating the history ID as an asset ID.
  * Temporary URLs are retained only while the asset is marked ready.
  */
 export function normalizeCanvasGenerationRecord(item = {}) {
-  const rawAsset = item.asset && typeof item.asset === 'object' ? item.asset : {};
+  const rawAsset = item.asset && typeof item.asset === 'object' ? item.asset
+    : item.mediaType ? historyPreview(item) : {};
   const metadata = objectMetadata(rawAsset.metadata_json ?? rawAsset.metadata);
   const type = mediaType(item, rawAsset);
   const assetId = text(item.asset_id) || text(rawAsset.id) || text(item.assetId);
-  const historyId = text(item.id) || text(item.historyId);
+  const historyId = text(item.historyId) || text(item.id);
   const availability = text(rawAsset.availability || item.availability).toLowerCase();
   // Preserve compatibility with the earlier asset payload, which used ready
   // instead of availability. Keep one readiness rule for display and import.
@@ -131,7 +162,8 @@ export function normalizeCanvasGenerationRecord(item = {}) {
     posterUrl: ready ? posterUrl || undefined : undefined,
     download_url: ready ? mediaUrl(rawAsset, type, 'download_url') || undefined : undefined,
     downloadUrl: ready ? mediaUrl(rawAsset, type, 'downloadUrl') || undefined : undefined,
-    prompt: text(item.input_prompt)
+    prompt: text(item.displayPrompt)
+      || text(item.input_prompt)
       || text(item.prompt)
       || text(rawAsset.input_prompt)
       || text(rawAsset.prompt)
@@ -140,7 +172,7 @@ export function normalizeCanvasGenerationRecord(item = {}) {
   };
   return {
     historyId,
-    canvasId: text(item.canvas_id),
+    canvasId: text(item.canvas_id) || text(item.canvasId) || text(item.sourceSnapshot?.contextId),
     type,
     assetId,
     ready,

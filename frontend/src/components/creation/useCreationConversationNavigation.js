@@ -9,7 +9,7 @@ export function useCreationConversationNavigation(ownerId, namespace = '') {
   const saveRef = useRef(null);
   const scopeKey = (key) => namespace + key;
   useEffect(() => {
-    if (entry.expiredTemporaryKey) void expireCreationDraftScope({ ownerId, sessionKey: namespace + entry.expiredTemporaryKey });
+    if (entry.expiredTemporaryKey && !entry.expiredTemporaryKey.startsWith('draft:')) void expireCreationDraftScope({ ownerId, sessionKey: namespace + entry.expiredTemporaryKey });
   }, [entry.expiredTemporaryKey, ownerId, namespace]);
   const remember = (patch) => setEntry((old) => manager.remember({ ...old, ...patch }));
   return { entry, remember, saveRef, scopeKey, fresh: () => setEntry(manager.fresh()) };

@@ -5033,3 +5033,5 @@ liveMaterials作为兼容门面，MaterialLibraryAdapter投影既有字段，Mat
 
 
 2026-12-15：按用户确认补齐音频边界规则，compositionEditorStore仍保留时间线编辑/撤销/保存及导出编排；CompositionSourceWindows负责纯区间判断，CompositionMediaProbe复用mediabunny只读封装，CompositionSourceProbeWorker承担有界原件检查，CompositionSourcePreflight集中同修订/项目授权/取消。工程剪映与成片入口复用检查，不增加布局或控件。
+
+- 2026-12-16 CanvasPage 保留会话与提交队列编排，CanvasExecutionRecovery 负责按任务恢复媒体节点状态，复用既有生成动画。

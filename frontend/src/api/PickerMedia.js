@@ -25,7 +25,11 @@ export async function apiReadPickerPage({ source, type = 'all', folderId, search
   const resolved = ids.length ? await apiResolveMediaAssets({ assetIds: ids }, { signal }) : { assets: [] };
   const previews = new Map(resolved.assets.map(item => [item.assetId, item]));
   return {
-    next_cursor: page.nextCursor, breadcrumb: (page.breadcrumbs || []).map(item => ({ ...item, id: item.folderId })),
+    next_cursor: page.nextCursor,
+    // 面包屑组件已绘制根目录，路径中只保留实际文件夹。
+    breadcrumb: folderId ? (page.breadcrumbs || [])
+      .filter(item => item.folderId != null && item.folderId !== '')
+      .map(item => ({ ...item, id: item.folderId })) : [],
     items: page.items.map(item => {
       if (item.kind === 'folder') return { ...item, id: item.folderId, node_type: 'folder' };
       const history = source === 'history';

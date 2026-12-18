@@ -1,16 +1,13 @@
-import { Download } from 'lucide-react';
-import CreationDetailScrollArea from './creation/CreationDetailScrollArea';
-import CreationConversationPromptTags from './creation/CreationConversationPromptTags';
-import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
 /**
  * @file CreationVideoDetailModal.jsx
  * @structure-index
+ * 2026-12-17 视频参考与首尾帧可并列，音频显示原件信息，模式、比例和时长只展示已知值。
  * 2026-10-29：主视频改用共享 VideoPlayerBar；参考图片失败只显示文字，保留主媒体恢复反馈。
  *
- * ─── 辅助组件与工具 ─────────────────────────────── L50–L262
- *   formatVideoDuration / ReferenceVideoCard / CopyPromptButton / PanelAction / EditTool 详情字段、参考素材与操作按钮
+ * ─── 辅助组件与工具 ─────────────────────────────── L56–L205
+ *   formatCreatedAt / ReferenceVideoCard / PanelAction / EditTool 详情字段、参考素材与操作按钮
  *
- * ─── 创作视频详情弹窗 ───────────────────────────── L263–L720
+ * ─── 创作视频详情弹窗 ───────────────────────────── L231–L572
  *   CreationVideoDetailModal                        视频预览、详情信息和操作回调
  *   视频播放区                                      点击画面切换播放状态，中央反馈显示 0.5 秒后隐藏，底部复用共享控制栏
  *   右侧信息区                                      顶部操作、中间滚动、底部视频编辑固定布局
@@ -25,6 +22,11 @@ import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
  *   2026-09-20                                       右侧顶部媒体动作按钮接入设计系统 Tooltip
  *   2026-10-09                                       参考视频抽帧使用本地媒体代理，生产地址保持不变
  */
+
+import { Download } from 'lucide-react';
+import CreationDetailScrollArea from './creation/CreationDetailScrollArea';
+import CreationConversationPromptTags from './creation/CreationConversationPromptTags';
+import CreationSaveAssetIcon from './creation/CreationSaveAssetIcon';
 import { useMediaPlayback } from '../hooks/useMediaPlayback';
 import DeletedTimeRow from './DeletedTimeRow';
 import MediaLoadStatus from './feedback/MediaLoadStatus';
@@ -36,7 +38,6 @@ import { useModalSize } from '../utils/useModalSize';
 import ConfirmDialog from './ConfirmDialog';
 import FilePreviewTooltip from './FilePreviewTooltip';
 import AsyncImagePreview from './AsyncImagePreview';
-import { formatReferenceMode } from '../utils/referenceMode';
 import { apiGetLiveMaterialPreviewByRef } from '../api/liveMaterials';
 import { showGlobalToast } from '../stores/toastStore';
 import CopyPromptButton from './ui/CopyPromptButton';
@@ -48,7 +49,7 @@ import VideoUpscaleModal from './video-edit/VideoUpscaleModal';
 import VideoSubtitleModal from './video-edit/VideoSubtitleModal';
 import VideoTrimModal from './video-edit/VideoTrimModal';
 import VideoFrameModal from './video-edit/VideoFrameModal';
-import { toVideoMediaUrl } from '../utils/VideoMediaUrl';
+import { formatFileSize } from './creation/CreationFileUtils';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 
@@ -74,56 +75,19 @@ function formatCreatedAt(value) {
 
 
 // ─── Reference video card (thumbnail + hover preview) ──────────────────────
-function ReferenceVideoCard({ vidUrl }) {
-  const [previewUrl, setPreviewUrl] = useState(null);
+function ReferenceVideoCard({ vidUrl, posterUrl }) {
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [cardRect, setCardRect] = useState(null);
   const hoverTimerRef = useRef(null);
   const cardRef = useRef(null);
-
-  useEffect(() => {
-    if (!vidUrl) return;
-    let cancelled = false;
-    const video = document.createElement('video');
-    video.preload = 'metadata';
-    video.muted = true;
-    if (!vidUrl.startsWith('blob:')) video.crossOrigin = 'anonymous';
-    const timeoutId = setTimeout(() => { cancelled = true; }, 5000);
-
-    const handleLoadedData = () => { if (!cancelled) video.currentTime = 0.1; };
-    const handleSeeked = () => {
-      if (cancelled) return;
-      try {
-        const maxW = 320; const scale = Math.min(1, maxW / (video.videoWidth || 1));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round((video.videoWidth || 320) * scale);
-        canvas.height = Math.round((video.videoHeight || 240) * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        setPreviewUrl(canvas.toDataURL('image/jpeg', 0.7));
-      } catch { /* CORS — use fallback */ }
-      clearTimeout(timeoutId);
-    };
-    const handleError = () => { cancelled = true; };
-    video.addEventListener('loadeddata', handleLoadedData);
-    video.addEventListener('seeked', handleSeeked);
-    video.addEventListener('error', handleError);
-    video.src = toVideoMediaUrl(vidUrl);
-    return () => {
-      cancelled = true;
-      clearTimeout(timeoutId);
-      video.removeEventListener('loadeddata', handleLoadedData);
-      video.removeEventListener('seeked', handleSeeked);
-      video.removeEventListener('error', handleError);
-    };
-  }, [vidUrl]);
+  useEffect(() => () => clearTimeout(hoverTimerRef.current), []);
 
   return (
     <>
       <div
         ref={cardRef}
         className="rounded-[6px] overflow-clip w-full aspect-square bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] cursor-pointer"
-        style={previewUrl ? { backgroundImage: `url(${previewUrl})`, backgroundSize: 'cover', backgroundPosition: '50%' } : {}}
+        style={posterUrl ? { backgroundImage: `url(${posterUrl})`, backgroundSize: 'cover', backgroundPosition: '50%' } : {}}
         onMouseEnter={() => {
           hoverTimerRef.current = setTimeout(() => {
             if (cardRef.current) setCardRect(cardRef.current.getBoundingClientRect());
@@ -135,7 +99,7 @@ function ReferenceVideoCard({ vidUrl }) {
           setTooltipVisible(false);
         }}
       >
-        {!previewUrl && (
+        {!posterUrl && (
           <div className="w-full h-full flex items-center justify-center">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0, opacity: 0.25 }}>
               <path d="M5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H5Zm10.7 7.316a1 1 0 0 1 0 1.368l-4.7 4.8a1 1 0 0 1-1.7-.684V7.2a1 1 0 0 1 1.7-.684l4.7 4.8Z" fill="currentColor" />
@@ -144,7 +108,7 @@ function ReferenceVideoCard({ vidUrl }) {
         )}
       </div>
       {tooltipVisible && vidUrl && (
-        <FilePreviewTooltip isVideo previewUrl={previewUrl} videoSrc={vidUrl} cardRect={cardRect} />
+        <FilePreviewTooltip isVideo previewUrl={posterUrl} videoSrc={vidUrl} cardRect={cardRect} />
       )}
     </>
   );
@@ -229,7 +193,7 @@ function EditTool({ label, icon, onClick }) {
       }}
     >
       {icon}
-      <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', color: '#FFFFFFCC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+      <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
         {label}
       </span>
     </button>
@@ -273,7 +237,7 @@ export default function CreationVideoDetailModal({
   prompt = '',
   promptHTML = '',
   model = '',
-  ratio = '16:9',
+  ratio,
   resolution = '',
   duration = '',
   refMode = '',
@@ -303,8 +267,6 @@ export default function CreationVideoDetailModal({
   deleteDescription = '删除后无法恢复，确定要删除这个视频吗？',
   deleteConfirmText = '确认删除',
 }) {
-  console.log('CreationVideoDetailModal props:', { videoUrl, posterUrl, prompt, model, ratio, resolution, duration });
-
   if (!videoUrl) {
     console.error('CreationVideoDetailModal: videoUrl is missing!');
   }
@@ -338,17 +300,17 @@ export default function CreationVideoDetailModal({
     playbackFeedbackTimerRef.current = setTimeout(() => setPlaybackFeedbackVisible(false), 500);
   }
 
-  const isFrameReference = refMode === 'frame'
-    || ['first_frame', 'last_frame', 'start_end', 'multiframe'].includes(refMode);
-  const firstFrameImage = firstFrame || refImages.find((image) => (
-    typeof image !== 'string' && image?.role === 'first_frame'
-  )) || (refMode === 'first_frame' ? refImages[0] : null);
-  const lastFrameImage = lastFrame || refImages.find((image) => (
-    typeof image !== 'string' && image?.role === 'last_frame'
-  )) || (refMode === 'last_frame' ? refImages[0] : null);
-  const getFrameImageUrl = (image) => typeof image === 'string'
-    ? image
-    : (image?.url || image?.previewUrl || '');
+  const single = refImages.length === 1 && !refImages[0].role ? refImages[0] : null;
+  const first = firstFrame || refImages.find(image => image.role === 'first_frame') || (refMode === 'first_frame' && single);
+  const last = lastFrame || refImages.find(image => image.role === 'last_frame') || (refMode === 'last_frame' && single);
+  const images = refImages.filter(image => image !== first && image !== last && !['first_frame', 'last_frame'].includes(image.role));
+  const frames = [['首帧', first], ['尾帧', last]].map(([label, image]) => [label, typeof image === 'string' ? image : image?.url || image?.previewUrl])
+    .filter(([, url]) => url);
+  const videos = refVideos.map(video => typeof video === 'string' ? { vidUrl: video } : {
+    vidUrl: video.previewVideoUrl || video.originalUrl || video.videoUrl || video.url,
+    posterUrl: video.posterUrl,
+  }).filter(video => video.vidUrl || video.posterUrl);
+  const audios = refAudios.filter(audio => audio.filename || audio.size > 0);
 
   return (
     <>
@@ -432,49 +394,26 @@ export default function CreationVideoDetailModal({
             <CreationDetailScrollArea>
 
             {/* Reference */}
-            {isFrameReference ? (
-              <>
-
-                <div className="flex pt-[16px] pb-[8px] px-[20px] gap-[12px]">
-                  <div className="flex flex-col items-start gap-[12px] flex-1 h-fit">
+            {frames.length > 0 && (
+              <div className="flex pt-[16px] pb-[8px] px-[20px] gap-[12px]">
+                {frames.map(([label, url]) => (
+                  <div key={label} className="flex flex-col items-start gap-[12px] flex-1 h-fit">
                     <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
-                      首帧
+                      {label}
                     </div>
-                    <div className="rounded-[6px] overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
-                      {getFrameImageUrl(firstFrameImage) ? (
-                        <AsyncImagePreview retryOnError={false} visual
-                          src={getFrameImageUrl(firstFrameImage)}
-                          alt="首帧参考"
-                          resolveSrc={apiGetLiveMaterialPreviewByRef}
-                          style={{ width: '100%', height: '84px', border: 'none', borderRadius: 0 }}
-                        />
-                      ) : (
-                        <div className="font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF40] text-[14px]">无</div>
-                      )}
+                    <div className="rounded-[6px] overflow-clip flex flex-col items-center justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14]">
+                      <AsyncImagePreview retryOnError={false} visual src={url} alt={label + '参考'}
+                        resolveSrc={apiGetLiveMaterialPreviewByRef}
+                        style={{ width: '100%', height: '84px', border: 'none', borderRadius: 0 }}
+                      />
                     </div>
                   </div>
-                  <div className="flex flex-col items-start gap-[12px] flex-1 h-fit">
-                    <div className="tracking-[0.66px] uppercase inline-block self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white/60 text-[14px]/[14px]">
-                      尾帧
-                    </div>
-                    <div className="rounded-[6px] overflow-clip flex flex-col items-center gap-0 justify-center h-[84px] self-stretch shrink-0 bg-[#FFFFFF14] border border-solid border-[#FFFFFF14] p-0">
-                      {getFrameImageUrl(lastFrameImage) ? (
-                        <AsyncImagePreview retryOnError={false} visual
-                          src={getFrameImageUrl(lastFrameImage)}
-                          alt="尾帧参考"
-                          resolveSrc={apiGetLiveMaterialPreviewByRef}
-                          style={{ width: '100%', height: '84px', border: 'none', borderRadius: 0 }}
-                        />
-                      ) : (
-                        <div className="font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF40] text-[14px]">无</div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </>
-            ) : (refImages.length > 0 || refVideos.length > 0 || refAudios.length > 0) && (
+                ))}
+              </div>
+            )}
+            {(images.length > 0 || videos.length > 0 || audios.length > 0) && (
               <>
-                {refImages.length > 0 && (
+                {images.length > 0 && (
                   <>
 
                     <div className="flex flex-col pt-[16px] pb-[8px] px-[20px] gap-[12px]">
@@ -482,7 +421,7 @@ export default function CreationVideoDetailModal({
                         参考图
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
-                        {refImages.map((img, i) => {
+                        {images.map((img, i) => {
                           const imgUrl = typeof img === 'string' ? img : (img.url || img.previewUrl || '');
                           return (
                             <AsyncImagePreview retryOnError={false} visual
@@ -498,7 +437,7 @@ export default function CreationVideoDetailModal({
                     </div>
                   </>
                 )}
-                {refVideos.length > 0 && (
+                {videos.length > 0 && (
                   <>
 
                     <div className="flex flex-col pt-[16px] pb-[8px] px-[20px] gap-[12px]">
@@ -506,15 +445,12 @@ export default function CreationVideoDetailModal({
                         参考视频
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
-                        {refVideos.map((vid, i) => {
-                          const vidUrl = typeof vid === 'string' ? vid : (vid.url || vid.previewUrl || '');
-                          return vidUrl ? <ReferenceVideoCard key={i} vidUrl={vidUrl} /> : null;
-                        })}
+                        {videos.map((video, i) => <ReferenceVideoCard key={i} {...video} />)}
                       </div>
                     </div>
                   </>
                 )}
-                {refAudios.length > 0 && (
+                {audios.length > 0 && (
                   <>
 
                     <div className="flex flex-col pt-[16px] pb-[8px] px-[20px] gap-[12px]">
@@ -522,14 +458,12 @@ export default function CreationVideoDetailModal({
                         参考音频
                       </div>
                       <div className="grid grid-cols-4 gap-[8px] self-stretch">
-                        {refAudios.map((audio, i) => (
-                          <div key={i} className="flex flex-col items-start gap-[2px] px-[8px] py-[6px] overflow-clip rounded-lg w-full aspect-square justify-between bg-[#1D1E1E] border border-solid border-[#FFFFFF14]">
-                            <div className="text-[14px] leading-[150%] self-stretch flex-1 overflow-hidden font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-white">
-                              {(typeof audio === 'string' ? 'audio.mp3' : (audio.name || 'audio.mp3'))}
-                            </div>
-                            <div className="text-[14px] leading-[150%] self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFF66]">
-                              {(typeof audio === 'string' ? '' : (audio.size || '2M'))}
-                            </div>
+                        {audios.map(({ filename, size }, i) => (
+                          <div key={i} className="flex min-w-0 flex-col items-start gap-[2px] px-[8px] py-[6px] overflow-clip rounded-[8px] w-full aspect-square justify-between bg-[#1D1E1E] border border-solid border-[#FFFFFF14]">
+                            {filename && <div className="truncate self-stretch text-[14px] leading-[21px] text-white" title={filename}>
+                              {filename}
+                            </div>}
+                            {size > 0 && <div className="self-stretch text-[14px] leading-[21px] text-white/40">{formatFileSize(size)}</div>}
                           </div>
                         ))}
                       </div>
@@ -547,14 +481,17 @@ export default function CreationVideoDetailModal({
               <div className="tracking-[0.12px] font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] text-[14px]/[24px] m-0">
                 {promptHTML
                   ? <span dangerouslySetInnerHTML={{ __html: promptHTML }} />
-                  : (prompt || '无')
+                  : prompt
                 }
               </div>
             </div>
 
             {/* Generation params */}
 
-            <div className="px-[20px] pt-[8px] pb-[16px]"><CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null} turn={{ genType: 'video', model, ratio, resolution, duration }} extraTags={[(refModeLabel || refMode) && formatReferenceMode(refMode, refModeLabel), sound !== undefined ? (sound ? '有声音' : '无声音') : null]} /></div>
+            <div className="px-[20px] pt-[8px] pb-[16px]">
+              <CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null}
+                turn={{ genType: 'video', model, ratio, resolution, duration, refMode, refModeLabel, sound }} />
+            </div>
             <DeletedTimeRow originalPath={originalPath} value={deletedAt} createdText={createdAt ? formatCreatedAt(createdAt) : undefined} /></CreationDetailScrollArea>
 
             {historyMode && <div

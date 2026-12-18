@@ -28,7 +28,7 @@ const fragmentShader = `
   }
 `;
 
-/** 首页输入框上方的装饰层，父容器负责高度与渐隐遮罩。 */
+/** 仅为新建卡片生成旧版多色漫反射，独立于顶部青色融球。 */
 export default function HomeLightWash() {
   const ref = useRef(null);
   useEffect(() => {
@@ -65,7 +65,7 @@ export default function HomeLightWash() {
       renderer.render(scene, camera);
       if (time.value - lastReflection < .1) return;
       lastReflection = time.value;
-      document.querySelectorAll('canvas[data-home-reflection]').forEach(surface => {
+      canvas.parentElement?.querySelectorAll('canvas[data-home-reflection]').forEach(surface => {
         surface.getContext('2d')?.drawImage(canvas, 0, 0, surface.width, surface.height);
       });
     };
@@ -74,8 +74,8 @@ export default function HomeLightWash() {
       if (!document.hidden && !context.isContextLost()) render();
     };
     const tick = now => {
-      if (now - last >= 1000 / 30 - 1) {
-        time.value += Math.min(now - last, 100) / 1000;
+      if (now - last >= 100) {
+        time.value += Math.min(now - last, 200) / 1000;
         last = now;
         render();
       }
@@ -83,22 +83,16 @@ export default function HomeLightWash() {
     };
     const sync = () => {
       cancelAnimationFrame(frame);
-      const { clientWidth: width, clientHeight: height } = canvas;
-      if (!width || !height || document.hidden || context.isContextLost()) return;
-      // 柔光无需按设备像素比渲染。
-      const scale = Math.min(1, 1280 / width);
-      renderer.setSize(Math.ceil(width * scale), Math.ceil(height * scale), false);
+      if (document.hidden || context.isContextLost()) return;
       refreshReflection();
-      canvas.style.visibility = 'visible';
       last = performance.now();
       if (!motion.matches) frame = requestAnimationFrame(tick);
     };
     const lost = () => {
       cancelAnimationFrame(frame);
-      canvas.style.visibility = 'hidden';
     };
-    const observer = new ResizeObserver(sync);
-    observer.observe(canvas);
+    renderer.setSize(96, 24, false);
+    sync();
     document.addEventListener('home-reflection-ready', refreshReflection);
     document.addEventListener('visibilitychange', sync);
     motion.addEventListener('change', sync);
@@ -106,7 +100,6 @@ export default function HomeLightWash() {
     canvas.addEventListener('webglcontextrestored', sync);
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
       document.removeEventListener('home-reflection-ready', refreshReflection);
       document.removeEventListener('visibilitychange', sync);
       motion.removeEventListener('change', sync);
@@ -117,5 +110,5 @@ export default function HomeLightWash() {
       renderer.dispose();
     };
   }, []);
-  return <canvas ref={ref} style={{ visibility: 'hidden' }} />;
+  return <canvas ref={ref} hidden aria-hidden="true" />;
 }

@@ -1,3 +1,4 @@
+import RenderDiagnostic, { renderDiagnostic } from './RenderDiagnostic';
 import { Component } from 'react';
 
 export default class PageErrorBoundary extends Component {
@@ -8,6 +9,7 @@ export default class PageErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    this.setState({ detail: renderDiagnostic(error, info) });
     console.error('[页面] 项目内容渲染失败:', error, info);
   }
 
@@ -37,6 +39,7 @@ export default class PageErrorBoundary extends Component {
           >
             {this.props.reloadOnRetry ? '重新加载' : '重试'}
           </button>
+          <RenderDiagnostic detail={this.state.detail} />
         </div>
       </div>
     );

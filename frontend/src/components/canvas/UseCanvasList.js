@@ -76,13 +76,25 @@ export function useCanvasList({ canvas, persistCanvas, onSelectCanvas, onRenamed
     const source = listed.find((item) => item.id === targetId);
     if (!source) throw new Error('画布不存在，请刷新后重试');
     if (!copyRequests.current.has(targetId)) copyRequests.current.set(targetId, crypto.randomUUID());
-    const created = await apiDuplicateCanvasDocument(targetId, {
-      title: `${(source.title || '未命名画布').slice(0, 97)} 副本`, clientRequestId: copyRequests.current.get(targetId),
+    const title = (source.title || '未命名画布').slice(0, 97).replace(/[\uD800-\uDBFF]$/, '') + '-副本';
+    let created = await apiDuplicateCanvasDocument(targetId, {
+      clientRequestId: copyRequests.current.get(targetId),
     });
     copyRequests.current.delete(targetId);
+    if (!created.id || created.id === targetId) throw new Error('未能确认副本编号，请刷新画布列表');
+    let renameFailed = false;
+    if (created.title !== title) {
+      try {
+        const updated = await apiUpdateCanvasDocument(created.id, { baseRevision: created.revision, title });
+        created = { ...created, ...updated };
+      } catch {
+        renameFailed = true;
+      }
+    }
     setItems((previous) => [...previous, created]);
     onSelectCanvas(created.id);
-    showGlobalToast('success', '画布已复制');
+    if (renameFailed) showGlobalToast('error', '画布已复制，但名称保存未确认，请检查副本名称');
+    else showGlobalToast('success', '画布已复制');
   });
   const remove = (targetId) => run(async () => {
     if (!ready) throw new Error('画布列表尚未加载完成，请稍后重试');

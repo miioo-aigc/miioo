@@ -1,3 +1,4 @@
+import AssetLibraryBreadcrumb from './AssetLibraryBreadcrumb';
 import { rememberFolderCover } from '../../utils/RecycleFolderCovers';
 import { getAuthSessionUserId } from '../../api/request';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -377,28 +378,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
         aria-label="我的资产路径与搜索"
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-[8px]">
-          <button
-            className={breadcrumb.length === 0 ? 'cursor-pointer text-white' : 'cursor-pointer text-white/70 hover:text-white'}
-            aria-current={breadcrumb.length === 0 ? 'page' : undefined}
-            onClick={() => setFolderId(null)}
-          >
-            我的资产
-          </button>
-          {breadcrumb.map((folder, index) => {
-            const isCurrent = index === breadcrumb.length - 1;
-            return (
-              <span key={folder.id} className="contents">
-                <span className="text-white/25">/</span>
-                <button
-                  className={`cursor-pointer max-w-[180px] truncate ${isCurrent ? 'text-white' : 'text-white/70 hover:text-white'}`}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  onClick={() => setFolderId(folder.id)}
-                >
-                  {folder.name}
-                </button>
-              </span>
-            );
-          })}
+          <AssetLibraryBreadcrumb breadcrumb={breadcrumb} setFolderId={setFolderId} />
         </div>
         <TextField
           aria-label="搜索文件或文件夹名称"
@@ -422,7 +402,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
           <AssetBatchActions anchor={selectionAnchor.anchor} count={chosen.length} busy={busy} onClear={() => setSelected(new Set())}>
             <BatchTextAction icon={<Move size={16} />} disabled={busy} onClick={() => setDialog({ type: 'move', items: [...chosen] })}>移动到</BatchTextAction>
             <BatchTextAction icon={<Copy size={16} />} disabled={busy} onClick={() => setDialog({ type: 'copy', items: [...chosen] })}>复制到</BatchTextAction>
-            <BatchTextAction icon={<CanvasTabIcon />} disabled={busy || chosen.some((item) => item.node_type !== 'file')} onClick={() => importCanvas()}>添加到画布</BatchTextAction>
+            <BatchTextAction icon={<CanvasTabIcon />} disabled={busy || chosen.some((item) => item.node_type === 'folder' || !item.id)} onClick={() => importCanvas()}>添加到画布</BatchTextAction>
             <BatchTextAction iconOnly icon={<Download size={16} />} disabled={busy} onClick={downloadSelected}>下载</BatchTextAction>
             <BatchTextAction iconOnly icon={<Trash2 size={16} />} disabled={busy} dangerOnHover onClick={() => setDialog({ type: 'delete', items: [...chosen] })}>删除</BatchTextAction>
           </AssetBatchActions>

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiCreateCanvasProject, apiGetCanvasProjectEntry, apiListCanvasProjects } from '../../api/CanvasProjects';
+import { apiDeleteCanvasProject, apiRenameCanvasProject, apiCreateCanvasProject, apiGetCanvasProjectEntry, apiListCanvasProjects } from '../../api/CanvasProjects';
 import { getAuthSessionGeneration, getToken } from '../../api/request';
 import { normalizeProjectList } from '../../utils/projectAdapter';
 import { showGlobalToast } from '../../stores/toastStore';
-import { apiCopyProject, apiDeleteProject, apiUpdateProject } from '../../api/project';
+import { apiCopyProject } from '../../api/project';
 
 // 只编排正式项目入口；路由和登录弹窗仍由页面管理。
 export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen }) {
@@ -67,7 +67,7 @@ export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen
     const owner = scope.current;
     const isCurrent = () => owner && owner === scope.current && owner.session === getAuthSessionGeneration();
     if (!isLoggedIn || !getToken() || !isCurrent()) throw new Error('请重新登录后修改项目名称');
-    const updated = await apiUpdateProject(projectId, { name });
+    const updated = await apiRenameCanvasProject(projectId, { name });
     if (!isCurrent()) return;
     if (String(updated?.id) !== String(projectId) || typeof updated?.name !== 'string') throw new Error('保存结果未确认，请刷新核对');
     version.current++;
@@ -84,11 +84,12 @@ export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen
     return null;
   });
   const remove = (projectId) => run(async (isCurrent) => {
-    await apiDeleteProject(projectId);
+    await apiDeleteCanvasProject(projectId);
     if (!isCurrent()) return null;
     version.current++;
     setLoading(false);
     setItems((previous) => previous.filter((project) => project.id !== projectId));
+    showGlobalToast('success', '项目已删除');
     return null;
   });
   return { items, loading, error, reload, create, open, rename, copy, remove };

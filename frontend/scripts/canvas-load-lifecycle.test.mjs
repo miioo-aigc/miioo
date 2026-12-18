@@ -10,13 +10,19 @@ const dependencies = match[2].split(',').map((value) => value.trim());
 const names = ['canvasId', 'apiGetCanvasDocument', 'isDevelopmentCanvas', 'apiGetCurrentUser',
   'setError', 'setCanvas', 'readCanvasDocument', 'setNodes', 'setViewport',
   'setViewportZoom', 'setCanvasRevision', 'setCurrentUser', 'setLoadedCanvasId'];
-const runEffect = new Function(...names, `
+const runEffect = new Function(...names, 'sessionGeneration = () => 1', `
   const saveSessionRef = { current: null };
   const createCanvasSaveSession = () => ({});
   const apiUpdateCanvasDocument = () => {};
   const resolveCanvasDocumentAssets = async (_, nodes) => nodes;
   const apiResolveCanvasAssetViews = () => {};
-  const getAuthSessionGeneration = () => 1;
+  const getAuthSessionGeneration = sessionGeneration;
+  const restoreCanvasOutputs = async (_, nodes) => nodes;
+  const normalizeImageUrl = url => url;
+  const restorePreviewRef = { current: new Map() };
+  const canvasContainerRef = {current:null};
+  const window = {location:{href:'https://example.test/workspace/canvas/a'}};
+  const fitCanvasGroups = nodes => nodes;
   const apiGetProject = async (id) => ({ id, name: '正式项目' });
   const setProject = () => {};
   let cancelled = false;${match[1]}`);
@@ -64,4 +70,29 @@ test('卸载后到达的文档响应不回写页面或节点', async () => {
   resolve({});
   await flush();
   assert.equal(writes, 0);
+});
+
+
+test('刷新时会话恢复：旧请求丢弃，新会话完成加载且普通刷新状态不触发重挂载', async () => {
+  const home = readFileSync(new URL('../src/pages/Home.jsx', import.meta.url), 'utf8');
+  const key = home.match(/<CanvasPage key=\{(.+?)\} canvasId=/)[1];
+  let generation = 0;
+  const session = () => generation;
+  const identity = new Function('canvasRouteId', 'getAuthSessionGeneration', `return ${key}`);
+  const loaded = [];
+  const noop = () => {};
+  const mount = () => runEffect('canvas-a', async () => ({revision:1}), noop, async () => ({}),
+    error => assert.equal(error, ''), noop, () => ({nodes:[], viewport:{zoom:1}}),
+    noop, noop, noop, noop, noop, id => loaded.push(id), session);
+  const initial = identity('canvas-a',session);
+  const cleanup = mount();
+  generation++;
+  const restored = identity('canvas-a',session);
+  assert.notEqual(restored, initial);
+  cleanup();
+  const stop = mount();
+  await flush();
+  assert.deepEqual(loaded,['canvas-a']);
+  assert.equal(identity('canvas-a',session),restored);
+  stop();
 });

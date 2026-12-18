@@ -10,13 +10,18 @@ import { assetManagementApi as api } from '../../api/assetManagement';
 import { downloadResolvedAsset } from '../../api/assetDownload';
 import { getErrorMessage } from '../../api/error';
 import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
-import { waitForAssetOperation } from '../../utils/assetOperations';
-import { assetBatchResults } from '../../utils/assetBatchResults';
+import { useCreationModelName } from '../../hooks/useCreationModelName';
+import { useDramaSnapshotReferences } from '../../hooks/useDramaSnapshotReferences';
+import { projectReferences } from '../../api/CreationConversationAdapter';
 import { publishAssetChange } from '../../utils/assetManagementEvents';
 import { showGlobalToast } from '../../stores/toastStore';
 
 export default function ProjectOverviewMediaDetail({ media, onClose }) {
   const capture = useAssetAsyncScope(media);
+  const modelName = media.generation?.modelName?.trim();
+  const catalogName = useCreationModelName(modelName ? null : media.generation?.modelRef || media.modelRef, media.type);
+  const references = useDramaSnapshotReferences(media.projectId, media.generation?.references);
+  const files = projectReferences(references);
   const [folderOpen, setFolderOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -31,29 +36,35 @@ export default function ProjectOverviewMediaDetail({ media, onClose }) {
   }
   const download = () => run((ticket) => downloadResolvedAsset(
     () => api.downloads.resolve(media.resource, { signal: ticket.signal }),
-    { signal: ticket.signal, filename: media.name || media.version_name || '项目素材' },
+    { signal: ticket.signal, filename: media.name || '项目素材' },
   ));
   const save = (folderId) => run(async (ticket) => {
-    const started = await api.library.save([media.resource], folderId, { signal: ticket.signal });
+    await api.library.save([media.resource], folderId, { signal: ticket.signal });
     if (!ticket.isCurrent()) return;
-    const value = started?.operation_id ? await waitForAssetOperation(started.operation_id, api.operations.get, { signal: ticket.signal }) : started;
-    if (!ticket.isCurrent()) return;
-    const [result] = assetBatchResults(value, [media.resource]);
-    if (!result.success) throw new Error(result.error);
     publishAssetChange('library');
     setFolderOpen(false);
     showGlobalToast('已保存到我的资产', 'success');
   });
+  const canSave = Boolean(media.resource) && !media.historicalExport;
   const shared = {
-    onClose, onDownload: download, onSaveToAsset: () => setFolderOpen(true),
-    showDownload: Boolean(media.resource), showSaveToAsset: Boolean(media.resource) && !media.historicalExport,
-    showDelete: false, showEditActions: false, prompt: media.prompt, model: media.model,
-    createdAt: media.created_at,
+    onClose, onDownload: download, onSaveToAsset: canSave ? () => setFolderOpen(true) : undefined,
+    showDownload: Boolean(media.resource), showSaveToAsset: canSave,
+    showDelete: false, showEditActions: false, prompt: media.prompt,
+    model: modelName || catalogName, createdAt: media.createdAt,
   };
   return createPortal(<>
-    {media.type === 'image' && <ImageDetailModal {...shared} visualMedia card={{ ...media, imageUrl: media.url, createdAt: media.created_at }} />}
-    {media.type === 'video' && <CreationVideoDetailModal {...shared} videoUrl={media.url} posterUrl={media.poster_url || media.media?.poster_url} originalVideoUrl={media.original_url || media.media?.original_url} ratio={media.ratio} resolution={media.resolution} duration={media.duration} />}
-    {media.type === 'audio' && <CreationAudioDetailModal {...shared} audioUrl={media.url} voiceName={media.voice_name} speed={media.speed} pitch={media.pitch} volume={media.volume} />}
-    {folderOpen && <AssetFolderPickerDialog title="保存到我的资产" busy={busy} onCancel={() => !busy && setFolderOpen(false)} onConfirm={save} />}
+    {media.type === 'image' && <ImageDetailModal {...shared} visualMedia card={{
+      imageUrl: media.url, originalUrl: media.original_url, prompt: media.prompt, model: shared.model,
+      ratio: media.ratio, resolution: media.resolution, createdAt: media.createdAt, refImages: files.refImages,
+    }} />}
+    {media.type === 'video' && <CreationVideoDetailModal {...shared} {...files}
+      videoUrl={media.url} posterUrl={media.poster_url} originalVideoUrl={media.original_url}
+      refMode={media.refMode} sound={media.sound} ratio={media.ratio} resolution={media.resolution} duration={media.duration} />}
+    {media.type === 'audio' && <CreationAudioDetailModal {...shared} audioUrl={media.url}
+      voiceId={media.voiceRef} voiceSnapshot={media.voiceSnapshot} speed={media.speed}
+      pitch={media.parameters?.pitch} volume={media.parameters?.volume} />}
+    {folderOpen && <div className="relative z-[2100]">
+      <AssetFolderPickerDialog title="保存到我的资产" busy={busy} onCancel={() => !busy && setFolderOpen(false)} onConfirm={save} />
+    </div>}
   </>, document.body);
 }

@@ -1,4 +1,4 @@
-import { adaptVideoDirectoryCapabilities } from './VideoDirectoryCapabilities';
+import { adaptVideoDirectoryCapabilities } from './VideoDirectoryCapabilities.js';
 const PREFERENCE_USAGES = new Set(['chat', 'image', 'video']);
 
 export function normalizeDefaultEntries(defaults) {

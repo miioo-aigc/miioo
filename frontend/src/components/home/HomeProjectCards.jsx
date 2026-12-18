@@ -1,5 +1,6 @@
 import { Button } from '../ui';
 import useHomeCardTilt from './useHomeCardTilt';
+import HomeLightWash from './HomeLightWash';
 
 function registerReflection(canvas) {
   if (canvas) document.dispatchEvent(new Event('home-reflection-ready'));
@@ -20,6 +21,7 @@ export default function HomeProjectCards({ projects = [], loading, error, onRetr
     <span className="home-comparison__card-copy"><span className="home-comparison__card-title">{kind === 'canvas' ? '新建画布' : '新建故事板'}</span><span className="home-comparison__card-description">{kind === 'canvas' ? '自由节点，无限空间' : '智能漫剧工作流水线'}</span></span>
   </Button>;
   return <div ref={ref} className="home-comparison__cards" data-card-tilt>
+    <HomeLightWash />
     {compact ? <div className="home-comparison__stack">{create('canvas')}{create('storyboard')}</div> : <>{create('canvas')}{create('storyboard')}</>}
     {loading || error ? <div className="home-comparison__card home-comparison__project-state" role="status">{loading ? '加载最近项目…' : <><span>{error}</span><Button onClick={onRetry}>重试</Button></>}</div> : cards.map(card => {
       const ready = !card.official || card.projectId != null;

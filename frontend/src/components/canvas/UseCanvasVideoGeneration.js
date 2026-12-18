@@ -1,3 +1,4 @@
+import { needsCanvasVideoCertification } from './CanvasVideoCertification.js';
 /** 视频在原节点提交和覆盖；真实任务编号在 API 受理后、轮询前通知。 */
 import { useCallback, useEffect, useState } from 'react';
 import { generateCanvasMedia } from '../../api/CanvasMediaExecution';
@@ -9,7 +10,7 @@ import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 import { validateSeedance20AudioReferences } from '../../utils/SeedanceAudioValidation';
 import { getCanvasGenerationErrorMessage } from './CanvasLiveMaterialAvailability';
 
-export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, executionBridge, canvasId) {
+export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, executionBridge, canvasId, onCertificationRequired) {
   const [requests] = useState(createCanvasTextRequests);
   useEffect(() => () => requests.abortAll(), [requests]);
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
@@ -66,6 +67,12 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, e
       }
     } catch (error) {
       if (!controller.signal.aborted) {
+        if (onCertificationRequired && needsCanvasVideoCertification(error)) {
+          systemSetNodes((current) => recoverCanvasVideoGenerationFailure(current, plan), { record: false });
+          controller.abort();
+          onCertificationRequired(canvasId);
+          return;
+        }
         const summary = getCanvasGenerationErrorMessage(error);
         const message = error.message?.includes('\n') && !error.message.startsWith(summary)
           ? `${summary}\n${error.message}` : error.message?.includes('\n') ? error.message : summary;
@@ -77,5 +84,5 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, e
     } finally {
       requests.finish(plan.requestId);
     }
-  }, [cancelPendingClicks, canvasId, executionBridge, nodes, requests, setNodes]);
+  }, [cancelPendingClicks, canvasId, executionBridge, nodes, requests, setNodes, onCertificationRequired]);
 }

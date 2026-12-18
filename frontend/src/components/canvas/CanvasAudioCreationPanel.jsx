@@ -19,6 +19,7 @@ import { DEFAULT_DUBBING_EFFECTS } from '../creation/CreationDubbingEffectsDefau
 import CanvasMediaControls from './CanvasMediaControls';
 import { readCreationDocumentText } from '../creation/CreationDocumentTextReader';
 import { showGlobalToast } from '../../stores/toastStore';
+import { serializeCanvasPromptHtml } from './CanvasPromptSnapshot';
 
 const NO_FILES = [];
 
@@ -38,6 +39,7 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
     prefillData,
     showToast,
     handleFileSelect: () => setFeedback('音频创作输入区仅支持文字，请通过音色按钮选择音色'),
+    snapshotHtmlSerializer: serializeCanvasPromptHtml,
   });
   const { editorRef, getPromptSnapshot } = editor;
   const effects = draft?.effects ?? DEFAULT_DUBBING_EFFECTS;
@@ -79,7 +81,7 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
     if (!controls.model) { setFeedback('请先选择模型'); return; }
     onGenerate?.({ nodeId, prompt: snapshot.requestText, model: controls.model, params: {
       speed: controls.dubbingSpeed, pitch: controls.dubbingPitch, volume: controls.dubbingVolume,
-      voiceId: voice.id, voiceName: voice.name, voiceSource: voice.source,
+      voiceId: voice.id, voiceRef: voice.voiceRef || voice.voice_ref || voice.id, voiceName: voice.name, voiceSource: voice.source,
       advancedEnabled: true, effects,
     } });
   };

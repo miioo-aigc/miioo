@@ -971,6 +971,120 @@ body {
   display: none;
 }
 
+/* 蓝色 @ 素材标签使用静态样式渲染；画布快照只保存引用身份，不保存内联样式或图标 HTML。 */
+.creation-prompt-reference-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(45, 195, 225, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: #2DC3E1;
+  font-family: 'AlibabaPuHuiTi_2_55_Regular', 'Alibaba_PuHuiTi_2.0', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  user-select: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.creation-prompt-reference-tag__label {
+  pointer-events: none;
+}
+
+.creation-prompt-reference-tag__remove {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  z-index: 1;
+  display: inline-flex;
+  visibility: hidden;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #40555a;
+  cursor: pointer;
+}
+
+.creation-prompt-reference-tag[data-remove-visible='true'] .creation-prompt-reference-tag__remove {
+  visibility: visible;
+}
+
+.creation-prompt-reference-tag__remove::before,
+.creation-prompt-reference-tag__remove::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 1.2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.creation-prompt-reference-tag__remove::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.creation-prompt-reference-tag__remove::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.creation-prompt-inline-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin: 0 2px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-family: 'AlibabaPuHuiTi_2_55_Regular', 'Alibaba_PuHuiTi_2.0', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 18px;
+  vertical-align: middle;
+  user-select: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.creation-prompt-inline-tag--pause {
+  background: rgba(45, 195, 225, 0.10);
+  color: #2DC3E1;
+}
+
+.creation-prompt-inline-tag--interjection {
+  background: rgba(232, 161, 255, 0.10);
+  color: #E8A1FF;
+}
+
+.creation-prompt-emotion-remove-icon {
+  position: relative;
+}
+
+.creation-prompt-emotion-remove-icon::before,
+.creation-prompt-emotion-remove-icon::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 1.3px;
+  border-radius: 1px;
+  background: #FFFFFF;
+}
+
+.creation-prompt-emotion-remove-icon::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.creation-prompt-emotion-remove-icon::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
 .timeline-scrollbar {
   scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.04);
   scrollbar-width: auto;

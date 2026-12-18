@@ -75,7 +75,7 @@ export default function CanvasCreationPanel({ nodeId, nodeType, prompt = '', pro
     if (expanded) setSubmitting(true);
     onGenerate?.({ nodeId, prompt: mediaNode ? snapshot?.requestText ?? draft : draft,
       ...(expanded ? { onAccepted: () => { setSubmitting(false); onExpandedChange?.(false); }, onRejected: (message) => { setSubmitting(false); setSubmitError(message); } } : {}),
-      references: activeReferences, model: textNode ? selectedModel : (nodeType === 'video' ? c.requestModel : c.model),
+      references: activeReferences, model: textNode ? selectedModel : (nodeType === 'video' ? c.requestModel : c.imageModelRef),
       ...(!textNode ? { promptHTML: snapshot?.html, params: mediaParams, imageReferenceLimit: c?.imageReferenceLimit,
         capabilities: c?.videoCapabilities, generationMode: c?.refMode } : {}),
     });
@@ -111,7 +111,7 @@ export default function CanvasCreationPanel({ nodeId, nodeType, prompt = '', pro
         nodeType={nodeType} mode={referenceMode} references={activeReferences}
         model={c?.model} capabilities={c?.videoCapabilities}
         placeholder={nodeType === 'video' ? placeholder : undefined}
-        prompt={prompt} snapshot={promptSnapshot} composingRef={composingRef} expanded={expanded}
+        prompt={prompt} snapshot={promptSnapshot} composingRef={composingRef}
         onFocusChange={setFocused} onSend={send}
         onChange={(snapshot) => {
           mediaSnapshotRef.current = snapshot;

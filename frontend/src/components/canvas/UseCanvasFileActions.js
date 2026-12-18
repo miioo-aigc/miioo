@@ -1,9 +1,11 @@
 /** 文件选择、下载与异步保护；页面只提供真实草稿及历史写入回调。 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CANVAS_FILE_LIMIT, mergeCanvasFile, parseCanvasFile, serializeCanvasFile } from './CanvasFile';
+import { CANVAS_FILE_LIMIT, canvasImportPosition, mergeCanvasFile, parseCanvasFile, serializeCanvasFile } from './CanvasFile';
 import { showGlobalToast } from '../../stores/toastStore';
 import { getCanvasFailureReason } from './CanvasFailureFeedback';
-import { apiEnableCanvasShare } from '../../api/canvas';
+import { resolveCanvasDocumentAssets } from './CanvasAssetResolver';
+import { normalizeImageUrl } from '../../utils/imageUrl';
+import { apiEnableCanvasShare, apiResolveCanvasAssetViews } from '../../api/canvas';
 import { copyCanvasShareLink, enableAndCopyCanvasShare } from './CanvasShareLink';
 import { isLiveMaterialOnlySaveFailure } from './CanvasLiveMaterialAvailability';
 
@@ -14,9 +16,9 @@ export function useCanvasFileActions({ nodes, setNodes, name, flowInstance, canv
   const latestExport = useRef(null);
   const [focusIds, setFocusIds] = useState(null);
   useEffect(() => {
-    const token = {};
+    const token = new AbortController();
     scope.current = token;
-    return () => { scope.current = null; };
+    return () => { scope.current = null; token.abort(); };
   }, [canvasId]);
   useEffect(() => {
     if (!focusIds || !flowInstance) return;
@@ -59,13 +61,20 @@ export function useCanvasFileActions({ nodes, setNodes, name, flowInstance, canv
         const imported = parseCanvasFile(await file.text());
         if (!active()) return;
         if (!imported.length) throw new Error('画布文件中没有可导入的节点');
-        let ids = [];
-        setNodes((current) => {
-          const merged = mergeCanvasFile(current, imported);
-          ids = merged.slice(current.length).filter((node) => !node.parentId).map((node) => node.id);
-          return merged;
+        // 粘贴会清除旧的临时地址，必须先分配新编号再恢复当前和历史素材。
+        const copies = mergeCanvasFile([], imported);
+        const restored = await resolveCanvasDocumentAssets(canvasId, copies, apiResolveCanvasAssetViews, {
+          signal: scope.current.signal, normalizeMediaUrl: normalizeImageUrl,
         });
-        setFocusIds(ids);
+        if (!active()) return;
+        setNodes((current) => {
+          const offset = canvasImportPosition(current);
+          const placed = restored.map(node => node.parentId ? node : { ...node, position: {
+            x: node.position.x + offset.x, y: node.position.y + offset.y,
+          } });
+          return [...current.map(node => node.selected ? { ...node, selected: false } : node), ...placed];
+        });
+        setFocusIds(restored.filter(node => !node.parentId).map(node => node.id));
         showGlobalToast('画布文件已合并导入', 'success');
       });
     },

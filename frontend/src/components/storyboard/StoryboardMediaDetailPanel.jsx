@@ -5,22 +5,31 @@ import ProjectDetailReferences from '../creation/ProjectDetailReferences';
 import Toggle from '../Toggle';
 
 /** 分镜详情编排：共用详情样式，保留首尾帧和多媒体引用分组。 */
-export default function StoryboardMediaDetailPanel({ video, media, prompt, promptContent, frameReferenceMode, referenceGroups, parameterEntries = [], createdAt, onDownload, onDelete, onSaveToAsset, onFinalizeChange }) {
+export default function StoryboardMediaDetailPanel({ video, media, prompt, promptContent, completedAt, onDownload, onDelete, onSaveToAsset, onFinalizeChange }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { subjects = [], references = [], firstFrames = [], lastFrames = [], videos = [], audios = [] } = referenceGroups || {};
-  const imageReferences = [...subjects, ...references];
-  const groups = video && frameReferenceMode
-    ? [['首帧', firstFrames], ['尾帧', lastFrames]]
-    : [['参考图', [...imageReferences, ...firstFrames, ...lastFrames]], ['参考视频', videos.map((item) => ({ ...item, media_type: 'video' }))], ['参考音频', audios.map((item) => ({ ...item, media_type: 'audio' }))]];
+  const { generation, references } = media;
+  const groups = [
+    ['首帧', references.filter(item => item.role === 'first_frame')],
+    ['尾帧', references.filter(item => item.role === 'last_frame')],
+    ['参考图', references.filter(item => item.mediaType === 'image' && !['first_frame', 'last_frame'].includes(item.role))],
+    ['参考视频', references.filter(item => item.mediaType === 'video')],
+    ['参考音频', references.filter(item => item.mediaType === 'audio')],
+  ];
+  const mediaType = video ? 'video' : 'image';
   return <>
     <ProjectMediaDetailPanel
       video={video}
       onSaveToAsset={onSaveToAsset ? () => onSaveToAsset(media) : undefined}
       prompt={prompt}
       promptContent={promptContent}
-      turn={{ edit_mode: media?.edit_mode, edit_type: media?.edit_type }}
-      extraTags={parameterEntries.map(({ value }) => value)}
-      timestamp={createdAt}
+      turn={{
+        genType: mediaType, mediaType,
+        edit_mode: generation?.editMode ?? media.edit_mode, edit_type: media.edit_type,
+        modelRef: generation?.modelRef,
+        modelName: generation?.modelName, ratio: generation?.ratio, resolution: generation?.resolution,
+        duration: generation?.durationSeconds, refMode: generation?.mode, sound: generation?.generateAudio,
+      }}
+      timestamp={completedAt}
       references={groups.map(([title, items]) => <ProjectDetailReferences key={title} title={title} items={items} />)}
       onDownload={onDownload ? () => onDownload(media) : undefined}
       onDelete={onDelete ? () => setConfirmDelete(true) : undefined}

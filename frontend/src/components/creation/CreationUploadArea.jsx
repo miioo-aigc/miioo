@@ -116,7 +116,25 @@ export function UploadPlaceholder({ onFileSelect, onAssetPick, onDirectClick, to
   );
 }
 
+// 本地首尾帧随草稿恢复时原临时地址可能已释放，预览由槽位单独持有。
+function useFramePreview(file) {
+  const [local, setLocal] = useState(null);
+  useEffect(() => {
+    if (!(file instanceof Blob)) {
+      setLocal(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setLocal({ file, url });
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  if (file instanceof Blob) return local?.file === file ? local.url : null;
+  return file?.previewUrl || file?.url || null;
+}
+
 function FrameUploader({ firstFile, lastFile, onFirstChange, onLastChange, onSwap, onFirstAssetPick, onLastAssetPick, disabled = false }) {
+  const firstPreview = useFramePreview(firstFile);
+  const lastPreview = useFramePreview(lastFile);
   const firstInputRef = useRef(null);
   const lastInputRef = useRef(null);
   const firstWrapperRef = useRef(null);
@@ -161,7 +179,7 @@ function FrameUploader({ firstFile, lastFile, onFirstChange, onLastChange, onSwa
     if (referenceUnavailable(file)) return <div className="flex flex-col text-font-size-12 text-text-alert" role="status">
       <span>{label}已不可用</span><button type="button" disabled={disabled} onClick={() => onChange(null)}>移除并替换</button>
     </div>;
-    const preview = file ? (file.previewUrl || file.url || null) : null;
+    const preview = file === firstFile ? firstPreview : lastPreview;
     const hasImg = !!preview;
     return (
       <div ref={wrapperRef} style={{ position: 'relative', flexShrink: 0 }}>

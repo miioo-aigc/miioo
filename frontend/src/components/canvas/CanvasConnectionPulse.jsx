@@ -46,8 +46,10 @@ function setAnimationTime(animation, time) {
 // 连线和卡片共享事件时钟，挂载或尺寸变化不会重新播放。
 export function CanvasPulsePath({ path, pulse, delay = 0, onMeasure, measurementKind = 'edge' }) {
   const groupRef = useRef(null);
+  const measuredLength = useRef(0);
   useLayoutEffect(() => {
     const length = getPathLength(groupRef.current?.firstElementChild);
+    measuredLength.current = length;
     if (!length || !onMeasure) return;
     try {
       onMeasure(pulse.id, length, measurementKind);
@@ -59,7 +61,7 @@ export function CanvasPulsePath({ path, pulse, delay = 0, onMeasure, measurement
     const group = groupRef.current;
     if (!group || pulse.startedAt === null || !(pulse.speed > 0)) return;
     if (prefersReducedMotion()) return;
-    const pathLength = getPathLength(group.firstElementChild);
+    const pathLength = measuredLength.current;
     if (!pathLength) return;
     const animations = [];
     [...group.children].forEach((element, index) => {

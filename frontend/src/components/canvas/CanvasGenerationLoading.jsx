@@ -32,11 +32,11 @@ function ProgressMessage({ message, reducedMotion }) {
     const wait = (ms) => new Promise((resolve) => { wake = resolve; timer = setTimeout(resolve, ms); });
     const animate = async (spans, entering) => {
       animations = spans.map((span, index) => span.animate(entering ? [
-        { opacity: 0, transform: 'translateY(30px)', filter: 'blur(6px)' },
-        { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
+        { opacity: 0, transform: 'translateY(30px)' },
+        { opacity: 1, transform: 'translateY(0)' },
       ] : [
-        { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
-        { opacity: 0, transform: 'translateY(-22px)', filter: 'blur(6px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+        { opacity: 0, transform: 'translateY(-22px)' },
       ], { duration: entering ? 760 : 520, delay: index * (entering ? 90 : 70),
         easing: entering ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.64, 0, 0.78, 0)', fill: 'both' }));
       await Promise.all(animations.map((animation) => animation.finished));
@@ -101,7 +101,9 @@ export default function CanvasGenerationLoading({ message }) {
   }, []);
   const text = getCanvasProgressMessage(message);
   return <div className="canvas-node__loading canvas-generation-loading" role="status" aria-label={text}>
-    <CanvasGenerationShader reducedMotion={reducedMotion} />
+    <CanvasEffectBoundary fallback={fallbackBackground}>
+      <CanvasGenerationShader key={String(reducedMotion)} reducedMotion={reducedMotion} />
+    </CanvasEffectBoundary>
     <CanvasEffectBoundary fallback={<div className="canvas-generation-loading__message"><span>{text}</span></div>}>
       <ProgressMessage message={text} reducedMotion={reducedMotion} />
     </CanvasEffectBoundary>

@@ -32,6 +32,15 @@ test('认证素材独立身份及合计上限',async()=>{
  const {api,calls}=setup({assets:[],materials:[{materialId:id,available:true,previewUnavailable:true}]});const out=await api.apiResolveCanvasAssetViews('c',[],{liveMaterialAssetIds:[id,id]});assert.deepEqual(calls[0].body.materialIds,[id]);assert.equal(out.live_material_items[0].can_preview,false);
  assert.throws(()=>api.apiResolveCanvasAssetViews('c',Array.from({length:200},(_,i)=>String(i)),{liveMaterialAssetIds:[id]}));
 });
+test('解析响应只保留合法的非负过期时间',async()=>{
+ const cases=[[60,60],[0,0],['120',120],['15.5',15.5],[null,undefined],[undefined,undefined],['',undefined],['   ',undefined],[-1,undefined],['-5',undefined],['abc',undefined],[NaN,undefined],[Infinity,undefined],[false,undefined],[true,undefined],[[],undefined],[{},undefined]];
+ for(const [expiresIn,expected] of cases){
+  const {api}=setup({assets:[{assetId:id,available:true,originalUrl:'https://example.test/a.png',expiresIn}]});
+  const item=(await api.apiResolveCanvasAssetViews('c',[id])).items[0];
+  assert.equal(item.expires_in,expected,`expiresIn=${String(expiresIn)}`);
+  assert.equal(Object.hasOwn(item,'expires_in'),expected!==undefined);
+ }
+});
 test('列表只读指定项目，拒绝跨项目及重复游标',async()=>{
  const {api,calls}=setup({items:[doc],nextCursor:'a+b'},{items:[]},{items:[doc]});assert.equal((await api.apiListCanvasDocuments({projectId:other})).total,1);assert.equal(calls[1].query.get('cursor'),'a+b');await assert.rejects(api.apiListCanvasDocuments({projectId:id}));await assert.rejects(setup({items:[],nextCursor:'x'},{items:[],nextCursor:'x'}).api.apiListCanvasDocuments({projectId:id}));
 });
@@ -61,4 +70,22 @@ test('拒绝重复、空、模拟编号及越界项目',async()=>{
 });
 test('排序队列失败后继续，取消项不派发',async()=>{
  const {api,calls}=setup({httpStatus:409,error:{code:'PROJECT_ARCHIVED'}},{id,canvasOrderVersion:2},{projectId:id,canvasIds:[other]});const args={projectId:id,orderedCanvasIds:[other]};const abort=new AbortController();const one=api.apiReorderCanvasDocuments(args);const two=api.apiReorderCanvasDocuments({...args,signal:abort.signal});abort.abort();const three=api.apiReorderCanvasDocuments(args);const result=await Promise.allSettled([one,two,three]);assert.deepEqual(result.map(r=>r.status),['rejected','rejected','fulfilled']);assert.equal(calls.length,3);
+});
+
+test('新建文本节点编辑后保存只传正文，重读能恢复且不破坏本地历史', async () => {
+  const { createCanvasNode } = await import('../src/components/canvas/canvasNodeUtils.js');
+  const { commitCanvasNodeOutput } = await import('../src/components/canvas/CanvasResultMutations.js');
+  const { serializeCanvasDocument, readCanvasDocument } = await import('../src/components/canvas/CanvasDocument.js');
+  const content = '正文第一行\n第二行';
+  const node = commitCanvasNodeOutput(createCanvasNode('text', {x: 5, y: 8}, 'text-one'), {
+    id:'edit', source:'edit', requestedCount:1, results:[{id:'edited', index:0, type:'text', content}],
+    submittedAt:1, completedAt:1, snapshot:{source:'inline-edit'}, taskIds:[],
+  });
+  const document = serializeCanvasDocument([node]);
+  const {api,calls} = setup(doc);
+  await api.apiUpdateCanvasDocument(id, {baseRevision:0, clientSaveId:id, document});
+  const sent = calls[0].body.document;
+  assert.equal(sent.records[0].props.nodeResults, undefined);
+  assert.equal(document.records[0].props.nodeResults.currentResultId, 'edited');
+  assert.equal(readCanvasDocument({document: sent}).nodes[0].data.content, content);
 });

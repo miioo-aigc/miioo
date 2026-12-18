@@ -30,3 +30,57 @@ test('多图回填尊重服务端第二张选择并解除生成锁', async()=>{
  const [node]=applyCanvasImageResult([{id:'n',type:'image',data:{generating:true,generationRequestId:'r',submissionLocked:true}}],plan,assets);
  assert.equal(node.data.nodeResults.currentResultId,'second');assert.equal(node.data.asset.asset_id,assets[1].asset_id);assert.equal(node.data.generating,false);
 });
+
+
+test('两个图片节点共享版本时先后受理，第二个可在第一张生成结束前完成',async()=>{
+  const page=readFileSync(new URL('../src/pages/CanvasPage.jsx',import.meta.url),'utf8');
+  const activeOwner={};
+  const enqueueSubmission=new Function('activeOwner','return '+page.split('enqueueSubmission: ')[1].split(',\n      persist:')[0])(activeOwner);
+  const nodes=['a','b'].map(id=>({id,type:'image',data:{generating:true,generationRequestId:id}}));
+  const submitted=[];let revision=0,release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const bridge={ready:true,canvasId:'c',current:()=>true,getNodes:()=>nodes,enqueueSubmission,
+    persist:async()=>{revision++;return true;},revision:()=>revision};
+  const result=id=>({executionId:id,status:'succeeded',outputs:[{assetId:id,resultId:id,index:0}]});
+  const run=runInNewContext(source+'\ngenerateCanvasMedia',{
+    getAuthSessionGeneration:()=>1,setTimeout:fn=>queueMicrotask(fn),clearTimeout,
+    apiCanvasNodeResults:async(_,id)=>submitted.includes(id)?{outputVersion:1,currentResultId:id,batches:[result(id)]}:{outputVersion:0},
+    apiSubmitCanvasExecution:async(_,input)=>{assert.equal(input.baseRevision,revision);submitted.push(input.nodeId);return {executionId:input.nodeId,status:'queued'};},
+    apiGetCanvasRun:async(_,id)=>{if(id==='a')await gate;return result(id);},
+    apiResolveCanvasAssetViews:async(_,[id])=>({items:[{asset_id:id,availability:'ready',preview_url:id}]})
+  });
+  const [a,b]=nodes.map(({id})=>run(bridge,'c',{nodeId:id,requestId:id,model:'m'},'image',{}));
+  assert.equal((await b).images[0],'b');assert.deepEqual(submitted,['a','b']);release();assert.equal((await a).images[0],'a');
+});
+
+test('视频提示词留空时先登记手写正文，第二次复用结果并保留额外指令',async()=>{
+  const text={id:'t',type:'text',data:{content:'雨后街道'}};
+  const bridge={ready:true,current:()=>true,canvasId:'c',persist:async()=>true,revision:()=>3,
+    getNodes:()=>[text,{id:'v',data:{generationRequestId:'r'}}],
+    acceptTextResult:(_,state)=>Object.assign(text.data,{outputVersion:state.outputVersion,nodeResults:state})};
+  const calls=[];
+  const run=runInNewContext(source+'\ngenerateCanvasMedia',{
+    crypto,getAuthSessionGeneration:()=>1,apiCanvasNodeResults:async()=>({outputVersion:0,batches:[]}),
+    apiAppendCanvasTextBatch:async(_,id,body)=>{calls.push([id,body.expected_version,body.results[0].content]);return {outputVersion:1,currentResultId:'a',batch:{outputs:[{resultId:'a',text:'雨后街道'}]}};},
+    apiListModels:async()=>[{modelRef:'m'}],requestJson:async()=>({capabilitiesVersion:1}),
+    apiSubmitCanvasExecution:async(_,input)=>{calls.push(input.parameters.prompt);throw Error('已捕获提交');},
+  });
+  for(const prompt of ['', '推镜']) await assert.rejects(run(bridge,'c',{nodeId:'v',requestId:'r',model:'m',prompt:prompt||'雨后街道',usesTextAsPrompt:!prompt,sources:[{type:'text',id:'t',content:'雨后街道'}]},'video',{}),/已捕获提交/);
+  assert.deepEqual(calls,[['t',0,'雨后街道'],undefined,'推镜']);
+});
+
+
+test('全能参考按实时能力区分纯文字与媒体，不覆盖首尾帧或强制使用未开放模式', async () => {
+  const modes = [{mode:'full',supported:true},{mode:'text_to_video',supported:true}];
+  const route = runInNewContext(source+'\nresolveCanvasRoute', {
+    apiListModels:async()=>[{modelRef:'m'}], requestJson:async()=>({capabilitiesVersion:'v',modes}),
+  });
+  const submit = async (types, generationMode='full') => (await route({model:'m',generationMode,
+    sources:types.map(type=>({type})),params:{duration:6,resolution:'480p',ratio:'16:9'}},'video',undefined,()=>{})).generationMode;
+  assert.equal(await submit(['text']),'text_to_video');
+  assert.equal(await submit(['text','image']),'full');
+  assert.equal(await submit(['video']),'full');
+  assert.equal(await submit(['image','image'],'start_end'),'start_end');
+  modes[1].supported=false;
+  assert.equal(await submit(['text']),'full');
+});

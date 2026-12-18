@@ -6,9 +6,9 @@ import { createCreationConversationStore } from '../src/stores/creationConversat
 import { createConversationAdapter, normalizeConversationTurn } from '../src/api/CreationConversationAdapter.js';
 const memory = () => { const m = new Map(); return { get length() { return m.size; }, key: i => [...m.keys()][i], getItem: k => m.get(k), setItem: (k,v) => m.set(k,v), removeItem: k => m.delete(k), m }; };
 const input = { requestId: 'r', sessionId: 's', sessionKey: 's', mediaType: 'image', input: { prompt: 'private' } };
-const session = { id: 's', title: '会话', version: 2, last_submitted_at: '2026-11-30T01:00:00Z' };
-const turn = { id: 't', session_id: 's', version: 1, sequence: 1, state: 'queued' };
-const receipt = { client_request_id: 'r', session, turn };
+const session = { id: 's', title: '会话', lastAcceptedAt: '2026-11-30T01:00:00Z' };
+const turn = { id: 't', sessionId: 's', requestId: 'r', input: {}, cards: [], mediaType: 'image', sequence: 1, state: 'queued' };
+const receipt = { requestId: 'r', session, turn };
 test('刷新仅查回不重发，账号隔离且不保存正文', async () => {
  const storage=memory(); const journal=createSubmissionJournal('a',storage);
  await createCreationConversationController(createCreationConversationStore('a'),{submit:async()=>{throw new Error('lost');}},{journal}).submit(input);
@@ -39,17 +39,50 @@ test('保存草稿UUID版本；切账号后迟到查回不写入新账号',async
  assert.deepEqual(store.getState().sessions,{}); assert.equal(journal.read().length,1);
 });
 test('状态分页字段映射和错归属、未知状态校验',async()=>{
- const api=createConversationAdapter({listTurns:async()=>({items:[turn],next_cursor:'c',total:1})});
- const result=await api.listTurns({sessionId:'s'}); assert.equal(result.items[0].state,'pending'); assert.equal(result.nextCursor,'c');
+ const api=createConversationAdapter({listTurns:async()=>({items:[turn],nextCursor:'c',total:1})});
+ const result=await api.listTurns({sessionId:'s'}); assert.equal(result.items[0].state,'queued'); assert.equal(result.nextCursor,'c');
  await assert.rejects(api.listTurns({sessionId:'other'}));
  for(const state of ['toString','new-state']) assert.throws(()=>normalizeConversationTurn({...turn,state}));
- assert.throws(()=>normalizeConversationTurn({...turn,version:undefined}));
+ assert.throws(()=>normalizeConversationTurn({...turn, sessionId: undefined, session_id: 's'}));
+ assert.equal(normalizeConversationTurn(turn).sessionId, 's');
 });
-test('仅配置的拒绝码可确定未受理；错请求回执保留unknown',async()=>{
- const endpoint=async()=>{throw Object.assign(new Error('reject'),{code:'LIMIT',definitiveRejection:true});};
- await assert.rejects(createConversationAdapter({submit:endpoint}).submit(input),e=>e.definitiveRejection===false);
- await assert.rejects(createConversationAdapter({submit:endpoint},{rejectionCodes:['LIMIT']}).submit(input),e=>e.definitiveRejection===true);
- const journal=createSubmissionJournal('a',memory()); const store=createCreationConversationStore('a');
- await createCreationConversationController(store,createConversationAdapter({submit:async()=>({...receipt,client_request_id:'other'})}),{journal}).submit(input);
- assert.equal(store.getState().submissions.r.state,'unknown'); assert.equal(journal.read().length,1);
+test('仅明确的 4xx 业务拒绝解锁。网关错误和非白名单拒绝仍须查回', async () => {
+  for (const [status, code, definitive] of [
+    [409, 'SESSION_DELETED', true], [409, 'SESSION_LIMIT_REACHED', true], [409, 'IDEMPOTENCY_CONFLICT', true],
+    [404, 'ASSET_NOT_FOUND', true], [404, 'MATERIAL_NOT_FOUND', true], [409, 'MATERIAL_NOT_ACTIVE', true],
+    [409, 'VIDEO_CAPABILITIES_STALE', true], [409, 'VOICE_UNAVAILABLE', true],
+    [400, 'BODY_INVALID', true], [400, 'IMAGE_INPUT_INVALID', true], [400, 'VIDEO_INPUT_INVALID', true],
+    [400, 'AUDIO_INPUT_INVALID', true], [400, 'OTHER', false], [408, 'TIMEOUT', false], [408, 'SESSION_DELETED', false],
+    [400, 'VIDEO_MODE_UNSUPPORTED', true], [429, 'AUDIO_CONCURRENCY_LIMIT', true],
+    [429, 'VIDEO_QUOTA_EXCEEDED', true], [429, 'RATE_LIMITED', false],
+    [503, 'VOICE_UNAVAILABLE', false], [500, 'SESSION_DELETED', false], [undefined, 'SESSION_LIMIT_REACHED', false],
+  ]) {
+    const journal = createSubmissionJournal('a', memory());
+    const store = createCreationConversationStore('a');
+    const api = createConversationAdapter({ submit: async () => {
+      throw Object.assign(new Error('reject'), { status, code, definitiveRejection: true });
+    } });
+    await createCreationConversationController(store, api, { journal }).submit(input);
+    assert.equal(store.getState().submissions.r.state, definitive ? 'rejected' : 'unknown', status + ' ' + code);
+    assert.equal(journal.read().length, definitive ? 0 : 1);
+  }
+});
+test('错请求回执保留 unknown 和原始请求号', async () => {
+  const journal = createSubmissionJournal('a', memory());
+  const store = createCreationConversationStore('a');
+  const api = createConversationAdapter({ submit: async () => ({ ...receipt, requestId: 'other' }) });
+  await createCreationConversationController(store, api, { journal }).submit(input);
+  assert.equal(store.getState().submissions.r.state, 'unknown');
+  assert.equal(journal.read()[0].requestId, 'r');
+});
+test('Mio 轮次和每个独立槽位保留原始状态；拒绝未声明状态', () => {
+  const states = ['accepted','queued','submitted','processing','materializing','completed','ready','partial',
+    'failed','cancelled','unknown','materialization_failed','deleted'];
+  const cards = states.map((status, index) => ({ id: 'c' + index, index, type: 'image', status }));
+  for (const state of states) {
+    const result = normalizeConversationTurn({ ...turn, cards, state });
+    assert.equal(result.state, state);
+    assert.deepEqual(result.cards.map(item => item.status), states);
+  }
+  assert.throws(() => normalizeConversationTurn({ ...turn, cards: [{ ...cards[0], status: 'loading' }] }));
 });

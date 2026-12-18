@@ -29,6 +29,11 @@ export function stopVoicePreview(targetKey) {
   activePreviewKey = ''; activeUrl = ''; playback = { key: '', status: 'idle' }; emit();
   return true;
 }
+export function pauseVoicePreview(key) {
+  if (key !== activePreviewKey || (playback.status !== 'playing' && playback.status !== 'loading')) return false;
+  session.pause();
+  return true;
+}
 export function retryVoicePreview(key) {
   if (key === activePreviewKey) session?.reload();
 }
@@ -41,7 +46,7 @@ export async function toggleVoicePreview({ key, url, preloadOnly = false }) {
   if (!key || !url) return false;
   if (activePreviewKey === key && activeUrl === url) {
     if (preloadOnly) { session?.reload(); return true; }
-    if (playback.status === 'playing' || playback.status === 'loading') { session.pause(); return false; }
+    if (pauseVoicePreview(key)) return false;
     return playSession(session);
   }
   stopVoicePreview();

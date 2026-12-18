@@ -1,5 +1,7 @@
 /**
  * @file CreationInputCard.jsx
+ * @structure-index
+ *   2026-12-17 会话全能参考按输入框原序交给提交适配器，认证素材保持所在槽位。
  *   2026-12-07：会话参考素材恢复与来源变化后校验，失效占位保留移除入口并阻止发送。
  *   2026-11-30：会话提交捕获草稿版本，受理后按版本清理正文和素材，保留参数。
  * @description 创作输入区状态、素材接线、参数组装和生成回调适配。
@@ -8,11 +10,11 @@
  * 页面继续负责生成请求、任务轮询、缓存和全局状态写回。
  *
  * ─── 结构索引 ───────────────────────────────────────────
- *   草稿文件恢复工具                                   L99–L120
- *   InputCard 状态、Hook 与草稿接线                    L121–L479
- *   模式回退、素材选择与参数预填充                     L480–L773
- *   受理同步、发送与参数组装                           L774–L979
- *   CreationInputSurface 与弹窗组合                     L980–文件末尾
+ *   草稿文件恢复工具                                   L100–L124
+ *   InputCard 状态、Hook 与草稿接线                    L125–L474
+ *   模式回退、素材选择与参数预填充                     L475–L767
+ *   受理同步、发送与参数组装                           L768–L994
+ *   CreationInputSurface 与弹窗组合                     L995–L1192
  *
  *   2026-08-18  配音面板改为语速/声调/音量，草稿与失败恢复同步新字段
  *   2026-08-11  图片/视频生成轮询期间保持输入区可用；IndexedDB 临时缓存各类型完整创作草稿
@@ -50,6 +52,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useCreationReferenceAvailability } from './useCreationReferenceAvailability';
 import { buildDubbingVoiceModify } from '../../utils/DubbingVoiceSettings';
+import { Tooltip } from '../ui';
 import CreationFileCard from './CreationFileCard';
 import CreationAudioFileCard from './CreationAudioFileCard';
 import ConfirmDialog from '../ConfirmDialog';
@@ -67,6 +70,7 @@ import {
 import { readCreationDocumentText } from './CreationDocumentTextReader';
 import {
   MAX_CREATION_FILES,
+  conversationReferences,
   getCreationUploadExtensions,
   getCreationAcceptAttr,
   isAudioFile,
@@ -122,7 +126,7 @@ function restoreDraftFile(file, restoredFiles) {
 // ─── InputCard ────────────────────────────────────────────────────────────────
 function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend = false, onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
-  draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, onRegisterAcceptance, resolveDraftReferences,
+  draftStorage = null, initialDraft = null, submissionBlockedReason = '', submissionMode = false, resolveDraftReferences,
   dubbingParamsExpanded = false, onDubbingParamsExpandedChange, dubbingCharacterCountInActions = false }) {
   // 编辑和提交始终支持富文本；展开状态仅控制展示。
   const dubbingAdvancedEnabled = true;
@@ -192,6 +196,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     swapFrameFiles,
     getCurrentFiles,
   } = useCreationInputFiles({
+    preserveReferences: submissionMode,
     model,
     genType,
     refMode,
@@ -199,6 +204,14 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     onToast: showToast,
     onFileTooLarge: () => alert('抱歉，平台暂不支持上传20M以上的图片资源！'),
   });
+  const frameMode = genType === 'video' && refMode === 'frame';
+  const showFramesInList = submissionMode && !frameMode;
+  const displayedFiles = useMemo(() => showFramesInList
+    ? [...files, ...[firstFrameFile, lastFrameFile].filter(Boolean)] : files,
+  [files, firstFrameFile, lastFrameFile, showFramesInList]);
+  const activeFiles = useMemo(() => submissionMode ? conversationReferences(displayedFiles, {
+    genType, refMode, allowsVideoAudio, isCurrentSeedance, capabilities: activeVideoCapabilities,
+  }) : files, [submissionMode, displayedFiles, files, genType, refMode, allowsVideoAudio, isCurrentSeedance, activeVideoCapabilities]);
   const handleFileSelect = useCallback((newFiles = []) => {
     const selectedFiles = Array.from(newFiles);
     if (genType === 'video' && !allowsVideoAudio && selectedFiles.some(isAudioFile)) {
@@ -264,6 +277,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     setMentionIndex,
   } = useCreationPromptInteraction({
     files,
+    availableFiles: activeFiles,
     disabled: promptDisabled,
     genType,
     refMode,
@@ -634,6 +648,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       const rawFrameId = asset.backendId || asset.asset_id || asset.id;
       const assetFile = {
         name: asset.name || asset.id,
+        type: 'image/jpeg',
         resource_type: asset.resource_type,
         resource_id: asset.resource_id,
         referenceBinding: asset.referenceBinding,
@@ -756,10 +771,10 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
   };
 
   const concurrentLimit = genType === 'dubbing' ? 5 : 10;
-  const references = useCreationReferenceAvailability({ enabled: submissionMode, files, firstFrameFile, lastFrameFile, resolve: resolveDraftReferences });
+  const references = useCreationReferenceAvailability({ enabled: submissionMode, files: activeFiles, firstFrameFile: frameMode ? firstFrameFile : null, lastFrameFile: frameMode ? lastFrameFile : null, resolve: resolveDraftReferences });
   const blockedReason = submissionBlockedReason || references.reason;
   const atConcurrentLimit = activeCount >= concurrentLimit;
-  const canSend = (!requirePrompt || hasContent) && !blockedReason && !disabled && !atConcurrentLimit && (hasContent || files.length > 0 || firstFrameFile || lastFrameFile || (genType === 'dubbing' && selectedVoiceId));
+  const canSend = (!requirePrompt || hasContent) && !blockedReason && !disabled && !atConcurrentLimit && (hasContent || activeFiles.length > 0 || (frameMode && (firstFrameFile || lastFrameFile)) || (genType === 'dubbing' && selectedVoiceId));
   const isDubbingGenerating = (genType === 'dubbing' || genType === 'music') && disabled;
   const requiresDubbingVoice = genType === 'dubbing';
 
@@ -783,18 +798,6 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     setSelectedVoiceSource(backup.voiceSource || '');
   };
 
-  useEffect(() => {
-    onRegisterAcceptance?.((revision) => {
-      if (!revision || latestDraftRevisionRef.current !== revision) return;
-      restoreContent({ html: '', text: '', restoreFiles: [] });
-      promptTextRef.current = '';
-      setPromptCharacterCount(0);
-      replaceFiles([]);
-      setFirstFrameFile(null);
-      setLastFrameFile(null);
-    });
-    return () => onRegisterAcceptance?.(null);
-  }, [onRegisterAcceptance, restoreContent, replaceFiles, setFirstFrameFile, setLastFrameFile, promptTextRef]);
 
   const sendLockRef = useRef(false);
   const mountedRef = useRef(true);
@@ -815,7 +818,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     if (requirePrompt && !currentText.trim()) { showToast?.('warning', '请输入提示词'); return; }
     const submittedRevision = submissionMode ? persistDraft(true) : null;
     const generationText = genType === 'dubbing' && dubbingAdvancedEnabled ? requestText : currentText;
-    const savedFiles = files;
+    const savedFiles = activeFiles;
     let videoGenerationMode;
     let videoReferenceMode;
     let requestModel = model;
@@ -831,8 +834,8 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         videoCount: savedFiles.filter(isVideoFile).length,
         audioCount: savedFiles.filter(isAudioFile).length,
         liveMaterialCount: savedFiles.filter((file) => file.isLiveMaterial).length,
-        hasFirstFrame: Boolean(firstFrameFile),
-        hasLastFrame: Boolean(lastFrameFile),
+        hasFirstFrame: frameMode && Boolean(firstFrameFile),
+        hasLastFrame: frameMode && Boolean(lastFrameFile),
       });
       if (!routeResult.ok) {
         showToast?.('warning', routeResult.message);
@@ -902,7 +905,8 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       setSelectedVoiceName('');
       setSelectedVoiceSource('');
     }
-      await onGenerate?.({
+    const orderedFull = submissionMode && videoGenerationMode === 'full';
+    await onGenerate?.({
       ...(submissionMode ? { submittedRevision } : {}),
       prompt: generationText,
       promptHTML: savedHTML,
@@ -911,7 +915,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
           modelName: currentModel?.label,
       ...(genType === 'image' ? { ratio, resolution, count } : {}),
       ...(genType === 'video' ? (() => {
-        const liveMats = savedFiles.filter(f => f.isLiveMaterial);
+        const liveMats = orderedFull ? [] : savedFiles.filter(f => f.isLiveMaterial);
         // 按 groupId 分组，构建 provider_params.live_material 数组
         const groupMap = {};
         liveMats.forEach(f => {
@@ -927,7 +931,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
           videoCapabilities: requestCapabilities,
           supportedGenerationModes: requestCapabilities?.supported_generation_modes || [],
           isSeedance: isCurrentSeedance,
-          videoRatio, videoResolution, videoDuration, soundEnabled, firstFrameFile, lastFrameFile,
+          videoRatio, videoResolution, videoDuration, soundEnabled, firstFrameFile: frameMode ? firstFrameFile : null, lastFrameFile: frameMode ? lastFrameFile : null,
           liveMaterialParam: liveMaterialParam.length > 0 ? liveMaterialParam : null,
           liveMaterialFiles: liveMats,  // 保留预览信息用于详情展示和重新编辑
         };
@@ -948,7 +952,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
           voice_modify: buildDubbingVoiceModify(dubbingEffects),
         } : {}),
       } : {}),
-      files: savedFiles.filter(f => !f.isLiveMaterial),
+      files: orderedFull ? savedFiles : savedFiles.filter(f => !f.isLiveMaterial),
       onFail: (fallbackPrompt) => {
         // 失败时回退输入框内容（含标签 HTML）和附件
         restoreContent({ html: savedHTML, text: currentText, fallback: fallbackPrompt, restoreFiles: savedFiles });
@@ -1040,7 +1044,8 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       }}
       prompt={{
         editorRef,
-        files,
+        files: displayedFiles,
+        availableFiles: activeFiles,
         hasContent,
         genType,
         refMode,
@@ -1052,11 +1057,23 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         onPaste: handlePaste,
         onFocus: handleEditorFocus,
         onBlur: handleEditorBlur,
-        renderFileCard: (file, index) => isAudioFile(file) ? (
-          <CreationAudioFileCard key={index} file={references.decorate(file, 'files:' + index)} onRemove={() => handleRemoveFile(index)} disabled={disabled} onInsert={() => insertFromCard(file)} />
-        ) : (
-          <CreationFileCard key={index} file={references.decorate(file, 'files:' + index)} onRemove={() => handleRemoveFile(index)} disabled={disabled} onInsert={() => insertFromCard(file)} />
-        ),
+        renderFileCard: (file, index) => {
+          const Card = isAudioFile(file) ? CreationAudioFileCard : CreationFileCard;
+          const remove = () => {
+            if (index < files.length) handleRemoveFile(index);
+            else if (file === firstFrameFile) setFirstFrameFile(null);
+            else setLastFrameFile(null);
+          };
+          if (activeFiles.includes(file)) return <Card key={index} file={references.decorate(file)}
+            onRemove={remove} disabled={disabled} onInsert={() => insertFromCard(file)} />;
+          return <Tooltip key={index} label="当前创作模式不支持此参考" className="shrink-0">
+            <div className="group relative cursor-not-allowed">
+              <div inert className="pointer-events-none opacity-30"><Card file={file} /></div>
+              <button type="button" aria-label="移除参考素材" onClick={remove} disabled={disabled}
+                className="absolute right-1 top-1 flex size-4 cursor-pointer items-center justify-center rounded-full bg-[#505151] text-white opacity-0 group-hover:opacity-100 focus:opacity-100">×</button>
+            </div>
+          </Tooltip>;
+        },
         mentionOpen,
         mentionQuery,
         mentionPos,

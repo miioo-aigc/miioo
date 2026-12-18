@@ -13,8 +13,13 @@ import './CanvasNodeResultsPopover.css';
 const stop = event => event.stopPropagation();
 
 /** props 完整契约见 docs/节点结果浮层初版设计-2026-11-06.md。 */
-export default function CanvasNodeResultsPopover({
-  open = false, results, anchorRect, returnFocusRef,
+export default function CanvasNodeResultsPopover({ open = false, ...props }) {
+  if (!open) return null;
+  return <OpenCanvasNodeResultsPopover {...props} />;
+}
+
+function OpenCanvasNodeResultsPopover({
+  results, anchorRect, returnFocusRef,
   mediaByResultId = {}, generating = false, editing = false, upstreamProtected = false,
   selectionPending = false, selectionError = '', loading = false, error = '',
   hasMore = false, loadingMore = false, loadMoreError = '',
@@ -24,13 +29,16 @@ export default function CanvasNodeResultsPopover({
   const titleId = useId();
   const lockId = useId();
   const [position, setPosition] = useState({ left: 12, top: 12 });
+  const autoRetryRef = useRef(new Set());
+  const retryPendingRef = useRef(new Map());
+  const mountedRef = useRef(true);
+  const [mediaRetryStates, setMediaRetryStates] = useState({});
   const lockReason = upstreamProtected ? '操作可能导致下游丢失参考素材，请稍后再试'
     : generating ? '生成中，暂不能切换当前结果'
       : editing ? '编辑中，暂不能切换当前结果'
         : selectionPending ? '正在设置当前结果' : '';
 
   useLayoutEffect(() => {
-    if (!open) return undefined;
     const panel = panelRef.current;
     const place = () => {
       if (!panel) return;
@@ -66,17 +74,15 @@ export default function CanvasNodeResultsPopover({
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
     };
-  }, [open, anchorRect?.left, anchorRect?.top, anchorRect?.right]);
+  }, [anchorRect?.left, anchorRect?.top, anchorRect?.right]);
 
   useEffect(() => {
-    if (!open) return undefined;
     const previous = returnFocusRef?.current || document.activeElement;
     panelRef.current?.focus({ preventScroll: true });
     return () => { if (previous?.isConnected) previous.focus({ preventScroll: true }); };
-  }, [open, returnFocusRef]);
+  }, [returnFocusRef]);
 
   useEffect(() => {
-    if (!open) return undefined;
     // 点击浮层和入口以外的区域自动收起，入口自身保留开关行为。
     const closeOutside = event => {
       const target = event.target;
@@ -86,10 +92,9 @@ export default function CanvasNodeResultsPopover({
     };
     document.addEventListener('pointerdown', closeOutside, true);
     return () => document.removeEventListener('pointerdown', closeOutside, true);
-  }, [open, onClose, returnFocusRef]);
+  }, [onClose, returnFocusRef]);
 
   useEffect(() => {
-    if (!open) return undefined;
     const close = event => {
       if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
@@ -98,9 +103,81 @@ export default function CanvasNodeResultsPopover({
     };
     document.addEventListener('keydown', close, true);
     return () => document.removeEventListener('keydown', close, true);
-  }, [open, onClose]);
+  }, [onClose]);
 
-  if (!open) return null;
+  useEffect(() => {
+    // 浮层关闭即卸载，内部媒体重试状态随之清空；这里只需阻止迟到请求回写。
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const currentRetryState = resultId => mediaRetryStates[resultId] || null;
+  const performMediaRetry = (resultId, { automatic = false } = {}) => {
+    if (typeof onRetryMedia !== 'function') return undefined;
+    const existing = retryPendingRef.current.get(resultId);
+    if (existing) return existing;
+    setMediaRetryStates(current => ({
+      ...current,
+      [resultId]: {
+        status: 'loading',
+        message: '',
+        attempt: current[resultId]?.attempt || 0,
+      },
+    }));
+    let request;
+    try { request = onRetryMedia(resultId, { automatic }); }
+    catch (error) { request = Promise.reject(error); }
+    const task = Promise.resolve(request).then(result => {
+      if (!mountedRef.current) return result;
+      if (result?.available === false) {
+        const message = result.availability === 'forbidden' ? '素材无权访问'
+          : result.availability === 'missing' ? '素材已删除或不存在'
+            : result.availability === 'unavailable' ? '素材暂不可用' : '素材仍不可用';
+        setMediaRetryStates(current => ({
+          ...current,
+          [resultId]: {
+            status: 'error',
+            message,
+            attempt: current[resultId]?.attempt || 0,
+          },
+        }));
+      } else {
+        setMediaRetryStates(current => ({
+          ...current,
+          [resultId]: {
+            status: 'idle',
+            message: '',
+            attempt: (current[resultId]?.attempt || 0) + 1,
+          },
+        }));
+      }
+      return result;
+    }, error => {
+      if (!mountedRef.current) return undefined;
+      setMediaRetryStates(current => ({
+        ...current,
+        [resultId]: {
+          status: 'error',
+          message: error?.message || '素材重新获取失败',
+          attempt: current[resultId]?.attempt || 0,
+        },
+      }));
+      return undefined;
+    });
+    retryPendingRef.current.set(resultId, task);
+    const clearPending = () => {
+      if (retryPendingRef.current.get(resultId) === task) retryPendingRef.current.delete(resultId);
+    };
+    task.then(clearPending, clearPending);
+    return task;
+  };
+  const handleMediaError = resultId => {
+    if (!mountedRef.current || typeof onRetryMedia !== 'function') return;
+    const media = mediaByResultId[resultId];
+    if (media?.status !== 'ready' || !media.src || autoRetryRef.current.has(resultId)) return;
+    autoRetryRef.current.add(resultId);
+    void performMediaRetry(resultId, { automatic: true });
+  };
   const batches = getCanvasResultHistory(results);
   const items = batches.flatMap(batch => batch.results);
   const current = getCanvasCurrentResult(results);
@@ -130,7 +207,9 @@ export default function CanvasNodeResultsPopover({
           {items.length > 0 && <div className={items[0]?.type === 'text' ? 'canvas-results-popover__list' : 'canvas-results-popover__grid'}>
               {items.map(result => <ResultItem key={result.id} result={result} groupName={titleId}
                 current={result.id === current?.id} media={mediaByResultId[result.id]}
-                disabled={switchingDisabled} lockReason={lockReason} onSelect={onSelect} onRetryMedia={onRetryMedia} />)}
+                retryState={currentRetryState(result.id)}
+                disabled={switchingDisabled} lockReason={lockReason} onSelect={onSelect}
+                onRetryMedia={performMediaRetry} onMediaError={handleMediaError} />)}
           </div>}
           {loadMoreError && <p role="alert" className="canvas-results-popover__error">{loadMoreError}</p>}
           {loadingMore && <ListLoading more />}
@@ -146,21 +225,49 @@ export default function CanvasNodeResultsPopover({
 
 function ResultItem(props) {
   // 换源即开启新会话，旧地址的加载状态不能污染新地址。
-  return <ResultPreview key={props.media?.status + ':' + props.media?.src} {...props} />;
+  const key = [props.media?.status, props.media?.src, props.media?.revision, props.retryState?.attempt]
+    .filter(Boolean).join(':');
+  return <ResultPreview key={key} {...props} />;
 }
 
-function ResultPreview({ result, current, media, disabled, lockReason, onSelect, onRetryMedia, groupName }) {
+function ResultPreview({
+  result, current, media, retryState, disabled, lockReason, onSelect, onRetryMedia, onMediaError, groupName,
+}) {
   const [previewStatus, setPreviewStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
+  const [fallbackIndex, setFallbackIndex] = useState(0);
   const text = result.type === 'text';
   const available = text || (media?.status === 'ready' && Boolean(media.src));
-  const ready = text || (available && previewStatus === 'ready');
-  const failed = media?.status === 'error' || (available && previewStatus === 'error');
-  const message = failed ? media?.message || '素材加载失败' : media?.status === 'loading' ? '素材解析中…' : '素材不可用';
+  const imageSources = result.type === 'image'
+    ? [...new Set([media?.src, ...(Array.isArray(media?.imageSources) ? media.imageSources : [])]
+      .filter((value) => typeof value === 'string' && value.trim()))]
+    : [];
+  const previewSrc = result.type === 'image'
+    ? imageSources[Math.min(fallbackIndex, Math.max(0, imageSources.length - 1))]
+    : media?.src;
+  const retrying = retryState?.status === 'loading';
+  const retryFailed = retryState?.status === 'error';
+  const ready = text || (available && previewStatus === 'ready' && !retrying && !retryFailed);
+  const failed = media?.status === 'error' || (available && ((previewStatus === 'error' && !retrying) || retryFailed));
+  const message = retryFailed ? retryState?.message || '素材加载失败'
+    : retrying ? '正在重新获取素材…'
+      : failed ? media?.message || '素材加载失败' : media?.status === 'loading' ? '素材解析中…' : '素材不可用';
+  const showMedia = available && !retryFailed && (previewStatus !== 'error' || retrying);
+  const showLoading = available && !retryFailed && (retrying || previewStatus === 'loading');
   const retry = () => {
+    if (retrying) return;
     setPreviewStatus('loading');
-    setAttempt(value => value + 1);
-    onRetryMedia?.(result.id);
+    if (typeof onRetryMedia === 'function') onRetryMedia(result.id);
+    else setAttempt(value => value + 1);
+  };
+  const handleMediaError = () => {
+    if (result.type === 'image' && fallbackIndex + 1 < imageSources.length) {
+      setFallbackIndex(fallbackIndex + 1);
+      setPreviewStatus('loading');
+      return;
+    }
+    setPreviewStatus('error');
+    onMediaError?.(result.id);
   };
   const label = (text ? '文本' : result.type === 'image' ? '图片' : result.type === 'audio' ? '音频' : '视频') + '结果 ' + (result.index + 1);
   const selectable = !current && !disabled && ready;
@@ -173,20 +280,20 @@ function ResultPreview({ result, current, media, disabled, lockReason, onSelect,
     }}>
     {text ? <div className="canvas-results-popover__text" tabIndex={0} aria-label={label + '正文'}>{result.content}</div>
       : <div className={'canvas-results-popover__media canvas-results-popover__media--' + result.type}>
-        {available && previewStatus !== 'error' && (result.type === 'image'
-          ? <img key={attempt} src={media.src} alt={label} draggable={false} loading="lazy"
-            onLoad={() => setPreviewStatus('ready')} onError={() => setPreviewStatus('error')} />
+        {showMedia && (result.type === 'image'
+          ? <img key={[attempt, previewSrc].join(':')} src={previewSrc} alt={label} draggable={false} loading="lazy"
+            onLoad={() => setPreviewStatus('ready')} onError={handleMediaError} />
           : result.type === 'audio' ? <CanvasAudioPlayer key={attempt} url={media.src} name={label}
             transcript={media.transcript} compact timeMode="duration" onReady={() => setPreviewStatus('ready')}
-            onError={() => setPreviewStatus('error')} />
+            onError={handleMediaError} />
           : <video key={attempt} src={media.src} poster={media.poster} playsInline preload="metadata" aria-label={label + '预览'}
-            onLoadedData={() => setPreviewStatus('ready')} onError={() => setPreviewStatus('error')} />)}
-        {available && previewStatus === 'loading' && result.type !== 'audio' && <div className={result.type === 'video' ? 'canvas-results-popover__video-loading' : undefined}>
+            onLoadedData={() => setPreviewStatus('ready')} onError={handleMediaError} />)}
+        {showLoading && result.type !== 'audio' && <div className={result.type === 'video' ? 'canvas-results-popover__video-loading' : undefined}>
           <MediaLoadStatus status="loading" visual />
         </div>}
         {(!available || failed) && <div className="canvas-results-popover__unavailable">
           <p role="status">{message}</p>
-          {onRetryMedia && media?.status !== 'loading' && <Button size="small" variant="secondary"
+          {onRetryMedia && media?.status !== 'loading' && !retrying && <Button size="small" variant="secondary"
             icon={<RefreshCw size={14} />} aria-label={'重试' + label} onClick={retry}>重试</Button>}
         </div>}
       </div>}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {followCanvasExecutions} from '../src/components/canvas/CanvasExecutionRecovery.js';
+import {followCanvasExecutions,syncRecoveredMedia} from '../src/components/canvas/CanvasExecutionRecovery.js';
 const job = {canvasId:'c',executionId:'e',nodeId:'n',status:'running'};
 function setup() {
   const calls=[];const controller=new AbortController();
@@ -20,4 +20,25 @@ test('一个任务连续查询失败不丢弃其他仍在生成的节点',async(
   options.apply=async(v,id)=>applied.push(id);options.report=e=>errors.push(e.message);
   await followCanvasExecutions(options);
   assert.deepEqual(errors,['暂不可用']);assert.deepEqual(applied,[null,'other']);
+});
+
+
+test('刷新后两节点恢复动画，先完成的独立回填，另一节点短暂断网仍显示生成中', async () => {
+  const {options}=setup();
+  const second={...job,nodeId:'b',executionId:'b'};
+  options.states.push({nodeId:'b',outputVersion:0});
+  options.list=async()=>({items:[job,second]});
+  let nodes=['n','b'].map(id=>({id,type:'image',data:{}}));
+  const frames=[];
+  options.onPending=jobs=>{nodes=syncRecoveredMedia(nodes,jobs);frames.push(nodes.map(n=>!!n.data.generating));};
+  let count=0;
+  options.get=async(_,id)=>{
+    if(id==='b')return {...second,status:'succeeded'};
+    if(++count===1)throw Error('暂时断网');
+    return {...job,status:'failed'};
+  };
+  await followCanvasExecutions(options);
+  assert.deepEqual(frames,[[true,true],[true,false],[false,false]]);
+  const local={id:'n',type:'image',data:{generating:true,generationRequestId:'new'}};
+  assert.equal(syncRecoveredMedia([local],[])[0],local);
 });

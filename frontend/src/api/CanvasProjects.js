@@ -67,3 +67,12 @@ export async function apiRenameCanvasProject(id, {name, requestId = crypto.rando
   if (item?.id !== id || item.name !== name.trim()) throw new Error('画布项目名称尚未确认');
   return { ...item, project_type:'canvas', created_at:item.createdAt, updated_at:item.updatedAt };
 }
+
+export async function apiDeleteCanvasProject(id, { requestId = crypto.randomUUID() } = {}) {
+  if (!id) throw new Error('缺少画布项目编号');
+  const item = await request('/' + encodeURIComponent(id), {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId }),
+  });
+  if (item?.id !== id || !item.archivedAt) throw new Error('画布项目删除结果未确认，请刷新列表核对');
+  return item;
+}

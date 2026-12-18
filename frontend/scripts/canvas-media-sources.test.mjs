@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCanvasOriginalImage, getCanvasImagePreview, getCanvasVideoPoster } from '../src/components/canvas/CanvasMediaSources.js';
+import { getCanvasOriginalImage, getCanvasImagePreview, getCanvasImageSources, getCanvasVideoPoster } from '../src/components/canvas/CanvasMediaSources.js';
 import { prepareCanvasMediaAsset } from '../src/components/canvas/CanvasMediaSize.js';
 import { toCanvasAsset } from '../src/components/canvas/CanvasAssets.js';
 import { readFileSync } from 'node:fs';
@@ -11,6 +11,9 @@ test('卡片优先缩略图，兼容预览图及缺失回退，保留原文件',
   assert.equal(getCanvasImagePreview(asset), '/thumb.jpg');
   assert.equal(getCanvasImagePreview({ preview_url: '/preview.jpg', url: '/original.jpg' }), '/preview.jpg');
   assert.equal(getCanvasImagePreview({ url: '/original.jpg' }), '/original.jpg');
+  assert.deepEqual(getCanvasImageSources({
+    thumbnailUrl: '/thumb.webp', previewUrl: '/preview.webp', originalUrl: '/original.png', url: '/original.png',
+  }), ['/thumb.webp', '/preview.webp', '/original.png']);
   assert.equal(asset.url, '/original.jpg');
   assert.equal(getCanvasVideoPoster({ thumbnail_url: '/thumb.jpg', posterUrl: '/poster.jpg', url: '/video.mp4' }), '/thumb.jpg');
   assert.equal(getCanvasVideoPoster({ url: '/video.mp4' }), undefined);

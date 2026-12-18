@@ -1,12 +1,26 @@
 /** 画布参考图栏：公共菜单、文件筛选、点击引用及首尾帧槽；文件生命周期归画布管理。 */
 import { useRef, useState } from 'react';
-import { getCanvasImagePreview, getCanvasVideoPoster } from './CanvasMediaSources';
+import { getCanvasImageSources, getCanvasVideoPoster } from './CanvasMediaSources';
 import StoryboardMediaPreview from '../storyboard/StoryboardMediaPreview';
-import { Plus, FileText } from 'lucide-react';
+import { Plus, FileText, ImageOff } from 'lucide-react';
 import { ReferenceRemoveButton, Tooltip } from '../ui';
 import CreationUploadMenu from '../creation/CreationUploadMenu';
 import { getCanvasMediaAccept, getCanvasMediaFileType } from './CanvasLocalMedia';
 import CanvasNodeIcon from './CanvasNodeIcon';
+
+function ReferenceImage({ sources, label }) {
+  const [index, setIndex] = useState(0);
+  if (!sources[index]) return <ImageOff size={18} aria-label="参考图加载失败" />;
+  return <img key={sources[index]} className="block h-full w-full object-cover" src={sources[index]}
+    alt={label || '参考图'} draggable={false} onError={() => setIndex(index + 1)} />;
+}
+
+function CanvasReferencePreview({ asset, label }) {
+  if (asset.asset_type === 'audio') return <CanvasNodeIcon nodeType="audio" size={20} />;
+  if (asset.asset_type === 'video') return <StoryboardMediaPreview media={{ ...asset, media_type: 'video', media_preview_url: getCanvasVideoPoster(asset) }} />;
+  const sources = getCanvasImageSources(asset);
+  return <ReferenceImage key={JSON.stringify(sources)} sources={sources} label={label} />;
+}
 
 export default function CanvasReferenceBar({ nodeType = 'image', references = [], mode, collapsed = false, insertableIds = [], onInsert, onAdd, onRemove }) {
   const [open, setOpen] = useState(false);
@@ -37,8 +51,7 @@ export default function CanvasReferenceBar({ nodeType = 'image', references = []
           onKeyDown={event => { if (event.target === event.currentTarget && canInsert && ['Enter', ' '].includes(event.key)) { event.preventDefault(); onInsert(reference.id); } }}
           onClick={() => { if (canInsert) onInsert(reference.id); }}>
           {textReference && <FileText size={20} aria-label="参考文本" />}
-          {reference.asset && (reference.asset.asset_type === 'audio' ? <CanvasNodeIcon nodeType="audio" size={20} />
-            : <StoryboardMediaPreview media={{ ...reference.asset, media_type: reference.asset.asset_type, media_preview_url: reference.asset.asset_type === 'video' ? getCanvasVideoPoster(reference.asset) : getCanvasImagePreview(reference.asset) }} />)}
+          {reference.asset && <CanvasReferencePreview asset={reference.asset} label={reference.label} />}
           {frame && !textReference && <span className="canvas-reference-bar__label">{label}</span>}
         </div>
         {reference.id && !reference.isCurrentNode && <ReferenceRemoveButton visible={hovered === reference.id} ariaLabel={`移除${label}`} onClick={() => onRemove?.(reference.id)} />}

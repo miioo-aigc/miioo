@@ -9,6 +9,7 @@ import { IconButton, Tooltip } from '../ui';
 import CanvasNodeResultsPopover from './CanvasNodeResultsPopover';
 import CanvasNodeReplaceControl from './CanvasNodeReplaceControl';
 import { getCanvasResultHistory } from './CanvasNodeResults.js';
+import { getCanvasImageSources } from './CanvasMediaSources';
 import './CanvasNodeResultControls.css';
 
 const OPEN_EVENT = 'canvas-node-results-open';
@@ -60,14 +61,19 @@ export default function CanvasNodeResultControls({ data, title = '节点', nodeT
     const view = data?.resultAssetViews?.[result.assetId]
       || (data?.asset?.asset_id === result.assetId ? data.asset : undefined);
     const unavailable = ['missing', 'forbidden'].includes(view?.availability);
+    const revision = data?.resultMediaRevisions?.[result.assetId];
+    const imageSources = result.type === 'image' && !unavailable ? getCanvasImageSources(view) : [];
+    const src = unavailable ? undefined : result.type === 'image' ? imageSources[0] : view?.url;
     mediaByResultId[result.id] = {
       status: unavailable ? 'unavailable' : view?.status === 'error' ? 'error'
-        : view?.status === 'loading' ? 'loading' : view?.url ? 'ready' : 'unavailable',
-      src: unavailable ? undefined : view?.url,
+        : view?.status === 'loading' ? 'loading' : src ? 'ready' : 'unavailable',
+      src,
+      ...(imageSources.length > 1 ? { imageSources } : {}),
       poster: unavailable ? undefined : view?.posterUrl,
       transcript: unavailable ? '' : batch.source === 'generation' && typeof batch.snapshot?.prompt === 'string'
         ? batch.snapshot.prompt.trim() : view?.source !== 'local-preview' ? view?.transcript : '',
       message: view?.message,
+      ...(revision ? { revision } : {}),
     };
   }
   const selectionPending = Boolean(data?.selectionPending || data?.asset?.uploadStatus === 'uploading'
@@ -114,6 +120,8 @@ export default function CanvasNodeResultControls({ data, title = '节点', nodeT
       mediaByResultId={mediaByResultId} generating={Boolean(data?.generating || data?.generationPending)} editing={Boolean(data?.editing || data?.outputLocked)}
       upstreamProtected={Boolean(data?.upstreamProtected)} selectionPending={selectionPending}
       selectionError={data?.selectionError} onClose={() => setAnchorRect(null)}
-      onSelect={typeof data?.onSelectResult === 'function' ? select : undefined} />}
+      onSelect={typeof data?.onSelectResult === 'function' ? select : undefined}
+      onRetryMedia={typeof data?.onRetryMedia === 'function'
+        ? (resultId, options) => data.onRetryMedia(data.nodeId, resultId, options) : undefined} />}
   </>;
 }

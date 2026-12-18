@@ -91,9 +91,28 @@ export async function apiGetCanvasDocument(canvasId) {
   return canvasSummary(item);
 }
 
+// 结果历史由节点接口管理。仅过滤发往画布接口的副本，保留本地编辑和撤销状态。
+const resultField = /^(?:nodeResults|resultAssetViews|currentResultId|outputVersion|batches|usedInputs)$/i;
+
+function withoutResultState(value) {
+  if (Array.isArray(value)) return value.map(withoutResultState);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !resultField.test(key))
+    .map(([key, item]) => [key, withoutResultState(item)]));
+}
+
+export function canvasDocumentForSave(document) {
+  if (!document?.records) return document;
+  return {
+    ...document,
+    records: document.records.map(record => ({ ...record, props: withoutResultState(record.props) })),
+  };
+}
+
 export async function apiUpdateCanvasDocument(canvasId, { baseRevision, title, document, clientSaveId }) {
   const item = await v1(docPath(canvasId), { method: 'PATCH', body: {
-    requestId: writeId(clientSaveId), baseRevision, title, document,
+    requestId: writeId(clientSaveId), baseRevision, title, document: canvasDocumentForSave(document),
   } });
   if (item.id !== canvasId || item.revision <= baseRevision) throw new Error('画布保存版本未确认');
   return canvasSummary(item);
@@ -163,10 +182,16 @@ export function apiResolveCanvasAssetViews(canvasId, assetIds, { signal, liveMat
       const media = item.mediaType || item.contentType?.split('/')[0];
       if (item.available !== true || item.previewUnavailable) return { availability: 'missing' };
       const preview = item.previewUrl || item.playbackUrl || item.originalUrl || item.downloadUrl;
+      const expiresIn = typeof item.expiresIn === 'number'
+        ? item.expiresIn
+        : typeof item.expiresIn === 'string' && item.expiresIn.trim() !== ''
+          ? Number(item.expiresIn)
+          : NaN;
       return { availability: preview ? 'ready' : 'missing', media_type: media,
         preview_url: preview, original_url: item.originalUrl || item.downloadUrl,
         thumbnail_url: item.thumbnailUrl, poster_url: item.posterUrl,
-        width: item.width, height: item.height, title: item.filename };
+        width: item.width, height: item.height, title: item.filename,
+        ...(Number.isFinite(expiresIn) && expiresIn >= 0 ? { expires_in: expiresIn } : {}) };
     }
     const assets = new Map(data.assets.map(item => [item.assetId, item]));
     const materials = new Map((data.materials || []).map(item => [item.materialId, item]));
@@ -306,11 +331,10 @@ export async function apiListCanvasGenerationHistory(canvasId, { targetCanvasId,
   if (type !== 'all') params.set('mediaType', type);
   if (cursor) params.set('cursor', cursor);
   const query = `?${params.toString()}`;
-  const response = await authFetch(BASE + '/api/v1/' + docPath(canvasId) + '/generation-history' + query, { signal, headers: { 'Content-Type': 'application/json' } });
-  if (!response.ok) await throwCanvasResponseError(response, `生成历史读取失败（${response.status}）`);
-  const payload = await response.json();
+  const payload = await v1(docPath(canvasId) + '/generation-history' + query, { signal });
+  if (!Array.isArray(payload?.items)) throw new Error('画布生成历史响应格式异常');
   return {
-    items: Array.isArray(payload.items) ? payload.items : [],
+    items: payload.items,
     next_cursor: payload.nextCursor ?? null,
   };
 }

@@ -36,7 +36,7 @@ export async function downloadResolvedAsset(resolve, { filename = '下载文件'
       const blob = await result.blob();
       check();
       if (Number.isSafeInteger(value.size) && blob.size !== value.size) throw new Error('下载文件大小不匹配，请重试');
-      save(blob, value.name || value.archive_name || filename);
+      await save(blob, value.name || value.archive_name || filename);
       return;
     } catch (error) {
       if (attempt === 0 && isDownloadLinkExpired(error)) continue;

@@ -42,6 +42,7 @@ export default function VideoSubtitleModal({ videoUrl, posterUrl = '', sourceAss
 
   return <ImageEditChrome title="去字幕" onClose={close} busy={submission.busy} allowCloseWhileBusy zIndex={1400} footer={
     <footer className="subtitle-footer">
+      {submission.workbench && <span>优先处理框选区域，框外字幕可能一并清除</span>}
       <Button variant="secondary" size="large" onClick={close}>关闭</Button>
       <Button variant="primary" size="large" onClick={submit} loading={submission.busy} disabled={!available || submission.busy}>AI生成</Button>
     </footer>

@@ -35,7 +35,7 @@ test('四类节点直接复用公共上传按钮', () => {
   }
 });
 
-test('本地上传与从资产库选择同层，创作面板及参数弹层覆盖在卡片内容之上', () => {
+test('本地上传与从资产中选择同层，创作面板及参数弹层覆盖在卡片内容之上', () => {
   const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.canvas-node__local-upload-slot { position: absolute; top: 94px; left: 50%; transform: translateX(-50%); }'));
   assert.doesNotMatch(css, /\.canvas-node__local-upload-slot \{[^}]*z-index/);

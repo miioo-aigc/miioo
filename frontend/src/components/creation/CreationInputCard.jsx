@@ -127,7 +127,7 @@ function restoreDraftFile(file, restoredFiles) {
 function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend = false, onGenerate, onCancelGeneration, width = '800px', disabled = false, genType, onGenTypeChange,
   model, onModelChange, modelOptions = [], creationParams, prefillVersion = 0, prefillData = null, onBeforeModelOpen, showToast, activeCount = 0, capabilitiesMap = {}, onRegisterSaveDraft,
   draftStorage = null, initialDraft = null, draftPending = false, submissionBlockedReason = '', submissionMode = false, resolveDraftReferences,
-  dubbingParamsExpanded = false, onDubbingParamsExpandedChange, dubbingCharacterCountInActions = false }) {
+  referenceRowRef, dubbingParamsExpanded = false, onDubbingParamsExpandedChange, dubbingCharacterCountInActions = false }) {
   // 编辑和提交始终支持富文本；展开状态仅控制展示。
   const dubbingAdvancedEnabled = true;
   const [pendingFrameModeImages, setPendingFrameModeImages] = useState(null);
@@ -818,6 +818,10 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     }
     // 提取纯文字 prompt，剔除 @ 标签节点（data-file-ref），避免把 @文件名 混入发给后端的 prompt
     const { text: currentText, requestText, html: savedHTML } = getPromptSnapshot();
+    if (submissionMode && (genType === 'image' || genType === 'video') && !currentText.trim()) {
+      showToast?.('warning', '提示词不可为空，请输入提示词后再发送创作请求');
+      return;
+    }
     if (requirePrompt && !currentText.trim()) { showToast?.('warning', '请输入提示词'); return; }
     const submittedRevision = submissionMode ? persistDraft(true) : null;
     const generationText = genType === 'dubbing' && dubbingAdvancedEnabled ? requestText : currentText;
@@ -1046,6 +1050,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         onOpenVoiceModal: () => setVoiceModalOpen(true),
       }}
       prompt={{
+        referenceRowRef,
         editorRef,
         files: displayedFiles,
         availableFiles: activeFiles,

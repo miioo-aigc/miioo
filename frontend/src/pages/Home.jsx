@@ -1,7 +1,9 @@
+import { subscribeAssetChanges } from '../utils/assetManagementEvents.js';
 import { creationConversationTransport } from '../api/CreationConversationHttp';
 import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
 import useHomeRecentProjects from '../components/home/useHomeRecentProjects';
 /**
+ * 2026-12-21 账户菜单共享存储用量，按会话和资产变动刷新。
  * 2026-12-15 主体任务修复：抽取与恢复 L1226；严格结束判定轮询 L1258。partial 读取结果，unknown 暂停保留；页面继续集中编排会话和列表归属。
  * 2026-12-10 首次启动等待项目列表及详情恢复；模块等待接入统一品牌动画，后续局部加载不变。
  * 第 01 批：Cookie 恢复 restoreAuth、跨标签通知和退出失败反馈；保留页面级认证与任务编排，待用户手验。
@@ -463,6 +465,8 @@ export default function Home() {
     else useVideoEditStore.setState({ ownerId: null });
   }, [isLoggedIn, currentUser.id]);
   const [storageUsage, setStorageUsage] = useState(null);
+  const [storageError, setStorageError] = useState('');
+  const storageRead = useRef(0);
   const [storageReminder, setStorageReminder] = useState(null);
   const acknowledgedStorageReminderRef = useRef(null);
   const [forceExtract, setForceExtract] = useState(false);
@@ -501,15 +505,28 @@ export default function Home() {
   const refreshStorageUsage = useCallback(async () => {
     if (!getToken()) return null;
     const generation = getAuthSessionGeneration();
+    const read = ++storageRead.current;
     try {
       const usage = await apiGetStorageUsage();
-      if (generation !== getAuthSessionGeneration()) return null;
+      if (generation !== getAuthSessionGeneration() || read !== storageRead.current) return null;
+      setStorageError('');
       setStorageUsage(usage);
       return usage;
     } catch {
+      if (generation === getAuthSessionGeneration() && read === storageRead.current) setStorageError('用量读取失败');
       return null;
     }
   }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn || !currentUser.id) return;
+    let timer;
+    const unsubscribe = subscribeAssetChanges(() => {
+      clearTimeout(timer);
+      timer = setTimeout(refreshStorageUsage, 150);
+    });
+    return () => { clearTimeout(timer); unsubscribe(); };
+  }, [isLoggedIn, currentUser.id, refreshStorageUsage]);
 
   const getStorageReminderType = useCallback((usage) => {
     if (!usage) return null;
@@ -1924,7 +1941,9 @@ export default function Home() {
 
   if (canvasRouteId) {
     // 首次恢复登录会切换会话代次，旧画布请求会被丢弃，需按新会话重新初始化。
-    return <CanvasPage key={`${canvasRouteId}:${getAuthSessionGeneration()}`} canvasId={canvasRouteId} onSelectCanvas={(id) => {
+    return <CanvasPage key={`${canvasRouteId}:${getAuthSessionGeneration()}`} canvasId={canvasRouteId}
+      storageUsage={storageUsage} storageError={storageError} onRefreshStorage={refreshStorageUsage}
+      onGoToAssets={() => handleNavChange('assets')} onSelectCanvas={(id) => {
       setCanvasRouteId(id);
       updateWorkspaceUrl({ key: 'canvas-detail', canvasId: id });
     }} onCreateProject={handleCreateCanvas} onBackHome={() => {
@@ -1954,6 +1973,7 @@ export default function Home() {
           onLogout={handleLogout}
           onOpenProfile={() => setProfileOpen(true)}
           storageUsage={storageUsage}
+          storageError={storageError} onRefreshStorage={refreshStorageUsage}
           onGoToAssets={() => handleNavChange('assets')}
         />
         ) : (
@@ -1967,6 +1987,7 @@ export default function Home() {
           onLogout={handleLogout}
           onOpenProfile={() => setProfileOpen(true)}
           storageUsage={storageUsage}
+          storageError={storageError} onRefreshStorage={refreshStorageUsage}
           onGoToAssets={() => handleNavChange('assets')}
           onLogoClick={() => {
             setActiveProject(null);
@@ -2025,7 +2046,10 @@ export default function Home() {
             )}
             {activeKey === 'canvas' && (
               <ProjectList
-                key="canvas" title="画布项目"
+                title="画布项目"
+                key={'canvas-' + getAuthSessionGeneration()}
+                status={canvasProjects.status}
+                onStatusChange={canvasProjects.setStatus}
                 projects={canvasProjects.items}
                 loading={canvasProjects.loading}
                 error={canvasProjects.error}

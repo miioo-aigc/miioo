@@ -19,13 +19,14 @@ function ResultVideo({ url }) {
 
 export default function VideoEditComparison({ children, submission, onRetry }) {
   const { active, busy, result, error, pending } = submission;
+  const resultUrl = submission.workbench ? result?.videoUrl : result?.video_url;
   return <div className={`edit-comparison video-edit-comparison${active ? ' is-active' : ''}`}>
     <div className="edit-comparison-source">
       {children}
       {active && <span className="edit-comparison-label">原视频</span>}
     </div>
     <div className="edit-comparison-result" inert={!active} aria-hidden={!active}>
-      {result?.video_url && !busy && !error && <ResultVideo key={result.video_url} url={result.video_url} />}
+      {resultUrl && !busy && !error && <ResultVideo key={resultUrl} url={resultUrl} />}
       <span className="edit-comparison-label">生成结果</span>
       {busy && <div className="edit-comparison-message is-overlay" role="status" aria-label="生成处理中"><LoadingAnimation width={88} /></div>}
       {!busy && error && <div className="edit-comparison-message is-overlay" role="alert"><span>{error}</span>

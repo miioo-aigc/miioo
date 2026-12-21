@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import DotsLoading from '../DotsLoading';
+import { exportInpaintMask } from './ImageEditPixels';
 
 // 蒙版独立于原图，避免远程图片跨域污染；笔画始终使用原图像素坐标。
 function paintStroke(context, stroke) {
@@ -71,23 +72,10 @@ export default function InpaintStage({ imageUrl, tool, brushSize, zoom, strokes,
   }, [renderMask, imageSize]);
 
   useImperativeHandle(editorRef, () => ({
-    exportMask() {
-      if (!mask.current) return null;
-      const source = mask.current;
-      const pixels = source.getContext('2d').getImageData(0, 0, source.width, source.height).data;
-      if (!pixels.some((value, index) => index % 4 === 3 && value > 0)) return null;
-      const output = document.createElement('canvas');
-      output.width = source.width;
-      output.height = source.height;
-      const context = output.getContext('2d');
-      context.fillStyle = '#000';
-      context.fillRect(0, 0, output.width, output.height);
-      // 后端按透明度识别编辑区：从不透明保留区中扣除实际笔画。
-      context.globalCompositeOperation = 'destination-out';
-      context.drawImage(source, 0, 0);
-      return output.toDataURL('image/png');
+    exportMask(workbench) {
+      return mask.current && exportInpaintMask(mask.current, workbench);
     },
-  }));
+  }), []);
 
   function position(event) {
     const rect = canvas.current.getBoundingClientRect();

@@ -155,8 +155,8 @@ export default function RecycleBinPanel({ accountKey, api = defaultAssetManageme
           <LoadMore cursor={cursor} loading={moreLoading} error={moreError} onLoad={() => load({ append: true, pageCursor: cursor })} />
         </div>
       </AssetPanelStatus>
-      {dialog?.type === 'purge' && <ConfirmDialog title="彻底删除" manageFocus busy={busy} confirmText="彻底删除" description="彻底删除后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。" onCancel={() => setDialog(null)} onConfirm={purge} />}
-      {dialog?.type === 'empty' && <ConfirmDialog title="清空回收站" manageFocus busy={busy} confirmText="确认清空" description="清空后无法恢复。已被角色、分镜、画布等位置使用的内容不受影响。" onCancel={() => setDialog(null)} onConfirm={empty} />}
+      {dialog?.type === 'purge' && <ConfirmDialog title="彻底删除" manageFocus busy={busy} confirmText="彻底删除" description="彻底删除后无法恢复" onCancel={() => setDialog(null)} onConfirm={purge} />}
+      {dialog?.type === 'empty' && <ConfirmDialog title="清空回收站" manageFocus busy={busy} confirmText="确认清空" description="清空后无法恢复" onCancel={() => setDialog(null)} onConfirm={empty} />}
     </section>
   );
 }

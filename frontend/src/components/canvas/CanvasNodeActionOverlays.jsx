@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
-import { Copy, CopyPlus, ClipboardPaste, Group, Ungroup, Layers, Layers2, Trash2, LogOut, FolderInput, FolderOpen, Plus, Undo2, Redo2, Download, Upload } from 'lucide-react';
+import { Copy, CopyPlus, ClipboardPaste, Group, Ungroup, Layers, Layers2, Trash2, LogOut, FolderInput, Plus, Undo2, Redo2, Download, Upload } from 'lucide-react';
+import CanvasAssetLibraryIcon from './CanvasAssetLibraryIcon';
 import { DropdownMenu } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 import { canMoveCanvasNodesInto } from './CanvasGroupTransfer';
@@ -35,7 +36,7 @@ export default function CanvasNodeActionOverlays({ menu, dialog, nodes, canPaste
       })),
       ...(onUpload || onSelectAssets ? [{ key: 'create-divider', type: 'separator' }] : []),
       ...(onUpload ? [{ key: 'create-upload', label: '本地上传', icon: <Upload size={16} />, onClick: () => onUpload(createNodeTarget) }] : []),
-      ...(onSelectAssets ? [{ key: 'create-assets', label: '从资产库选择', icon: <FolderOpen size={16} />, onClick: () => onSelectAssets(createNodeTarget) }] : []),
+      ...(onSelectAssets ? [{ key: 'create-assets', label: '从资产中选择', icon: <CanvasAssetLibraryIcon />, onClick: () => onSelectAssets(createNodeTarget) }] : []),
     ],
   };
   const downloadIds = canvasDescendantIds(nodes, selected.map((item) => item.id));

@@ -1,5 +1,6 @@
 import { readCookieResponseError as readMioResponseError } from './error.js';
 import { clearAllCache } from '../utils/cache.js';
+import { normalizeImageForm } from '../utils/ImageFileFormat.js';
 
 export const SHARED_COOKIE_SESSION_EVENT = 'auth:shared-cookie-changed';
 export const WECHAT_COOKIE_RECHECK = 'wechat-callback';
@@ -206,8 +207,12 @@ async function request(url, options, { reportWrite, authLibraryResponse, session
 // Existing uploads and streaming callers retain access to the raw response.
 export function authFetch(url, options = {}) {
   const generation = authGeneration;
-  const send = () => {
+  const send = async () => {
     assertAuthSessionGeneration(generation);
+    if (options.body instanceof FormData) {
+      options = { ...options, body: await normalizeImageForm(options.body) };
+      assertAuthSessionGeneration(generation);
+    }
     return request(url, options, { reportWrite: true });
   };
   return !['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())

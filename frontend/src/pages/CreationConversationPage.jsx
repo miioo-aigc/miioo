@@ -4,7 +4,8 @@ import { useCreationConversationMedia } from '../components/creation/useCreation
 import { withDeletedSessionHandling } from '../components/creation/CreationConversationDeleted';
 import { conversationCapacityReason } from '../components/creation/CreationConversationCapacity';
 import { isGenerating } from '../api/CreationConversationAdapter';
-import { subscribeAssetChanges } from '../utils/assetManagementEvents';
+import { publishAssetChange, subscribeAssetChanges } from '../utils/assetManagementEvents';
+import { getAuthRequestSignal } from '../api/request';
 import { createSubmissionJournal } from '../components/creation/CreationSubmissionJournal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
@@ -45,7 +46,11 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
     notify: (message) => showGlobalToast(message, 'warning'),
     refresh: () => deletedHandlers.refresh?.(),
   }));
-  const [controller] = useState(() => createCreationConversationController(store, transport, { journal: createSubmissionJournal(ownerId) }));
+  const [controller] = useState(() => createCreationConversationController(store, transport, {
+    journal: createSubmissionJournal(ownerId), getEditSignal: getAuthRequestSignal,
+    onResume: message => showGlobalToast(message, 'warning'),
+    onEditChange: (sessionId, card, turnId) => publishAssetChange('history', { action: 'edit', sessionId, turnId, status: card.status }),
+  }));
   const [recovery] = useState(() => createConversationRecovery(store, transport));
   const [readError, setReadError] = useState('');
   const state = useStore(store);

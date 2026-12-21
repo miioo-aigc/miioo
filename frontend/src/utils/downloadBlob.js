@@ -1,8 +1,13 @@
+import { prepareImageDownload } from './ImageFileFormat.js';
+
 /**
  * 触发浏览器 Blob 下载。仅负责临时 URL 和 DOM 锚点生命周期，不包含业务语义。
  */
-export function downloadBlob(blob, filename) {
+export async function downloadBlob(blob, filename) {
   if (!blob || !filename) return;
+  if (blob.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|gif)$/i.test(filename) || blob.type === 'application/octet-stream') {
+    ({ blob, filename } = await prepareImageDownload(blob, filename));
+  }
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

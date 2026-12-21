@@ -19,7 +19,7 @@ const normalizeCanvasName = (value) => value.slice(0, 100);
 const validateCanvasName = (value) => !value.trim() ? '画布名称不能为空' : value.length > 100 ? '画布名称不能超过100个字符' : '';
 
 export default function CanvasProjectHeader({ saveStatus, projectName, canvasName, onBackHome, onBackProjects, onRename, onImport,
-  canvases, activeCanvasId, canvasListBusy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas }) {
+  canvases, archivedCanvases, activeCanvasId, canvasListBusy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef(null);
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function CanvasProjectHeader({ saveStatus, projectName, canvasNam
           <ChevronDown size={16} strokeWidth={1.7} />
         </button>
         <CanvasSaveIndicator status={saveStatus} />
-        {menuOpen && <CanvasListMenu canvases={canvases} activeCanvasId={activeCanvasId} busy={canvasListBusy} onClose={() => setMenuOpen(false)}
+        {menuOpen && <CanvasListMenu canvases={canvases} archivedCanvases={archivedCanvases} activeCanvasId={activeCanvasId} busy={canvasListBusy} onClose={() => setMenuOpen(false)}
           onSelectCanvas={closeAfter(onSelectCanvas)} onCreateCanvas={closeAfter(onCreateCanvas)} onRenameCanvas={onRenameCanvas}
           onDuplicateCanvas={closeAfter(onDuplicateCanvas)} onDeleteCanvas={onDeleteCanvas} onImport={() => { setMenuOpen(false); onImport(); }} />}
       </div>

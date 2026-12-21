@@ -68,7 +68,7 @@ function EditTool({ label, icon, onClick }) {
   if (label === '翻转') onClick = openFlip;
   if (label === '扩图') onClick = openOutpaint;
   const [hovered, setHovered] = useState(false);
-  if (label === '多机位' && !SHOW_MULTI_ANGLE_ENTRIES) return null;
+  if (label === '多机位' && (!SHOW_MULTI_ANGLE_ENTRIES || !openMultiAngle)) return null;
   return <button type="button" aria-label={label} title={label} onClick={onClick} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} style={{ display: 'flex', flex: '1 1 0%', minWidth: 0, aspectRatio: '1 / 1', height: 'auto', padding: '12px 8px', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', border: 0, borderRadius: '6px', backgroundColor: hovered ? '#FFFFFF14' : '#FFFFFF0D', color: '#FFFFFFCC', cursor: 'pointer', transition: 'background-color 0.12s' }}>{icon}<span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '16px', letterSpacing: '0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{label}</span></button>;
 }
 
@@ -92,7 +92,7 @@ export default function ImageDetailModal({ visualMedia = false, initialEdit = nu
   const [closeHovered, setCloseHovered] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [cropOpen, setCropOpen] = useState(initialEdit === '裁剪');
-  const [multiAngleOpen, setMultiAngleOpen] = useState(initialEdit === '多机位');
+  const [multiAngleOpen, setMultiAngleOpen] = useState(!onCreateImage?.workbench && initialEdit === '多机位');
   const [inpaintMode, setInpaintMode] = useState(initialEdit === '局部重绘' ? 'inpaint' : initialEdit === '消除笔' ? 'eraser' : null);
   const [upscaleOpen, setUpscaleOpen] = useState(initialEdit === '智能超清');
   const [flipOpen, setFlipOpen] = useState(initialEdit === '翻转');
@@ -112,7 +112,7 @@ export default function ImageDetailModal({ visualMedia = false, initialEdit = nu
     return <ImageCropModal imageUrl={card.imageUrl} sourceAsset={card} onSave={onCreateImage} onComplete={onClose} onClose={onClose} />;
   }
 
-  return <OutpaintAction.Provider value={() => setOutpaintOpen(true)}><FlipAction.Provider value={() => setFlipOpen(true)}><UpscaleAction.Provider value={() => setUpscaleOpen(true)}><InpaintAction.Provider value={setInpaintMode}><MultiAngleAction.Provider value={() => setMultiAngleOpen(true)}>
+  return <OutpaintAction.Provider value={() => setOutpaintOpen(true)}><FlipAction.Provider value={() => setFlipOpen(true)}><UpscaleAction.Provider value={() => setUpscaleOpen(true)}><InpaintAction.Provider value={setInpaintMode}><MultiAngleAction.Provider value={onCreateImage?.workbench ? null : () => setMultiAngleOpen(true)}>
     {createPortal(<div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }} onClick={onClose}>
       <div style={{ width: `${modalW}px`, height: `${modalH}px`, boxSizing: 'border-box', transform: `scale(${modalScale})`, transformOrigin: 'center center', borderRadius: '16px', border: '1px solid #FFFFFF14', backgroundColor: '#161616', boxShadow: '#00000099 -10px 24px 64px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }} onClick={(event) => event.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', backgroundColor: '#161616', flexShrink: 0 }}><span style={{ fontFamily: FONT_MEDIUM, fontSize: '16px', fontWeight: 500, lineHeight: '20px', letterSpacing: '0.01em', color: '#FFFFFF' }}>查看详情</span><div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '24px', height: '24px', borderRadius: '6px', background: closeHovered ? '#FFFFFF14' : 'transparent', transition: 'background 120ms' }} onClick={onClose} onMouseEnter={() => setCloseHovered(true)} onMouseLeave={() => setCloseHovered(false)}><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 4L12 12" stroke={closeHovered ? '#FFFFFF' : '#FFFFFF99'} strokeWidth="1.5" strokeLinecap="round" /></svg></div></div>

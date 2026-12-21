@@ -63,7 +63,7 @@ export default function CanvasNodeReplaceControl({ data, nodeType, disabled }) {
           setOpen(false);
           if (!locked) inputRef.current?.click();
         } },
-        { key: 'library', label: '从资产库选择', disabled: locked, onClick: () => {
+        { key: 'library', label: '从资产中选择', disabled: locked, onClick: () => {
           setOpen(false);
           const current = latest.current;
           if (!current.disabled && !current.data?.submissionLocked && !current.data?.generationPending

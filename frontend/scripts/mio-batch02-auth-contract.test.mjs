@@ -212,9 +212,12 @@ try {
     ]);
   });
 
-  test('头像先私有直传和 complete，再写入 avatarAssetId', async () => {
+  test('头像先私有直传和 complete，再写入 avatarAssetId', async t => {
     request.setAuthSession({ userId: 'user-a', sessionId: 'session-a' });
-    const file = new File(['avatar'], 'avatar.png', { type: 'image/png' });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+    const file = new File([png], 'avatar.png', { type: 'image/png' });
+    globalThis.createImageBitmap = async () => ({ close() {} });
+    t.after(() => { delete globalThis.createImageBitmap; });
     const sent = mock([
       {
         assetId: 'asset-a',

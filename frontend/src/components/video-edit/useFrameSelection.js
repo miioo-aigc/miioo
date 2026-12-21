@@ -13,7 +13,7 @@ export default function useFrameSelection(url, canvasRef, { onExport, originalUr
   const target = useRef(0);
   const timer = useRef(null);
   const exportHandler = useRef(onExport);
-  const [times, setTimes] = useState([]);
+  const [{ times, firstTimestamp, duration }, setTimeline] = useState({ times: [] });
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -52,7 +52,7 @@ export default function useFrameSelection(url, canvasRef, { onExport, originalUr
           setThumbnails(Object.fromEntries(cache));
         }
       } else if (data.type === 'ready') {
-        setTimes(data.times);
+        setTimeline(data);
         decoder.postMessage({ type: 'seek', index: 0, id: sequence.current });
         wait();
       } else if (data.type === 'frame') {
@@ -130,11 +130,18 @@ export default function useFrameSelection(url, canvasRef, { onExport, originalUr
   function requestExport(purpose) {
     if (busy || exportPending.current || error || !worker.current) return;
     if (purpose === 'prepare' && serverExport) {
-      // 后端按时间戳选帧并登记候选，无需在浏览器再解码整份原片及编码PNG。
+      if (!Number.isFinite(firstTimestamp) || !Number.isFinite(duration) || duration <= 0) {
+        showGlobalToast('未能读取视频时间信息，无法保存选帧，请重新打开后重试', 'error');
+        return;
+      }
+      // 解码保留原始 PTS，服务端 seek 则从容器起点计时。末帧仅在浮点贴边时回退一微秒。
+      const offset = Math.max(0, times[index] - firstTimestamp);
+      const atEnd = index === times.length - 1 && Math.abs(offset - duration) <= Number.EPSILON * Math.max(1, duration);
+      const timestamp = atEnd ? Math.max(0, duration - 1e-6) : offset;
       exportPending.current = true;
       setExportPurpose(purpose);
       setExporting(true);
-      Promise.resolve().then(() => exportHandler.current?.(null, index, times[index]))
+      Promise.resolve().then(() => exportHandler.current?.(null, index, timestamp, duration))
         .catch(error => showGlobalToast(error.message || '选帧保存失败', 'error'))
         .finally(() => { exportPending.current = false; setExporting(false); });
       return;

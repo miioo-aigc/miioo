@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { tabStorage, editReceipt } from './lib/creation-media-edits.mjs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
@@ -266,30 +267,27 @@ test('工作台使用正式资产保存、下载与删除接口，删除后按�
   assert.deepEqual(calls[3].body.historyIds, ['history']);
 });
 
-test('扩图、智能超清和多机位绑定来源会话，使用独立请求且不修改输入草稿', async t => {
-  const accepted = ({ body }) => Response.json({ requestId: body.requestId, session, turn: { ...turn,
-    requestId: body.requestId, id: body.requestId, sequence: calls.length + 1, input: body.input } }, { status: 202 });
-  const calls = responses(t, accepted, accepted, accepted);
+test('扩图、智能超清绑定来源会话，使用独立请求且不修改输入草稿', async t => {
+  const accepted = ({ body }) => Response.json(editReceipt(body), { status: 202 });
+  const calls = responses(t, accepted, accepted);
   const store = createCreationConversationStore('owner');
   store.applyTurnSnapshot({ ...turn, state: 'completed', cards: [slot] }, store.beginSnapshot('s'));
   store.selectSession('other');
-  const controller = createCreationConversationController(store, transport);
+  const controller = createCreationConversationController(store, transport, { editStorage: tabStorage() });
   const card = { ...slot, modelRef: 'image-ref', prompt: '山川' };
   const geometry = { top: 10, left: 20, right: 10, bottom: 0 };
-  await controller.submitImageEdit(card, target, { mode: 'outpaint', prompt: '河流', geometry });
-  await controller.submitImageEdit(card, target, { mode: 'upscale', target_resolution: '2K' });
-  await controller.submitImageEdit(card, target, { mode: 'multi_angle', internal_prompt: '转动机位' });
-  await assert.rejects(controller.submitImageEdit(card, target, { mode: 'crop', file: new Blob(['png']) }), /不支持/);
+  await controller.submitEdit(card, target, { mode: 'outpaint', prompt: '河流', geometry });
+  await controller.submitEdit(card, target, { mode: 'upscale', target_resolution: '2K' });
+  const source = { type: 'creation_turn', turnId: 't', cardIndex: 0, assetId: 'asset' };
   assert.ok(calls.every(c => c.url === root + '/turns' && c.method === 'POST'
-    && c.body.kind === 'image.generate' && c.body.sessionId === 's'));
-  assert.equal(new Set(calls.map(c => c.body.requestId)).size, 3);
+    && c.body.kind === 'media.edit' && c.body.sessionId === 's'));
+  assert.equal(new Set(calls.map(c => c.body.requestId)).size, 2);
   assert.deepEqual(calls.map(c => c.body.input), [
-    { sceneKey: 'image.outpaint', parameters: { prompt: '河流', geometry, imageAssetIds: ['asset'] } },
-    { sceneKey: 'image.smart_upscale', parameters: { prompt: '山川', size: '2K', imageAssetIds: ['asset'] } },
-    { modelRef: 'image-ref', parameters: { prompt: '转动机位', imageAssetIds: ['asset'] } },
+    { operation: 'image.outpaint', source, parameters: { prompt: '河流', geometry } },
+    { operation: 'image.upscale', source, parameters: { size: '2K' } },
   ]);
   assert.equal(store.getState().activeSessionId, 'other');
-  assert.equal(store.getState().turnPages.s.ids.length, 4);
+  assert.equal(store.getState().turnPages.s.ids.length, 3);
   assert.ok(Object.values(store.getState().submissions).every(item => item.draftContext === null));
 });
 
@@ -309,17 +307,19 @@ test('目录能力控制认证图片，模型名称不能开启能力，不制�
   assert.throws(() => creationComposerInput({ model: 'raw' }, [{ model_id: 'raw', is_enabled: true }]), /不可用/);
 });
 
-test('首版隐藏未接通的工具，提交和轮次挂载没有前置重签', () => {
+test('就绪资产显示编辑入口，提交和轮次挂载没有前置重签', () => {
   const source = name => readFileSync(new URL('../src/' + name, import.meta.url), 'utf8');
   const results = source('components/creation/CreationConversationResults.jsx');
   const media = source('components/creation/useCreationConversationMedia.js');
   const pageSource = source('pages/CreationConversationPage.jsx');
-  assert.doesNotMatch(results + media, /局部重绘|消除笔|去字幕|视频剪辑|视频超清|选帧|截取|变速|保存为新结果|favorite|getOutputDetail|CreationVideoEditAction|api\/creation\//);
+  assert.doesNotMatch(results + media, /保存为新结果|favorite|getOutputDetail|CreationVideoEditAction|api\/creation\//);
   const audio = { ...turn, state: 'completed', cards: [{ ...slot, type: 'audio', audioUrl: '/result.mp3' }] };
   const html = renderToStaticMarkup(createElement(Results, { turn: audio, actions: {} }));
   assert.match(html, /aria-label="下载"/);
   assert.doesNotMatch(html, /截取|变速/);
-  assert.match(results, /showEditActions: false/);
+  assert.match(results, /showEditActions: editable/);
+  assert.match(results, /局部重绘.*消除笔.*智能超清.*扩图.*裁剪.*翻转/);
+  assert.match(results, /onTrim=\{submit\} onSpeed=\{submit\}/);
   assert.match(results, /用作参考图/);
   assert.doesNotMatch(pageSource, /resolveDraftReferenceInput|await .*resolveDraftReferences|turns\.some\(hasUnknownResult\)/);
   assert.match(pageSource, /onCancelGeneration: .*stopDubbing/);

@@ -46,6 +46,7 @@ export default function CreationAudioSpeedModal({ url, onClose, onSave }) {
   };
   const save = async () => {
     if (savingRef.current || failed || !duration || rate === 1) return;
+    if (duration > 600) { setError('请选择 10 分钟以内的音频'); return; }
     if (!onSave) { setError('音频变速保存接口尚未接入'); return; }
     const signature = JSON.stringify([url, rate]);
     if (requestRef.current?.signature !== signature) requestRef.current = { signature, id: crypto.randomUUID() };

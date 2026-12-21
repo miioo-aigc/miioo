@@ -1,14 +1,14 @@
 /**
  * @file ProjectList.jsx
- * @structure-index：2026-11-27
+ * @structure-index 归档筛选与永久删除共用卡片和确认弹窗，按回执刷新。
  * 页面职责：项目筛选、卡片操作与弹窗编排；新建入口复用 CreateCard。
  * FONT L37
  * 图标组件 L43
  * MoreMenu L90
- * RenameModal L107
- * NewProjectCard L218
- * ProjectCard L222
- * ProjectList L352
+ * RenameModal L110
+ * NewProjectCard L221
+ * ProjectCard L225
+ * ProjectList L357
  * ─── 更新记录 ───────────────────────────────────────────────────────
  *   2026-07-22  项目删除二次确认改用标准 ConfirmDialog
  *   2026-07-22  移除更多操作下拉菜单选项的黑色描边
@@ -87,16 +87,19 @@ function CloseIcon() {
 
 // ── More Menu Dropdown ─────────────────────────────────────────────────────
 
-function MoreMenu({ onRename, onCopy, onDelete, onClose }) {
+function MoreMenu({ onRename, onCopy, onDelete, onClose, archived, canPurge }) {
   return (
     <DropdownMenu
       width="max-content"
       className="whitespace-nowrap"
       onClose={onClose}
       items={[
+        ...(!archived ? [
         { key: 'rename', icon: <PencilIcon />, label: '重命名', onClick: onRename },
         { key: 'copy', icon: <CopyIcon />, label: '复制项目', onClick: onCopy },
-        { key: 'delete', icon: <DeleteIcon size={16} color="currentColor" />, label: '删除', danger: true, onClick: onDelete },
+        { key: 'delete', icon: <DeleteIcon size={16} color="currentColor" />, label: canPurge ? '归档' : '删除', onClick: () => onDelete(false) },
+        ] : []),
+        ...(canPurge ? [{ key: 'purge', icon: <DeleteIcon size={16} color="currentColor" />, label: '永久删除', danger: true, onClick: () => onDelete(true) }] : []),
       ]}
     />
   );
@@ -219,7 +222,7 @@ function NewProjectCard({ onClick }) {
   return <CreateCard onClick={onClick} label="新建项目" />;
 }
 
-function ProjectCard({ project, onRename, onCopy, onDelete, onOpen }) {
+function ProjectCard({ project, archived, canPurge, onRename, onCopy, onDelete, onOpen }) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -232,7 +235,7 @@ function ProjectCard({ project, onRename, onCopy, onDelete, onOpen }) {
   }
 
   function handleCardClick() {
-    if (!menuOpen) onOpen?.(project);
+    if (!menuOpen && !archived) onOpen?.(project);
   }
 
   return (
@@ -336,7 +339,9 @@ function ProjectCard({ project, onRename, onCopy, onDelete, onOpen }) {
               <MoreMenu
                 onRename={() => { setMenuOpen(false); onRename?.(project); }}
                 onCopy={() => { setMenuOpen(false); onCopy?.(project); }}
-                onDelete={() => { setMenuOpen(false); onDelete?.(project); }}
+                archived={archived}
+                canPurge={canPurge}
+                onDelete={(purge) => { setMenuOpen(false); onDelete?.(project, purge); }}
                 onClose={() => setMenuOpen(false)}
               />
             )}
@@ -349,7 +354,10 @@ function ProjectCard({ project, onRename, onCopy, onDelete, onOpen }) {
 
 // ── Main Component ─────────────────────────────────────────────────────────
 
-export default function ProjectList({ title = '所有项目', projects = [], loading = false, error = '', onRetry, onNewProject, onRenameProject, onCopyProject, onDeleteProject, onOpenProject }) {
+export default function ProjectList({ title = '所有项目', projects = [], loading = false, error = '', onRetry, onNewProject, onRenameProject, onCopyProject, onDeleteProject, onOpenProject, status, onStatusChange }) {
+  const archived = status === 'archived';
+  const [busy, setBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [searchValue, setSearchValue] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchHovered, setSearchHovered] = useState(false);
@@ -389,6 +397,9 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
           }}
         >
           <span style={{ fontFamily: FONT_MEDIUM, fontSize: '16px', color: '#FFFFFF' }}>{title}</span>
+          {onStatusChange && <TextButton disabled={busy} onClick={() => onStatusChange(archived ? 'active' : 'archived')}>
+            {archived ? '返回活动项目' : '查看已归档'}
+          </TextButton>}
           <div
             style={{
               display: 'flex',
@@ -431,14 +442,19 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
 
         {/* Card grid */}
         {loading ? <ListLoading /> : <AssetFolderGrid>
-          <NewProjectCard onClick={onNewProject} />
+          {!archived && <NewProjectCard onClick={onNewProject} />}
           {filtered.map((project) => (
             <ProjectCard
               key={project.id}
               project={project}
               onRename={(p) => setRenameTarget(p)}
               onCopy={(p) => onCopyProject?.(p)}
-              onDelete={(p) => setDeleteTarget(p)}
+              archived={archived}
+              canPurge={Boolean(onStatusChange)}
+              onDelete={(p, purge) => {
+                setDeleteError('');
+                setDeleteTarget({ ...p, purge, requestId: crypto.randomUUID() });
+              }}
               onOpen={(p) => onOpenProject?.(p)}
             />
           ))}
@@ -459,12 +475,20 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
 
       {deleteTarget && (
         <ConfirmDialog
-          title="确定要删除吗？"
-          description={`「${deleteTarget.name}」将被永久删除，无法恢复。`}
-          confirmText="删除"
-          onConfirm={() => {
-            onDeleteProject?.(deleteTarget.id);
-            setDeleteTarget(null);
+          busy={busy}
+          title={!onStatusChange ? '删除项目？' : deleteTarget.purge ? '永久删除项目？' : '归档项目？'}
+          description={(!onStatusChange ? `确定删除「${deleteTarget.name}」吗？` : deleteTarget.purge
+            ? `「${deleteTarget.name}」及其全部画布（含已归档）将永久删除，无法恢复。生成历史、独立副本和其他引用仍保留。`
+            : `「${deleteTarget.name}」将移入已归档，仍占用存储空间。`) + deleteError}
+          confirmText={!onStatusChange ? '删除' : deleteTarget.purge ? '永久删除' : '归档'}
+          onConfirm={async () => {
+            setBusy(true);
+            try {
+              await onDeleteProject(deleteTarget.id, deleteTarget);
+              setDeleteTarget(null);
+            } catch (cause) {
+              setDeleteError(' ' + cause.message);
+            } finally { setBusy(false); }
           }}
           onCancel={() => setDeleteTarget(null)}
         />

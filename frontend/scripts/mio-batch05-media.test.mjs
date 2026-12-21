@@ -1,3 +1,4 @@
+import { normalizeImageUpload } from '../src/utils/ImageFileFormat.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -6,6 +7,7 @@ function mediaHarness({ failUpload = false } = {}) {
   const calls = [];
   const controller = new AbortController();
   const env = {
+    normalizeImageUpload,
     getAuthRequestSignal: signal => signal || controller.signal, getAuthSessionGeneration: () => 1,
     assertAuthSessionGeneration() {},
     requestJson: async (url, options) => {

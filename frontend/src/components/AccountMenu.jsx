@@ -54,17 +54,15 @@ function Divider() {
 }
 
 function formatStorage(bytes) {
-  const value = Number(bytes) || 0;
-  if (value < 1024 ** 3) return `${(value / 1024 ** 2).toFixed(2).replace(/\.00$/, '')}M`;
-  return `${(value / 1024 ** 3).toFixed(2).replace(/0$/, '').replace(/\.0$/, '')}G`;
+  const unit = bytes >= 1024 ** 3 ? 3 : bytes >= 1024 ** 2 ? 2 : bytes >= 1024 ? 1 : 0;
+  return `${Number((bytes / 1024 ** unit).toFixed(2))} ${['B', 'KiB', 'MiB', 'GiB'][unit]}`;
 }
 
 function StorageUsage({ usage, onGoToAssets }) {
   if (!usage) return null;
-  const quota = Math.max(Number(usage.quotaBytes) || 0, 1);
-  const used = Math.max(Number(usage.usedBytes) || 0, 0);
-  const percent = Math.min(Math.max((used / quota) * 100, 0), 100);
-  const isDangerous = used > 4 * 1024 ** 3;
+  const { quotaBytes: quota, usedBytes: used } = usage;
+  const percent = Math.min(usage.usageRatio * 100, 100);
+  const isDangerous = usage.status === 'full' || usage.status === 'warning';
   const color = isDangerous ? '#F75F5F' : '#2DC3E1';
 
   return (
@@ -80,11 +78,12 @@ function StorageUsage({ usage, onGoToAssets }) {
             存储空间
           </div>
         )}
-        <div style={{ alignItems: 'flex-start', display: 'flex', fontFamily: FONT_REGULAR, fontSize: '12px', lineHeight: '18px', whiteSpace: 'nowrap' }}>
+        <div title={`已用 ${used} B，共 ${quota} B`} style={{ alignItems: 'flex-start', display: 'flex', fontFamily: FONT_REGULAR, fontSize: '12px', lineHeight: '18px', whiteSpace: 'nowrap' }}>
           <span style={{ color }}>{formatStorage(used)}</span>
           <span style={{ color: '#FFFFFF80' }}>/{formatStorage(quota)}</span>
         </div>
       </div>
+      {used >= 1024 && <span className="text-[11px] text-text-secondary">{used} B</span>}
       <div style={{ backgroundColor: color, borderRadius: '20px', height: '4px', left: 0, position: 'absolute', top: '8px', width: `${percent}%`, transition: 'width 180ms ease' }} />
     </div>
   );
@@ -161,6 +160,8 @@ export default function AccountMenu({
   onLogout,
   onOpenProfile,
   storageUsage = null,
+  storageError,
+  onRefreshStorage,
   onGoToAssets,
 }) {
   const [open, setOpen] = useState(false);
@@ -181,7 +182,10 @@ export default function AccountMenu({
      <button
        type="button"
 className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4px] pr-[12px] py-[4px] bg-black-20 antialiased cursor-pointer border-0"
-       onClick={() => setOpen((v) => !v)}
+       onClick={() => {
+         if (!open) onRefreshStorage?.();
+         setOpen(!open);
+       }}
        aria-expanded={open}
      >
        <AvatarSvg size={28} avatarUrl={avatarUrl} />
@@ -228,6 +232,10 @@ className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4p
                 <span style={{ fontFamily: FONT_REGULAR, fontSize: '12px', lineHeight: '18px', color: '#FFFFFF99', flexShrink: 0 }}>微信</span>
                 <span className="truncate" style={{ fontFamily: FONT_REGULAR, fontSize: '12px', lineHeight: '18px', color: '#FFFFFF66' }}>{wechat}</span>
               </div>
+              {storageError && <div role="status" title={storageError} className="mt-2 text-[12px] text-text-secondary">
+                {storageUsage ? '用量更新失败，显示上次结果' : '用量读取失败'}
+                <button type="button" className="ml-1 cursor-pointer text-[#2DC3E1]" onClick={onRefreshStorage}>重试</button>
+              </div>}
               <StorageUsage usage={storageUsage} onGoToAssets={() => { setOpen(false); onGoToAssets?.(); }} />
             </div>
           </div>

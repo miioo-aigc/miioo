@@ -8,7 +8,7 @@
 
 import AccountMenu from '../AccountMenu';
 
-export default function CanvasUserMenu({ currentUser, onLogout, onOpenProfile }) {
+export default function CanvasUserMenu({ currentUser, onLogout, onOpenProfile, storageUsage, storageError, onRefreshStorage, onGoToAssets }) {
   return (
     <div className="absolute right-[24px] top-[18px] z-50 flex items-end">
       <AccountMenu
@@ -18,6 +18,10 @@ export default function CanvasUserMenu({ currentUser, onLogout, onOpenProfile })
         avatarUrl={currentUser.avatar_url ?? ''}
         onLogout={onLogout}
         onOpenProfile={onOpenProfile}
+        storageUsage={storageUsage}
+        storageError={storageError}
+        onRefreshStorage={onRefreshStorage}
+        onGoToAssets={onGoToAssets}
       />
     </div>
   );

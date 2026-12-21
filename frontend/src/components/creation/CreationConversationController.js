@@ -1,4 +1,4 @@
-import { IMAGE_EDIT_SCENES } from '../../utils/MediaEditPolicy.js';
+import { createMediaEditAction } from './CreationMediaEditAction.js';
 import { acceptCreationDraftScope } from './CreationDraftStorage.js';
 
 /**
@@ -8,7 +8,7 @@ import { acceptCreationDraftScope } from './CreationDraftStorage.js';
  * Accepted receipts migrate scoped drafts, then notify the host to synchronize its editor
  * and selection. The host compares the original scope and draft revision.
  */
-export function createCreationConversationController(store, transport, { journal, onAccepted } = {}) {
+export function createCreationConversationController(store, transport, { journal, onAccepted, editStorage, onEditChange, getEditSignal, onResume, wait } = {}) {
   const method = (name) => {
     if (typeof transport?.[name] !== 'function') throw new Error(`会话接口尚未接入：${name}`);
     return transport[name].bind(transport);
@@ -17,6 +17,7 @@ export function createCreationConversationController(store, transport, { journal
     const state = store.getState();
     return state.ownerId === ticket.ownerId && state.epoch === ticket.epoch;
   };
+  const edit = createMediaEditAction({ ownerId: store.getState().ownerId, transport, storage: editStorage, onChange: onEditChange, onResume, wait });
   const loads = new Map();
   const refreshes = new Map();
   const submissions = new Map();
@@ -114,23 +115,17 @@ export function createCreationConversationController(store, transport, { journal
   }
 
   return {
-    async submitImageEdit(card, { sessionId, turnId, slotIndex, outputId }, options) {
-      const source = store.getState().turns[sessionId]?.[turnId]?.cards[slotIndex];
-      if (!source || source.id !== outputId || source.type !== 'image' || !source.assetId || source.status !== 'ready') {
-        throw new Error('来源图片已变化');
+    submitEdit(card, { sessionId, turnId, slotIndex, outputId }, options) {
+      const ticket = store.beginSnapshot(sessionId);
+      const editSignal = getEditSignal?.();
+      const slot = store.getState().turns[sessionId]?.[turnId]?.cards[slotIndex];
+      if (!slot || slot.id !== outputId || slot.assetId !== card.assetId || slot.status !== 'ready' || !slot.historyId) {
+        return Promise.reject(new Error('来源素材已变化，请重新打开'));
       }
-      const input = { files: [{ assetId: source.assetId }] };
-      if (options.mode === 'outpaint') {
-        Object.assign(input, { sceneKey: IMAGE_EDIT_SCENES.outpaint, prompt: options.prompt, geometry: options.geometry });
-      } else if (options.mode === 'upscale') {
-        Object.assign(input, { sceneKey: IMAGE_EDIT_SCENES.upscale, prompt: card.prompt?.trim() || '保持原图内容，提升清晰度', resolution: options.target_resolution });
-      } else if (options.mode === 'multi_angle') {
-        Object.assign(input, { modelRef: card.modelRef, prompt: options.internal_prompt });
-      } else throw new Error('不支持此编辑方式');
-      const requestId = crypto.randomUUID();
-      const receipt = await submit({ requestId, sessionId, sessionKey: sessionId, mediaType: 'image', input });
-      if (!receipt) throw new Error(store.getState().submissions[requestId]?.error || '结果待确认');
-      return receipt.turn;
+      const source = { type: 'creation_turn', turnId, cardIndex: slot.index, assetId: slot.assetId };
+      return edit({ sessionId, source, mediaType: slot.type, options,
+        isCurrent: () => !editSignal?.aborted && current(ticket) && !store.getState().deletedSessions[sessionId],
+        onTurn: turn => store.applyTurnSnapshot(turn, store.beginSnapshot(sessionId)) });
     },
     setOnAccepted(callback) { onAccepted = callback; },
     loadSessions: ({ append = false } = {}) => load(null, append),

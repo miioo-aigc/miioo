@@ -133,6 +133,7 @@ function CreationPromptEditor({
   voiceWrapGap: requestedVoiceWrapGap = 16,
   availableFiles,
   showFileCards = true,
+  referenceRowRef,
   placeholderText,
   lineHeight,
 }) {
@@ -257,7 +258,8 @@ function CreationPromptEditor({
   return (
     <>
       {showFileCards && files.length > 0 && (
-        <div style={{ position: 'absolute', left: 0, right: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '8px', bottom: 'calc(100% + 24px)' }}>
+        <div ref={referenceRowRef} className="pointer-events-none [&>*]:pointer-events-auto"
+          style={{ position: 'absolute', left: 0, right: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '8px', bottom: 'calc(100% + 24px)' }}>
           {files.map((file, index) => renderFileCard(file, index))}
         </div>
       )}

@@ -9,7 +9,9 @@ import useImageEditSubmission from '../../hooks/useImageEditSubmission';
 import ImageEditComparison from './ImageEditComparison';
 
 export default function InpaintModal({ card, onClose, onSave, onComplete = onClose, mode = 'inpaint' }) {
-  const { busy, submit: generate, comparison } = useImageEditSubmission({ card, onSave, onComplete, keepOpen: true });
+  const { busy: generating, submit: generate, comparison } = useImageEditSubmission({ card, onSave, onComplete, keepOpen: true });
+  const [exporting, setExporting] = useState(false);
+  const busy = generating || exporting;
   const isEraser = mode === 'eraser';
   const [tool, setTool] = useState('brush');
   const [brushSize, setBrushSize] = useState(50);
@@ -38,18 +40,29 @@ export default function InpaintModal({ card, onClose, onSave, onComplete = onClo
     });
   }
 
-  function submit() {
+  async function submit() {
     if (comparison.retrySave) { generate(); return; }
-    const mask = editor.current?.exportMask();
-    if (!mask) {
-      showGlobalToast(isEraser ? '请先涂抹需要消除的区域' : '请先涂抹需要重绘的区域', 'error');
-      return;
-    }
     if (!isEraser && !prompt.trim()) {
       showGlobalToast('请输入重绘提示词', 'error');
       return;
     }
     if (prompt.length > 4000) { showGlobalToast('提示词不能超过4000字', 'error'); return; }
+    const stage = editor.current;
+    let mask;
+    setExporting(true);
+    try {
+      mask = await stage.exportMask(onSave?.workbench);
+    } catch (error) {
+      showGlobalToast(error.message || '蒙版生成失败，请重新绘制', 'error');
+      return;
+    } finally {
+      setExporting(false);
+    }
+    if (editor.current !== stage) return;
+    if (!mask) {
+      showGlobalToast(isEraser ? '请先涂抹需要消除的区域' : '请先涂抹需要重绘的区域', 'error');
+      return;
+    }
     generate({ mode: isEraser ? 'erase' : 'inpaint', mask, model_requirement: 'image-2', ...(!isEraser ? { prompt: prompt.trim() } : {}) });
   }
 

@@ -1,6 +1,8 @@
 import useHistoryMediaEdits from "../../hooks/useHistoryMediaEdits";
 import { VideoEditSubmissionContext } from "../video-edit/VideoEditSubmissionContext";
 import { historyImageSnapshot } from '../../utils/SubjectHistorySnapshot';
+import { generationDetail, libraryGeneration } from '../../utils/LibraryGeneration';
+import { useCreationModelName } from '../../hooks/useCreationModelName';
 import { getAuthSessionGeneration, getAuthSessionUserId } from '../../api/request';
 import { readSubjectCandidateRecords } from '../../api/DramaSubjects';
 import { useEffect, useMemo, useState } from 'react';
@@ -70,6 +72,20 @@ export default function HistoryResultCard({
   const source = item.sourceSnapshot || item.source_snapshot || {};
   const subjectId = source.subjectId || item.subjectId || (source.contextType === 'drama_subject' ? source.contextId : null);
   const assetId = item.assetId || item.asset_id;
+  const [library, setLibrary] = useState(null);
+  const lookup = detailOpen && resourceType === 'library_item' && !item.sourceSnapshot && !item.source_snapshot;
+  useEffect(() => {
+    if (!lookup) return;
+    const controller = new AbortController();
+    libraryGeneration(account, item, api?.history, controller.signal).then(detail => {
+      if (!controller.signal.aborted && account === getAuthSessionGeneration()) setLibrary({ account, item, detail });
+    }).catch(error => {
+      if (!controller.signal.aborted) console.warn('生成参数读取失败', error.code || error.name);
+    });
+    return () => controller.abort();
+  }, [lookup, account, item, api]);
+  const generation = lookup ? (library?.account === account && library.item === item ? library.detail : null)
+    : detailOpen ? generationDetail(item) : null;
   const historyImage = detailOpen && resourceType === 'generation_history' && mediaType === 'image';
   const snapshot = historyImage ? historyImageSnapshot(item, account, getAuthSessionUserId()) : {};
   const needsCandidate = historyImage && subjectId && assetId && !item.sourceDeleted &&
@@ -87,6 +103,7 @@ export default function HistoryResultCard({
     });
     return () => controller.abort();
   }, [needsCandidate, subjectId, assetId, account]);
+  const model = useCreationModelName(generation?.modelRef, mediaType);
   const detailAsset = {
     id: media.id || item.media_id || item.id,
     backendId: item.asset_id || item.creation_asset_id || media.asset_id,
@@ -109,7 +126,9 @@ export default function HistoryResultCard({
     createdAt: item.completed_at || item.created_at || media.created_at || '',
     ...(needsCandidate && resolved?.account === account && resolved?.assetId === assetId && resolved?.subjectId === subjectId
       ? historyImageSnapshot({ ...item, generation: resolved.generation }, account, getAuthSessionUserId()) : snapshot),
+    ...generation,
   };
+  detailAsset.model = detailAsset.modelName || model || detailAsset.model || detailAsset.modelRef || '';
 
   function handleOpenDetail() {
     if (selectionMode) { onToggleSelect?.(); return; }
@@ -220,11 +239,11 @@ export default function HistoryResultCard({
             prompt={detailAsset.prompt}
             model={detailAsset.model}
             voiceName={item.voice_name || media.voice_name || ''}
-            voiceId={item.voice_id || media.voice_id || ''}
+            voiceId={detailAsset.voiceId || item.voice_id || media.voice_id || ''}
             voiceOriginLabel={item.voice_origin_label || media.voice_origin_label || ''}
-            speed={item.speed ?? media.speed}
-            pitch={item.pitch ?? media.pitch}
-            volume={item.volume ?? media.volume}
+            speed={detailAsset.speed ?? item.speed ?? media.speed}
+            pitch={detailAsset.pitch ?? item.pitch ?? media.pitch}
+            volume={detailAsset.volume ?? item.volume ?? media.volume}
             advancedEnabled={Boolean(item.advanced_enabled ?? media.advanced_enabled)}
             createdAt={detailAsset.createdAt}
             onClose={closeDetail}

@@ -8,12 +8,12 @@ import { appendCanvasImageEdit, beginCanvasMediaEdit, finishCanvasMediaEdit, can
 import { getCanvasOperationLocks } from './CanvasOperationGuards.js';
 import { commitCanvasMediaOutput, finishCanvasPendingUpload, getCanvasPermanentAssetId, isCanvasOutputProtected } from './CanvasAssets.js';
 import { uploadCanvasAsset } from '../../api/canvasAssets';
-import { apiGetCanvasDocument } from '../../api/canvas';
+import { apiGetCanvasDocument, apiSubmitCanvasExecution } from '../../api/canvas';
 import { getAuthSessionGeneration } from '../../api/request';
 import { showGlobalToast } from '../../stores/toastStore';
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
 
-export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingClicks }) {
+export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingClicks, bridgeRef }) {
   const ownerId = useCreationStore((state) => state.ownerId);
   const [editor, setEditor] = useState(null);
   const currentCanvas = useRef(null);
@@ -49,7 +49,7 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
         try {
           const canvas = await apiGetCanvasDocument(canvasId);
           if (currentCanvas.current !== canvasId || session !== getAuthSessionGeneration()) return;
-          const uploaded = await uploadCanvasAsset(pending.asset.file, node.type, { projectId: canvas.project_id });
+          const uploaded = await uploadCanvasAsset(pending.asset.file, node.type, { projectId: canvas.project_id, canvasId });
           finish(uploaded);
         } catch (error) { finish(null, error); }
       })();
@@ -143,8 +143,37 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
         }
       },
     });
+    if (mode === '裁剪' || mode === '翻转') {
+      onSave.submitEdit = async ({ options }) => {
+        const finish = beginSubmission();
+        try {
+          const bridge = bridgeRef.current;
+          const asset = await uploadCanvasAsset(options.file, 'image', { canvasId });
+          checkContext();
+          await bridge.enqueueSubmission(async () => {
+            checkContext();
+            if (!await bridge.persist()) throw new Error('源节点尚未保存');
+            checkContext();
+            if (bridge.getNodes().find(item => item.id === nodeId)?.data.canvasEditOperation !== submissionOperation) {
+              throw new Error('源节点已变化，请重新打开编辑');
+            }
+            const run = await apiSubmitCanvasExecution(canvasId, {
+              requestId: submissionOperation, nodeId, baseRevision: bridge.revision(),
+              expectedOutputVersion: source.data.outputVersion ?? 0, operation: 'image.transform',
+              parameters: { sourceAssetId: getCanvasPermanentAssetId(source.data.asset), assetId: asset.asset_id },
+            });
+            checkContext();
+            if (run.status !== 'succeeded' || run.outputs[0]?.assetId !== asset.asset_id) throw new Error('图片编辑结果尚未确认');
+            await bridge.acceptMediaResult(nodeId, asset, { operation: submissionOperation });
+          });
+          checkContext();
+          dispatchCanvasAssetsChanged(canvasId);
+          return asset;
+        } finally { finish(); }
+      };
+    }
     setEditor({ canvasId, ownerId, session, mode, card, onSave });
-  }, [nodes, setNodes, canvasId, cancelPendingClicks, ownerId]);
+  }, [nodes, setNodes, canvasId, cancelPendingClicks, ownerId, bridgeRef]);
   return { editor: editor?.canvasId === canvasId && editor.ownerId === ownerId
     && editor.session === getAuthSessionGeneration() ? editor : null, open, close: () => setEditor(null) };
 }

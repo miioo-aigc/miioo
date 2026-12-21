@@ -5,7 +5,9 @@ import InpaintModal from './InpaintModal';
 import UpscaleModal from './UpscaleModal';
 import OutpaintModal from './OutpaintModal';
 
-export default function LocalImageEditor({ mode, card, onClose, onSave, onComplete = onClose }) {
+export default function LocalImageEditor({ mode, card: source, onClose, onSave, onComplete = onClose }) {
+  // 画布像素和扩图尺寸必须来自带方向信息的原图，详情可继续显示预览图。
+  const card = onSave?.workbench && source.originalUrl ? { ...source, imageUrl: source.originalUrl } : source;
   if (mode === '裁剪' || mode === '翻转') {
     const Editor = mode === '裁剪' ? ImageCropModal : ImageFlipModal;
     return <Editor imageUrl={card.imageUrl} sourceAsset={card} onSave={onSave} onComplete={onComplete} onClose={onClose} />;

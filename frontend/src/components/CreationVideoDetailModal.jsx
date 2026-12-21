@@ -4,10 +4,10 @@
  * 2026-12-17 视频参考与首尾帧可并列，音频显示原件信息，模式、比例和时长只展示已知值。
  * 2026-10-29：主视频改用共享 VideoPlayerBar；参考图片失败只显示文字，保留主媒体恢复反馈。
  *
- * ─── 辅助组件与工具 ─────────────────────────────── L56–L205
+ * ─── 辅助组件与工具 ─────────────────────────────── L57–L202
  *   formatCreatedAt / ReferenceVideoCard / PanelAction / EditTool 详情字段、参考素材与操作按钮
  *
- * ─── 创作视频详情弹窗 ───────────────────────────── L231–L572
+ * ─── 创作视频详情弹窗 ───────────────────────────── L232–L574
  *   CreationVideoDetailModal                        视频预览、详情信息和操作回调
  *   视频播放区                                      点击画面切换播放状态，中央反馈显示 0.5 秒后隐藏，底部复用共享控制栏
  *   右侧信息区                                      顶部操作、中间滚动、底部视频编辑固定布局
@@ -21,6 +21,7 @@
  *   2026-09-09                                       接入智能超清、去字幕、剪辑与纯前端选帧；选帧优先读取独立原视频地址，打开前暂停播放
  *   2026-09-20                                       右侧顶部媒体动作按钮接入设计系统 Tooltip
  *   2026-10-09                                       参考视频抽帧使用本地媒体代理，生产地址保持不变
+ *   2026-12-18  工作台选帧用服务端原片导出，子弹窗关闭后保留原详情。
  */
 
 import { Download } from 'lucide-react';
@@ -258,6 +259,7 @@ export default function CreationVideoDetailModal({
   onDelete,
   sourceAsset,
   frameResultDestination = null,
+  workbench = false,
   historyMode = false,
   onAddToCanvas,
   showDownload = true,
@@ -538,10 +540,10 @@ export default function CreationVideoDetailModal({
         </div>
       </div>
     </div>
-    {!historyMode && upscaleOpen && <VideoUpscaleModal key={videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setUpscaleOpen(false)} onCloseDetail={onClose} />}
-    {!historyMode && subtitleOpen && <VideoSubtitleModal key={videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setSubtitleOpen(false)} onCloseDetail={onClose} />}
-    {!historyMode && trimOpen && <VideoTrimModal key={videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setTrimOpen(false)} onCloseDetail={onClose} />}
-    {!historyMode && frameOpen && <VideoFrameModal key={originalVideoUrl || videoUrl} videoUrl={videoUrl} originalVideoUrl={originalVideoUrl || videoUrl} sourceAsset={sourceAsset} resultDestination={frameResultDestination} onClose={() => setFrameOpen(false)} />}
+    {!historyMode && upscaleOpen && <VideoUpscaleModal key={workbench ? sourceAsset.id : videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setUpscaleOpen(false)} onCloseDetail={workbench ? undefined : onClose} />}
+    {!historyMode && subtitleOpen && <VideoSubtitleModal key={workbench ? sourceAsset.id : videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setSubtitleOpen(false)} onCloseDetail={workbench ? undefined : onClose} />}
+    {!historyMode && trimOpen && <VideoTrimModal key={workbench ? sourceAsset.id : videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setTrimOpen(false)} onCloseDetail={workbench ? undefined : onClose} />}
+    {!historyMode && frameOpen && <VideoFrameModal serverExport={workbench} key={workbench ? sourceAsset.id : originalVideoUrl || videoUrl} videoUrl={videoUrl} originalVideoUrl={originalVideoUrl || videoUrl} sourceAsset={sourceAsset} resultDestination={frameResultDestination} onClose={() => setFrameOpen(false)} />}
     {!historyMode && confirmDelete && (
       <ConfirmDialog
         title={deleteTitle}

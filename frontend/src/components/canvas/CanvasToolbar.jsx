@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DropdownMenu, IconButton, Tooltip } from '../ui';
 import { ChevronLeft, History, Magnet, MoreHorizontal, Redo2, Undo2 } from 'lucide-react';
 import CanvasNodeAddMenu from './CanvasNodeAddMenu.jsx';
+import CanvasAssetLibraryIcon from './CanvasAssetLibraryIcon';
 import './CanvasToolbar.css';
 
 const ICON_PROPS = {
@@ -55,10 +56,6 @@ function PointerIcon() {
   return <svg {...ICON_PROPS}><path d="M2.667 2L14.333 8.333L8 9L4.665 14.667L2.667 2Z" stroke="var(--color-white-80)" strokeLinejoin="round" /></svg>;
 }
 
-function AssetLibraryIcon() {
-  return <svg {...ICON_PROPS}><path d="M1.667 2.667C1.667 2.298 1.965 2 2.333 2H6.333L8 4H13.667C14.035 4 14.333 4.298 14.333 4.667V13.333C14.333 13.701 14.035 14 13.667 14H2.333C1.965 14 1.667 13.701 1.667 13.333V2.667Z" stroke="var(--color-white-80)" strokeLinejoin="round" /><path d="M8 6.667L8.748 8.304L10.536 8.509L9.21 9.726L9.567 11.491L8 10.605L6.433 11.491L6.79 9.726L5.464 8.509L7.252 8.304L8 6.667Z" stroke="var(--color-white-80)" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-
 function MiniMapIcon() {
   return <svg {...ICON_PROPS}><path d="M5.667 4L1.333 2V12L5.667 14L10.333 12L14.667 14V4L10.333 2L5.667 4Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /><path d="M10.333 2V12M5.667 4V14M3.5 3L5.667 4L10.333 2L12.5 3M3.5 13L5.667 14L10.333 12L12.5 13" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
@@ -70,7 +67,7 @@ function ShareNodesIcon() {
 const TOOL_ITEMS = [
   { key: 'add', label: '添加节点', icon: GradientAddIcon },
   { key: 'move', label: '移动', icon: PointerIcon },
-  { key: 'assets', label: '从资产库选择', icon: AssetLibraryIcon },
+  { key: 'assets', label: '从资产中选择', icon: CanvasAssetLibraryIcon },
   { key: 'history', label: '生成历史', icon: History },
 ];
 

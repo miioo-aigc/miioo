@@ -12,8 +12,8 @@
   border-radius: 20px;
   padding: 1px;
   background: rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(var(--composer-backdrop-blur, 20px)) saturate(135%);
   -webkit-backdrop-filter: blur(var(--composer-backdrop-blur, 20px)) saturate(135%);
+  backdrop-filter: blur(var(--composer-backdrop-blur, 20px)) saturate(135%);
   overflow: visible;
 }
 

@@ -42,8 +42,8 @@ export default function CreationConversationTurns({ turns, loading, error, hasMo
     observer.observe(contentRef.current);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [turns, loading, error]);
-  return <><div ref={containerRef} className="creation-conversation-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-[24px] [overflow-anchor:none]" aria-label="生成轮次"
+  }, [turns, loading, error, bottomInset]);
+  return <><div ref={containerRef} className="creation-conversation-scrollbar mt-[16px] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[24px] [overflow-anchor:none]" aria-label="生成轮次"
     onScroll={() => {
       updateBottomVisibility();
       snapshotRef.current = { ...captureConversationScroll(containerRef.current), firstId: turns[0]?.id };

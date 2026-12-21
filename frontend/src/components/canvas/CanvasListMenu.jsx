@@ -4,9 +4,10 @@ import { Check, SquarePlus, FileInput, Ellipsis, Pencil, Copy, Trash2 } from 'lu
 import { DropdownMenu, IconButton, TextField, Tooltip } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 
-export default function CanvasListMenu({ canvases, activeCanvasId, busy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas, onImport, onClose }) {
+export default function CanvasListMenu({ canvases, archivedCanvases, activeCanvasId, busy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas, onImport, onClose }) {
   const [more, setMore] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const confirm = (canvas, purge) => setDeleting({ ...canvas, purge, requestId: crypto.randomUUID() });
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState('');
   const submitting = useRef(false);
@@ -38,12 +39,17 @@ export default function CanvasListMenu({ canvases, activeCanvasId, busy, onSelec
               const rect = event.currentTarget.getBoundingClientRect();
               setMore(more?.canvas.id === canvas.id ? null : { canvas,
                 left: Math.max(8, rect.right + 168 <= window.innerWidth ? rect.right + 4 : rect.left - 164),
-                top: Math.max(8, Math.min(rect.top, window.innerHeight - 120)),
+                top: Math.max(8, Math.min(rect.top, window.innerHeight - 160)),
               });
             }}>
             {editing === canvas.id ? <Check size={14} /> : <Ellipsis size={16} />}
           </IconButton></span>
         </Tooltip>
+      </div>)}
+      {archivedCanvases.length > 0 && <div className="px-[6px] py-[4px] text-[12px] text-text-secondary">已归档</div>}
+      {archivedCanvases.map(canvas => <div key={canvas.id} className="flex items-center px-[6px]">
+        <span className="flex-1 truncate text-[13px] text-text-secondary">{canvas.title}</span>
+        <IconButton aria-label={`永久删除已归档画布${canvas.title}`} variant="link" disabled={busy} onClick={() => confirm(canvas, true)}><Trash2 size={14} /></IconButton>
       </div>)}
     </div>
     <div className="my-[4px] h-[1px] bg-stroke-normal" />
@@ -53,11 +59,13 @@ export default function CanvasListMenu({ canvases, activeCanvasId, busy, onSelec
       <DropdownMenu width={160} onClose={() => setMore(null)} style={{ position: 'fixed', left: more.left, top: more.top, bottom: 'auto', right: 'auto', zIndex: 110 }} items={[
         { key: 'rename', label: '重命名', icon: <Pencil size={16} />, disabled: busy, onClick: () => { setEditing(more.canvas.id); setName(more.canvas.name || ''); } },
         { key: 'copy', label: '复制', icon: <Copy size={16} />, disabled: busy, onClick: () => onDuplicateCanvas(more.canvas.id) },
-        { key: 'delete', label: '删除', icon: <Trash2 size={16} />, danger: true, disabled: busy || canvases.length <= 1, onClick: () => setDeleting(more.canvas) },
+        { key: 'archive', label: '归档', disabled: busy || canvases.length <= 1, onClick: () => confirm(more.canvas, false) },
+        { key: 'purge', label: '永久删除', icon: <Trash2 size={16} />, danger: true, disabled: busy || canvases.length <= 1, onClick: () => confirm(more.canvas, true) },
       ]} />
     </div>, document.body)}
-    {deleting && <div onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}><ConfirmDialog title="删除画布？" description={`确认删除“${deleting.name}”？此操作仅归档该画布，不删除项目或素材。`}
-      confirmText={busy ? '删除中…' : '删除'} onCancel={() => { if (!busy) setDeleting(null); }}
-      onConfirm={async () => { if (!busy && await onDeleteCanvas(deleting.id)) setDeleting(null); }} /></div>}
+    {deleting && <div onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}><ConfirmDialog busy={busy} title={deleting.purge ? '永久删除画布？' : '归档画布？'}
+      description={deleting.purge ? `「${deleting.title}」及全部节点版本将永久删除，无法恢复。独立引用、已导入副本和生成历史仍保留。` : `「${deleting.title}」归档后仍占用存储空间。`}
+      confirmText={deleting.purge ? '永久删除' : '归档'} onCancel={() => { if (!busy) setDeleting(null); }}
+      onConfirm={async () => { if (!busy && await onDeleteCanvas(deleting.id, deleting)) setDeleting(null); }} /></div>}
   </div>;
 }

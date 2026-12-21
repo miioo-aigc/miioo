@@ -37,7 +37,7 @@ export default function CanvasReferenceBar({ nodeType = 'image', references = []
     {nodeType !== 'text' && <div className={`canvas-reference-bar__menu${collapsed ? ' canvas-reference-bar__menu--collapsed' : ''}`}>
       <button type="button" className="canvas-reference-bar__slot" aria-label="添加参考素材" title="添加参考素材" aria-haspopup="menu" aria-expanded={open}
         onClick={() => setOpen(!open)}><Plus size={14} /></button>
-      {open && <CreationUploadMenu onClose={() => setOpen(false)}
+      {open && <CreationUploadMenu assetLabel="从资产中选择" onClose={() => setOpen(false)}
         onLocalUpload={() => inputRef.current?.click()}
         onAssetPick={() => onAdd?.('library', mode)} />}
     </div>}

@@ -116,7 +116,7 @@
 .canvas-node__empty-state { display: flex; width: 100%; min-height: 240px; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; color: var(--color-text-hint); font-size: 13px; text-align: center; }
 .canvas-node__empty { color: var(--color-text-hint); }
 .canvas-node__empty-state { flex-direction: column; gap: 8px; }
-/* 本地上传与卡片正文里的「从资产库选择」同属一个层级：两者都不提升 z-index，
+/* 本地上传与卡片正文里的「从资产中选择」同属一个层级：两者都不提升 z-index，
    让创作面板及其参数弹层按文档顺序覆盖在卡片内容之上。 */
 .canvas-node__local-upload-slot { position: absolute; top: 94px; left: 50%; transform: translateX(-50%); }
 .canvas-node__local-upload { display: flex; flex-direction: column; align-items: center; }

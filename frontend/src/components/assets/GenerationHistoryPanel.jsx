@@ -19,6 +19,8 @@ import { groupHistoryItemsByCompletedDate } from '../../utils/historyTimeline';
 import { importAssetsToNewCanvas } from '../../utils/assetCanvasImport';
 import { assetBatchResults, batchResultNotice } from '../../utils/assetBatchResults';
 import { waitForAssetOperation } from '../../utils/assetOperations';
+import { rememberLibraryGeneration } from '../../utils/LibraryGeneration';
+import { getAuthSessionGeneration } from '../../api/request';
 
 const TYPES = [
   { value: 'all', label: '全部' },
@@ -110,6 +112,7 @@ export default function GenerationHistoryPanel({ accountKey, ownerId, api = defa
       const value = started?.operation_id ? await waitForAssetOperation(started.operation_id, api.operations.get, { signal: ticket.signal }) : started;
       if (!ticket.isCurrent()) return;
       const results = assetBatchResults(value, targets.map(resource));
+      if (!remove) rememberLibraryGeneration(getAuthSessionGeneration(), targets, results);
       const succeeded = new Set(results.filter((entry) => entry.success).map((entry) => entry.input.resource_id));
       showGlobalToast(batchResultNotice(results, verb), succeeded.size === targets.length ? 'success' : 'error');
       if (!dialog?.item) setSelected(new Set(targets.filter((item) => !succeeded.has(item.id)).map(stableKey)));

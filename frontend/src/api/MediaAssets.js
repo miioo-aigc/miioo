@@ -1,17 +1,21 @@
+import { normalizeImageUpload } from '../utils/ImageFileFormat.js';
+import { publishAssetChange } from '../utils/assetManagementEvents.js';
 import { requestJson, getAuthRequestSignal, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
 
 /** 通用资产直传：Cookie 仅用于本站票据和确认，不发送给对象存储。 */
-export async function apiUploadMediaAsset(file, { signal } = {}) {
+export async function apiUploadMediaAsset(file, { signal, canvasId } = {}) {
   if (!file || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 1073741824) {
     throw new Error('文件大小必须在 1 字节至 1 GiB 之间');
   }
-  if (!file.name || !file.type) throw new Error('文件缺少名称或媒体类型');
   const generation = getAuthSessionGeneration();
   const scopedSignal = getAuthRequestSignal(signal);
   const check = () => { scopedSignal.throwIfAborted(); assertAuthSessionGeneration(generation); };
   check();
+  file = await normalizeImageUpload(file);
+  check();
+  if (!file.name || !file.type) throw new Error('文件缺少名称或媒体类型');
   const ticket = await requestJson('/api/v1/assets/uploads', {
-    method: 'POST', body: { filename: file.name, contentType: file.type, size: file.size }, signal: scopedSignal,
+    method: 'POST', body: { filename: file.name, contentType: file.type, size: file.size, uploadLease: true, ...(canvasId === undefined ? {} : { canvasId }) }, signal: scopedSignal,
   });
   check();
   if (!ticket?.assetId || !ticket.uploadUrl || !ticket.uploadHeaders) throw new Error('上传凭证响应异常');
@@ -25,6 +29,7 @@ export async function apiUploadMediaAsset(file, { signal } = {}) {
   });
   check();
   if (asset?.assetId !== ticket.assetId || asset.status !== 'ready') throw new Error('上传结果尚未确认，请重试');
+  if (typeof window !== 'undefined') publishAssetChange('storage');
   return asset;
 }
 

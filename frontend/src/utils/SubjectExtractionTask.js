@@ -14,6 +14,10 @@ export function classifySubjectExtractionTask(task, { allowPartial = false } = {
     return { kind: 'partial', message: `主体抽取部分完成，${failed}。请查看已有主体，失败分集需手动重试` };
   }
   if (['failed', 'error', 'cancelled', 'canceled', 'conflicted'].includes(status)) {
+    if ([task.errorCode, task.error_message, task.error?.code].includes('SUBJECT_OUTPUT_TOO_LARGE')) {
+      const id = task.task_id || task.taskId || task.id;
+      return { kind: 'failure', message: `主体抽取失败：合并后的场景描述超过服务端长度限制。${id ? `任务编号：${id}` : ''}` };
+    }
     return { kind: 'failure', message: task?.error?.message || task?.error?.detail || task?.status_message
       || (status === 'conflicted' ? '主体抽取发生版本冲突，请刷新后确认' : '主体提取任务失败') };
   }

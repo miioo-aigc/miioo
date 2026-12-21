@@ -20,3 +20,20 @@ for (const method of ['submit', 'findSubmission']) {
     await assert.rejects(api[method](args), /会话接口响应结构无效/);
   });
 }
+
+test('编辑会话保留业务日期、任务种类、真实来源和操作，查回删除为确定拒绝', async () => {
+  const edited = { ...turn, taskKind: 'local', taskId: null, input: {
+    operation: 'image.crop', source: { type: 'library_item', itemId: 'item', assetId: 'asset' },
+    parameters: { resultAssetId: 'png' },
+  } };
+  const api = createConversationAdapter({ submit: async () => ({
+    requestId: 'a', session: { ...session, sessionType: 'daily_edit', businessDate: '2026-12-18' }, turn: edited,
+  }), findSubmission: async () => { throw Object.assign(Error('已删除'), { code: 'SESSION_DELETED', status: 409 }); } });
+  const result = await api.submit({ requestId: 'a' });
+  assert.equal(result.session.sessionType, 'daily_edit');
+  assert.equal(result.session.businessDate, '2026-12-18');
+  assert.equal(result.turn.taskKind, 'local');
+  assert.equal(result.turn.input.operation, 'image.crop');
+  assert.deepEqual(result.turn.input.source, edited.input.source);
+  await assert.rejects(api.findSubmission({ requestId: 'a' }), { definitiveRejection: true, status: 409 });
+});

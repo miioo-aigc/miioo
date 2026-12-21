@@ -65,11 +65,11 @@ test('替换音频清理旧台词，本地来源不带台词，资产只有有�
 test('三个媒体节点有资产入口，文本没有；菜单禁止选择文字', () => {
   for (const type of ['Image', 'Video', 'Audio']) {
     const source = readFileSync(new URL(`../src/components/canvas/${type}CanvasNode.jsx`, import.meta.url), 'utf8');
-    assert.match(source, /从资产库选择/);
+    assert.match(source, /从资产中选择/);
     assert.match(source, /onSelectAsset/);
   }
   const text = readFileSync(new URL('../src/components/canvas/TextCanvasNode.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(text, /从资产库选择/);
+  assert.doesNotMatch(text, /从资产中选择/);
   const css = readFileSync(new URL('../src/components/canvas/canvas-nodes.css', import.meta.url), 'utf8');
   assert.match(css, /\.canvas-node-add-menu[^}]*user-select: none/);
 });

@@ -21,6 +21,11 @@ export function validateExpansion(options) {
 }
 
 export function readEditMetadata(asset = {}) {
+  const operation = asset.input?.operation || asset.operation;
+  if (operation) {
+    const [type, mode] = operation.split('.');
+    return { edit_type: type + '_edit', edit_mode: type === 'audio' ? 'audio_' + mode : mode };
+  }
   let metadata = asset.metadata_json || asset.metadata || {};
   if (typeof metadata === 'string') {
     try { metadata = JSON.parse(metadata); } catch { metadata = {}; }

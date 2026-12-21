@@ -5,14 +5,14 @@ import { getImageReferenceId, getImageReferenceUrl, isManagedImageUrl } from './
 const pendingUploads = new Map();
 let fileUploads = new WeakMap();
 let uploadSession;
-/** 同一会话、项目、临时素材复用上传；失败可重试，临时预览随画布历史保留。 */
-export function ensureCanvasImageAsset(asset, { projectId } = {}) {
+/** 只合并同一会话和目标的在途上传。完成后复用节点上的正式资产，临时文件不缓存旧票据。 */
+export function ensureCanvasImageAsset(asset, { projectId, canvasId } = {}) {
   const session = getAuthSessionGeneration();
   if (session !== uploadSession) { pendingUploads.clear(); fileUploads = new WeakMap(); uploadSession = session; }
   if (getImageReferenceId(asset)) return Promise.resolve(asset);
   const url = getImageReferenceUrl(asset);
   if (!asset?.file && isManagedImageUrl(url)) return Promise.resolve(asset);
-  const key = `${session}:${projectId || ''}:${url}`;
+  const key = `${session}:${projectId || ''}:${canvasId || ''}:${url}`;
   // 尚未生成预览地址时，同名文件也可能来自不同节点，按文件对象隔离。
   let uploads = pendingUploads;
   if (!url && asset?.file instanceof File) {
@@ -33,10 +33,11 @@ export function ensureCanvasImageAsset(asset, { projectId } = {}) {
     }
     if (!(file instanceof File)) throw new Error('参考图地址已失效，请重新上传');
     if (session !== getAuthSessionGeneration()) throw new DOMException('登录状态已变化','AbortError');
-    return uploadCanvasAsset(file, 'image', { projectId });
+    return uploadCanvasAsset(file, 'image', { projectId, canvasId });
   })();
   uploads.set(key, pending);
-  pending.catch(() => { if (uploads.get(key) === pending) uploads.delete(key); });
+  const release = () => uploads.delete(key);
+  pending.then(release, release);
   return pending;
 }
 
@@ -74,14 +75,14 @@ export function normalizeCanvasUploadedAsset(result, file, assetType) {
 }
 
 /** 先确认本人上传的原件，保存画布文档时建立画布持有。 */
-export async function uploadCanvasAsset(file, assetType, { signal, projectId } = {}) {
+export async function uploadCanvasAsset(file, assetType, { signal, projectId, canvasId } = {}) {
   if (!MEDIA_TYPES.has(assetType)) throw new Error(`不支持上传的画布资产类型：${assetType}`);
   if (projectId != null && (typeof projectId !== 'string' || !UUID.test(projectId))) {
     throw new Error('当前项目不是正式后端项目，不能上传永久素材；不会改存为个人素材');
   }
   const session = getAuthSessionGeneration();
   signal?.throwIfAborted();
-  const uploaded = await apiUploadMediaAsset(file, { signal });
+  const uploaded = await apiUploadMediaAsset(file, { signal, ...(canvasId === undefined ? {} : { canvasId }) });
   signal?.throwIfAborted();
   if (session !== getAuthSessionGeneration()) throw new DOMException('登录状态已变化', 'AbortError');
   const item = uploaded?.asset || uploaded;

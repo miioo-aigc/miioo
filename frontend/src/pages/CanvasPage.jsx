@@ -4,6 +4,8 @@ import CertificationDialog from '../components/ConfirmDialog';
  * 2026-12-10 初次数据恢复接入统一启动动画，失败结束等待并保留错误入口。
  * 第 01 批：退出失败保留当前界面并提示，不在 finally 伪造退出。
  * @file CanvasPage.jsx
+ * 画布目录分别传递活动项及已归档清理项。
+ * 2026-12-21 共享账户用量，裁剪与翻转按节点回执恢复结果。
  * 2026-11-19：整画布保存前同步已迁移文本编辑历史，复用串行队列与幂等操作；页面仅保留会话编排。
  * 2026-11-16：下游拖线落至空白处并打开新增节点菜单时保留连接预览，选择节点或关闭菜单后清理。
  * 2026-11-19：视频及音频生成补传所属项目，供服务端归档画布资产；2026-11-16：生成与编辑绑定真实创作会话及画布身份；结果写回稳定资产后刷新素材。
@@ -100,7 +102,7 @@ import CanvasMiniMap from '../components/canvas/CanvasMiniMap';
 import { X } from 'lucide-react';
 import { showGlobalToast } from '../stores/toastStore';
 import '@xyflow/react/dist/style.css';
-import { canvasDocumentForSave, apiGetCanvasDocument, apiUpdateCanvasDocument, apiResolveCanvasAssetViews } from '../api/canvas';
+import { apiCanvasNodeResults, canvasDocumentForSave, apiGetCanvasDocument, apiUpdateCanvasDocument, apiResolveCanvasAssetViews } from '../api/canvas';
 import { ensureCanvasImageAsset, uploadCanvasAsset } from '../api/canvasAssets';
 import { apiGetCurrentUser } from '../api/user';
 import { apiReadCanvasProject, apiRenameCanvasProject } from '../api/CanvasProjects';
@@ -207,7 +209,7 @@ function UnsupportedAction({ onClose }) {
   return <div className="absolute bottom-[92px] left-1/2 z-20 flex w-[280px] -translate-x-1/2 items-center justify-between rounded-[12px] border border-white-10 bg-surface-modal px-[14px] py-[10px] text-[13px] text-text-secondary shadow-[0_8px_28px_rgba(0,0,0,0.35)]"><span>该入口将在后续阶段开放</span><button type="button" className="border-0 bg-transparent p-0 text-text-hint" onClick={onClose} aria-label="关闭提示"><X size={16} /></button></div>;
 }
 
-export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSelectCanvas }) {
+export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSelectCanvas, storageUsage, storageError, onRefreshStorage, onGoToAssets }) {
   useEffect(() => {
     if (!canvasId) return;
     // 与节点共用缓存和在途请求；预取失败时由节点按原流程重新读取。
@@ -375,7 +377,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     recordRevision: recordResultMediaRevision,
   }), [canvasId, history.getCurrentNodes, recordResultMediaRevision, setNodes]);
   const textEditor = useCanvasTextEditor({ nodes, history, cancelPendingClicks });
-  const imageEdits = useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingClicks });
+  const imageEdits = useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingClicks, bridgeRef: textBridgeRef });
   const videoEdits = useCanvasVideoEdits({ nodes, setNodes, canvasId, cancelPendingClicks });
   const projectName = project?.name || canvas?.project_name || canvas?.projectName || '自由画布项目';
   const canvasFiles = useCanvasFileActions({ nodes, setNodes, bridgeRef: textBridgeRef, name: projectName, flowInstance, canvasId });
@@ -999,6 +1001,19 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
       revision: () => activeOwner?.savedRevision, ready: loadedCanvasId === canvasId && !error, getNodes: history.getCurrentNodes,
       acceptTextResult: (id, state) => setNodes(items => items.map(node =>
         node.id === id ? projectRemoteOutputs(node, state) : node), { record: false, origin: 'system' }),
+      async acceptMediaResult(id, asset, { operation }) {
+        const state = await apiCanvasNodeResults(canvasId, id);
+        const selected = state.batches.flatMap(batch => batch.outputs).find(result => result.resultId === state.currentResultId);
+        if (activeOwner !== saveSessionRef.current || selected?.assetId !== asset.asset_id) throw new Error('节点结果已变化，请刷新画布');
+        let applied = false;
+        const accepted = setNodes(items => items.map(node => {
+          if (node.id !== id || node.data.canvasEditOperation !== operation) return node;
+          const updated = projectRemoteOutputs(node, state);
+          applied = true;
+          return { ...updated, data: { ...updated.data, asset, resultAssetViews: { ...node.data.resultAssetViews, [asset.asset_id]: asset } } };
+        }), { record: false, origin: 'system' });
+        if (!applied || accepted === false) throw new Error('节点结果已更新，请重新打开画布');
+      },
       enqueueSubmission: action => {
         const operation = (activeOwner.submissions || Promise.resolve()).then(action);
         activeOwner.submissions = operation.catch(() => {});
@@ -1105,8 +1120,8 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
       }
       try {
         const uploaded = await (assets[0].asset_type === 'image'
-          ? ensureCanvasImageAsset(assets[0], { projectId: canvas?.project_id })
-          : uploadCanvasAsset(assets[0].file, assets[0].asset_type, { projectId: canvas?.project_id }));
+          ? ensureCanvasImageAsset(assets[0], { projectId: canvas?.project_id, canvasId })
+          : uploadCanvasAsset(assets[0].file, assets[0].asset_type, { projectId: canvas?.project_id, canvasId }));
         if (!isCurrent()) return false;
         const write = { accepted: false };
         const accepted = setNodes((current) => {
@@ -1146,8 +1161,8 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
       if (!node) return;
       try {
         const uploaded = await (asset.asset_type === 'image'
-          ? ensureCanvasImageAsset(asset, { projectId: canvas?.project_id })
-          : uploadCanvasAsset(asset.file, asset.asset_type, { projectId: canvas?.project_id }));
+          ? ensureCanvasImageAsset(asset, { projectId: canvas?.project_id, canvasId })
+          : uploadCanvasAsset(asset.file, asset.asset_type, { projectId: canvas?.project_id, canvasId }));
         if (!isCurrent()) return;
         const writeResult = { accepted: false };
         const accepted = setNodes((current) => {
@@ -1419,13 +1434,14 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     {videoEdits.editor && <CanvasVideoEditor key={`${videoEdits.editor.videoUrl}:${videoEdits.editor.mode}`} editor={videoEdits.editor} onClose={videoEdits.close} />}
     <CanvasFileInput inputRef={canvasFiles.inputRef} onChange={canvasFiles.importFile} />
     <CanvasProjectHeader saveStatus={autosave.status} projectName={projectName} canvasName={canvas?.title} onBackHome={() => leaveCanvas(onBackHome)} onBackProjects={() => leaveCanvas(onBackProjects)} onImport={canvasFiles.open} onRename={renameProject}
-      canvases={canvasList.items}
+      canvases={canvasList.items} archivedCanvases={canvasList.archived}
       activeCanvasId={canvasId}
       canvasListBusy={canvasList.busy || loading || !!error}
       onSelectCanvas={canvasList.select}
       onCreateCanvas={canvasList.create}
       onRenameCanvas={canvasList.rename} onDuplicateCanvas={canvasList.duplicate} onDeleteCanvas={canvasList.remove} />
-    <CanvasUserMenu currentUser={currentUser} onLogout={() => leaveCanvas(handleLogout)} onOpenProfile={() => setProfileOpen(true)} />
+    <CanvasUserMenu currentUser={currentUser} onLogout={() => leaveCanvas(handleLogout)} onOpenProfile={() => setProfileOpen(true)}
+      storageUsage={storageUsage} storageError={storageError} onRefreshStorage={onRefreshStorage} onGoToAssets={() => leaveCanvas(onGoToAssets)} />
     <div ref={canvasContainerRef} className="absolute inset-0 bg-[#121212]">
       <ReactFlow viewport={viewport} minZoom={0.2} maxZoom={3}
         onDragOver={handleCanvasDragOver} onDrop={handleCanvasDrop}

@@ -31,7 +31,10 @@ export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsse
   const state = useFrameSelection(previewUrl, canvasRef, {
     serverExport,
     originalUrl,
-    onExport: (_blob, _index, timestamp) => submission.submit({ mode: 'frame_extract', timestamp, resultHref: destination.current, persistToCreation, suppressSuccessToast: Boolean(onSaved) }),
+    onExport: (_blob, _index, timestamp, duration) => submission.submit({
+      mode: 'frame_extract', timestamp, ...(serverExport && { duration }),
+      resultHref: destination.current, persistToCreation, suppressSuccessToast: Boolean(onSaved),
+    }),
   });
   const { times, index, busy, exporting, error, dimensions, thumbnails, requestThumbnails, select, step, download, exportFrame, exportPurpose } = state;
   const start = times[0] || 0;

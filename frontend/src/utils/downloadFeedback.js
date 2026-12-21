@@ -45,7 +45,7 @@ export function startDownloadFeedback(message = '正在下载') {
 export async function downloadBlobWithFeedback(blob, filename, message = '正在下载') {
   const feedback = startDownloadFeedback(message);
   try {
-    downloadBlob(blob, filename);
+    await downloadBlob(blob, filename);
     await feedback.complete();
     return true;
   } catch (error) {

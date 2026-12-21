@@ -1,3 +1,4 @@
+import { editParameters } from './CreationMediaEdit.js';
 import { mediaReferenceIds } from '../utils/mediaReferenceIds.js';
 import { requestJson, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
 import { apiUploadMediaAsset, apiResolveMediaDownload } from './MediaAssets.js';
@@ -155,6 +156,7 @@ function taskAction(args, action) {
     { method: 'POST', body: {} }));
 }
 
+
 export const creationConversationTransport = createConversationAdapter({
   listSessions: args => list(root + '/sessions', args),
   listTurns: args => list(sessionPath(args.sessionId) + '/turns', args),
@@ -163,8 +165,9 @@ export const creationConversationTransport = createConversationAdapter({
   rename: ({ sessionId, title }) => requestJson(sessionPath(sessionId), { method: 'PATCH', body: { title } }),
   delete: ({ sessionId }) => requestJson(sessionPath(sessionId), { method: 'DELETE', body: {} }),
   prepareSubmission,
-  submit: ({ requestId, sessionId, mediaType, input }) => requestJson(root + '/turns', {
-    method: 'POST', body: { requestId, ...(sessionId && { sessionId }), kind: kinds[mediaType], input },
+  prepareEdit: ({ operation, options }) => editParameters(operation, options, apiUploadMediaAsset),
+  submit: ({ requestId, sessionId, mediaType, kind, input }) => requestJson(root + '/turns', {
+    method: 'POST', body: { requestId, ...(sessionId && { sessionId }), kind: kind === 'media.edit' ? kind : kinds[mediaType], input },
   }),
   findSubmission: ({ requestId }) => requestJson(root + '/turns/by-request/' + encodeURIComponent(requestId)),
   resolveReferences,

@@ -47,7 +47,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
       const session = getAuthSessionGeneration();
       const sources = await Promise.all(plan.sources.map(async (source) => {
         if (source.type !== 'image') return source;
-        const asset = await ensureCanvasImageAsset(source.asset, { projectId });
+        const asset = await ensureCanvasImageAsset(source.asset, { projectId, canvasId });
         return { ...source, asset };
       }));
       controller.signal.throwIfAborted();

@@ -1,6 +1,7 @@
 import { CANVAS_NODE_MENU_ITEMS } from './CanvasNodeAddMenuConfig';
 import CanvasNodeIcon from './CanvasNodeIcon';
-import { Upload, FolderOpen } from 'lucide-react';
+import CanvasAssetLibraryIcon from './CanvasAssetLibraryIcon';
+import { Upload } from 'lucide-react';
 
 export { CANVAS_NODE_MENU_ITEMS } from './CanvasNodeAddMenuConfig';
 
@@ -10,7 +11,7 @@ export default function CanvasNodeAddMenu({ onAddNode, items = CANVAS_NODE_MENU_
     {(onUpload || onSelectAssets) && <>
       <div role="separator" className="my-[4px] border-t border-stroke-normal" />
       {onUpload && <button type="button" role="menuitem" className="flex items-center gap-[6px]" onClick={onUpload}><Upload size={16} /><span>本地上传</span></button>}
-      {onSelectAssets && <button type="button" role="menuitem" className="flex items-center gap-[6px]" onClick={onSelectAssets}><FolderOpen size={16} /><span>从资产库选择</span></button>}
+      {onSelectAssets && <button type="button" role="menuitem" className="flex items-center gap-[6px]" onClick={onSelectAssets}><CanvasAssetLibraryIcon /><span>从资产中选择</span></button>}
     </>}
   </div>;
 }

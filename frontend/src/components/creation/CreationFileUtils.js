@@ -1,5 +1,5 @@
 export const ALLOWED_EXTS = ['.txt', '.md', '.pdf', '.docx'];
-export const ALLOWED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.tiff', '.tif', '.heic', '.heif'];
+export const ALLOWED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.bmp', '.tiff', '.tif', '.heic', '.heif'];
 export const ALLOWED_VIDEO_EXTS = ['.mp4', '.mov', '.avi', '.webm', '.mkv', '.wmv', '.flv'];
 export const ALLOWED_AUDIO_EXTS = ['.mp3', '.wav', '.aac', '.ogg', '.flac', '.m4a', '.wma'];
 export const ALLOWED_MEDIA_EXTS = [...ALLOWED_IMAGE_EXTS, ...ALLOWED_VIDEO_EXTS, ...ALLOWED_AUDIO_EXTS];
@@ -160,7 +160,7 @@ function hasAssetExtension(file, extensions) {
 export function isImageFile(file) {
   if (file?.mediaType) return file.mediaType === 'image';
   if (file?.type?.startsWith('image/')) return true;
-  if (hasAssetExtension(file, /\.(jpg|jpeg|png|webp|gif|bmp|tiff?|heic|heif)$/i)) return true;
+  if (hasAssetExtension(file, /\.(jpg|jpeg|png|webp|avif|gif|bmp|tiff?|heic|heif)$/i)) return true;
   const ext = '.' + (file?.name || '').split('.').pop().toLowerCase();
   return IMAGE_EXTS_SET.has(ext);
 }

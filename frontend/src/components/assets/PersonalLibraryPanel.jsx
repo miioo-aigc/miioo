@@ -1,3 +1,4 @@
+import { normalizeImageUpload } from '../../utils/ImageFileFormat.js';
 import AssetLibraryBreadcrumb from './AssetLibraryBreadcrumb';
 import { rememberFolderCover } from '../../utils/RecycleFolderCovers';
 import { getAuthSessionUserId } from '../../api/request';
@@ -31,7 +32,8 @@ import { assetBatchResults, batchResultNotice } from '../../utils/assetBatchResu
 const FILE_EXTENSION = /\.(?:jpe?g|png|webp|gif|avif|bmp|tiff?|svg|mp4|mov|webm|mkv|avi|m4v|mp3|wav|m4a|aac|ogg|flac|aiff?)$/i;
 const renameValue = (item) => item.node_type === 'folder' ? item.name : item.name.replace(FILE_EXTENSION, '');
 
-const ACCEPTED = '.jpg,.jpeg,.png,.webp,.mp4,.mov,.mp3,.wav';
+const DELETE_DESCRIPTION = '所选内容将移入回收站并保留30日，超期自动清理';
+const ACCEPTED = '.jpg,.jpeg,.png,.webp,.avif,.mp4,.mov,.mp3,.wav';
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = new Set(ACCEPTED.split(',').map((extension) => extension.slice(1)));
 function uploadValidationError(file) {
@@ -273,7 +275,17 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
     try {
       const uploadOne = async (candidate) => {
         if (!isCurrent()) return;
-        const { file, clientId } = candidate;
+        const { clientId } = candidate;
+        let file;
+        try {
+          file = await normalizeImageUpload(candidate.file);
+          const error = uploadValidationError(file);
+          if (error) throw new Error(error);
+        } catch (error) {
+          if (isCurrent()) updateUpload(clientId, { status: 'failed', error: error.message });
+          return;
+        }
+        if (!isCurrent()) return;
         const { items: results } = await api.library.initializeUploads([{ client_file_id: clientId, name: file.name,
           extension: file.name.split('.').pop().toLowerCase(), declared_content_type: file.type || null,
           size_bytes: file.size, target_folder_id: targetFolderId }], { signal: ticket.signal });
@@ -282,7 +294,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
         if (!session?.upload_id || session.error) { updateUpload(candidate.clientId, { status: 'failed', error: session?.error?.message || '服务端未创建上传会话' }); return; }
         const controller = new AbortController(); uploadControllers.current.set(candidate.clientId, controller); updateUpload(candidate.clientId, { status: 'uploading', uploadId: session.upload_id, progress: 0 });
         try {
-          await api.library.uploadContent({ uploadId: session.upload_id, uploadUrl: session.upload_url, method: session.method, headers: session.headers, file: candidate.file, signal: controller.signal, onProgress: ({ percent }) => { if (isCurrent()) updateUpload(candidate.clientId, { progress: percent }); } });
+          await api.library.uploadContent({ uploadId: session.upload_id, uploadUrl: session.upload_url, method: session.method, headers: session.headers, file, signal: controller.signal, onProgress: ({ percent }) => { if (isCurrent()) updateUpload(candidate.clientId, { progress: percent }); } });
           if (isCurrent()) setUploads((current) => current.filter((item) => item.clientId !== candidate.clientId));
         }
         catch (uploadError) { if (isCurrent() && uploadError.name !== 'AbortError') updateUpload(candidate.clientId, { status: 'failed', error: getErrorMessage(uploadError, '上传失败') }); }
@@ -487,7 +499,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
                     { label: '添加到画布', icon: <CanvasTabIcon />, onSelect: () => importCanvas([item], false) },
                   ]}
                   deleteTitle="确认删除文件"
-                  deleteDescription="删除后，该文件将移入回收站并保留 30 天；生成历史和作品中的既有媒体引用不受影响。"
+                  deleteDescription={DELETE_DESCRIPTION}
                   deleteConfirmText="移入回收站"
                 />
                 </div>
@@ -509,7 +521,7 @@ export default function PersonalLibraryPanel({ accountKey, ownerId, api = defaul
         onConfirm={() => renameSelected(dialog.target, dialog.name)}
       />}
       {['move', 'copy'].includes(dialog?.type) && <AssetFolderPickerDialog title={dialog.type === 'move' ? '移动到' : '复制到'} busy={busy} api={api} originalFolderIds={dialog.type === 'move' ? [...new Set(dialog.items.map((item) => item.node_type === 'folder' ? ('parent_id' in item ? item.parent_id : folderId) : ('folder_id' in item ? item.folder_id : folderId)))] : []} excludedIds={dialog.items.filter((item) => item.node_type === 'folder').map((item) => item.id)} onCancel={() => setDialog(null)} onConfirm={(targetId) => transferSelected(dialog.type, targetId, dialog.items)} />}
-      {dialog?.type === 'delete' && <ConfirmDialog title="删除所选内容" manageFocus busy={busy} confirmText="移入回收站" description="所选文件或文件夹将作为独立逻辑条目移入回收站；生成历史和作品中的既有媒体引用不受影响。" onCancel={() => setDialog(null)} onConfirm={() => removeSelected(dialog.items)} />}
+      {dialog?.type === 'delete' && <ConfirmDialog title="删除所选内容" manageFocus busy={busy} confirmText="移入回收站" description={DELETE_DESCRIPTION} onCancel={() => setDialog(null)} onConfirm={() => removeSelected(dialog.items)} />}
     </section>
   );
 }

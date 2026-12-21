@@ -210,7 +210,7 @@ export function createSubjectImageActionHandlers({
     const feedback = startDownloadFeedback();
     try {
       const blob = await apiDownloadSubjectImage(projectId, subjectId, imageId, { onProgress: feedback.setProgress });
-      triggerBlobDownload(blob, `subject-image-${imageId}.jpg`);
+      await triggerBlobDownload(blob, `subject-image-${imageId}.jpg`);
       await feedback.complete('下载成功');
     } catch (error) {
       console.error('[SubjectPage] 下载图片失败:', error);

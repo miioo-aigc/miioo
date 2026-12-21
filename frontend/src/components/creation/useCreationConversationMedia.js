@@ -74,7 +74,7 @@ export function useCreationConversationMedia({ store, transport, controller, sav
         finally { hideGlobalDownloadToast(id); }
       },
       recover: run('recover'), stopDubbing: run('stopDubbing'), reedit,
-      editImage: (card, destination, options) => controller.submitImageEdit(card, destination, options),
+      edit: controller.submitEdit,
       reference: (card, destination, file) => fill(destination, 'image', () => file
         ? { appendFiles: [file] } : buildCreationImageReferencePrefill(card)),
       firstFrame: (card, destination) => fill(destination, 'video', async () => {

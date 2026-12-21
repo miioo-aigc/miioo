@@ -51,7 +51,14 @@ test('执行查询、恢复、取消校验任务并透传取消信号',async()=>
  const task={executionId:id,nodeId:'n',canvasId:other};const {api,calls}=setup({items:[task]},task,task,task);const signal=new AbortController().signal;await api.apiGetCanvasRuns(other,{signal});await api.apiGetCanvasRun(other,id,{signal});await api.apiRecoverCanvasRun(other,id,{signal});await api.apiCancelCanvasRun(other,id,{signal});assert.ok(calls.every(c=>c.opts.signal===signal));assert.deepEqual(calls.map(c=>c.method),['GET','GET','POST','POST']);assert.ok(calls[2].path.endsWith('/recover'));assert.ok(calls[3].path.endsWith('/cancel'));assert.notEqual(calls[2].body.requestId,calls[3].body.requestId);
 });
 test('分享开关使用正式路径，归档有请求号',async()=>{
- const off={enabled:false,token:null};const {api,calls}=setup(off,{enabled:true,token:'t'},off,{id});await api.apiGetCanvasShareStatus(id);await api.apiEnableCanvasShare(id);await api.apiDisableCanvasShare(id);await api.apiArchiveCanvasDocument(id);assert.deepEqual(calls.map(c=>c.method),['GET','PUT','PUT','DELETE']);assert.ok(calls.every(c=>c.path.startsWith('/api/v1/canvases/'+id)));assert.ok(calls[3].body.requestId);
+ const off={enabled:false,token:null};const {api,calls}=setup(off,{enabled:true,token:'t'},off,{id,archivedAt:'2026-12-21'});await api.apiGetCanvasShareStatus(id);await api.apiEnableCanvasShare(id);await api.apiDisableCanvasShare(id);await api.apiArchiveCanvasDocument(id);assert.deepEqual(calls.map(c=>c.method),['GET','PUT','PUT','DELETE']);assert.ok(calls.every(c=>c.path.startsWith('/api/v1/canvases/'+id)));assert.ok(calls[3].body.requestId);
+});
+test('永久删除必须由后端确认相同的画布',async()=>{
+ const {api,calls}=setup({id,purged:true},{id:other,purged:true},{id,purged:false});
+ await api.apiPurgeCanvasDocument(id);
+ assert.equal(calls[0].path,'/api/v1/canvases/'+id+'/purge');
+ await assert.rejects(api.apiPurgeCanvasDocument(id),/未确认/);
+ await assert.rejects(api.apiPurgeCanvasDocument(id),/未确认/);
 });
 for(const kind of ['canvasCopy','shareImport'])test(kind+'按操作编号查回，不重发',async()=>{
  const {api,calls}=setup({operationId:id},{operationId:id,kind,status:'succeeded',result:{projectId:other,canvasId:id}},doc);const value=kind==='canvasCopy'?await api.apiDuplicateCanvasDocument(other,{clientRequestId:id}):await api.apiImportSharedCanvas('token',{clientRequestId:id});assert.equal(value.id,id);assert.deepEqual(calls[0].body,{requestId:id});assert.deepEqual(calls.map(c=>c.method),['POST','GET','GET']);assert.ok(calls.every(c=>c.kind==='auth'));

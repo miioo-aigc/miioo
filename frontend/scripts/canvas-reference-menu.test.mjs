@@ -9,7 +9,9 @@ test('画布与创作上传入口共用素材菜单', () => {
     assert.match(read(path), /<CreationUploadMenu\b/);
   }
   const menu = read('src/components/creation/CreationUploadMenu.jsx');
-  assert.ok(menu.indexOf('label="从资产库选择"') < menu.indexOf('label="从本地上传"'));
+  assert.match(read('src/components/canvas/CanvasReferenceBar.jsx'), /assetLabel="从资产中选择"/);
+  assert.match(menu, /assetLabel = '从资产库选择'/);
+  assert.match(menu, /label=\{assetLabel\}[\s\S]*label="从本地上传"/);
   assert.match(menu, /bottom: 'calc\(100% \+ 8px\)'/);
 });
 

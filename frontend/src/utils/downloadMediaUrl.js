@@ -19,6 +19,6 @@ export async function downloadMediaUrl(url, filename, onProgress) {
   if (!blob.size || blob.type.includes('application/json') || blob.type.startsWith('text/')) {
     throw new Error('下载失败：未获取到有效媒体文件');
   }
-  downloadBlob(blob, filename);
+  await downloadBlob(blob, filename);
   return true;
 }

@@ -1,8 +1,8 @@
 /**
  * @file CreationAudioDetailModal.jsx
  * @structure-index
- *   辅助工具 L43–L82  操作按钮与时间显示
- *   CreationAudioDetailModal L84–L298  配音记录补查、播放、提示词及历史参数
+ *   辅助工具 L49–L83  操作按钮与时间显示
+ *   CreationAudioDetailModal L85–L299  配音记录补查、播放、提示词及历史参数
  * 2026-12-17 按配音任务和原件核对音色快照，详情关闭或切换时取消读取。
  * 2026-12-04：卡片与详情接入整段音频变速弹窗。
  * 2026-12-03：音色名称合并到参数标签；变速复用卡片图标。
@@ -14,6 +14,7 @@
  * 独立负责配音结果详情展示、音频播放、波形进度和媒体动作；页面只注入数据与回调。
  * 音色名称以后端返回的音色名称为准。
  * 右侧信息区完整对齐图片详情弹窗，保留配音业务字段和高级提示词预览。
+ *   2026-12-18  整段情绪与音频编辑参数按轮次展示。
  */
 
 import { Download } from 'lucide-react';
@@ -103,7 +104,7 @@ export default function CreationAudioDetailModal({
   onDownload,
   onTrim,
   onSpeed,
-  edit_type, edit_mode, metadata_json, start_time, end_time,
+  operation, parameters, emotion, edit_type, edit_mode, metadata_json, start_time, end_time,
   onSaveToAsset,
   showSaveToAsset = true,
   onDelete,
@@ -267,7 +268,7 @@ export default function CreationAudioDetailModal({
 
                 <section style={{ padding: '6px 20px 12px' }}>
                   <CreationConversationPromptTags detail timestamp={!deletedAt && createdAt ? formatCreatedAt(createdAt) : null}
-                    turn={{ genType: 'dubbing', model, edit_type, edit_mode, metadata_json, start_time, end_time,
+                    turn={{ genType: 'dubbing', model, operation, parameters, emotion: emotion ?? detail?.parameters?.emotion, edit_type, edit_mode, metadata_json, start_time, end_time,
                       speed: speed ?? detail?.parameters?.speed, pitch: pitch ?? detail?.parameters?.pitch,
                       volume: volume ?? detail?.parameters?.volume }}
                     extraTags={[snapshot?.name || voiceName, voiceSources.get(snapshot?.source) || voiceOriginLabel,

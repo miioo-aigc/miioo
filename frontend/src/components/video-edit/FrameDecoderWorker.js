@@ -37,8 +37,17 @@ async function open(url, baseUrl) {
   }
   times = orderedFrameTimes(metadata);
   if (!times.length) throw new Error('视频中没有可读取的画面');
+  let timeline;
+  try {
+    const firstTimestamp = await input.getFirstTimestamp();
+    const duration = (await input.computeDuration()) - firstTimestamp;
+    timeline = { firstTimestamp, duration };
+  } catch {
+    // 容器时长不可读时仍能按原始 PTS 预览、下载，只有服务端选帧需要相对时间。
+    timeline = null;
+  }
   sink = new VideoSampleSink(track);
-  self.postMessage({ type: 'ready', times });
+  self.postMessage({ type: 'ready', times, ...timeline });
 }
 
 async function drain() {

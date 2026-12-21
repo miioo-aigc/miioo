@@ -47,7 +47,7 @@ test('共用添加节点菜单保留完整面板和四种节点回调', async ()
     const extraItems = extended.props.children[1].props.children;
     assert.equal(extraItems[0].props.role, 'separator');
     assert.equal(extraItems[1].props.children[1].props.children, '本地上传');
-    assert.equal(extraItems[2].props.children[1].props.children, '从资产库选择');
+    assert.equal(extraItems[2].props.children[1].props.children, '从资产中选择');
     extraItems[1].props.onClick();
     extraItems[2].props.onClick();
     assert.deepEqual(actions, ['upload', 'assets']);
@@ -80,7 +80,7 @@ test('空白右键与展开组右键的新建节点二级菜单复用上传与�
     assert.deepEqual(paneCreate.items.slice(0, 4).map((entry) => entry.key), ['text', 'image', 'video', 'audio']);
     assert.equal(paneCreate.items[4].type, 'separator');
     assert.equal(paneCreate.items[5].label, '本地上传');
-    assert.equal(paneCreate.items[6].label, '从资产库选择');
+    assert.equal(paneCreate.items[6].label, '从资产中选择');
     paneCreate.items[5].onClick();
     paneCreate.items[6].onClick();
     assert.deepEqual(paneCalls, [
@@ -95,7 +95,7 @@ test('空白右键与展开组右键的新建节点二级菜单复用上传与�
       onUpload: (target) => groupCalls.push(['upload', target]),
       onSelectAssets: (target) => groupCalls.push(['assets', target]) }))[0];
     assert.deepEqual(groupCreate.items.slice(0, 4).map((entry) => entry.key), ['text', 'image', 'video', 'audio']);
-    assert.deepEqual(groupCreate.items.slice(5).map((entry) => entry.label), ['本地上传', '从资产库选择']);
+    assert.deepEqual(groupCreate.items.slice(5).map((entry) => entry.label), ['本地上传', '从资产中选择']);
     groupCreate.items[5].onClick();
     groupCreate.items[6].onClick();
     assert.deepEqual(groupCalls, [

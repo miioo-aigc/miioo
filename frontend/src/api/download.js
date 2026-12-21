@@ -2,6 +2,7 @@ const BASE = import.meta.env.VITE_API_BASE_URL || '';
 
 import { apiDownloadAsset } from './assets.js';
 import { authFetch } from './request.js';
+import { prepareImageDownload } from '../utils/ImageFileFormat.js';
 
 const DEFAULT_PROMPT_LENGTH = 24;
 const BLOB_URL_REVOKE_DELAY_MS = 30_000;
@@ -316,10 +317,10 @@ export function isNativeDownloadUrl(url) {
   }
 }
 
-export function triggerBlobDownload(blob, filenameOrOptions, legacyOptions = {}) {
+export async function triggerBlobDownload(blob, filenameOrOptions, legacyOptions = {}) {
   const options = normalizeDownloadOptions(filenameOrOptions, legacyOptions);
-  const filename = buildDownloadFilename(options);
-  const objectUrl = URL.createObjectURL(blob);
+  const { blob: content, filename } = await prepareImageDownload(blob, buildDownloadFilename(options));
+  const objectUrl = URL.createObjectURL(content);
   const link = document.createElement('a');
   link.href = objectUrl;
   link.download = filename;
@@ -376,7 +377,7 @@ export function triggerUrlDownload(url, filenameOrOptions, legacyOptions = {}) {
 export async function downloadBlob(blob, filenameOrOptions, legacyOptions = {}) {
   if (!blob) return null;
   const options = normalizeDownloadOptions(filenameOrOptions, legacyOptions);
-  const filename = triggerBlobDownload(blob, options);
+  const filename = await triggerBlobDownload(blob, options);
   return { filename, size: blob.size ?? 0, contentDispositionFilename: '' };
 }
 
@@ -396,7 +397,7 @@ export async function downloadResponse(response, filenameOrOptions, legacyOption
     const detail = await readDownloadErrorPayload(blob);
     throw new Error(detail || '下载接口返回了错误页面，未保存为文件');
   }
-  const filename = triggerBlobDownload(blob, {
+  const filename = await triggerBlobDownload(blob, {
     ...options,
     headerFilename: contentDispositionFilename,
     contentType,

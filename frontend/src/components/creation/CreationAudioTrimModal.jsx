@@ -9,7 +9,7 @@ import '../video-edit/VideoTrim.css';
 import CreationAudioTrimWaveform from './CreationAudioTrimWaveform';
 import { stopVoicePreview } from '../../utils/voicePreviewPlayer';
 
-/** Local audio selection, bounded audition and WAV export. No persistent edit API is assumed. */
+/** 本地按 0.1 秒选择和试听，保存时仅提交截取区间。 */
 export default function CreationAudioTrimModal({ url, onClose, onSave }) {
   const [buffer, setBuffer] = useState(null);
   const [error, setError] = useState('');

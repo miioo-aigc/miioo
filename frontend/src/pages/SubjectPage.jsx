@@ -34,7 +34,7 @@ import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/Subj
  *
  * ─── 业务组件 ────────────────────────────────────────────────────
  *   ConfirmStoryboardModal                                          components/subject/ConfirmStoryboardModal.jsx
- *   <EditSubjectPanel>                                             L251
+ *   <EditSubjectPanel>                                             L253
  *     ├─ [状态/Ref] 模型、字段、图片、弹窗与保存队列状态            面板内部
  *     ├─ [函数] 生成、定稿、保存及图片动作句柄                      面板内部
  *     ├─ [纯数据] 详情图片映射、参考图快照和生成参数由域工具完成
@@ -50,7 +50,7 @@ import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/Subj
  *   SubjectGridViewport / SubjectWorkspace 主体列表和工作区组合    src/components/subject/
  *
  * ─── 主页面入口 ─────────────────────────────────────────────────
- *   export default function SubjectPage()                          L1141
+ *   export default function SubjectPage()                          L1189
  *     ├─ [状态] activeTab / 认证模式 / 提取 / 批量；选中主体        L1893
  *     ├─ [副作用] 页面生命周期、单任务恢复与详情恢复               L1149 / L1436 / L1546
  *     ├─ [函数] 批量生成、添加、下载、删除                         L1665 起
@@ -58,6 +58,7 @@ import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/Subj
  *     └─ [渲染] SubjectWorkspace 和弹窗组合                       L2372
  *
  * ─── 更新记录 ──────────────────────────────────────────────────────
+ *   2026-12-21  每次打开角色编辑面板默认选中多视图，不回填历史生成方式
  *   2026-12-11  单次生成任务查询切换 v1；主体删除解除持有，不清理个人历史。
  *   2026-12-07  历史事件仅刷新候选，不回填编辑字段、不写封面；独立 primary_image 保留定稿。任务/缓存/保存编排暂集中；后续按任务恢复边界拆分。
  *   2026-10-20  主体独立缓存校验及读写确认，损坏保留、提交前阻断；清理失败保留任务，完成结果保存失败留会话并提示。任务/认证/缓存/分页副作用集中编排暂保留；验证提交/恢复/收尾，未作视觉修改。
@@ -130,7 +131,7 @@ import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/Subj
  *   2026-07-03  修复媒体详情弹窗参考图数据源
 
  * 2026-10-23：模型目录仅采用服务器可用项，失败/空目录暂停提交并保留草稿。
- * 当前定义定位：sanitizeDownloadPart L167；getSubjectDownloadName L175；sleep L203；appendBatchGeneratedImage L211；dedupeBatchGeneratedImages L219；getGeneratedSubjectImageId L229；getGeneratedSubjectReferenceImages L243；EditSubjectPanel L255；SubjectPage L1147。
+ * 当前定义定位：sanitizeDownloadPart L167；getSubjectDownloadName L175；sleep L203；appendBatchGeneratedImage L211；dedupeBatchGeneratedImages L219；getGeneratedSubjectImageId L229；getGeneratedSubjectReferenceImages L243；EditSubjectPanel L253；SubjectPage L1189。
  *   2026-11-23  列表加载统一青色圆点，首屏居中、追加置底。
  */
 
@@ -424,7 +425,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       if (genCfg.resolution || genCfg.size || subject.resolution) {
         setSelectedResolution(genCfg.resolution || genCfg.size || subject.resolution);
       }
-      if (genCfg.generation_mode) setGenMode(genCfg.generation_mode);
+      if (tabLabel !== '角色' && genCfg.generation_mode) setGenMode(genCfg.generation_mode);
       }
       const responseReferenceImages = getSubjectReferenceImagesFromResponse(detailRes);
       const cachedReferenceImages = getSubjectReferenceSnapshot(projectId, char.id);
@@ -2293,7 +2294,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
       }
       // 调用下载 API
       const blob = await apiDownloadSubjectImage(projectId, subjectId, targetImg.id, { onProgress: feedback.setProgress });
-      downloadBlob(blob, getSubjectDownloadName(projectName, subjectEntry?.subject, subjectEntry?.type));
+      await downloadBlob(blob, getSubjectDownloadName(projectName, subjectEntry?.subject, subjectEntry?.type));
       await feedback.complete('下载成功');
     } catch (err) {
       console.error('[SubjectPage] 下载图片失败:', err);

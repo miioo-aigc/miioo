@@ -26,6 +26,8 @@ export default function HomeHeader({
   onLogout,
   onOpenProfile,
   storageUsage,
+  storageError,
+  onRefreshStorage,
   onGoToAssets,
 }) {
   return (
@@ -42,6 +44,8 @@ export default function HomeHeader({
             onLogout={onLogout}
             onOpenProfile={onOpenProfile}
             storageUsage={storageUsage}
+            storageError={storageError}
+            onRefreshStorage={onRefreshStorage}
             onGoToAssets={onGoToAssets}
           />
         ) : (

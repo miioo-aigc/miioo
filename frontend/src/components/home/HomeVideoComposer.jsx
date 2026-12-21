@@ -9,7 +9,11 @@ export default function HomeVideoComposer({ ownerId, isLoggedIn, onLoginClick, o
   const [genType, setGenType] = useState('video');
   const [dubbingParamsExpanded, setDubbingParamsExpanded] = useState(false);
   return (
-    <section aria-label="视频创作" className="relative z-[2] mx-auto w-full max-w-[888px] px-[24px]">
+    <section
+      aria-label="视频创作"
+      className="relative z-[2] mx-auto w-full max-w-[888px] px-[24px]"
+      style={{ '--creation-selector-bg': 'rgba(29, 30, 30, 0.64)', '--creation-selector-blur': 'blur(12px)' }}
+    >
       <CreationScopedComposer ownerId={ownerId ?? ('home-guest:' + sessionKey)} sessionKey={sessionKey} genType={genType}
         dubbingCharacterCountInActions
         dubbingParamsExpanded={dubbingParamsExpanded}

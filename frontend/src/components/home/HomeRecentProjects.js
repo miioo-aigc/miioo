@@ -1,5 +1,5 @@
 import { formatEastEightDateTime } from '../../utils/formatTime.js';
-// Integration contract: supply official projectId, cover and name once files exist; null targets stay disabled.
+// 未发布的示例保留原卡位。
 export const HOME_OFFICIAL_EXAMPLES = [
   { id: 'official-canvas', kind: 'canvas', name: '官方示例画布', projectId: null, cover: null, official: true },
   { id: 'official-storyboard', kind: 'storyboard', name: '官方示例故事板', projectId: null, cover: null, official: true },
@@ -21,7 +21,7 @@ export function selectHomeCards(projects, examples = HOME_OFFICIAL_EXAMPLES) {
   const limit = cards.length ? 3 : 2;
   for (const example of examples) {
     if (cards.length === limit) break;
-    if (!used.has(example.id)) cards.push(example);
+    if (!used.has(example.id) && !unique.has(example.copyId)) cards.push(example);
   }
   return { compact: cards.length === 3, cards };
 }

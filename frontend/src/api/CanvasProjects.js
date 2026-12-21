@@ -22,21 +22,21 @@ export async function apiCreateCanvasProject({ requestId = crypto.randomUUID() }
   return { id: data.projectId, name, first_canvas_id: data.firstCanvasId, project_type: 'canvas' };
 }
 
-export async function apiListCanvasProjects({ status = 'active', isCurrent = () => true, signal } = {}) {
+export async function apiListCanvasProjects({ isCurrent = () => true, signal } = {}) {
   const session = getAuthSessionGeneration();
   const projects = new Map();
   const seen = new Set();
   let cursor;
   do {
     if (!isCurrent() || session !== getAuthSessionGeneration()) return [];
-    const params = new URLSearchParams({ limit: '100', status });
+    const params = new URLSearchParams({ limit: '100', status: 'active' });
     if (cursor) params.set('cursor', cursor);
     const page = await request('?' + params, { signal });
     if (!isCurrent() || session !== getAuthSessionGeneration()) return [];
     if (!Array.isArray(page?.items)) throw new Error('项目列表响应格式不符合约定');
     for (const item of page.items) {
       if (!item?.id) throw new Error('画布项目缺少编号');
-      if (Boolean(item.archivedAt) === (status === 'archived')) projects.set(item.id, { ...item, cover: item.coverUrl ?? item.cover ?? item.cover_url, project_type: 'canvas',
+      if (!item.archivedAt) projects.set(item.id, { ...item, cover: item.coverUrl ?? item.cover ?? item.cover_url, project_type: 'canvas',
         created_at: item.createdAt, updated_at: item.updatedAt });
     }
     cursor = page.nextCursor;
@@ -77,15 +77,6 @@ export async function apiRenameCanvasProject(id, {name, requestId = crypto.rando
     headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,name:name.trim()})});
   if (item?.id !== id || item.name !== name.trim()) throw new Error('画布项目名称尚未确认');
   return { ...item, project_type:'canvas', created_at:item.createdAt, updated_at:item.updatedAt };
-}
-
-export async function apiDeleteCanvasProject(id, { requestId = crypto.randomUUID() } = {}) {
-  if (!id) throw new Error('缺少画布项目编号');
-  const item = await request('/' + encodeURIComponent(id), {
-    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId }),
-  });
-  if (item?.id !== id || !item.archivedAt) throw new Error('画布项目归档结果未确认，请刷新列表核对');
-  return item;
 }
 
 export async function apiPurgeCanvasProject(id, { requestId = crypto.randomUUID() } = {}) {

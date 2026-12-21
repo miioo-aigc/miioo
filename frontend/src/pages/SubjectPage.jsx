@@ -88,7 +88,6 @@ import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/Subj
  *   2026-08-07  主体编辑面板未保存画面比例时默认选择 16:9，不再继承项目画幅
  *   2026-08-21  角色 Tab 新增 Seedance 真人素材认证入口和工具栏认证模式切换
  *   2026-07-31  主体列表首屏请求期间显示 DotsLoading，请求完成且为空后才显示抽取失败态
- *   2026-07-31  编辑主体候选图首次请求期间保留加载占位，避免已有候选图尚未返回时误显示为空列表
  *   2026-08-03  主体删除事件携带已清理的项目资产 ID，联动分镜、资产库和资产选择弹窗移除残留引用
  *   2026-08-03  主体初始化候选图排除参考图资产，修复参考图重新出现在右侧候选列表
  *   2026-08-03  参考图异步回读后再次过滤候选状态，修复上传参考图与候选资产请求时序导致的回归
@@ -148,6 +147,7 @@ import { apiDeleteSubjectImage, apiCreateSubject, apiUpdateSubject, apiDeleteSub
 
 // 模型能力直接从后端 capabilities 获取
 import { useAvailableModels } from '../hooks/useAvailableModels';
+import useSidePanelMotion from '../hooks/useSidePanelMotion';
 import ModelReadStatus from '../components/feedback/ModelReadStatus';
 import { apiGetVoices } from '../api/voices';
 import { normalizeImageUrl } from '../utils/imageUrl';
@@ -251,6 +251,7 @@ function getGeneratedSubjectReferenceImages(result) {
 }
 
 function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, tabLabel = '角色', onClose, onCommit, onCoverChange, refreshToken, setBatchLoadingSubjects, isBatchLoading = false }) {
+  const { panelRef, closePanel } = useSidePanelMotion();
   const pendingGenerations = useMemo(() => getSubjectGenerationScope(projectId, ownerId, error => showGlobalToast(error.message, 'error')), [projectId, ownerId]);
   // ── 从后端拉取模型列表，直接使用后端 capabilities ──────────────
   const { models: availableModels, loading: modelsLoading, error: modelsError, retry: retryModels } = useAvailableModels('image');
@@ -787,8 +788,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       showToast('主体修改尚未保存，请稍后再次关闭重试', 'error');
       return;
     }
-    onClose?.();
-  }, [flushDraftSave, isSaveCurrent, onClose, showToast]);
+    closePanel(() => onClose?.());
+  }, [flushDraftSave, isSaveCurrent, onClose, showToast, closePanel]);
   const getImageActionHandlers = useCallback(
     () => createSubjectImageActionHandlers({
       projectId,
@@ -860,6 +861,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
       }}
     />
     <div
+      ref={panelRef}
       style={{
         position: 'fixed', top: '60px', right: '24px', bottom: '24px',
         width: '600px', zIndex: 50,
@@ -915,7 +917,6 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
           projectId={projectId}
           subject={char}
           generatedImages={generatedImages}
-          candidateImagesLoading={!detailLoaded}
           promptText={promptText}
           selectedModel={selectedModel}
           selectedRatio={selectedRatio}

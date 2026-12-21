@@ -1,5 +1,5 @@
 import { apiAppendCanvasTextBatch } from './CanvasTextSubmissions.js';
-import { apiGetCanvasRun, apiSubmitCanvasExecution, apiResolveCanvasAssetViews, apiCanvasNodeResults } from './canvas.js';
+import { apiGetCanvasRun, apiSubmitCanvasExecution, apiResolveCanvasAssetViews, apiCanvasNodeResults, appendImportedCanvasResult } from './canvas.js';
 import { apiListModels } from './config.js';
 import { requestJson, getAuthSessionGeneration } from './request.js';
 
@@ -93,6 +93,40 @@ async function ensureTextInputs(bridge, canvasId, plan, signal, check) {
   }
 }
 
+function mediaIdentity(asset) {
+  return asset?.liveMaterialAssetId || asset?.asset_id || asset?.assetId || asset?.backendId;
+}
+
+// 画布文档不写入结果。仅补齐尚未绑定的素材，不覆盖其他会话已选择的结果。
+async function ensureMediaInputs(bridge, canvasId, plan, signal, check) {
+  const inputs = new Map((plan.sources || []).filter(source => ["image", "video", "audio"].includes(source.type)).map(source => [source.id, source]));
+  for (const [id, source] of inputs) {
+    const read = () => bridge.getNodes().find(node => node.id === id);
+    const node = read();
+    if (node?.type !== source.type) throw new Error("上游素材已变化，请确认后重新生成");
+    const asset = node.data.asset;
+    const key = asset?.liveMaterialAssetId ? "materialId" : "assetId";
+    const value = mediaIdentity(asset);
+    const verify = () => {
+      check();
+      const latest = read()?.data.asset;
+      if (!value || mediaIdentity(latest) !== value ||
+          (source?.asset && mediaIdentity(source.asset) !== value)) throw new Error("上游素材已变化，请确认后重新生成");
+    };
+    verify();
+    let state = await apiCanvasNodeResults(canvasId, id, { signal });
+    verify();
+    if (!state.currentResultId) {
+      await appendImportedCanvasResult(canvasId, id, { [key]: value }, state.outputVersion, signal);
+      verify();
+      state = await apiCanvasNodeResults(canvasId, id, { signal });
+      verify();
+    }
+    const selected = state.batches.flatMap(batch => batch.outputs).find(item => item.resultId === state.currentResultId);
+    if (!state.currentResultId || selected?.[key] !== value) throw new Error("上游素材结果不一致，请刷新画布后重试");
+  }
+}
+
 export async function generateCanvasMedia(bridge, canvasId, plan, type, options) {
   const { signal, onTaskCreated } = options;
   const session = getAuthSessionGeneration();
@@ -114,6 +148,8 @@ export async function generateCanvasMedia(bridge, canvasId, plan, type, options)
     const localVersion = bridge.getNodes().find(n => n.id === plan.nodeId)?.data.outputVersion;
     if (Number.isInteger(localVersion) && localVersion !== state.outputVersion) throw new Error('节点结果已更新，请刷新后重试');
     await ensureTextInputs(bridge, canvasId, plan, signal, check);
+    check();
+    await ensureMediaInputs(bridge, canvasId, plan, signal, check);
     check();
     let requestPlan = plan.usesTextAsPrompt ? { ...plan, prompt: undefined } : plan;
     if (type === 'video' || type === 'audio') {

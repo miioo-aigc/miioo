@@ -85,6 +85,8 @@ import { apiListModels } from '../api/config';
 import { followCanvasExecutions, syncRecoveredMedia, isRecoveredMedia } from '../components/canvas/CanvasExecutionRecovery.js';
 import { apiGetCanvasRun, apiGetCanvasRuns } from '../api/canvas.js';
 import { saveCanvasSelection } from '../components/canvas/CanvasSelectionPersistence.js';
+import { pendingMediaResults, syncMediaResults } from '../components/canvas/CanvasUploadHistory.js';
+import { appendImportedCanvasResult } from '../api/canvas.js';
 import { useStartupLoading } from '../components/feedback/UseStartupLoading';
 import { getCanvasUpstreamUpdates } from '../components/canvas/CanvasUpstreamUpdates';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -274,7 +276,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     const key = JSON.stringify([auth,canvasId,nodeId]);
     if (!owner || owner.canvasId !== canvasId || selectionLocks.current.has(key)) return;
     const before = history.getCurrentNodes();
-    const node = before.find(item => item.id === nodeId);
+    let node = before.find(item => item.id === nodeId);
     if (!node || node.data.nodeResults?.currentResultId === resultId) return;
     const active = () => owner === saveSessionRef.current && auth === getAuthSessionGeneration();
     const valid = () => {
@@ -287,6 +289,20 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     selectionLocks.current.add(key);
     try {
       if (!valid()) throw new Error('当前节点结果受到任务保护，请稍后再试');
+      if (pendingMediaResults(node).length) {
+        const previous = node.data.nodeResults.batches.flatMap(batch => batch.results);
+        const target = previous.find(r => r.id === resultId);
+        if (!target || !await textBridgeRef.current?.persist()) throw new Error('请等待素材保存后再切换');
+        if (!active()) return;
+        node = history.getCurrentNodes().find(item => item.id === nodeId);
+        if (!node || !valid()) return;
+        const results = node.data.nodeResults.batches.flatMap(batch => batch.results);
+        if (!results.some(r => r.id === resultId)) {
+          const matches = results.filter(r => r.assetId === target.assetId);
+          if (matches.length !== 1) throw new Error('历史版本已更新，请重新选择');
+          resultId = matches[0].id;
+        }
+      }
       selectCanvasNodeOutput(node,resultId);
       const saved = await saveCanvasSelection(canvasId,node,resultId,valid);
       if (!saved || !valid()) return;
@@ -989,6 +1005,28 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
           && session === getAuthSessionGeneration()) feedback?.fail?.();
         throw retryError;
       }
+    }
+    if (saveSessionRef.current !== owner || session !== getAuthSessionGeneration()) return false;
+    try {
+      await owner.session.mutate(async () => {
+        for (const node of history.getCurrentNodes()) {
+          if (!pendingMediaResults(node).length) continue;
+          const current = () => saveSessionRef.current === owner && session === getAuthSessionGeneration()
+            && history.getCurrentNodes().find(item => item.id === node.id)?.data.nodeResults === node.data.nodeResults;
+          const state = await syncMediaResults(node,
+            options => apiCanvasNodeResults(canvasId, node.id, options),
+            (assetId, version) => appendImportedCanvasResult(canvasId, node.id, { assetId }, version), current);
+          if (!current()) throw new Error('节点内容已变化，请重新保存');
+          setNodes(items => items.map(item => {
+            if (item.id !== node.id || item.data.nodeResults !== node.data.nodeResults) return item;
+            const remote = projectRemoteOutputs(item, state);
+            return { ...remote, data: { ...remote.data, asset: item.data.asset } };
+          }), { record: false, origin: 'system' });
+        }
+      });
+    } catch (failure) {
+      feedback?.fail?.();
+      throw failure;
     }
     if (saveSessionRef.current !== owner || session !== getAuthSessionGeneration()) return false;
     feedback?.(document);

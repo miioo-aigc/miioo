@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import SubjectMentionText from './SubjectMentionText';
 
 /**
  * @file TextEditCol.jsx
@@ -9,7 +10,7 @@ import { useRef, useState } from 'react';
  *   TextEditCol   光影/环境音等文本编辑列的布局容器
  *
  * ─── 依赖边界 ─────────────────────────────────────────────────────
- *   只通过 value、label 和 onChange 接收页面数据；不读取页面状态、API、
+ *   通过属性接收文本和主体索引；不读取页面状态、API、
  *   Store 或页面闭包。文本值的持久化由 StoryboardPage 继续负责。
  *
  * ─── 更新记录 ─────────────────────────────────────────────────────
@@ -91,7 +92,7 @@ function EditableText({ value, onChange, placeholder = '点击编辑…', style 
 
 export { EditableText };
 
-export default function TextEditCol({ label, value, onChange, isLast = false }) {
+export default function TextEditCol({ label, value, onChange, subjects, subjectsById, isLast = false }) {
   return (
     <div style={{
       width: '10%',
@@ -107,7 +108,14 @@ export default function TextEditCol({ label, value, onChange, isLast = false }) 
       <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.60)', fontFamily: '"Alibaba PuHuiTi 2.0", system-ui, sans-serif', flex: '0 1 auto', height: '20px', display: 'flex', justifyContent: 'flex-start', alignItems: 'center' }}>
         {label}
       </span>
-      <EditableText value={value} onChange={onChange} placeholder="点击编辑…" />
+      <SubjectMentionText
+        subjects={subjects}
+        subjectsById={subjectsById}
+        allowMentionPicker
+        plainMentions
+        value={value}
+        onChange={onChange}
+      />
     </div>
   );
 }

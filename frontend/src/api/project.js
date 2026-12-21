@@ -226,19 +226,19 @@ export async function apiDeleteProject(projectId) {
 async function deleteProject(projectId, generation) {
   const baseRevision = await revisionOf(projectId);
   assertAuthSessionGeneration(generation);
-  let archived;
+  let result;
   try {
-    archived = await requestJson(projectPath(projectId), { method: 'DELETE', body: { baseRevision } });
+    result = await requestJson(projectPath(projectId), { method: 'DELETE', body: { baseRevision } });
   } catch (error) {
     if (generation === getAuthSessionGeneration() && error.status === 409) projectRevisions.delete(projectKey(projectId));
     throw error;
   }
   assertAuthSessionGeneration(generation);
-  if (archived?.id !== projectId || archived.status !== 'archived'
-    || !Number.isSafeInteger(archived.revision) || archived.revision < baseRevision) {
+  if (result?.id !== projectId || !['deleted', 'archived'].includes(result.status)
+    || !Number.isSafeInteger(result.revision) || result.revision < baseRevision) {
     throw new Error('项目删除结果未确认，请刷新列表核对');
   }
-  projectRevisions.set(projectKey(projectId), archived.revision);
+  projectRevisions.delete(projectKey(projectId));
   // 清掉该项目所有相关缓存
   invalidate(K.project(projectId));
   invalidate(K.projectOverview(projectId));

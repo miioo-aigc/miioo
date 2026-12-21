@@ -15,17 +15,17 @@ function setup(request) {
   return { remove: new Function(...Object.keys(env), source + ';return apiDeleteProject;')(...Object.values(env)),
     invalidated, switchAccount: () => generation++, calls: () => calls };
 }
-test('只有匹配项目归档成功才清缓存，DELETE 携带修订', async () => {
+for (const status of ['deleted', 'archived']) test(`项目删除成功才清缓存，携带修订：${status}`, async () => {
   const h = setup(async (url, options) => {
     assert.equal(url, '/api/v1/drama-projects/p');
     assert.equal(options.method, 'DELETE');
     assert.deepEqual(options.body, { baseRevision: 3 });
-    return { id: 'p', status: 'archived', revision: 4 };
+    return { id: 'p', status, revision: 4 };
   });
   await h.remove('p'); assert.equal(h.invalidated.length, 8);
 });
 test('错误响应和修订冲突不清缓存也不自动重试', async () => {
-  for (const value of [null, { id: 'other', status: 'archived', revision: 4 }, { id: 'p', status: 'active', revision: 4 }]) {
+  for (const value of [null, { id: 'other', status: 'deleted', revision: 4 }, { id: 'p', status: 'active', revision: 4 }, { id: 'p', status: 'deleted', revision: 2 }]) {
     const h = setup(async () => value); await assert.rejects(h.remove('p')); assert.equal(h.invalidated.length, 0);
   }
   const h = setup(async () => { throw new Error('修订冲突'); });

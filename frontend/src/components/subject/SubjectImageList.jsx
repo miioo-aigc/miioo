@@ -25,7 +25,6 @@
  *   2026-07-31  候选图悬浮放大和下载按钮改用浅黑色背景
  *   2026-07-31  为候选图悬浮放大和下载按钮增加规范 Tooltip，图标改为纯白色
  *   2026-07-31  详情弹窗仅展示候选图片自身关联的参考图
- *   2026-07-31  候选图首次请求期间显示 DotsLoading 占位，区分加载中与真实空列表
  *   2026-08-05  候选图卡片优先使用后端缩略图/预览图/下载地址
  *   2026-08-05  资产跨主体复制期间保持加载态，禁止提前进入定稿流程
  *   2026-08-05  已添加候选图的源资产统一传入资产弹窗，重复资产卡片显示为禁选
@@ -198,7 +197,6 @@ export default function SubjectImageList({
   projectId,
   subject,
   generatedImages: originalImages = [],
-  candidateImagesLoading = false,
   mediaDetailOpen = false,
   mediaDetailActiveIdx = 0,
   onOpenDetail,
@@ -277,13 +275,6 @@ export default function SubjectImageList({
         excludedAssetIds={excludedAssetIds}
         excludedAssetUrls={excludedAssetUrls}
       />
-      {candidateImagesLoading && generatedImages.length === 0 && (
-        <ImageItem
-          key="candidate-images-loading"
-          imageUrl={null}
-          uploading
-        />
-      )}
       {generatedImages.map((image, index) => (
         <ImageItem
           key={image.id ?? image.url + index}

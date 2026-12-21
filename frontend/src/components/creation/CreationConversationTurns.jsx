@@ -65,7 +65,7 @@ export default function CreationConversationTurns({ turns, loading, error, hasMo
       </article>)}
     </div>
   </div>
-    {showReturnToBottom && <div className="pointer-events-none absolute inset-x-0 z-[21] flex justify-center" style={{ bottom: bottomInset - 2 }}>
+    {showReturnToBottom && <div className="pointer-events-none absolute inset-x-0 z-[19] flex justify-center" style={{ bottom: bottomInset - 2 }}>
       <Button variant="secondary" className="pointer-events-auto cursor-pointer" onClick={() => {
         const container = containerRef.current;
         container?.scrollTo({ top: container.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });

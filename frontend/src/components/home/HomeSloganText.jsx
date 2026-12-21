@@ -1,16 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 const SLOGAN_LINES = ['无订阅费用', '一键配置API，让想象在这里发生'];
 const SOFT_BLUR_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SOFT_BLUR_DURATION = 900;
 const SOFT_BLUR_STAGGER = 25;
 const SOFT_BLUR_LINE_DELAY = 400;
+const charDelay = (line, index) => line * SOFT_BLUR_LINE_DELAY + index * SOFT_BLUR_STAGGER;
+export const sloganEndMs = SOFT_BLUR_DURATION + Math.max(
+  ...SLOGAN_LINES.map((text, line) => charDelay(line, Array.from(text).length - 1))
+);
 
 function HomeSloganText({ inFlow = false }) {
   const ref0 = useRef(null);
   const ref1 = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const animations = [];
     const refs = [ref0, ref1];
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,7 +24,6 @@ function HomeSloganText({ inFlow = false }) {
       const container = ref.current;
       if (!container) return;
       const units = Array.from(container.querySelectorAll('[data-char]'));
-      const lineStart = lineIdx * SOFT_BLUR_LINE_DELAY;
       units.forEach((span, i) => {
         const animation = span.animate(
           [
@@ -29,7 +32,7 @@ function HomeSloganText({ inFlow = false }) {
           ],
           {
             duration: SOFT_BLUR_DURATION,
-            delay: lineStart + i * SOFT_BLUR_STAGGER,
+            delay: charDelay(lineIdx, i),
             easing: SOFT_BLUR_EASING,
             fill: 'backwards',
           }

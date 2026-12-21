@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiDeleteCanvasProject, apiPurgeCanvasProject, apiRenameCanvasProject, apiCreateCanvasProject, apiGetCanvasProjectEntry, apiListCanvasProjects } from '../../api/CanvasProjects';
+import { apiPurgeCanvasProject, apiRenameCanvasProject, apiCreateCanvasProject, apiGetCanvasProjectEntry, apiListCanvasProjects } from '../../api/CanvasProjects';
 import { getAuthSessionGeneration, getToken } from '../../api/request';
 import { normalizeProjectList } from '../../utils/projectAdapter';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -7,7 +7,6 @@ import { apiCopyProject } from '../../api/project';
 
 // 只编排正式项目入口；路由和登录弹窗仍由页面管理。
 export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen }) {
-  const [status, setStatus] = useState('active');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -23,14 +22,14 @@ export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen
     setLoading(true);
     setError('');
     try {
-      const projects = await apiListCanvasProjects({ isCurrent, status });
+      const projects = await apiListCanvasProjects({ isCurrent });
       if (isCurrent()) setItems(normalizeProjectList(projects));
     } catch (cause) {
       if (isCurrent()) setError(cause.message || '获取画布项目失败');
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [status]);
+  }, []);
 
   useEffect(() => {
     const owner = { session: getAuthSessionGeneration() };
@@ -84,16 +83,16 @@ export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen
     setItems((previous) => [{ ...created, cover: created.cover ?? created.cover_url }, ...previous]);
     return null;
   });
-  const remove = async (projectId, { purge, requestId } = {}) => {
+  const remove = async (projectId, { requestId } = {}) => {
     const owner = scope.current;
     if (!owner || !getToken() || owner.session !== getAuthSessionGeneration()) throw new Error('登录状态已变化');
-    await (purge ? apiPurgeCanvasProject : apiDeleteCanvasProject)(projectId, { requestId });
+    await apiPurgeCanvasProject(projectId, { requestId });
     if (owner !== scope.current || owner.session !== getAuthSessionGeneration()) return;
     version.current++;
     setLoading(false);
     setItems((previous) => previous.filter((project) => project.id !== projectId));
-    showGlobalToast('success', purge ? '项目已永久删除' : '项目已归档');
+    showGlobalToast('success', '项目已永久删除');
     await reload();
   };
-  return { status, setStatus, items, loading, error, reload, create, open, rename, copy, remove };
+  return { items, loading, error, reload, create, open, rename, copy, remove };
 }

@@ -83,7 +83,6 @@ function StorageUsage({ usage, onGoToAssets }) {
           <span style={{ color: '#FFFFFF80' }}>/{formatStorage(quota)}</span>
         </div>
       </div>
-      {used >= 1024 && <span className="text-[11px] text-text-secondary">{used} B</span>}
       <div style={{ backgroundColor: color, borderRadius: '20px', height: '4px', left: 0, position: 'absolute', top: '8px', width: `${percent}%`, transition: 'width 180ms ease' }} />
     </div>
   );

@@ -5,6 +5,11 @@ import { awaitingAudioHistory, isGenerating } from '../../api/CreationConversati
 import { getAuthSessionGeneration } from '../../api/request';
 import { useCreationModelName } from '../../hooks/useCreationModelName';
 import { VideoEditSubmissionContext } from '../video-edit/VideoEditSubmissionContext';
+import VideoEditIcon from '../video-edit/VideoEditIcon';
+import VideoUpscaleModal from '../video-edit/VideoUpscaleModal';
+import VideoSubtitleModal from '../video-edit/VideoSubtitleModal';
+import VideoFrameModal from '../video-edit/VideoFrameModal';
+import VideoTrimModal from '../video-edit/VideoTrimModal';
 import { resolvePublicErrorMessage } from '../../utils/ProviderModelMessages.js';
 import { Button } from '../ui';
 import LoadingAnimation from '../LoadingAnimation';
@@ -21,6 +26,8 @@ import CreationReEditIcon from './CreationReEditIcon';
 import CreationSaveAssetIcon from './CreationSaveAssetIcon';
 import RecoverableVideoPreview from './RecoverableVideoPreview';
 import { layoutConversationResults } from './CreationConversationResultLayout';
+
+const videoEditors = { 智能超清: VideoUpscaleModal, 去字幕: VideoSubtitleModal, 选帧: VideoFrameModal, 剪辑: VideoTrimModal };
 
 const statusText = {
   ready: '音频同步中', unknown: '结果待确认', materialization_failed: '结果保存失败', failed: '生成失败',
@@ -89,7 +96,9 @@ function ReadyResult({ card, destination, actions }) {
   </div>;
 
   const video = card.type === 'video';
-  const imageEdits = editable ? ['局部重绘', '消除笔', '智能超清', '扩图', '裁剪', '翻转'] : [];
+  const editLabels = video ? Object.keys(videoEditors) : ['局部重绘', '消除笔', '智能超清', '扩图', '裁剪', '翻转'];
+  const EditIcon = video ? VideoEditIcon : ImageEditIcon;
+  const VideoEditor = video && edit && videoEditors[edit.mode];
   const extract = async () => {
     setExtracting(true);
     try { await actions.firstFrame(card, destination); }
@@ -98,7 +107,7 @@ function ReadyResult({ card, destination, actions }) {
   return <>
     <div className="relative h-full w-full cursor-pointer overflow-hidden bg-[#272727] hover:bg-[#343434]"
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={open}>
-      {video ? <RecoverableVideoPreview src={card.videoUrl} poster={card.posterUrl} hovered={hovered} objectFit="contain" />
+      {video ? <RecoverableVideoPreview src={card.videoUrl} poster={card.posterUrl} hovered={hovered && !edit} objectFit="contain" />
         : <AsyncImagePreview visual plain src={card.imageUrl} alt="" imageStyle={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
       {hovered && history && <button type="button" aria-label="保存到资产" onClick={event => { event.stopPropagation(); common.onSaveToAsset(); }}
         className="absolute right-[8px] top-[8px] flex h-[32px] cursor-pointer items-center gap-[8px] rounded-[6px] border-0 bg-black/60 px-[10px] text-[12px] text-white/80 hover:bg-black/80 hover:text-white">
@@ -108,8 +117,8 @@ function ReadyResult({ card, destination, actions }) {
         {!(video && card.operation) && <CreationCardActionButton integrated tooltip="重新编辑" icon={<CreationReEditIcon />} onClick={call('reedit')} />}
         {video ? <CreationCardActionButton integrated tooltip="尾帧用作首帧参考" icon={<Film size={16} />} onClick={extract} disabled={extracting} />
           : card.assetId && <CreationCardActionButton integrated tooltip="用作参考图" icon={<ImagePlus size={16} />} onClick={() => reference()} />}
-        {!video && imageEdits.map(label => <CreationCardActionButton key={label} integrated
-          tooltip={label} icon={<ImageEditIcon label={label} size={16} />} onClick={() => setEdit({ mode: label, card })} />)}
+        {editable && editLabels.map(label => <CreationCardActionButton key={label} integrated
+          tooltip={label} icon={<EditIcon label={label} size={16} />} onClick={() => setEdit({ mode: label, card })} />)}
         {download}
       </CreationCardToolbar>
     </div>
@@ -118,7 +127,11 @@ function ReadyResult({ card, destination, actions }) {
       resolveTurnReferences={actions.resolveTurnReferences} />
     </VideoEditSubmissionContext.Provider>, document.body)
       : <ImageDetailModal visualMedia card={{ ...detail, model }} {...common} onCreateImage={imageSave} />)}
-    {edit && <LocalImageEditor mode={edit.mode} card={edit.card} onSave={imageSave} onClose={() => setEdit(null)} />}
+    {VideoEditor && createPortal(<VideoEditSubmissionContext.Provider value={{ workbench: true, submit }}>
+      <VideoEditor videoUrl={edit.card.videoUrl} posterUrl={edit.card.posterUrl} sourceAsset={edit.card}
+        originalVideoUrl={edit.card.originalUrl || edit.card.videoUrl} serverExport onClose={() => setEdit(null)} />
+    </VideoEditSubmissionContext.Provider>, document.body)}
+    {!video && edit && <LocalImageEditor mode={edit.mode} card={edit.card} onSave={imageSave} onClose={() => setEdit(null)} />}
   </>;
 }
 

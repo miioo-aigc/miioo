@@ -164,6 +164,7 @@ import CanvasPage from './CanvasPage';
 import { createStoryboardGenerationPersistence } from '../utils/StoryboardGenerationPersistence';
 
 const ProjectList = lazy(() => import('./ProjectList'));
+const GuestExample = lazy(() => import('../components/home/GuestExample'));
 const GlobalSettings = lazy(() => import('./GlobalSettings'));
 const SubjectPage = lazy(() => import('./SubjectPage'));
 const StoryboardPage = lazy(() => import('./StoryboardPage'));
@@ -352,6 +353,8 @@ export default function Home() {
   const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
   // 检查登录凭证，退出登录后显示未登录状态
   const [isLoggedIn, setIsLoggedIn] = useState(getToken());
+  const [guestExample, setGuestExample] = useState(null);
+  useEffect(() => { setGuestExample(null); }, [activeKey]);
   const [apiConfigured, setApiConfigured] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -2028,6 +2031,7 @@ export default function Home() {
             {activeKey === 'home' && (
               <HomeComparisonContent recentProjects={homeRecentProjects}
                 onOpenProject={(project) => {
+                  if (project.official && project.slot) { setGuestExample(project); return; }
                   if (!isLoggedIn) { setLoginOpen(true); return; }
                   if (project.project_type === 'canvas') { void canvasProjects.open(project); return; }
                   setActiveKey('project');
@@ -2044,12 +2048,14 @@ export default function Home() {
                   setNewProjectOpen(true);
                 }} />
             )}
-            {activeKey === 'canvas' && (
+            {!isLoggedIn && (activeKey === 'canvas' || activeKey === 'project') && (
+              <GuestExample key={activeKey} listSlot={activeKey === 'canvas' ? 'canvas' : 'drama'} onOpen={setGuestExample} onLogin={() => setLoginOpen(true)} />
+            )}
+            {isLoggedIn && activeKey === 'canvas' && (
               <ProjectList
                 title="画布项目"
                 key={'canvas-' + getAuthSessionGeneration()}
-                status={canvasProjects.status}
-                onStatusChange={canvasProjects.setStatus}
+                permanentDelete
                 projects={canvasProjects.items}
                 loading={canvasProjects.loading}
                 error={canvasProjects.error}
@@ -2070,7 +2076,7 @@ export default function Home() {
                 <DotsLoading size={6} color="#2DC3E1" gap={5} />
               </div>
             )}
-            {activeKey === 'project' && !activeProject && !isLoadingProject && (
+            {isLoggedIn && activeKey === 'project' && !activeProject && !isLoadingProject && (
               <ProjectList
                 key="project" title="故事板项目"
                 projects={projects}
@@ -2284,6 +2290,7 @@ export default function Home() {
                 props={sharedProps ?? []}
                 episodes={scriptEpisodes}
                 initialEpisodeIndex={storyboardInitialEpisodeIndex}
+                notificationCenterOpen={Boolean(notificationCenterOpen)}
                 onUnlockStep={handleUnlockStep}
                 onStartEdit={handleStartEpisodeEdit}
                 onGenerateStoryboards={handleGenerateStoryboards}
@@ -2334,6 +2341,12 @@ export default function Home() {
         </div>
       </div>
 
+      {guestExample && <Suspense fallback={null}><GuestExample card={guestExample} ownerId={isLoggedIn ? currentUser.id : null}
+        onClose={() => setGuestExample(null)} onLogin={() => setLoginOpen(true)} onOpen={project => {
+          setGuestExample(null);
+          if (project.project_type === 'canvas') void canvasProjects.open(project);
+          else { setActiveKey('project'); void loadProjectDetails(project.id); }
+        }} /></Suspense>}
       <LoginModal key="normal-login" open={loginOpen} onClose={() => setLoginOpen(false)} onRecheckSession={restoreAuth} onSuccess={async () => {
         setLoginOpen(false);
         await restoreAuth();

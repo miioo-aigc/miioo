@@ -67,8 +67,10 @@ export default function StoryboardShotRowContent({
         onToggleSelect={onToggleSelect}
       />
       <DescriptionCol subjects={subjects} subjectsById={subjectsById} shot={shot} onChange={onChange} durationOptions={durationOptions} />
-      <TextEditCol label="光影" value={shot.lightShadow} onChange={(value) => onChange({ ...shot, lightShadow: value })} />
-      <TextEditCol label="环境音" value={shot.ambientSound} onChange={(value) => onChange({ ...shot, ambientSound: value })} />
+      <TextEditCol label="光影" subjects={subjects} subjectsById={subjectsById}
+        value={shot.lightShadow} onChange={(value) => onChange({ ...shot, lightShadow: value })} />
+      <TextEditCol label="环境音" subjects={subjects} subjectsById={subjectsById}
+        value={shot.ambientSound} onChange={(value) => onChange({ ...shot, ambientSound: value })} />
       <NarrationColWrapper
         shot={shot}
         onChange={onChange}

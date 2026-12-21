@@ -174,7 +174,7 @@ function UploadEntry({ onUpload, onOpenAssets }) {
   );
 }
 
-export default function StoryboardCreationPanel({ initialTab = 'image', onTabChange, onClose, candidates = [], projectId, storyboardId, onCandidateMedia, onFinalizeToggle, onPreview, onDownload, children }) {
+export default function StoryboardCreationPanel({ panelRef, notificationCenterOpen = false, initialTab = 'image', onTabChange, onClose, candidates = [], projectId, storyboardId, onCandidateMedia, onFinalizeToggle, onPreview, onDownload, children }) {
   const [tab, setTab] = useState(initialTab);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [pendingCandidates, setPendingCandidates] = useState([]);
@@ -248,7 +248,7 @@ export default function StoryboardCreationPanel({ initialTab = 'image', onTabCha
   }
 
   return (
-    <div style={{ position: 'fixed', right: '24px', top: '60px', bottom: '24px', width: '600px', height: 'auto', maxHeight: 'calc(100vh - 84px)', zIndex: 901, display: 'flex', flexDirection: 'column', background: '#161616', borderRadius: '16px', border: '1px solid #FFFFFF14', boxShadow: '-10px 24px 64px #00000099', overflow: 'hidden' }}>
+    <div ref={panelRef} style={{ position: 'fixed', right: '24px', top: '60px', bottom: '24px', width: '600px', height: 'auto', maxHeight: 'calc(100vh - 84px)', zIndex: notificationCenterOpen ? 199 : 901, display: 'flex', flexDirection: 'column', background: '#161616', borderRadius: '16px', border: '1px solid #FFFFFF14', boxShadow: '-10px 24px 64px #00000099', overflow: 'hidden' }}>
       <header style={{ height: '54px', flexShrink: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '0 24px', background: '#161616', borderBottom: '1px solid #FFFFFF14', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: '24px', height: '100%' }}>
           {['video', 'image'].map((value) => <button key={value} type="button" onClick={() => changeTab(value)} style={{ height: '40px', padding: '10px', border: 0, borderBottom: `2px solid ${tab === value ? '#2DC3E1' : 'transparent'}`, background: 'transparent', color: tab === value ? '#2DC3E1' : '#FFFFFF99', fontFamily: FONT_MEDIUM, fontSize: '16px', lineHeight: '20px', cursor: 'pointer' }}>{value === 'video' ? '创作视频' : '创作图片'}</button>)}

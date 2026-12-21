@@ -2,6 +2,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { apiResolveMediaAssets } from '../api/MediaAssets';
 import { readSubjectCandidates } from '../api/DramaSubjects';
 import useShotMediaGeneration from '../hooks/useShotMediaGeneration';
+import useSidePanelMotion from '../hooks/useSidePanelMotion';
 /**
  * 2026-12-14 当前定位：const loadShotCandidates = L889；const refreshCandidateForShot = L1018；async function handleFinalizeToggle L2179；function copyShot L2455；function addNewShot L2508；export default function L291。
  * 2026-12-14：镜头读写/排序/全候选复制切至v1，保留原UI；版本入口未新增。
@@ -117,7 +118,7 @@ import useShotMediaGeneration from '../hooks/useShotMediaGeneration';
  * 当前定义定位：areCreationFormStatesEqual L136；getStoryboardTaskId L142；getStoryboardTaskError L146；hasBackendStoryboardIds L163；needsLiveMaterialPreview L169；applySeedancePreviewToShot L177；StoryboardPage L290；fallbackCandidates L863；hasStoryboardMediaHint L877。
  */
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import useStoryboardGenerationScope from '../hooks/useStoryboardGenerationScope';
 import { subscribeAssetChanges } from '../utils/assetManagementEvents';
 import { runStoryboardEpisodeGeneration } from '../utils/StoryboardEpisodeGeneration';
@@ -264,7 +265,7 @@ import {
 
 const STORYBOARD_PAGE_SIZE = 10;
 
-export default function StoryboardPage({ ownerId, projectId, projectName = '', projectRatio, chars = [], scenes = [], props = [], episodes = [], initialEpisodeIndex = null, onUnlockStep, onStartEdit, onGenerateStoryboards, onRetryGenerateStoryboards, generateError = null, isGenerating: homeIsGenerating = false, completedEpisodesCount = 0, statusMessage = '' }) {
+export default function StoryboardPage({ ownerId, projectId, projectName = '', projectRatio, chars = [], scenes = [], props = [], episodes = [], initialEpisodeIndex = null, notificationCenterOpen = false, onUnlockStep, onStartEdit, onGenerateStoryboards, onRetryGenerateStoryboards, generateError = null, isGenerating: homeIsGenerating = false, completedEpisodesCount = 0, statusMessage = '' }) {
   const localImageScopes = useLocalImageEditStore((state) => state.byScope);
 
   // 分镜主体参考可能同时包含角色、场景和道具；旁白列仍只使用 chars。
@@ -551,6 +552,7 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
   const finalizationPendingRef = useRef(new Set());
   const [timelinePreviewMedia, setTimelinePreviewMedia] = useState(null);
   const [creationPanel, setCreationPanel] = useState(null); // { shot, tab }
+  const { panelRef: creationPanelRef, closePanel: animateCreationPanelClose } = useSidePanelMotion(Boolean(creationPanel));
   const [regenerateModalOpen, setRegenerateModalOpen] = useState(false);
   const [regenerateModalKey, setRegenerateModalKey] = useState(0);
   const [regenerateModalError, setRegenerateModalError] = useState('');
@@ -2088,10 +2090,16 @@ function hasStoryboardMediaHint(shot = {}) {
 
   const handleCreationPanelClose = useCallback(() => {
     flushCreationFormSave(activeShotId || creationPanel?.shot?.id);
-    setImagePanel(null);
-    setVideoPanel(null);
-    setCreationPanel(null);
-  }, [activeShotId, creationPanel?.shot?.id, flushCreationFormSave]);
+    animateCreationPanelClose(() => {
+      setImagePanel(null);
+      setVideoPanel(null);
+      setCreationPanel(null);
+    });
+  }, [activeShotId, creationPanel?.shot?.id, flushCreationFormSave, animateCreationPanelClose]);
+
+  useLayoutEffect(() => {
+    if (notificationCenterOpen && creationPanel) handleCreationPanelClose();
+  }, [notificationCenterOpen, creationPanel, handleCreationPanelClose]);
 
   const handleImageFormStateChange = useCallback((nextState) => {
     const shotId = imagePanel?.shot?.id;
@@ -2174,6 +2182,11 @@ function hasStoryboardMediaHint(shot = {}) {
   }, [enqueueCreationFormSave, projectId, scheduleCreationFormSave, videoPanel?.shot?.id]);
 
   function selectActiveShot(shotId) {
+    if (creationPanel) {
+      handleCreationPanelClose();
+      setActiveShotId(shotId === activeShotId ? null : shotId);
+      return;
+    }
     if (shotId === activeShotId) {
       setImagePanel(null);
       setVideoPanel(null);
@@ -2680,6 +2693,8 @@ function hasStoryboardMediaHint(shot = {}) {
     ) : null}
     {!isGenerating && !homeIsGenerating && creationPanel && (
       <StoryboardCreationPanel
+        panelRef={creationPanelRef}
+        notificationCenterOpen={notificationCenterOpen}
         projectId={projectId}
         storyboardId={creationPanel.shot?.id}
         initialTab={creationPanel.tab}

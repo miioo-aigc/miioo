@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import HomeProjectCards from './HomeProjectCards';
-import HomeSloganText from './HomeSloganText';
+import HomeSloganText, { sloganEndMs } from './HomeSloganText';
 import HomeVideoComposer from './HomeVideoComposer';
 import './HomeComparisonContent.css';
 
@@ -30,12 +30,12 @@ export default function HomeComparisonContent({ onCreateCanvas, onCreateStoryboa
   return (
     <div className="home-comparison home-comparison--b">
       <div className="home-comparison__main">
-        <div ref={composerRef} className="home-comparison__composer">
+        <div ref={composerRef} className="home-comparison__composer" style={{ '--slogan-end': `${sloganEndMs}ms` }}>
           <div className="home-comparison__slogan"><HomeSloganText inFlow /></div>
           <HomeVideoComposer {...composerProps} />
         </div>
       </div>
-      <HomeProjectCards projects={recentProjects.items} loading={recentProjects.loading} error={recentProjects.error} onRetry={recentProjects.reload} onCreateCanvas={onCreateCanvas} onCreateStoryboard={onCreateStoryboard} onOpenProject={onOpenProject} />
+      <HomeProjectCards ownerId={composerProps.ownerId} onLogin={composerProps.onLoginClick} projects={recentProjects.items} loading={recentProjects.loading} error={recentProjects.error} onRetry={recentProjects.reload} onCreateCanvas={onCreateCanvas} onCreateStoryboard={onCreateStoryboard} onOpenProject={onOpenProject} />
     </div>
   );
 }

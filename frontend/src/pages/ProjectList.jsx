@@ -1,6 +1,6 @@
 /**
  * @file ProjectList.jsx
- * @structure-index 归档筛选与永久删除共用卡片和确认弹窗，按回执刷新。
+ * @structure-index 画布和故事板项目共用卡片和删除确认弹窗。
  * 页面职责：项目筛选、卡片操作与弹窗编排；新建入口复用 CreateCard。
  * FONT L37
  * 图标组件 L43
@@ -87,19 +87,16 @@ function CloseIcon() {
 
 // ── More Menu Dropdown ─────────────────────────────────────────────────────
 
-function MoreMenu({ onRename, onCopy, onDelete, onClose, archived, canPurge }) {
+function MoreMenu({ onRename, onCopy, onDelete, onClose, permanentDelete }) {
   return (
     <DropdownMenu
       width="max-content"
       className="whitespace-nowrap"
       onClose={onClose}
       items={[
-        ...(!archived ? [
         { key: 'rename', icon: <PencilIcon />, label: '重命名', onClick: onRename },
         { key: 'copy', icon: <CopyIcon />, label: '复制项目', onClick: onCopy },
-        { key: 'delete', icon: <DeleteIcon size={16} color="currentColor" />, label: canPurge ? '归档' : '删除', onClick: () => onDelete(false) },
-        ] : []),
-        ...(canPurge ? [{ key: 'purge', icon: <DeleteIcon size={16} color="currentColor" />, label: '永久删除', danger: true, onClick: () => onDelete(true) }] : []),
+        { key: 'delete', icon: <DeleteIcon size={16} color="currentColor" />, label: permanentDelete ? '永久删除' : '删除', danger: permanentDelete, onClick: onDelete },
       ]}
     />
   );
@@ -222,7 +219,7 @@ function NewProjectCard({ onClick }) {
   return <CreateCard onClick={onClick} label="新建项目" />;
 }
 
-function ProjectCard({ project, archived, canPurge, onRename, onCopy, onDelete, onOpen }) {
+function ProjectCard({ project, permanentDelete, onRename, onCopy, onDelete, onOpen }) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -235,7 +232,7 @@ function ProjectCard({ project, archived, canPurge, onRename, onCopy, onDelete, 
   }
 
   function handleCardClick() {
-    if (!menuOpen && !archived) onOpen?.(project);
+    if (!menuOpen) onOpen?.(project);
   }
 
   return (
@@ -339,9 +336,8 @@ function ProjectCard({ project, archived, canPurge, onRename, onCopy, onDelete, 
               <MoreMenu
                 onRename={() => { setMenuOpen(false); onRename?.(project); }}
                 onCopy={() => { setMenuOpen(false); onCopy?.(project); }}
-                archived={archived}
-                canPurge={canPurge}
-                onDelete={(purge) => { setMenuOpen(false); onDelete?.(project, purge); }}
+                permanentDelete={permanentDelete}
+                onDelete={() => { setMenuOpen(false); onDelete?.(project); }}
                 onClose={() => setMenuOpen(false)}
               />
             )}
@@ -354,8 +350,7 @@ function ProjectCard({ project, archived, canPurge, onRename, onCopy, onDelete, 
 
 // ── Main Component ─────────────────────────────────────────────────────────
 
-export default function ProjectList({ title = '所有项目', projects = [], loading = false, error = '', onRetry, onNewProject, onRenameProject, onCopyProject, onDeleteProject, onOpenProject, status, onStatusChange }) {
-  const archived = status === 'archived';
+export default function ProjectList({ title = '所有项目', projects = [], loading = false, error = '', onRetry, onNewProject, onRenameProject, onCopyProject, onDeleteProject, onOpenProject, permanentDelete = false }) {
   const [busy, setBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [searchValue, setSearchValue] = useState('');
@@ -397,9 +392,6 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
           }}
         >
           <span style={{ fontFamily: FONT_MEDIUM, fontSize: '16px', color: '#FFFFFF' }}>{title}</span>
-          {onStatusChange && <TextButton disabled={busy} onClick={() => onStatusChange(archived ? 'active' : 'archived')}>
-            {archived ? '返回活动项目' : '查看已归档'}
-          </TextButton>}
           <div
             style={{
               display: 'flex',
@@ -442,18 +434,17 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
 
         {/* Card grid */}
         {loading ? <ListLoading /> : <AssetFolderGrid>
-          {!archived && <NewProjectCard onClick={onNewProject} />}
+          <NewProjectCard onClick={onNewProject} />
           {filtered.map((project) => (
             <ProjectCard
               key={project.id}
               project={project}
               onRename={(p) => setRenameTarget(p)}
               onCopy={(p) => onCopyProject?.(p)}
-              archived={archived}
-              canPurge={Boolean(onStatusChange)}
-              onDelete={(p, purge) => {
+              permanentDelete={permanentDelete}
+              onDelete={(p) => {
                 setDeleteError('');
-                setDeleteTarget({ ...p, purge, requestId: crypto.randomUUID() });
+                setDeleteTarget({ ...p, requestId: crypto.randomUUID() });
               }}
               onOpen={(p) => onOpenProject?.(p)}
             />
@@ -476,11 +467,11 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
       {deleteTarget && (
         <ConfirmDialog
           busy={busy}
-          title={!onStatusChange ? '删除项目？' : deleteTarget.purge ? '永久删除项目？' : '归档项目？'}
-          description={(!onStatusChange ? `确定删除「${deleteTarget.name}」吗？` : deleteTarget.purge
-            ? `「${deleteTarget.name}」及其全部画布（含已归档）将永久删除，无法恢复。生成历史、独立副本和其他引用仍保留。`
-            : `「${deleteTarget.name}」将移入已归档，仍占用存储空间。`) + deleteError}
-          confirmText={!onStatusChange ? '删除' : deleteTarget.purge ? '永久删除' : '归档'}
+          title={permanentDelete ? '永久删除项目？' : '删除项目？'}
+          description={(permanentDelete
+            ? `「${deleteTarget.name}」及其全部画布将永久删除，无法恢复。生成历史、独立副本和其他引用仍保留。`
+            : `确定删除「${deleteTarget.name}」吗？`) + deleteError}
+          confirmText={permanentDelete ? '永久删除' : '删除'}
           onConfirm={async () => {
             setBusy(true);
             try {

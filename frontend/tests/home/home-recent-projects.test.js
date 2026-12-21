@@ -1,4 +1,20 @@
 import test from 'node:test';
+import { claimExample, exampleCards } from '../../src/components/home/HomeExamples.js';
+test('示例优先展示已发布卡片，个人副本存在时去重', () => {
+  const examples = exampleCards({ canvas: null, drama: { slot: 'drama', title: '短剧', revision: 1, coverUrl: '/cover' } }, 2, { getItem: () => '1' });
+  assert.equal(examples[0].cover, '/cover');
+  assert.deepEqual(selectHomeCards([project(1, '01')], examples).cards.map(p => p.id), [1, 'official-canvas']);
+});
+test('领取画布和轮询故事板任务', async () => {
+  assert.equal(await claimExample('canvas', async () => ({ slot: 'canvas', status: 'ready', projectId: 'a' })), 'a');
+  const paths = [];
+  const id = await claimExample('drama', async path => {
+    paths.push(path);
+    return { slot: 'drama', status: 'pending', jobId: 'j', projectId: paths.length === 3 ? 'b' : null };
+  }, async () => {});
+  assert.equal(id, 'b');
+  assert.deepEqual(paths, ['/drama/claim', '/claims/j', '/claims/j']);
+});
 import assert from 'node:assert/strict';
 import { selectHomeCards, projectEditedTime } from '../../src/components/home/HomeRecentProjects.js';
 const project = (id, day, type = 'canvas') => ({ id, name: '真实项目' + id, project_type: type, updated_at: '2026-12-' + day + 'T12:00:00+08:00', created_at: '2026-01-01T00:00:00Z' });

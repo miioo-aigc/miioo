@@ -77,3 +77,14 @@ export function createCanvasAutosave({ schedule = setTimeout, cancel = clearTime
     dispose() { disposed = true; clear(); cancel(statusTimer); },
   };
 }
+// 仅后端已受理的任务能在重新进入画布时恢复。
+export function awaitingCanvasSubmission(node) {
+  const data = node.data || {};
+  const text = data.textSubmission;
+  if (node.type === 'text' && ['preparing', 'queued', 'running'].includes(text?.status)) {
+    return !text.taskId || text.status === 'preparing';
+  }
+  if (!data.generating && !data.generationPending && !data.submissionLocked) return false;
+  return Boolean(data.submissionLocked || !data.generationTaskIds?.some(Boolean));
+}
+

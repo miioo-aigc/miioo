@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { createCanvasAutosave } from './CanvasAutosave';
+import { awaitingCanvasSubmission, createCanvasAutosave } from './CanvasAutosave';
 import { serializeCanvasDocument } from './CanvasDocument';
-import { showGlobalToast } from '../../stores/toastStore';
-import { isActiveText } from './CanvasDurableText.js';
 
 export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, paused, acknowledgeRef, canvasId, onSaveError }) {
   const controller = useRef(null);
+  const risk = useRef(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const pending = useRef(null);
   const [status, setStatus] = useState('idle');
   useLayoutEffect(() => {
     const instance = createCanvasAutosave({
@@ -17,28 +18,31 @@ export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, pa
     acknowledgeRef.current.start = () => instance.start();
     acknowledgeRef.current.fail = () => instance.fail();
     const beforeUnload = (event) => {
-      if (!instance.dirty()) return;
+      if (!risk.current && !instance.dirty()) return;
       event.preventDefault();
       event.returnValue = '';
     };
     const pageUrl = window.location.href;
     const popState = (event) => {
-      if (!instance.dirty() || window.confirm('画布还有未保存的内容，离开会丢失这些修改。确定离开吗？')) return;
+      if ((!risk.current && !instance.dirty()) || window.confirm('画布有未保存的内容或尚未提交的任务，离开后可能丢失。确定离开吗？')) return;
       event.stopImmediatePropagation();
       window.history.pushState(null, '', pageUrl);
     };
     window.addEventListener('beforeunload', beforeUnload);
     window.addEventListener('popstate', popState, true);
     return () => {
+      controller.current = null;
+      pending.current?.(false);
       instance.dispose();
       window.removeEventListener('beforeunload', beforeUnload);
       window.removeEventListener('popstate', popState, true);
     };
   }, [acknowledgeRef, canvasId, onSaveError]);
   useLayoutEffect(() => {
+    risk.current = enabled && nodes.some(node => awaitingCanvasSubmission(node) || node.data?.asset?.uploadStatus === 'uploading');
     if (!enabled) return;
     const instance = controller.current;
-    let canSave = !paused && !nodes.some((node) => isActiveText(node) || node.data?.generating || node.data?.generationPending);
+    let canSave = !paused && !risk.current;
     let key;
     try { key = JSON.stringify(serializeCanvasDocument(nodes, edges, viewport)); }
     catch {
@@ -48,19 +52,26 @@ export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, pa
     }
     instance.update(key, canSave, persist);
   }, [enabled, nodes, edges, viewport, paused, persist, canvasId, onSaveError]);
-  const leave = async (action) => {
-    if (!action) return;
+  const prepareLeave = async () => {
     const instance = controller.current;
-    if (instance?.dirty()) {
-      showGlobalToast('warning', '画布尚未保存完成，正在尝试保存，请稍候');
+    if (!instance || pending.current) return false;
+    if (!enabled) return true;
+    if (instance.dirty()) {
       try { await instance.flush(); }
-      catch (error) { if (controller.current === instance) onSaveError?.(error); return; }
-      if (instance.dirty()) {
-        showGlobalToast('warning', '画布仍有未保存内容，请等待上传或生成完成；素材缺少有效身份时请重新导入或移除');
-        return;
-      }
+      catch { /* 保存失败时由用户决定是否放弃修改。 */ }
     }
-    action();
+    if (controller.current !== instance || pending.current) return false;
+    if (!risk.current && !instance.dirty()) return true;
+    return new Promise(resolve => {
+      const finish = (result) => {
+        if (pending.current !== finish) return;
+        pending.current = null;
+        setConfirmation(null);
+        resolve(result && controller.current === instance);
+      };
+      pending.current = finish;
+      setConfirmation({ onCancel: () => finish(false), onConfirm: () => finish(true) });
+    });
   };
-  return { status, acknowledge: (document) => controller.current?.acknowledge(JSON.stringify(document)), leave };
+  return { status, confirmation, prepareLeave };
 }

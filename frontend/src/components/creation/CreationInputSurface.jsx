@@ -113,14 +113,14 @@ function CreationInputSurface({ width = '800px', disabled = false, promptDisable
 export default CreationInputSurface;
 
 // 只改变参数可见性，编辑器及生成参数不会随折叠卸载或重置。
-export function CreationDubbingParams({ speed, pitch, volume, onSpeedChange, onPitchChange, onVolumeChange, paramsExpanded, onParamsExpandedChange, promptCharacterCount, effects, onEffectToneChange, onEffectToggle, disabled, hideToggle = false, hideCharacterCount = false }) {
+export function CreationDubbingParams({ speed, pitch, volume, onSpeedChange, onPitchChange, onVolumeChange, paramsExpanded, onParamsExpandedChange, promptCharacterCount, effects, effectsMenuControl, onEffectToneChange, onEffectToggle, disabled, hideToggle = false, hideCharacterCount = false }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   return (
     <>
       {paramsExpanded && <>
         <DubbingAdjust speed={speed} pitch={pitch} volume={volume} onSpeedChange={onSpeedChange} onPitchChange={onPitchChange} onVolumeChange={onVolumeChange} showAdvanced={false} disabled={disabled} />
-        <CreationDubbingAdvancedToolbar section="effects" effects={effects} onEffectToneChange={onEffectToneChange} onEffectToggle={onEffectToggle} disabled={disabled} />
+        <CreationDubbingAdvancedToolbar section="effects" effects={effects} effectsMenuControl={effectsMenuControl} onEffectToneChange={onEffectToneChange} onEffectToggle={onEffectToggle} disabled={disabled} />
       </>}
       {!hideToggle && <Button
         variant="secondary"

@@ -15,9 +15,13 @@ export function executionInput(plan, type, revision, outputVersion) {
     if (!voiceRef) throw new Error('请选择音色');
     return { ...base, parameters: { voiceRef, text: prompt, parameters: pick(p, ['speed','volume','pitch','format']) } };
   }
-  if (type === 'image') return { ...base, parameters: { prompt, n: plan.requestedCount || 1,
-    size: p.size || p.resolution, aspectRatio: p.aspectRatio || p.aspect_ratio || p.ratio,
-    ...pick(p, ['quality','outputFormat','outputCompression','background','moderation']) } };
+  if (type === 'image') {
+    const size = p.size?.trim() || p.resolution?.trim();
+    const aspectRatio = p.aspectRatio?.trim() || p.aspect_ratio?.trim() || p.ratio?.trim();
+    return { ...base, parameters: { prompt, n: plan.requestedCount || 1,
+      ...(size && { size }), ...(aspectRatio && { aspectRatio }),
+      ...pick(p, ['quality','outputFormat','outputCompression','background','moderation']) } };
+  }
   if (type === 'video') {
     const caps = plan.capabilities || p.videoCapabilities || {};
     const expectedCapabilitiesVersion = p.expectedCapabilitiesVersion ?? caps.capabilitiesVersion ?? caps.version;

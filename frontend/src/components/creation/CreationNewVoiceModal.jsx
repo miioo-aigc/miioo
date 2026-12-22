@@ -1,4 +1,5 @@
 /** 新建音色资料第一步；后续录音流程通过 onNext 接入。 */
+import NameField from '../ui/NameField';
 import { useEffect, useRef, useState } from 'react';
 import { Button, TextField } from '../ui';
 import customTagIcon from '../../assets/custom-voice-tag.svg';
@@ -46,7 +47,7 @@ export default function CreationNewVoiceModal({ onClose, onNext }) {
       </header>
       {recordingStep ? <CreationVoiceRecordingStep metadata={{ name: name.trim(), notes: notes.trim(), tags }} onCancel={onClose} onGenerate={onNext} /> : <>
       <div className="flex flex-col" style={{ gap: '16px' }}>
-        <TextField deferCompositionCounter label="音色名称" value={name} maxLength={20} placeholder="请输入音色名称" error={error} errorMsg={error ? '请输入音色名称' : undefined} onChange={(event) => { setName(event.target.value); setError(false); }} />
+        <NameField label="音色名称" value={name} placeholder="请输入音色名称" error={error} errorMsg={error ? '请输入音色名称' : undefined} onChange={(event) => { setName(event.target.value); setError(false); }} />
         <TextField deferCompositionCounter label="备注" value={notes} maxLength={200} hideCounter multiline height="70px" placeholder="选填" onChange={(event) => setNotes(event.target.value)} />
         <div>
           <div className="text-text-secondary" style={{ fontSize: '14px', lineHeight: '20px', marginBottom: '8px' }}>请选择标签</div>

@@ -24,19 +24,21 @@
  *   2026-11-23  列表加载统一青色圆点，首屏居中、追加置底。
  *   2026-11-27  重命名弹窗的项目名称限制为 50 字并显示字数计数器；历史超长名称可原样保存。
  */
+import NameField from '../components/ui/NameField';
+import { validateName } from '../utils/nameRules';
 import ListLoading from '../components/feedback/ListLoading';
 import { useState, useRef, useEffect } from 'react';
 import defaultCover from '../assets/project-default-cover.png';
 import { formatRelativeTime } from '../utils/formatTime';
 import { normalizeImageUrl } from '../utils/imageUrl';
-import { Button, ButtonGroup, CreateCard, DeleteIcon, DropdownMenu, IconButton, TextButton, TextField } from '../components/ui';
+import { Button, ButtonGroup, CreateCard, DeleteIcon, DropdownMenu, IconButton, TextButton } from '../components/ui';
 import ConfirmDialog from '../components/ConfirmDialog';
 import RemoteReadStatus from '../components/feedback/RemoteReadStatus';
 import AssetFolderGrid from '../components/assets/AssetFolderGrid';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
-const PROJECT_NAME_MAX_LENGTH = 50;
+
 
 // ── Icons ──────────────────────────────────────────────────────────────────
 
@@ -96,7 +98,7 @@ function MoreMenu({ onRename, onCopy, onDelete, onClose, permanentDelete }) {
       items={[
         { key: 'rename', icon: <PencilIcon />, label: '重命名', onClick: onRename },
         { key: 'copy', icon: <CopyIcon />, label: '复制项目', onClick: onCopy },
-        { key: 'delete', icon: <DeleteIcon size={16} color="currentColor" />, label: permanentDelete ? '永久删除' : '删除', danger: permanentDelete, onClick: onDelete },
+        { key: 'delete', icon: <DeleteIcon size={16} color="currentColor" />, label: '永久删除', danger: permanentDelete, onClick: onDelete },
       ]}
     />
   );
@@ -119,7 +121,7 @@ function RenameModal({ initialName, onConfirm, onCancel }) {
 
   async function handleConfirm() {
     const trimmed = value.trim();
-    if (!trimmed || savingRef.current) return;
+    if (validateName(value) || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     setError('');
@@ -186,11 +188,10 @@ function RenameModal({ initialName, onConfirm, onCancel }) {
 
         {/* Input area */}
         <div style={{ padding: '8px 24px', background: '#161616' }}>
-          <TextField
+          <NameField
             label="项目名称"
             value={value}
             placeholder="请输入项目名称"
-            maxLength={PROJECT_NAME_MAX_LENGTH}
             disabled={saving}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -206,7 +207,7 @@ function RenameModal({ initialName, onConfirm, onCancel }) {
           style={{ background: '#161616' }}
         >
           <TextButton disabled={saving} onClick={cancel}>取消</TextButton>
-          <Button variant="primary" onClick={handleConfirm} disabled={saving || !value.trim()}>{saving ? '保存中…' : '确认'}</Button>
+          <Button variant="primary" onClick={handleConfirm} disabled={saving || Boolean(validateName(value))}>{saving ? '保存中…' : '确认'}</Button>
         </ButtonGroup>
       </div>
     </div>
@@ -467,11 +468,11 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
       {deleteTarget && (
         <ConfirmDialog
           busy={busy}
-          title={permanentDelete ? '永久删除项目？' : '删除项目？'}
+          title="永久删除项目？"
           description={(permanentDelete
             ? `「${deleteTarget.name}」及其全部画布将永久删除，无法恢复。生成历史、独立副本和其他引用仍保留。`
             : `确定删除「${deleteTarget.name}」吗？`) + deleteError}
-          confirmText={permanentDelete ? '永久删除' : '删除'}
+          confirmText="永久删除"
           onConfirm={async () => {
             setBusy(true);
             try {

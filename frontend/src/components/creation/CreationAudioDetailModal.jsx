@@ -42,7 +42,8 @@ import { stopVoicePreview } from '../../utils/voicePreviewPlayer';
 import CopyPromptButton from '../ui/CopyPromptButton';
 
 const voiceSources = new Map([
-  ['system', '系统音色'], ['voice_cloning', '复刻音色'], ['voice_generation', '生成音色'],
+  ['system', '官方音色库'], ['voice_cloning', '我的音色'], ['voice_generation', '我的音色'],
+  ['custom', '我的音色'],
 ]);
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 

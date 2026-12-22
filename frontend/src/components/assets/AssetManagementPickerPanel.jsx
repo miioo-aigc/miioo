@@ -8,7 +8,7 @@ import Button from '../ui/Button';
 import { apiReadPickerPage } from '../../api/PickerMedia';
 import { getErrorMessage } from '../../api/error';
 import SeedanceFolderCard from './SeedanceFolderCard';
-import AssetLibraryPlayer from './AssetLibraryPlayer';
+import CreationAudioResultCard from '../creation/CreationAudioResultCard';
 import ListLoading from '../feedback/ListLoading';
 
 const PICKER_CARD_RATIO = '16 / 9';
@@ -137,7 +137,19 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
         const player = ['video', 'audio'].includes(item.asset_type);
         return <article key={item.id} style={{ aspectRatio: PICKER_CARD_RATIO }} className={'relative flex w-full min-w-0 min-h-0 items-center justify-center overflow-hidden rounded-lg border bg-black/25 ' + (checked ? 'border-stroke-active' : 'border-stroke-normal')}>
           {item.url && item.asset_type === 'video' ? <PickerVideoPreview item={item} />
-            : item.url && player ? <AssetLibraryPlayer src={item.fullUrl || item.url} type={item.asset_type} label={item.name} />
+            : item.url && item.asset_type === 'audio' ? (
+              <CreationAudioResultCard
+                id={item.id}
+                playbackKey={`picker-${item.id}`}
+                status="done"
+                audioUrl={item.fullUrl || item.url}
+                assetCaption={<span className="block pl-[18px]">{item.transcript || item.media?.transcript || item.prompt || item.media?.prompt || item.name}</span>}
+                height="100%"
+                showSelection={false}
+                showSaveToAsset={false}
+                actions={null}
+              />
+            )
             : item.url ? <img className="absolute inset-0 h-full w-full object-cover" src={item.url} alt="" /> : <span className="text-sm text-text-hint">暂无预览</span>}
           <div className="absolute left-2 top-2 z-10">
             <Checkbox aria-label={item.name} checked={checked} disabled={Boolean(disabled)}

@@ -1,3 +1,4 @@
+import NameField from './ui/NameField';
 import { useRef, useState } from 'react';
 import { apiCreateProject, apiUploadProjectCover } from '../api/project.js';
 import { apiCreateUserStyle } from '../api/user-styles.js';
@@ -216,24 +217,12 @@ function StyleLibraryModal({ open, onClose, selectedValue, onSelect }) {
   );
 }
 
-function sanitizeInput(val) {
-  // 项目名称允许常规标点，仅过滤不可见控制字符，避免输入法和粘贴内容被误删。
-  return Array.from(val).filter((char) => {
-    const code = char.charCodeAt(0);
-    return !((code >= 0 && code <= 8) || (code >= 11 && code <= 12) || (code >= 14 && code <= 31) || (code >= 127 && code <= 159));
-  }).join('');
-}
-
 // 项目描述允许自然语言中的常用标点，仅过滤不可见控制字符；保留换行、回车和制表符。
 function sanitizeDescription(val) {
   return Array.from(val).filter((char) => {
     const code = char.charCodeAt(0);
     return !((code >= 0 && code <= 8) || (code >= 11 && code <= 12) || (code >= 14 && code <= 31) || (code >= 127 && code <= 159));
   }).join('');
-}
-
-function trimTrailingSpecials(val) {
-  return val.replace(/[_. -]+$/, '');
 }
 
 export default function NewProjectModal({ open, onClose, onConfirm, showToast }) {
@@ -396,20 +385,18 @@ export default function NewProjectModal({ open, onClose, onConfirm, showToast })
             style={{ paddingBottom: '84px' }}
           >
             {/* 项目名称 */}
-            <TextField
+            <NameField
               label="项目名称"
               value={name}
               placeholder="请输入项目名称"
-              maxLength={50}
               error={nameError}
               errorMsg="项目名称不可为空"
-              sanitize={sanitizeInput}
               onChange={(e) => {
                 setName(e.target.value);
                 if (e.target.value.trim()) setNameError(false);
               }}
               onBlur={() => {
-                const trimmed = trimTrailingSpecials(name);
+                const trimmed = name.trim();
                 if (trimmed !== name) setName(trimmed);
                 if (!trimmed.trim()) setNameError(true);
               }}

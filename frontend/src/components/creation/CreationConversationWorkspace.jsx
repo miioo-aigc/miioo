@@ -14,7 +14,7 @@ export default function CreationConversationWorkspace({
   sessionsLoading = false, sessionsError, sessionsHasMore = false,
   onSessionsRetry, onSessionsLoadMore, onSessionSelect, onNewSession, onSessionRename, onSessionDelete,
   turns = [], turnsLoading = false, turnsError, turnsHasMore = false, onTurnsLoadMore,
-  renderTurnResults, renderInputCard, inputProps = {}, notice, submissionStatus, acceptanceControls, resolveTurnReferences, newSessionBlockedReason,
+  renderTurnResults, renderInputCard, inputProps = {}, notice, submissionStatus, acceptanceControls, resolveTurnReferences, newSessionBlockedReason, onDeleteTurn,
 }) {
   const [dubbingParamsExpanded, setDubbingParamsExpanded] = useState(false);
   const footerRef = useRef(null);
@@ -46,7 +46,7 @@ export default function CreationConversationWorkspace({
             {acceptanceControls}
             {submissionStatus}
             {notice && <p role="status" className="shrink-0 px-[24px] pt-[16px] pb-[12px] text-font-size-12 text-text-alert">{notice}</p>}
-            <CreationConversationTurns key={activeSessionId || 'new'} turns={turns} loading={turnsLoading}
+            <CreationConversationTurns key={activeSessionId || 'new'} turns={turns} loading={turnsLoading} onDeleteTurn={onDeleteTurn}
               error={turnsError} hasMore={turnsHasMore} onLoadMore={onTurnsLoadMore} renderResults={renderTurnResults} bottomInset={footerHeight} resolveTurnReferences={resolveTurnReferences} />
             <footer ref={footerRef} className="creation-conversation-composer pointer-events-none absolute inset-x-0 bottom-0 z-[20] px-[24px] pb-[16px] pt-[12px]" style={{ background: 'linear-gradient(to bottom, transparent, #161616)' }}>
               <div className="pointer-events-auto">

@@ -1,5 +1,7 @@
+import NameField from '../ui/NameField';
+import { validateName } from '../../utils/nameRules';
 import { useState } from 'react';
-import { Button, TextField } from '../ui';
+import { Button } from '../ui';
 import CanvasLibraryDetail from './CanvasLibraryDetail';
 import { canvasAssetLibrary as api } from '../../api/CanvasAssetLibrary';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -127,7 +129,7 @@ export default function CanvasLibraryContents({ collection, onCollectionUnavaila
       {loading && <div role="status" aria-label="资产列表加载中" className="pointer-events-none absolute inset-0 flex items-center justify-center"><DotsLoading size={5} color="#2DC3E1" gap={4} /></div>}
       {cursor && <div className="pt-[24px] text-center"><Button variant="secondary" disabled={loading || busy} onClick={loadMore}>加载更多</Button></div>}
     </div>
-    {nameDialog && <CanvasLibraryDialog title={nameDialog.item ? '重命名' : '新增文件夹'} busy={busy} onClose={() => setNameDialog(null)} footer={<><Button variant="secondary" disabled={busy} onClick={() => setNameDialog(null)}>取消</Button><Button disabled={busy || !name.trim()} loading={busy} onClick={saveName}>确认</Button></>}><TextField label="名称" autoFocus value={name} disabled={busy} onChange={(event) => setName(typeof event === 'string' ? event : event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && name.trim() && !busy) saveName(); }} /></CanvasLibraryDialog>}
+    {nameDialog && <CanvasLibraryDialog title={nameDialog.item ? '重命名' : '新增文件夹'} busy={busy} onClose={() => setNameDialog(null)} footer={<><Button variant="secondary" disabled={busy} onClick={() => setNameDialog(null)}>取消</Button><Button disabled={busy || Boolean(validateName(name))} loading={busy} onClick={saveName}>确认</Button></>}><NameField label="名称" autoFocus value={name} disabled={busy} onChange={(event) => setName(typeof event === 'string' ? event : event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && !validateName(name) && !busy) saveName(); }} /></CanvasLibraryDialog>}
     {destination && <CanvasLibraryDestinationDialog collection={collection} sourceFolderId={parentId} selection={destination.list} busy={busy} onClose={() => setDestination(null)} onConfirm={(target) => move(destination.list, target)} />}
     {deletion && <CanvasLibraryDeleteDialog preview={deletion} busy={busy} onClose={() => setDeletion(null)} onConfirm={confirmDelete} />}
     {preview && <CanvasLibraryDetail key={canvasLibraryItemKey(preview)} entry={preview} onClose={() => { setPreview(null); refresh(); }} onDownload={() => download([preview])} onDelete={() => { setPreview(null); requestDelete([preview]); }} onChanged={refresh} />}

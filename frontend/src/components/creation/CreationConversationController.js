@@ -1,5 +1,6 @@
 import { createMediaEditAction } from './CreationMediaEditAction.js';
 import { acceptCreationDraftScope } from './CreationDraftStorage.js';
+import { rememberDubbing } from '../../utils/dubbingAnnotations.js';
 
 /**
  * Transport-injected orchestration for the new conversation contract.
@@ -88,6 +89,7 @@ export function createCreationConversationController(store, transport, { journal
     submissions.set(ticket.requestId, ticket);
     // 直传与版本查询不计费。仅在即将提交轮次时登记查回日志。
     let body = store.getState().submissions[ticket.requestId].input;
+    const displayPrompt = body.displayPrompt;
     try {
       if (transport.prepareSubmission) body = await transport.prepareSubmission({ mediaType: ticket.mediaType, input: body });
       if (!current(ticket) || store.getState().deletedSessions[ticket.sessionId]) return null;
@@ -97,6 +99,7 @@ export function createCreationConversationController(store, transport, { journal
       return null;
     }
     const { requestId, sessionId, mediaType } = ticket;
+    if (mediaType === 'dubbing' && displayPrompt) rememberDubbing([requestId], displayPrompt);
     let receipt;
     try {
       receipt = await send({ requestId, sessionId, mediaType, input: body });

@@ -85,6 +85,12 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rollupOptions: {
+        output: {
+          // 部署环境将 .mjs 作为二进制返回，PDF 解析脚本需使用 .js 后缀。
+          assetFileNames: ({ names }) => names.includes('pdf.worker.min.mjs')
+            ? 'assets/[name]-[hash].js'
+            : 'assets/[name]-[hash][extname]',
+        },
         input: {
           main: resolve(process.cwd(), 'index.html'),
           about: resolve(process.cwd(), 'about/index.html'),

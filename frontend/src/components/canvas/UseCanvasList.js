@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { validateName } from '../../utils/nameRules';
 import { apiArchiveCanvasDocument, apiPurgeCanvasDocument, apiDuplicateCanvasDocument, apiCreateCanvasDocument, apiGetCanvasDocument, apiListCanvasDocuments, apiUpdateCanvasDocument } from '../../api/canvas';
 import { showGlobalToast } from '../../stores/toastStore';
 
 // 仅管理同项目画布目录及其动作；节点、历史和视口仍由画布页面管理。
-export function useCanvasList({ canvas, persistCanvas, onSelectCanvas, onRenamed, onBackProjects }) {
+export function useCanvasList({ canvas, persistCanvas, prepareLeave, onSelectCanvas, onRenamed, onBackProjects }) {
   const [items, setItems] = useState([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,12 +46,12 @@ export function useCanvasList({ canvas, persistCanvas, onSelectCanvas, onRenamed
   };
   const select = (targetId) => run(async () => {
     if (targetId === id) return;
-    if (!canvas.archivedAt) await save();
+    if (!canvas.archivedAt && !await prepareLeave()) return;
     onSelectCanvas(targetId);
   });
   const create = () => run(async () => {
     if (!ready) throw new Error('画布列表尚未加载完成，请稍后重试');
-    await save();
+    if (!await prepareLeave()) return;
     const max = items.reduce((value, item) => Math.max(value, Number(/^画布(\d+)$/.exec(item.title)?.[1] || 0)), 0);
     requestId.current ||= crypto.randomUUID();
     const params = { title: `画布${max + 1}`, projectId, clientRequestId: requestId.current };
@@ -61,7 +62,8 @@ export function useCanvasList({ canvas, persistCanvas, onSelectCanvas, onRenamed
   });
   const rename = (targetId, title) => run(async () => {
     title = title.trim();
-    if (!title || title.length > 100) throw new Error('画布名称需为1至100个字符');
+    const error = validateName(title);
+    if (error) throw new Error(error);
     if (targetId === id) await save();
     const current = await apiGetCanvasDocument(targetId);
     const result = await apiUpdateCanvasDocument(targetId, { baseRevision: current.revision, title });

@@ -268,10 +268,21 @@ export function useCreationPromptInteraction({
   const [mentionAnchorRange, setMentionAnchorRange] = useState(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionTargetTag, setMentionTargetTag] = useState(null);
-  const [emotionMenuPosition, setEmotionMenuPosition] = useState(null);
+  const [dubbingMenu, setDubbingMenu] = useState(null);
+  const emotionMenuPosition = dubbingMenu?.kind === 'emotion' ? dubbingMenu.position : null;
+  const pauseMenuPosition = dubbingMenu?.kind === 'pause' ? dubbingMenu.position : null;
+  const interjectionMenuPosition = dubbingMenu?.kind === 'interjection' ? dubbingMenu.position : null;
+  // 选区变化和外部点击可能晚于菜单切换，只关闭对应的菜单。
+  const closeEmotionMenu = useCallback(() => {
+    setDubbingMenu(current => current?.kind === 'emotion' ? null : current);
+  }, []);
+  const closeInlineMenu = useCallback(() => {
+    setDubbingMenu(current => current?.kind === 'pause' || current?.kind === 'interjection' ? null : current);
+  }, []);
+  const onEffectsMenuOpenChange = useCallback((open) => {
+    setDubbingMenu(current => open ? { kind: 'effects' } : current?.kind === 'effects' ? null : current);
+  }, []);
   const [emotionMenuSelectedEmotion, setEmotionMenuSelectedEmotion] = useState(null);
-  const [pauseMenuPosition, setPauseMenuPosition] = useState(null);
-  const [interjectionMenuPosition, setInterjectionMenuPosition] = useState(null);
   const editorRef = useRef(null);
   const mentionMenuRef = useRef(null);
   const mentionFromTagRef = useRef(false);
@@ -298,12 +309,12 @@ export function useCreationPromptInteraction({
   }, [showToast]);
 
   const positionEmotionMenu = useCallback((range) => {
-    const rect = getRangeRect(range);
+    const rect = Array.from(range.getClientRects()).find(({ width, height }) => width > 0 && height > 0)
+      ?? getRangeRect(range);
     const menuWidth = 166;
     const menuHeight = 134;
     const gap = 8;
     const margin = 8;
-    const anchorX = rect.left + (rect.width / 2);
     const belowTop = rect.bottom + gap;
     const aboveTop = rect.top - menuHeight - gap;
     const top = belowTop + menuHeight <= window.innerHeight - margin
@@ -311,8 +322,8 @@ export function useCreationPromptInteraction({
       : aboveTop >= margin
         ? aboveTop
         : Math.max(margin, Math.min(belowTop, window.innerHeight - menuHeight - margin));
-    const left = Math.max(margin, Math.min(anchorX - (menuWidth / 2), window.innerWidth - menuWidth - margin));
-    setEmotionMenuPosition({ top, left });
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - menuWidth - margin));
+    setDubbingMenu({ kind: 'emotion', position: { top, left } });
   }, []);
 
   const openEmotionMenuForRange = useCallback((range, selectedEmotion = null) => {
@@ -340,7 +351,7 @@ export function useCreationPromptInteraction({
 
     unwrapEmotionElement(emotionElement);
     window.getSelection()?.removeAllRanges();
-    setEmotionMenuPosition(null);
+    setDubbingMenu(null);
     setEmotionMenuSelectedEmotion(null);
     emotionRangeRef.current = null;
     setHasTextSelection(false);
@@ -466,7 +477,7 @@ export function useCreationPromptInteraction({
     startBoundary.remove();
     endBoundary.remove();
 
-    setEmotionMenuPosition(null);
+    setDubbingMenu(null);
     setEmotionMenuSelectedEmotion(null);
     emotionRangeRef.current = null;
     setHasTextSelection(false);
@@ -534,13 +545,7 @@ export function useCreationPromptInteraction({
     if (!range) return;
     inlineInsertRangeRef.current = range;
     const position = positionInlineMenu(range, kind === 'pause' ? 300 : 100, kind === 'pause' ? 58 : 180);
-    if (kind === 'pause') {
-      setInterjectionMenuPosition(null);
-      setPauseMenuPosition(position);
-    } else {
-      setPauseMenuPosition(null);
-      setInterjectionMenuPosition(position);
-    }
+    setDubbingMenu({ kind, position });
   }, [disabled, dubbingAdvancedEnabled, genType, getCursorRange, positionInlineMenu]);
 
   const openInlineMenuForTag = useCallback((tag) => {
@@ -550,8 +555,7 @@ export function useCreationPromptInteraction({
     inlineInsertRangeRef.current = range;
     const kind = tag.dataset.dubbingInlineTag === 'pause' ? 'pause' : 'interjection';
     const position = positionInlineMenu(range, kind === 'pause' ? 300 : 100, kind === 'pause' ? 58 : 180);
-    setPauseMenuPosition(kind === 'pause' ? position : null);
-    setInterjectionMenuPosition(kind === 'interjection' ? position : null);
+    setDubbingMenu({ kind, position });
   }, [disabled, dubbingAdvancedEnabled, genType, positionInlineMenu]);
 
   const buildInlineTag = useCallback((text, type) => {
@@ -666,8 +670,7 @@ export function useCreationPromptInteraction({
     selection?.addRange(afterRange);
     savedCursorRangeRef.current = afterRange.cloneRange();
     inlineInsertRangeRef.current = null;
-    setPauseMenuPosition(null);
-    setInterjectionMenuPosition(null);
+    setDubbingMenu(null);
     setHasContent(true);
     editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
   }, [buildInlineTag]);
@@ -774,7 +777,7 @@ export function useCreationPromptInteraction({
       }
       if (!editor || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
         setHasTextSelection(false);
-        setEmotionMenuPosition(null);
+        closeEmotionMenu();
         setEmotionMenuSelectedEmotion(null);
         emotionRangeRef.current = null;
         return;
@@ -790,9 +793,9 @@ export function useCreationPromptInteraction({
           : range.commonAncestorContainer.parentElement?.closest?.('[data-emotion]');
         emotionRangeRef.current = range.cloneRange();
         setEmotionMenuSelectedEmotion(emotionAncestor?.dataset.emotionKey || null);
-        setEmotionMenuPosition(null);
+        closeEmotionMenu();
       } else if (!hasSelection) {
-        setEmotionMenuPosition(null);
+        closeEmotionMenu();
         setEmotionMenuSelectedEmotion(null);
         emotionRangeRef.current = null;
       }
@@ -800,7 +803,7 @@ export function useCreationPromptInteraction({
 
     document.addEventListener('selectionchange', handleSelectionChange);
     return () => document.removeEventListener('selectionchange', handleSelectionChange);
-  }, [dubbingAdvancedEnabled, genType]);
+  }, [closeEmotionMenu, dubbingAdvancedEnabled, genType]);
 
   useEffect(() => {
     if (!mentionOpen) return undefined;
@@ -826,13 +829,13 @@ export function useCreationPromptInteraction({
 
       window.getSelection()?.removeAllRanges();
       setHasTextSelection(false);
-      setEmotionMenuPosition(null);
+      closeEmotionMenu();
       setEmotionMenuSelectedEmotion(null);
       emotionRangeRef.current = null;
     };
     document.addEventListener('mousedown', handleEmotionDismissMouseDown);
     return () => document.removeEventListener('mousedown', handleEmotionDismissMouseDown);
-  }, [dubbingAdvancedEnabled]);
+  }, [closeEmotionMenu, dubbingAdvancedEnabled]);
 
   useEffect(() => {
     if (!pauseMenuPosition && !interjectionMenuPosition) return undefined;
@@ -842,13 +845,12 @@ export function useCreationPromptInteraction({
       if (event.target.closest?.('button[aria-label="停顿"]')) return;
       if (event.target.closest?.('button[aria-label="语气词"]')) return;
       if (event.target.closest?.('[data-dubbing-inline-tag]')) return;
-      setPauseMenuPosition(null);
-      setInterjectionMenuPosition(null);
+      closeInlineMenu();
       inlineInsertRangeRef.current = null;
     };
     document.addEventListener('mousedown', handleInlineMenuDismiss);
     return () => document.removeEventListener('mousedown', handleInlineMenuDismiss);
-  }, [interjectionMenuPosition, pauseMenuPosition]);
+  }, [closeInlineMenu, interjectionMenuPosition, pauseMenuPosition]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -1281,10 +1283,8 @@ export function useCreationPromptInteraction({
     editor.querySelectorAll('[data-dubbing-inline-tag]').forEach((element) => element.remove());
     editor.querySelectorAll('[data-emotion-label], [data-emotion-remove]').forEach((element) => element.remove());
     lastValidEditorHtmlRef.current = editor.innerHTML;
-    setEmotionMenuPosition(null);
+    setDubbingMenu(null);
     setEmotionMenuSelectedEmotion(null);
-    setPauseMenuPosition(null);
-    setInterjectionMenuPosition(null);
     emotionRangeRef.current = null;
     inlineInsertRangeRef.current = null;
     setHasTextSelection(false);
@@ -1329,6 +1329,7 @@ export function useCreationPromptInteraction({
     mentionPos,
     mentionIndex,
     emotionMenuPosition: dubbingAdvancedEnabled ? emotionMenuPosition : null,
+    effectsMenuControl: { open: dubbingMenu?.kind === 'effects', onOpenChange: onEffectsMenuOpenChange },
     emotionMenuSelectedEmotion,
     pauseMenuPosition,
     interjectionMenuPosition,

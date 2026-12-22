@@ -71,7 +71,8 @@ export function normalizeCanvasResultBatch(batch) {
       results.push({ id: result.id, index: result.index, type: result.type, content: result.content });
     } else {
       if (!UUID.test(result.assetId || '')) fail('媒体结果缺少永久资产编号');
-      results.push({ id: result.id, index: result.index, type: result.type, assetId: result.assetId });
+      const transcript = result.type === 'audio' && typeof result.transcript === 'string' && result.transcript.trim();
+      results.push({ id: result.id, index: result.index, type: result.type, assetId: result.assetId, ...(transcript && { transcript }) });
     }
   }
   results.sort((a, b) => a.index - b.index);
@@ -152,7 +153,9 @@ export function getCanvasResultAudioTranscript(state, asset) {
     const batch = state.batches.find((item) => item.results.some((result) =>
       result.id === state.currentResultId && result.type === 'audio' && result.assetId === asset?.asset_id));
     if (!batch) return '';
-    if (batch.source === 'generation' && typeof batch.snapshot?.prompt === 'string') {
+    const transcript = batch.results.find(result => result.id === state.currentResultId)?.transcript;
+    if (transcript) return transcript;
+    if (batch.source === 'generation' && typeof batch.snapshot?.prompt === 'string' && batch.snapshot.prompt.trim()) {
       return batch.snapshot.prompt.trim();
     }
   }

@@ -15,8 +15,7 @@ import CanvasListMenu from './CanvasListMenu';
 import { normalizeProjectName, PROJECT_NAME_MAX_LENGTH, validateProjectName } from './CanvasProjectName';
 import './CanvasProjectHeader.css';
 
-const normalizeCanvasName = (value) => value.slice(0, 100);
-const validateCanvasName = (value) => !value.trim() ? '画布名称不能为空' : value.length > 100 ? '画布名称不能超过100个字符' : '';
+const validateCanvasName = value => validateProjectName(value).replace(/^项目名称/, '画布名称');
 
 export default function CanvasProjectHeader({ saveStatus, projectName, canvasName, onBackHome, onBackProjects, onRename, onImport,
   canvases, archivedCanvases, activeCanvasId, canvasListBusy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas }) {
@@ -48,7 +47,7 @@ export default function CanvasProjectHeader({ saveStatus, projectName, canvasNam
           maxLength={PROJECT_NAME_MAX_LENGTH} normalize={normalizeProjectName} validate={validateProjectName} />
         <span className="text-[14px] text-text-hint" aria-hidden="true">/</span>
         <CanvasHeaderName key={activeCanvasId} name={canvasName || '未命名画布'} label="画布名称" onRename={(name) => onRenameCanvas(activeCanvasId, name)} onStart={() => setMenuOpen(false)} disabled={canvasListBusy}
-          maxLength={100} normalize={normalizeCanvasName} validate={validateCanvasName} />
+          maxLength={PROJECT_NAME_MAX_LENGTH} normalize={normalizeProjectName} validate={validateCanvasName} />
         <button type="button" aria-label="画布菜单" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="flex size-[18px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-white-80 hover:text-text-primary active:text-text-secondary">
           <ChevronDown size={16} strokeWidth={1.7} />
         </button>

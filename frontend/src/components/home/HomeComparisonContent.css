@@ -170,7 +170,27 @@
 .home-comparison .composer-surface { min-height: 200px; }
 .home-comparison .composer-surface__inner { position: relative; background: rgba(20, 20, 20, 0.90); }
 
+/* 音色按钮固定在左侧，为整个滚动区域留位，避免浮动占位随正文滚走。 */
+.home-comparison .creation-prompt-editor--voice-wrap {
+  box-sizing: border-box;
+  padding-left: var(--creation-voice-wrap-width, 0px);
+}
+.home-comparison .creation-prompt-editor--voice-wrap::before {
+  display: none;
+}
 
+/* 关闭按钮上沿贴齐标签，圆心对准标签与台词的分界线，不占排版空间。 */
+.home-comparison .composer-surface__editor [data-emotion-label] {
+  white-space: nowrap;
+}
+.home-comparison .composer-surface__editor [data-emotion-remove] {
+  --emotion-remove-size: 14px;
+  inset: 0 0 auto auto !important;
+  transform: translateX(50%);
+  box-sizing: border-box;
+  width: var(--emotion-remove-size);
+  height: var(--emotion-remove-size);
+}
 
 /* 定稿首页卡片保留布局与点击行为。 */
 .home-comparison__cards[data-card-tilt] .home-comparison__card {
@@ -199,13 +219,18 @@
 .home-comparison__card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-comparison__project-state { grid-column: span 2; display: flex; gap: 12px; align-items: center; justify-content: center; color: var(--color-text-secondary); background: rgba(34,34,34,.5); aspect-ratio: auto; }
 
-.home-comparison__input-rise {
+.home-comparison__input-rise,
+.home-comparison__cards {
   --rise-duration: 900ms;
-  animation: home-comparison-input-rise var(--rise-duration) cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(var(--slogan-end) + 300ms - var(--rise-duration));
+  animation: home-comparison-rise var(--rise-duration) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--slogan-end) + 300ms - var(--rise-duration) + var(--rise-offset, 0ms));
 }
-@keyframes home-comparison-input-rise {
-  from { visibility: hidden; opacity: 0; transform: translateY(16px); }
-  to { visibility: visible; opacity: 1; transform: none; }
+.home-comparison__cards { --rise-offset: 150ms; }
+@keyframes home-comparison-rise {
+  from { visibility: hidden; opacity: 0; translate: 0 16px; }
+  to { visibility: visible; opacity: 1; translate: none; }
 }
-@media (prefers-reduced-motion: reduce) { .home-comparison__input-rise { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-comparison__input-rise,
+  .home-comparison__cards { animation: none; }
+}

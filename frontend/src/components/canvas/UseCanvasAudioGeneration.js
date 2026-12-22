@@ -1,5 +1,7 @@
 /** 音频创作请求、取消与五任务并发保护。 */
 import { useCallback, useEffect, useState } from 'react';
+import { rememberDubbing } from '../../utils/dubbingAnnotations.js';
+import { getAuthSessionUserId } from '../../api/request.js';
 import { generateCanvasMedia } from '../../api/CanvasMediaExecution';
 import { showGlobalToast } from '../../stores/toastStore';
 import { createCanvasTextRequests } from './CanvasTextRequests';
@@ -12,7 +14,8 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, e
   const [requests] = useState(createCanvasTextRequests);
   useEffect(() => () => requests.abortAll(), [requests]);
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
-  return useCallback(async ({ nodeId, prompt, model, params = {} }) => {
+  return useCallback(async ({ nodeId, prompt, displayPrompt = prompt, model, params = {} }) => {
+    const owner = getAuthSessionUserId();
     if (!executionBridge?.current?.ready) {
       showGlobalToast('画布尚未加载，请稍后重试', 'error');
       return;
@@ -22,6 +25,7 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, e
     let begun = false;
     try {
       plan = planCanvasAudioGeneration(nodes, nodeId, prompt, model, params);
+      plan.snapshot.prompt = displayPrompt;
       controller = requests.start(plan);
       setNodes((current) => {
         const next = beginCanvasAudioGeneration(current, plan);
@@ -50,10 +54,11 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, e
         throw new Error('音频生成未返回永久资产编号，旧结果已保留');
       }
       if (!controller.signal.aborted) {
+        rememberDubbing([assetId], displayPrompt, owner);
         let wroteResult = false;
         const accepted = setNodes((current) => {
           const next = finishCanvasAudioGeneration(current, plan,
-            { url, asset_id: assetId, asset_type: 'audio', source: 'ai-generated', transcript: plan.prompt });
+            { url, asset_id: assetId, asset_type: 'audio', source: 'ai-generated', transcript: displayPrompt });
           const target = next.find((node) => node.id === plan.nodeId);
           wroteResult = target?.data?.asset?.asset_id === assetId
             && target.data.nodeResults?.batches

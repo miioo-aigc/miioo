@@ -53,6 +53,7 @@ import { showGlobalToast } from '../../stores/toastStore';
 import LoadingAnimation from '../LoadingAnimation';
 import CreationCardActionButton from './CreationCardActionButton';
 import CreationAudioTrack from './CreationAudioTrack';
+import { renderDubbingPrompt } from './CreationDubbingPromptPreview';
 
 import {
   getVoicePreviewState,
@@ -170,7 +171,7 @@ export default function CreationAudioResultCard({
           <div style={classic ? { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: '8px', padding: '14px 14px 12px', backgroundColor: hovered ? '#272727' : '#1D1D1D', transition: 'background-color 0.15s' } : { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', gap: '12px', padding: batchMode && selectionCheckboxPosition === 'left' && reserveSelectionSpace ? '36px 16px 16px' : '16px', boxSizing: 'border-box' }}>
             {classic && (
               <div className="min-h-0 flex-1 overflow-hidden break-words text-[14px] leading-[20px] text-white/70" style={{ fontFamily: FONT, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                {caption}
+                {compactAudio && typeof caption === 'string' ? renderDubbingPrompt(caption, true) : caption}
               </div>
             )}
             <MediaLoadStatus visual showLoading={false} {...media} overlay={false} onPause={handlePlayClick} onRetry={resolveAudioUrl ? event => handlePlayClick(event, true) : () => retryVoicePreview(audioKey)} onPlay={handlePlayClick} />

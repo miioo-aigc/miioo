@@ -25,6 +25,8 @@
  *   2026-11-23  列表加载统一青色圆点，首屏居中、追加置底。
  */
 
+import NameField from '../ui/NameField';
+import { validateName } from '../../utils/nameRules';
 import ListLoading from '../feedback/ListLoading';
 import { validateSeedanceUpload } from '../assets/SeedanceUploadValidation';
 import { useEffect, useRef, useState } from 'react';
@@ -79,7 +81,7 @@ function GroupCard({ displayName, preview, CELL, CELL_H, FONT, onClick, onSaveNa
   const commitEdit = () => {
     const name = editValue.trim() || displayName;
     setEditing(false);
-    if (name !== displayName) onSaveName?.(name);
+    if (!validateName(editValue) && name !== displayName) onSaveName?.(name);
   };
 
   const onKeyDown = (e) => {
@@ -114,10 +116,7 @@ function GroupCard({ displayName, preview, CELL, CELL_H, FONT, onClick, onSaveNa
       {/* Content row — fills card, name bottom-left, actions bottom-right */}
       <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', position: 'relative', zIndex: 1, minWidth: 0 }}>
         {editing ? (
-          <input
-            ref={inputRef}
-            value={editValue}
-            maxLength={30}
+          <NameField inline inputRef={inputRef} value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             onBlur={commitEdit}
             onKeyDown={onKeyDown}
@@ -799,7 +798,7 @@ export default function CreationLiveMaterialModal({
           <div style={{ width: 400, background: '#161616', borderRadius: '12px', border: '1px solid #FFFFFF0D', boxShadow: '0 8px 32px #00000099', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px' }}>
               <span style={{ fontFamily: FONT, fontSize: '14px', fontWeight: 500, color: '#FFFFFFCC' }}>扫码授权人像资产</span>
-              <CloseBtn onClick={handleSaveName} />
+              <CloseBtn onClick={validateName(pendingGroupName) ? closeAuthentication : handleSaveName} />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px', gap: '12px' }}>
               {/* Success icon */}
@@ -812,23 +811,9 @@ export default function CreationLiveMaterialModal({
             </div>
             {/* Name input */}
             <div style={{ padding: '0 24px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <input
-                type="text"
-                value={pendingGroupName}
-                onChange={(e) => setPendingGroupName(e.target.value)}
-                placeholder="默认姓名"
-                style={{
-                  width: '100%', height: '40px', boxSizing: 'border-box',
-                  background: 'transparent', border: '1px solid #FFFFFF1F',
-                  borderRadius: '8px', padding: '0 12px',
-                  fontFamily: FONT, fontSize: '14px', color: '#FFFFFFCC',
-                  outline: 'none',
-                }}
-                onFocus={(e) => { e.currentTarget.style.borderColor = '#FFFFFF40'; }}
-                onBlur={(e) => { e.currentTarget.style.borderColor = '#FFFFFF1F'; }}
-              />
+              <NameField value={pendingGroupName} onChange={(e) => setPendingGroupName(e.target.value)} placeholder="默认姓名" />
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <Button variant="primary" size="large" onClick={handleSaveName}>保存</Button>
+                <Button variant="primary" size="large" disabled={Boolean(validateName(pendingGroupName))} onClick={handleSaveName}>保存</Button>
               </div>
             </div>
           </div>

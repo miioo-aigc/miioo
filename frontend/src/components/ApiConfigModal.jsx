@@ -27,6 +27,7 @@
  *   后续拆分边界：配置子弹窗；验证范围：测试、输入变更、保存及请求竞态；2026-10-23 增加规范实体与跨服务商默认同步。
  *   2026-10-23  主服务商共享在途锁；补读等待、认证归属及新增草稿保护。
  */
+import NameField from './ui/NameField';
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Toggle from './Toggle';
 import ApiRecommendationBanner from './apiConfig/ApiRecommendationBanner';
@@ -1009,7 +1010,7 @@ function EditModelModal({ draft, onChange, onCancel, onSave, title = '添加模�
       }
     >
       <Field label="名称">
-        <TextInput value={draft.name} onChange={(event) => onChange('name', event.target.value)} placeholder="请输入" />
+        <NameField value={draft.name} onChange={(event) => onChange('name', event.target.value)} placeholder="请输入" />
       </Field>
       <Field label="模型标识">
         <TextInput value={draft.identifier} onChange={(event) => onChange('identifier', event.target.value)} placeholder="请输入" />

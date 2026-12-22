@@ -1,7 +1,9 @@
+import NameField from '../ui/NameField';
+import { validateName } from '../../utils/nameRules';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, SquarePlus, FileInput, Ellipsis, Pencil, Copy, Trash2 } from 'lucide-react';
-import { DropdownMenu, IconButton, TextField, Tooltip } from '../ui';
+import { DropdownMenu, IconButton, Tooltip } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 
 export default function CanvasListMenu({ canvases, archivedCanvases, activeCanvasId, busy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas, onImport, onClose }) {
@@ -12,7 +14,7 @@ export default function CanvasListMenu({ canvases, archivedCanvases, activeCanva
   const [name, setName] = useState('');
   const submitting = useRef(false);
   const submit = async () => {
-    if (submitting.current || busy || !name.trim()) return;
+    if (submitting.current || busy || Boolean(validateName(name))) return;
     submitting.current = true;
     try {
       if (await onRenameCanvas(editing, name)) setEditing(null);
@@ -24,15 +26,15 @@ export default function CanvasListMenu({ canvases, archivedCanvases, activeCanva
   }}>
     <div className="max-h-[280px] overflow-y-auto" onScroll={() => setMore(null)}>
       {canvases.map((canvas) => <div key={canvas.id} className={`group/canvas-item flex h-[36px] items-center gap-[4px] rounded-[6px] px-[6px] ${canvas.id === activeCanvasId ? 'bg-white-10' : 'hover:bg-white-5'}`}>
-        {editing === canvas.id ? <TextField autoFocus aria-label="画布名称" value={name} disabled={busy}
+        {editing === canvas.id ? <NameField compact autoFocus aria-label="画布名称" value={name} disabled={busy}
           wrapperClassName="min-w-0 flex-1" wrapperStyle={{ height: 28, padding: '0 4px' }}
-          onChange={(event) => setName(event.target.value.slice(0, 100))}
+          onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); void submit(); }
           }} /> : <button type="button" disabled={busy} onClick={() => onSelectCanvas(canvas.id)} title={canvas.name}
           className="min-w-0 flex-1 truncate border-0 bg-transparent py-[6px] text-left text-[13px] text-text-secondary hover:text-text-primary disabled:cursor-wait">{canvas.name || '未命名画布'}</button>}
         <Tooltip variant="canvas" label={editing === canvas.id ? '保存名称' : '更多选项'}>
-          <span className={`shrink-0 ${editing === canvas.id || more?.canvas.id === canvas.id ? '' : 'invisible group-hover/canvas-item:visible group-focus-within/canvas-item:visible'}`}><IconButton aria-label={editing === canvas.id ? '保存名称' : `${canvas.name}更多选项`} aria-haspopup={editing === canvas.id ? undefined : 'menu'} aria-expanded={more?.canvas.id === canvas.id} variant="link" className="!size-[24px]" disabled={busy || (editing === canvas.id && !name.trim())}
+          <span className={`shrink-0 ${editing === canvas.id || more?.canvas.id === canvas.id ? '' : 'invisible group-hover/canvas-item:visible group-focus-within/canvas-item:visible'}`}><IconButton aria-label={editing === canvas.id ? '保存名称' : `${canvas.name}更多选项`} aria-haspopup={editing === canvas.id ? undefined : 'menu'} aria-expanded={more?.canvas.id === canvas.id} variant="link" className="!size-[24px]" disabled={busy || (editing === canvas.id && Boolean(validateName(name)))}
             contentClassName="!text-text-secondary group-hover:!text-text-primary group-active:!text-text-secondary"
             onClick={(event) => {
               if (editing === canvas.id) { void submit(); return; }

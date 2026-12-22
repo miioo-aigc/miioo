@@ -16,6 +16,7 @@ import DubbingVoiceModal from '../creation/CreationDubbingVoiceModal';
 import CreationSendButton from '../creation/CreationSendButton';
 import { useCreationPromptInteraction } from '../creation/useCreationPromptInteraction';
 import { DEFAULT_DUBBING_EFFECTS } from '../creation/CreationDubbingEffectsDefaults';
+import { dubbingSubmission } from '../../utils/dubbingSubmission';
 import CanvasMediaControls from './CanvasMediaControls';
 import { readCreationDocumentText } from '../creation/CreationDocumentTextReader';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -79,7 +80,9 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
     const snapshot = getPromptSnapshot();
     if (!snapshot.requestText?.trim()) { showGlobalToast('warning', '请先输入台词'); return; }
     if (!controls.model) { setFeedback('请先选择模型'); return; }
-    onGenerate?.({ nodeId, prompt: snapshot.requestText, model: controls.model, params: {
+    const submission = dubbingSubmission(snapshot.requestText, []);
+    if (submission.warning) showGlobalToast('warning', submission.warning);
+    onGenerate?.({ nodeId, prompt: submission.text, displayPrompt: snapshot.requestText, model: controls.model, params: {
       speed: controls.dubbingSpeed, pitch: controls.dubbingPitch, volume: controls.dubbingVolume,
       voiceId: voice.id, voiceRef: voice.voiceRef || voice.voice_ref || voice.id, voiceName: voice.name, voiceSource: voice.source,
       advancedEnabled: true, effects,
@@ -121,6 +124,7 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
             speed={controls.dubbingSpeed} pitch={controls.dubbingPitch} volume={controls.dubbingVolume}
             onSpeedChange={controls.setDubbingSpeed} onPitchChange={controls.setDubbingPitch} onVolumeChange={controls.setDubbingVolume}
             promptCharacterCount={characterCount} effects={effects}
+            effectsMenuControl={editor.effectsMenuControl}
             onEffectToneChange={(key, value) => updateEffects({ toneValues: { ...effects.toneValues, [key]: value } })}
             onEffectToggle={(selectedEffects) => updateEffects({ selectedEffects })} />
         </div>

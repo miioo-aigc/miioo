@@ -86,6 +86,10 @@ export async function apiGetNotifications({ page = 1, pageSize = 10, cursor, sig
 
 }
 
+export function apiGetNotificationDownloads(id, { signal } = {}) {
+  return requestJson(NOTIFICATIONS_URL + '/' + encodeURIComponent(id) + '/downloads', { signal });
+}
+
 export function apiGetUnreadCount({ signal } = {}) {
   return requestJson(NOTIFICATIONS_URL + '/unread-count?type=' + NOTIFICATION_TYPE, { signal });
 }

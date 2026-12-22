@@ -35,6 +35,7 @@ export default function CreationParamsControls({
   onDubbingInterjectionClick,
   onDubbingDocumentSelect,
   dubbingEffects,
+  effectsMenuControl,
   onDubbingEffectToneChange,
   onDubbingEffectToggle,
   ratio,
@@ -96,6 +97,7 @@ export default function CreationParamsControls({
           onPauseClick={onDubbingPauseClick}
           onInterjectionClick={onDubbingInterjectionClick}
           effects={dubbingEffects}
+          effectsMenuControl={effectsMenuControl}
           onEffectToneChange={onDubbingEffectToneChange}
           onEffectToggle={onDubbingEffectToggle}
           disabled={disabled}

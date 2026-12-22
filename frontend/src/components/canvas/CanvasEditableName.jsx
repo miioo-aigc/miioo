@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import './CanvasEditableName.css';
+import NameField from '../ui/NameField';
 
 // selectOnClick 打开时，非编辑态的单击继续冒泡，交给 React Flow 节点层完成选中。
 export default function CanvasEditableName({ name, onRename, onStart, className = '', selectOnClick = false }) {
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
   const inputRef = useRef(null);
   const composingRef = useRef(false);
   const finishedRef = useRef(false);
@@ -28,9 +30,10 @@ export default function CanvasEditableName({ name, onRename, onStart, className 
       onStart?.();
       finishedRef.current = false;
       composingRef.current = false;
+      setDraft(name);
       setEditing(true);
     }}>
-    {editing ? <input ref={inputRef} aria-label="重命名" defaultValue={name}
+    {editing ? <NameField inline inputRef={inputRef} aria-label="重命名" value={draft} onChange={event => setDraft(event.target.value)}
       onBlur={() => finish(true)}
       onCompositionStart={() => { composingRef.current = true; }}
       onCompositionEnd={() => { composingRef.current = false; }}

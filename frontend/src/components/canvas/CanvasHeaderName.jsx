@@ -1,5 +1,6 @@
 // 顶栏名称单击编辑，异步失败保留编辑态。
 import { useEffect, useRef, useState } from 'react';
+import { NAME_HINT } from '../../utils/nameRules';
 export default function CanvasHeaderName({ name, label, onRename, onStart, disabled, maxLength, normalize, validate }) {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(name);
@@ -79,7 +80,7 @@ export default function CanvasHeaderName({ name, label, onRename, onStart, disab
               <input
                 ref={inputRef}
                 value={draftName}
-                maxLength={maxLength}
+                title={NAME_HINT}
                 readOnly={saving || disabled}
                 onChange={handleChange}
                 onCompositionStart={() => { composingRef.current = true; }}
@@ -97,6 +98,7 @@ export default function CanvasHeaderName({ name, label, onRename, onStart, disab
                 aria-busy={saving}
                 className="h-[22px] w-[220px] border-0 border-b border-stroke-accent bg-transparent p-0 text-[14px] leading-[18px] text-text-primary outline-none"
               />
+              <span title={NAME_HINT} className="text-[12px] text-text-hint">{Array.from(draftName).length}/{maxLength}</span>
               {saving && <span className="text-[12px] text-text-hint">保存中</span>}
             </div>
             {error && <span role="alert" className="absolute top-[26px] whitespace-nowrap text-[12px] text-text-danger">{error}</span>}

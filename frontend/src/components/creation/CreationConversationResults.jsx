@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { MeshGradient } from '@paper-design/shaders-react';
 import { Download, Film, ImagePlus } from 'lucide-react';
 import { awaitingAudioHistory, isGenerating } from '../../api/CreationConversationAdapter';
 import { getAuthSessionGeneration } from '../../api/request';
@@ -34,13 +35,23 @@ const statusText = {
   cancelled: '已停止', deleted: '此结果已删除', partial: '部分生成失败',
 };
 
+const mediaLoadingColors = ['#FFFFFF99', '#00000080', '#2DC3E1'];
+
 function ResultStatus({ status, card, onRecover }) {
+  if (isGenerating(status)) {
+    return <div role="status" aria-label="生成中" className="relative isolate flex size-full items-center justify-center overflow-hidden rounded-[16px] bg-surface-card">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 mix-blend-hard-light">
+        <MeshGradient speed={2} scale={1.45} distortion={0.43} swirl={0.07} frame={113248142.79647724}
+          colors={mediaLoadingColors} className="size-full" />
+      </div>
+      <LoadingAnimation width={88} />
+    </div>;
+  }
   const message = ['failed', 'partial', 'materialization_failed'].includes(status)
     ? resolvePublicErrorMessage({ code: card?.errorCode, message: card?.errorMessage, fallback: statusText[status] })
     : statusText[status];
   return <div role="status" className="flex h-full w-full items-center justify-center gap-[8px] bg-surface-card text-font-size-14 text-text-hint">
-    {isGenerating(status) ? <LoadingAnimation width={88} />
-      : <span className="min-w-0 truncate px-[8px]" title={message}>{message}</span>}
+    <span className="min-w-0 truncate px-[8px]" title={message}>{message}</span>
     {onRecover && <Button variant="link" onClick={onRecover}>恢复</Button>}
   </div>;
 }

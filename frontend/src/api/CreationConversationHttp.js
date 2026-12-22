@@ -127,7 +127,7 @@ async function prepareSubmission({ mediaType, input }) {
   if (mediaType === 'video') return videoInput(input);
   if (mediaType === 'dubbing') {
     const { speed, pitch, volume, voiceModify, voiceId } = input;
-    return { modelRef, voiceRef: voiceId, text: prompt, mode: 'standard', parameters: { speed, pitch, volume, voiceModify } };
+    return { modelRef, voiceRef: voiceId, text: prompt, mode: 'standard', parameters: { speed, pitch, volume, voiceModify, emotion: input.emotion } };
   }
   const parameters = { prompt };
   if (input.ratio) parameters.aspectRatio = input.ratio;
@@ -164,6 +164,7 @@ export const creationConversationTransport = createConversationAdapter({
   getTurn,
   rename: ({ sessionId, title }) => requestJson(sessionPath(sessionId), { method: 'PATCH', body: { title } }),
   delete: ({ sessionId }) => requestJson(sessionPath(sessionId), { method: 'DELETE', body: {} }),
+  deleteTurn: ({ turnId }) => requestJson(turnPath(turnId), { method: 'DELETE', body: {} }),
   prepareSubmission,
   prepareEdit: ({ operation, options }) => editParameters(operation, options, apiUploadMediaAsset),
   submit: ({ requestId, sessionId, mediaType, kind, input }) => requestJson(root + '/turns', {

@@ -2,7 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { createCanvasAutosave } from '../src/components/canvas/CanvasAutosave.js';
+import { awaitingCanvasSubmission, createCanvasAutosave } from '../src/components/canvas/CanvasAutosave.js';
+
+test('仅提交中任务需要离开保护，已受理任务可后台执行', () => {
+  for (const type of ['image', 'video', 'audio', 'text']) {
+    const data = { generating: true, generationTaskIds: [] };
+    if (type === 'text') data.textSubmission = { status: 'preparing' };
+    assert.equal(awaitingCanvasSubmission({ type, data }), true);
+    data.generationTaskIds = ['task'];
+    if (type === 'text') data.textSubmission = { status: 'running', taskId: 'task' };
+    assert.equal(awaitingCanvasSubmission({ type, data }), false);
+  }
+});
 
 function setup() {
   const timers = new Map();
@@ -25,20 +36,22 @@ test('实际Hook接线：刷新保护、页面离开先保存、后退取消及�
     .replace(/^import .*;$/gm, '').replace('export function', 'function');
   const effects = [];
   const listeners = new Map();
-  const ref = { current: null };
-  const messages = [];
+  const refs = [];
+  let dialog;
   let restored = '';
   const use = runInNewContext(source + ';useCanvasAutosave', {
-    useState: () => ['idle', () => {}], useLayoutEffect: (fn) => effects.push(fn), useRef: () => ref, createCanvasAutosave,
-    isActiveText: (node) => ["preparing", "queued", "running"].includes(node.data?.textSubmission?.status),
+    useState: initial => [initial, value => { if (initial === null) dialog = value; }],
+    useLayoutEffect: (fn) => effects.push(fn), useRef: current => { const ref = { current }; refs.push(ref); return ref; },
+    createCanvasAutosave, awaitingCanvasSubmission,
     serializeCanvasDocument: (nodes) => ({ nodes }),
-    showGlobalToast: (...args) => messages.push(args),
     window: { location: { href: '/canvas/a' }, confirm: () => false, history: { pushState: (_, __, url) => { restored = url; } },
       addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name) },
   });
   const acknowledgeRef = { current: null };
   const hook = use({ enabled: true, nodes: [], edges: [], viewport: {}, persist: async () => true, acknowledgeRef });
   const cleanup = effects[0](); effects[1]();
+  const [ref] = refs;
+  assert.equal(await hook.prepareLeave(), true);
   ref.current.update('edited', true, async () => { ref.current.acknowledge('edited'); return true; });
   let prevented = false;
   listeners.get('beforeunload')({ preventDefault() { prevented = true; } });
@@ -46,10 +59,16 @@ test('实际Hook接线：刷新保护、页面离开先保存、后退取消及�
   let stopped = false;
   listeners.get('popstate')({ stopImmediatePropagation() { stopped = true; } });
   assert.equal(stopped, true); assert.equal(restored, '/canvas/a');
-  let left = false;
-  await hook.leave(() => { left = true; });
-  assert.equal(left, true); assert.equal(ref.current.dirty(), false);
-  assert.equal(messages.length, 1);
+  assert.equal(await hook.prepareLeave(), true);
+  assert.equal(ref.current.dirty(), false);
+  ref.current.update('failed', true, async () => { throw new Error('断网'); });
+  for (const confirm of [false, true]) {
+    const result = hook.prepareLeave();
+    await new Promise(resolve => setImmediate(resolve));
+    if (confirm) dialog.onConfirm(); else dialog.onCancel();
+    assert.equal(await result, confirm);
+    assert.equal(ref.current.dirty(), true);
+  }
   cleanup(); assert.equal(listeners.size, 0);
 });
 

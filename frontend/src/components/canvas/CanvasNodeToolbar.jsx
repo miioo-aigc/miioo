@@ -25,7 +25,8 @@ export default function CanvasNodeToolbar({ nodeType, content, asset, onAction, 
         {Icon ? <Icon size={18} strokeWidth={1.5} className="shrink-0" /> : nodeType === 'video' ? <VideoEditIcon label={label} size={18} /> : <ImageEditIcon label={label} size={18} />}
         <span>{label}</span>
       </CanvasToolbarButton>)}
-      <CanvasToolbarButton label="更多" aria-haspopup="menu" aria-expanded={moreOpen} showLabel onMouseDown={(event) => event.stopPropagation()} onClick={(event) => onMore?.(event.currentTarget.getBoundingClientRect())}>
+      <CanvasToolbarButton label="更多" aria-haspopup="menu" aria-expanded={moreOpen} data-canvas-more-trigger={moreOpen ? '' : undefined}
+        showLabel onMouseDown={(event) => event.stopPropagation()} onClick={(event) => onMore?.(event.currentTarget.getBoundingClientRect())}>
         <span>更多</span>
         <ChevronDown size={16} strokeWidth={1.5} className="shrink-0" style={{ transform: moreOpen ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease' }} />
       </CanvasToolbarButton>

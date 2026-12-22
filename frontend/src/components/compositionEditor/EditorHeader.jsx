@@ -1,3 +1,5 @@
+import NameField from '../ui/NameField';
+import { validateName } from '../../utils/nameRules';
 import { useState } from 'react';
 import { Tooltip } from '../ui';
 import { useCompositionEditorStore } from '../../stores/compositionEditorStore';
@@ -46,7 +48,8 @@ export default function EditorHeader() {
 
   const commitName = () => {
     const trimmed = editingName.trim();
-    setName(trimmed || '未命名成片');
+    if (validateName(editingName)) { setEditingName(name); return; }
+    setName(trimmed);
     setEditingName(trimmed || name);
   };
 
@@ -60,7 +63,7 @@ export default function EditorHeader() {
     <header className="flex items-center h-[60px] px-[24px] justify-between gap-[16px] flex-shrink-0 bg-surface-toolbar border-b border-stroke-normal">
       {/* 左侧：工程名 + 保存状态 */}
       <div className="flex items-center gap-[12px] min-w-0">
-        <input
+        <NameField inline
           value={editingName}
           onChange={(e) => setEditingName(e.target.value)}
           onBlur={commitName}

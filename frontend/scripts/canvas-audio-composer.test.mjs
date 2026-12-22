@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { dubbingSubmission } from '../src/utils/dubbingSubmission.js';
 
 const read = (name) => readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8');
 test('模型不可用时阻止发送，可用后先选择音色再校验台词', () => {
@@ -8,10 +9,10 @@ test('模型不可用时阻止发送，可用后先选择音色再校验台词',
   const body = source.match(/const send = \(\) => \{([\s\S]*?)\n  \};/)[1];
   const run = (voice, text, model, available = Boolean(model)) => {
     const events = [];
-    const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', 'modelAvailable', body);
+    const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', 'modelAvailable', 'dubbingSubmission', body);
     send(() => ({ requestText: text }), voice, { model },
       (open) => events.push(['voice', open]), (message) => { if (message) events.push(['feedback', message]); },
-      (...args) => events.push(['toast', ...args]), () => events.push(['generate']), 'audio-1', {}, available);
+      (...args) => events.push(['toast', ...args]), ({ prompt }) => events.push(['generate', prompt]), 'audio-1', {}, available, dubbingSubmission);
     return events;
   };
   assert.deepEqual(run(null, '', null), []);
@@ -19,7 +20,10 @@ test('模型不可用时阻止发送，可用后先选择音色再校验台词',
   assert.deepEqual(run({ id: 'voice' }, '  ', 'model'), [['toast', 'warning', '请先输入台词']]);
   assert.deepEqual(run({ id: 'voice' }, '台词', null), []);
   assert.deepEqual(run({ id: 'voice' }, '台词', null, true), [['feedback', '请先选择模型']]);
-  assert.deepEqual(run({ id: 'voice' }, '台词', 'model'), [['generate']]);
+  assert.deepEqual(run({ id: 'voice' }, '台词', 'model'), [['generate', '台词']]);
+  const tagged = run({ id: 'voice' }, '{happy}台词{/happy}', 'model');
+  assert.equal(tagged[0][1], 'warning');
+  assert.deepEqual(tagged[1], ['generate', '台词']);
   const confirm = source.slice(source.indexOf('onConfirm='));
   assert.match(confirm, /setVoiceOpen\(false\)/);
   assert.doesNotMatch(confirm, /\bsend\(|onGenerate/);

@@ -29,7 +29,7 @@ function EffectsIcon() {
 const TOOL_BUTTON_STYLE = { height: '32px' };
 
 // actions/effects 分行仅供创作展开态使用，其他调用方保持原布局。
-export default function CreationDubbingAdvancedToolbar({ section = 'all', onDocumentSelect, hasTextSelection = false, disabled = false, onEmotionClick, onPauseClick, onInterjectionClick, effects = {}, onEffectToneChange, onEffectToggle }) {
+export default function CreationDubbingAdvancedToolbar({ section = 'all', onDocumentSelect, hasTextSelection = false, disabled = false, onEmotionClick, onPauseClick, onInterjectionClick, effects = {}, effectsMenuControl, onEffectToneChange, onEffectToggle }) {
   const documentInputRef = useRef(null);
   const emotionUnavailable = !disabled && !hasTextSelection;
   const emotionTooltip = hasTextSelection
@@ -107,6 +107,8 @@ export default function CreationDubbingAdvancedToolbar({ section = 'all', onDocu
       </>}
       {section !== 'actions' && <Select
         displayValue="叠加效果器"
+        open={effectsMenuControl?.open}
+        onOpenChange={effectsMenuControl?.onOpenChange}
         menuContent={() => <CreationDubbingEffectsMenu toneValues={effects.toneValues} selectedEffects={effects.selectedEffects} onToneChange={onEffectToneChange} onEffectToggle={onEffectToggle} />}
         menuPlacement="up"
         menuRole="dialog"

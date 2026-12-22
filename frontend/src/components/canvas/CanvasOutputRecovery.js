@@ -1,4 +1,5 @@
 import { apiCanvasNodeResults } from '../../api/canvas.js';
+import { restoreDubbing } from '../../utils/dubbingAnnotations.js';
 import { normalizeCanvasResultBatch, validateCanvasNodeResults, projectCanvasCurrentResult } from './CanvasNodeResults.js';
 
 export function projectRemoteOutputs(node, state) {
@@ -6,7 +7,10 @@ export function projectRemoteOutputs(node, state) {
   const batches = state.batches.map(batch => {
     const results = batch.outputs.map(o => {
       if (node.type === 'text' && typeof o.text === 'string') return {id:o.resultId,index:o.index,type:'text',content:o.text};
-      if (node.type !== 'text' && o.assetId) return {id:o.resultId,index:o.index,type:node.type,assetId:o.assetId};
+      if (node.type !== 'text' && o.assetId) {
+        const transcript = node.type === 'audio' && typeof o.transcript === 'string' && restoreDubbing([o.assetId], o.transcript);
+        return {id:o.resultId,index:o.index,type:node.type,assetId:o.assetId,...(transcript && { transcript })};
+      }
       throw new Error('节点结果类型与当前节点不匹配');
     });
     const time = Date.parse(batch.createdAt);

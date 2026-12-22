@@ -2,11 +2,16 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { showGlobalToast } from '../../stores/toastStore';
 import { mayShowEditPrompt } from '../../utils/MediaEditPolicy';
 import CreationConversationPromptTags from './CreationConversationPromptTags';
+import { renderDubbingPrompt } from './CreationDubbingPromptPreview';
+import CreationTurnMenu from './CreationTurnMenu';
+import { canDeleteTurn } from '../../api/CreationConversationAdapter';
 
 /** Only clipped prompts expand; the overlay never changes the round's height. */
-export default function CreationConversationPrompt({ turn }) {
+export default function CreationConversationPrompt({ turn, onDeleteTurn }) {
   const data = { ...turn, ...(turn.generation || {}), ...(turn.input || {}) };
   const text = mayShowEditPrompt(data) ? String(data.prompt || '') : '';
+  const dubbing = data.genType === 'dubbing' || turn.mediaType === 'audio' || turn.cards?.some(card => card.type === 'audio');
+  const content = dubbing ? renderDubbingPrompt(text) : text;
   const textRef = useRef(null);
   const [clipped, setClipped] = useState(false);
   useLayoutEffect(() => {
@@ -17,7 +22,7 @@ export default function CreationConversationPrompt({ turn }) {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [text]);
+  }, [text, dubbing]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -33,16 +38,18 @@ export default function CreationConversationPrompt({ turn }) {
     </svg>
     复制
   </button>;
-  if (!text.trim()) return <div className="pt-[6px]"><CreationConversationPromptTags turn={turn} /></div>;
+  const menu = onDeleteTurn && canDeleteTurn(turn) && <CreationTurnMenu turn={turn} onDelete={onDeleteTurn} />;
+  const tools = <span className="inline-block whitespace-nowrap">{copyButton}{menu}</span>;
+  if (!text.trim()) return <div className="flex items-center pt-[6px]"><CreationConversationPromptTags turn={turn} />{menu}</div>;
   return <div aria-label="提交的提示词" className="w-full max-w-[960px] text-font-size-14 text-text-primary">
     <div tabIndex={clipped ? 0 : undefined} className="group relative hover:z-[10] focus-within:z-[10]">
-    <div ref={textRef} aria-hidden="true" className="invisible pointer-events-none absolute inset-x-0 top-[6px] line-clamp-3 whitespace-pre-wrap break-words text-justify">{text}</div>
+    <div ref={textRef} aria-hidden="true" className="invisible pointer-events-none absolute inset-x-0 top-[6px] line-clamp-3 whitespace-pre-wrap break-words text-justify">{content}</div>
     <div className={clipped ? 'pt-[6px] group-hover:invisible group-focus-within:invisible' : 'pt-[6px]'}>
-      <div className={clipped ? "line-clamp-3 whitespace-pre-wrap break-words text-justify" : "whitespace-pre-wrap break-words text-justify"}>{text}{!clipped && copyButton}</div>
+      <div className={clipped ? "line-clamp-3 whitespace-pre-wrap break-words text-justify" : "whitespace-pre-wrap break-words text-justify"}>{content}{!clipped && tools}</div>
     </div>
     {clipped && <div className="invisible absolute inset-x-0 top-0 rounded-[12px] rounded-br-none bg-surface-content-area group-hover:visible group-focus-within:visible">
       <div className="max-h-[min(320px,40vh)] overflow-y-auto overscroll-contain rounded-[12px] rounded-br-none bg-white/[0.12] px-[16px] py-[12px]">
-        <div className="whitespace-pre-wrap break-words text-justify">{text}{copyButton}</div>
+        <div className="whitespace-pre-wrap break-words text-justify">{content}{tools}</div>
       </div>
     </div>}
     </div>

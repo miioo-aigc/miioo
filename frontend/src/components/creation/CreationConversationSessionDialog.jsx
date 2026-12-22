@@ -1,3 +1,5 @@
+import NameField from '../ui/NameField';
+import { validateName } from '../../utils/nameRules';
 import { useState } from 'react';
 import ConfirmDialog from '../ConfirmDialog';
 
@@ -11,14 +13,15 @@ export default function CreationConversationSessionDialog({ action, management, 
     confirmText={action.kind === 'rename' ? '保存' : '删除'} onCancel={onClose}
     onConfirm={async () => {
       if (busy) return;
+      if (action.kind === 'rename' && validateName(title)) { setError(validateName(title)); return; }
       setBusy(true); setError('');
       try {
         const success = action.kind === 'rename' ? await management.rename(action.session, title) : await management.delete(action.session);
         if (success) { onComplete(action); onClose(); }
       } catch (caught) { setError(caught.message); } finally { setBusy(false); }
     }}>
-    {action.kind === 'rename' && <input aria-label="对话名称" value={title} disabled={busy} maxLength={100}
-      onChange={(event) => setTitle(event.target.value)} className="w-full rounded-[8px] border border-stroke-normal bg-surface-card px-[12px] py-[8px] text-text-primary" />}
+    {action.kind === 'rename' && <NameField aria-label="对话名称" value={title} disabled={busy}
+      onChange={(event) => { setTitle(event.target.value); setError(''); }} />}
     {error && <p role="alert" className="text-font-size-12 text-text-alert">{error}</p>}
   </ConfirmDialog>;
 }

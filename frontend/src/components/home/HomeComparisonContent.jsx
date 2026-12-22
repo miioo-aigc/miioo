@@ -28,9 +28,9 @@ export default function HomeComparisonContent({ onCreateCanvas, onCreateStoryboa
   }, []);
 
   return (
-    <div className="home-comparison home-comparison--b">
+    <div className="home-comparison home-comparison--b" style={{ '--slogan-end': `${sloganEndMs}ms` }}>
       <div className="home-comparison__main">
-        <div ref={composerRef} className="home-comparison__composer" style={{ '--slogan-end': `${sloganEndMs}ms` }}>
+        <div ref={composerRef} className="home-comparison__composer">
           <div className="home-comparison__slogan"><HomeSloganText inFlow /></div>
           <HomeVideoComposer {...composerProps} />
         </div>

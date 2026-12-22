@@ -3,7 +3,7 @@ import { expireCreationDraftScope } from '../components/creation/CreationDraftSt
 import { useCreationConversationMedia } from '../components/creation/useCreationConversationMedia';
 import { withDeletedSessionHandling } from '../components/creation/CreationConversationDeleted';
 import { conversationCapacityReason } from '../components/creation/CreationConversationCapacity';
-import { isGenerating } from '../api/CreationConversationAdapter';
+import { canDeleteTurn, isGenerating } from '../api/CreationConversationAdapter';
 import { publishAssetChange, subscribeAssetChanges } from '../utils/assetManagementEvents';
 import { getAuthRequestSignal } from '../api/request';
 import { createSubmissionJournal } from '../components/creation/CreationSubmissionJournal';
@@ -205,6 +205,13 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
     }} />}
     renderTurnResults={(turn) => <CreationConversationResults turn={turn} actions={media.actions} />}
     resolveTurnReferences={transport.resolveTurnReferences}
+    onDeleteTurn={async ({ id: turnId, sessionId }) => {
+      if (!canDeleteTurn(store.getState().turns[sessionId]?.[turnId])) throw new Error('当前批次暂时无法删除');
+      if (!transport.deleteTurn) throw new Error('批次删除服务暂不可用');
+      const ticket = store.beginSnapshot(sessionId);
+      const session = await transport.deleteTurn({ turnId, sessionId });
+      if (store.removeTurn(ticket, turnId, session)) invalidateRef.current?.publish(sessionId);
+    }}
     inputProps={{ genType: entry.genType, prefillVersion: prefill.prefillVersion, prefillData: prefill.prefillData,
       onGenTypeChange: (genType) => {
         leaveInput();

@@ -154,7 +154,7 @@ export function RefModeSelector({ value, onChange, disabled, options = [], iconM
           whiteSpace: 'nowrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {isActive ? selectedIcons.iconSelected : selectedIcons.iconDefault}
           <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFFCC' }}>
             {selectedOpt?.label}
@@ -179,6 +179,7 @@ export function RefModeSelector({ value, onChange, disabled, options = [], iconM
           border: '1px solid #FFFFFF0D',
           boxShadow: '0px 4px 16px #00000066',
           width: menuWidth,
+          minWidth: 'max-content',
           padding: '4px',
           display: 'flex',
           flexDirection: 'column',
@@ -215,7 +216,7 @@ function RefModeDropdownItem({ label, iconDefault, iconSelected, selected, onCli
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '4px',
+        gap: '8px',
         width: '100%',
         paddingLeft: '12px',
         paddingRight: '12px',

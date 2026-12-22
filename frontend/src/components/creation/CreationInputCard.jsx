@@ -78,6 +78,7 @@ import {
   isVideoFile,
 } from './CreationFileUtils';
 import { DEFAULT_DUBBING_EFFECTS } from './CreationDubbingEffectsDefaults';
+import { dubbingSubmission } from '../../utils/dubbingSubmission';
 import {
   getVideoReferenceModeLabel,
   resolveVideoReferenceMode,
@@ -255,6 +256,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     mentionPos,
     mentionIndex,
     emotionMenuPosition,
+    effectsMenuControl,
     emotionMenuSelectedEmotion,
     pauseMenuPosition,
     interjectionMenuPosition,
@@ -824,7 +826,9 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     }
     if (requirePrompt && !currentText.trim()) { showToast?.('warning', '请输入提示词'); return; }
     const submittedRevision = submissionMode ? persistDraft(true) : null;
-    const generationText = genType === 'dubbing' && dubbingAdvancedEnabled ? requestText : currentText;
+    const dubbing = genType === 'dubbing' && dubbingAdvancedEnabled
+      ? dubbingSubmission(requestText, capabilitiesMap?.[model]?.supported_emotions) : null;
+    if (dubbing?.warning) showToast?.('warning', dubbing.warning);
     const savedFiles = activeFiles;
     let videoGenerationMode;
     let videoReferenceMode;
@@ -915,7 +919,9 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     const orderedFull = submissionMode && videoGenerationMode === 'full';
     await onGenerate?.({
       ...(submissionMode ? { submittedRevision } : {}),
-      prompt: generationText,
+      prompt: dubbing?.text ?? currentText,
+      ...(dubbing && dubbing.text !== requestText && { displayPrompt: requestText }),
+      ...(dubbing?.emotion && { emotion: dubbing.emotion }),
       promptHTML: savedHTML,
       genType,
           model: requestModel,
@@ -1120,6 +1126,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
         dubbingCharacterCountInActions,
         onDubbingParamsExpandedChange,
         dubbingEffects,
+        effectsMenuControl,
         onDubbingEffectToneChange: (key, value) => setDubbingEffects((current) => ({ ...current, toneValues: { ...current.toneValues, [key]: value } })),
         onDubbingEffectToggle: (selectedEffects) => setDubbingEffects((current) => ({ ...current, selectedEffects })),
         dubbingPromptCharacterCount: promptCharacterCount,

@@ -1,5 +1,6 @@
 /** 音频卡片展示：原生音频播放，柱条由当前播放片段的真实采样驱动。 */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { playCanvasAudio, releaseCanvasAudio } from './CanvasAudioPlayback';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import { LoaderCircle, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { IconButton } from '../ui';
@@ -25,6 +26,8 @@ function formatDuration(seconds) {
 export default function CanvasAudioPlayer({ url, name, transcript, compact = false, timeMode = 'progress', onReady, onError }) {
   const audioRef = useRef(null);
   const media = useMediaPlayback(audioRef, url, { timeoutRetries: 3 });
+  const { pause } = media;
+  useEffect(() => () => releaseCanvasAudio(pause), [pause, url]);
   const playing = media.status === 'playing';
   const loading = media.status === 'loading';
   const failed = media.status === 'error';
@@ -38,7 +41,7 @@ export default function CanvasAudioPlayer({ url, name, transcript, compact = fal
     event.stopPropagation();
     if (failed) media.retry();
     else if (playing || loading) media.pause();
-    else void media.play();
+    else void playCanvasAudio(media);
   }
 
   function restartPlayback(event) {
@@ -48,7 +51,7 @@ export default function CanvasAudioPlayer({ url, name, transcript, compact = fal
     media.pause();
     audio.currentTime = 0;
     setCurrentTime(0);
-    void media.play();
+    void playCanvasAudio(media);
   }
 
   return <div className={`canvas-node__audio ${transcript ? 'canvas-node__audio--transcript' : ''} ${compact ? 'canvas-node__audio--compact' : ''}`}>

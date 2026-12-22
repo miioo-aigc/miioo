@@ -1,3 +1,4 @@
+import { validateName } from '../utils/nameRules';
 import { recoverSubjectBatchSubmission } from '../api/SubjectBatchGeneration.js';
 import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/SubjectGeneration.js';
 /**
@@ -726,6 +727,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
     if (!isSaveCurrent() || !draftDirtyRef.current || !draftRef.current) return saveChainRef.current;
     const draft = draftRef.current;
     const fields = new Set(draftFieldsRef.current);
+    if (fields.has('name') && validateName(draft.name)) fields.delete('name');
+    if (!fields.size) return saveChainRef.current;
     const versions = { ...draftVersionsRef.current };
     saveChainRef.current = saveChainRef.current.catch(() => {}).then(async () => {
       if (!isSaveCurrent()) return;
@@ -785,7 +788,8 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
     await flushDraftSave();
     if (!isSaveCurrent()) return;
     if (draftDirtyRef.current) {
-      showToast('主体修改尚未保存，请稍后再次关闭重试', 'error');
+      const nameError = draftFieldsRef.current.has('name') && validateName(draftRef.current?.name);
+      showToast(nameError || '主体修改尚未保存，请稍后再次关闭重试', 'error');
       return;
     }
     closePanel(() => onClose?.());
@@ -895,7 +899,7 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
           referencePersistenceRef={referencePersistenceRef}
           maxRefImages={maxRefImages}
           genMode={genMode}
-          nameError={nameConflict?.name === charName ? `新建${tabLabel}名称不能与现存${tabLabel}名称重复` : null}
+          nameError={!charName.trim() ? '名称不能为空' : nameConflict?.name === charName ? `新建${tabLabel}名称不能与现存${tabLabel}名称重复` : null}
           onNameChange={(event) => { const value = event.target.value; setNameConflict(null); setCharName(value); updateDraftField('name', value); }}
           onDescriptionChange={(event) => { const value = event.target.value; setCharDesc(value); updateDraftField('description', value); }}
           onPromptChange={(event) => { const value = event.target.value; setPromptText(value); updateDraftField('prompt', value); }}

@@ -83,7 +83,16 @@ function findEmotionEnd(prompt, key, startIndex) {
   return -1;
 }
 
-function renderPromptTokens(prompt, keyPrefix = 'prompt') {
+export function renderDubbingPrompt(prompt, compact = false, keyPrefix = 'prompt') {
+  const tagStyle = {
+    display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', whiteSpace: 'nowrap',
+    fontFamily: FONT, userSelect: 'none', height: compact ? '16px' : '20px',
+    fontSize: compact ? '12px' : '14px', lineHeight: '16px',
+  };
+  const inlineStyle = {
+    ...tagStyle, margin: '0 2px', padding: compact ? '0 4px' : '1px 8px',
+    borderRadius: '6px', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)',
+  };
   const nodes = [];
   let cursor = 0;
   let nodeIndex = 0;
@@ -96,7 +105,7 @@ function renderPromptTokens(prompt, keyPrefix = 'prompt') {
   while (cursor < prompt.length) {
     const rest = prompt.slice(cursor);
     const emotionMatch = rest.match(/^\{([a-z-]+)\}/i);
-    if (emotionMatch && EMOTIONS[emotionMatch[1]]) {
+    if (emotionMatch && Object.hasOwn(EMOTIONS, emotionMatch[1])) {
       const emotionKey = emotionMatch[1];
       const openingTag = emotionMatch[0];
       const contentStart = cursor + openingTag.length;
@@ -107,8 +116,8 @@ function renderPromptTokens(prompt, keyPrefix = 'prompt') {
         const content = prompt.slice(contentStart, closingIndex);
         nodes.push(
           <span key={`${keyPrefix}-emotion-${nodeIndex++}`} style={{ display: 'inline', lineHeight: 'inherit', background: colors.highlight, borderRadius: '0 6px 6px 0', color: '#FFFFFF' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', height: '20px', marginRight: '4px', padding: '0 6px', borderRadius: '6px 0 0 6px', background: colors.label, color: '#FFFFFF', fontFamily: FONT, fontSize: '14px', lineHeight: '16px', verticalAlign: 'middle', userSelect: 'none' }}>{emotion.label}</span>
-            {renderPromptTokens(content, `${keyPrefix}-emotion-${nodeIndex}`)}
+            <span style={{ ...tagStyle, marginRight: '4px', padding: compact ? '0 4px' : '0 6px', borderRadius: '6px 0 0 6px', background: colors.label, color: '#FFFFFF' }}>{emotion.label}</span>
+            {renderDubbingPrompt(content, compact, `${keyPrefix}-emotion-${nodeIndex}`)}
           </span>,
         );
         cursor = closingIndex + `{/${emotionKey}}`.length;
@@ -118,14 +127,14 @@ function renderPromptTokens(prompt, keyPrefix = 'prompt') {
 
     const pauseMatch = rest.match(/^<#(\d+(?:\.\d+)?)#>/);
     if (pauseMatch) {
-      nodes.push(<span key={`${keyPrefix}-pause-${nodeIndex++}`} style={{ display: 'inline-flex', alignItems: 'center', height: '20px', margin: '0 2px', padding: '1px 8px', borderRadius: '6px', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)', background: 'rgba(45,195,225,0.10)', color: '#2DC3E1', fontFamily: FONT, fontSize: '14px', lineHeight: '18px', verticalAlign: 'middle', userSelect: 'none', whiteSpace: 'nowrap' }}>{pauseMatch[1]}s</span>);
+      nodes.push(<span key={`${keyPrefix}-pause-${nodeIndex++}`} style={{ ...inlineStyle, background: 'rgba(45,195,225,0.10)', color: '#2DC3E1' }}>{pauseMatch[1]}s</span>);
       cursor += pauseMatch[0].length;
       continue;
     }
 
     const interjectionMatch = rest.match(/^\(([a-z-]+)\)/i);
-    if (interjectionMatch && INTERJECTION_LABELS[interjectionMatch[1]]) {
-      nodes.push(<span key={`${keyPrefix}-interjection-${nodeIndex++}`} style={{ display: 'inline-flex', alignItems: 'center', height: '20px', margin: '0 2px', padding: '1px 8px', borderRadius: '6px', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)', background: 'rgba(232,161,255,0.10)', color: '#E8A1FF', fontFamily: FONT, fontSize: '14px', lineHeight: '18px', verticalAlign: 'middle', userSelect: 'none', whiteSpace: 'nowrap' }}>{INTERJECTION_LABELS[interjectionMatch[1]]}</span>);
+    if (interjectionMatch && Object.hasOwn(INTERJECTION_LABELS, interjectionMatch[1])) {
+      nodes.push(<span key={`${keyPrefix}-interjection-${nodeIndex++}`} style={{ ...inlineStyle, background: 'rgba(232,161,255,0.10)', color: '#E8A1FF' }}>{INTERJECTION_LABELS[interjectionMatch[1]]}</span>);
       cursor += interjectionMatch[0].length;
       continue;
     }
@@ -148,7 +157,7 @@ export default function CreationDubbingPromptPreview({ prompt = '', advancedEnab
 
   return (
     <div style={previewStyle} title={title}>
-      {shouldParse ? renderPromptTokens(prompt) : prompt}
+      {shouldParse ? renderDubbingPrompt(prompt) : prompt}
     </div>
   );
 }

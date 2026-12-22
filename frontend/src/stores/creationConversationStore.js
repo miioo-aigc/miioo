@@ -7,11 +7,15 @@ const initial = (ownerId, epoch = 0) => ({
   ownerId, epoch, activeSessionId: null, sessions: {}, sessionPage: page(),
   turns: {}, turnPages: {}, submissions: {}, deletedSessions: {},
 });
-const mergeSessions = (records, items) => {
+const mergeSessions = (records, items, fromReceipt = false) => {
   const next = { ...records };
   for (const item of items) {
     const previous = next[item.id];
-    if (!previous || previous.lastAcceptedAt <= item.lastAcceptedAt) next[item.id] = item;
+    if (!previous || previous.lastAcceptedAt <= item.lastAcceptedAt) {
+      // 生成回执可能早于最近一次重命名，即使它也带有手动命名标记。
+      const keepTitle = previous?.titleCustomized && (fromReceipt || !item.titleCustomized);
+      next[item.id] = keepTitle ? { ...item, title: previous.title, titleCustomized: true } : item;
+    }
   }
   return next;
 };
@@ -26,6 +30,7 @@ export function createCreationConversationStore(ownerId) {
   let mutation = 0;
   const reads = new Map();
   const snapshots = new Map();
+  const removedTurns = new Set();
   function mergeTurns(records, items, order) {
     const next = { ...records };
     for (const item of items) {
@@ -50,6 +55,7 @@ export function createCreationConversationStore(ownerId) {
       return { ownerId, epoch, sessionId, serial: ++serial };
     },
     applyTurnSnapshot(turn, ticket) {
+      if (removedTurns.has(turn.id)) return false;
       if (!validAccount(ticket) || store.getState().deletedSessions[ticket.sessionId]) return false;
       if (turn.sessionId !== ticket.sessionId) throw new Error('轮次快照归属无效');
       const state = store.getState();
@@ -59,7 +65,7 @@ export function createCreationConversationStore(ownerId) {
       return true;
     },
     reset(nextOwnerId) {
-      reads.clear(); snapshots.clear();
+      reads.clear(); snapshots.clear(); removedTurns.clear();
       mutation += 1;
       store.setState(initial(String(nextOwnerId), store.getState().epoch + 1), true);
     },
@@ -94,6 +100,7 @@ export function createCreationConversationStore(ownerId) {
       }
       reads.delete(ticket.key);
       if (ticket.sessionId) {
+        items = items.filter(item => !removedTurns.has(item.id));
         const records = mergeTurns(state.turns[ticket.sessionId], items, ticket.serial);
         const previous = state.turnPages[ticket.sessionId] || page();
         // Keep accepted/live rounds even when a recent-page refresh overlaps a submission.
@@ -120,7 +127,21 @@ export function createCreationConversationStore(ownerId) {
       const state = store.getState();
       if (!state.sessions[session.id] || state.deletedSessions[session.id]) return false;
       mutation += 1;
-      store.setState({ sessions: { ...state.sessions, [session.id]: { ...state.sessions[session.id], title: session.title } } });
+      store.setState({ sessions: { ...state.sessions, [session.id]: { ...state.sessions[session.id], title: session.title, titleCustomized: true } } });
+      return true;
+    },
+    removeTurn(ticket, turnId, session) {
+      const state = store.getState();
+      const id = ticket.sessionId;
+      if (!validAccount(ticket) || session.id !== id || !state.turns[id]?.[turnId]) return false;
+      mutation += 1;
+      removedTurns.add(turnId);
+      snapshots.delete(turnId);
+      const records = { ...state.turns[id] };
+      delete records[turnId];
+      store.setState({ turns: { ...state.turns, [id]: records },
+        sessions: mergeSessions(state.sessions, [session], true),
+        ...updatePage(state, id, { ids: state.turnPages[id].ids.filter(key => key !== turnId) }) });
       return true;
     },
     removeSession(sessionId) {
@@ -160,7 +181,7 @@ export function createCreationConversationStore(ownerId) {
       if (!validAccount(ticket)) return false;
       const state = store.getState();
       const previous = state.submissions[ticket.requestId];
-      if (!previous || state.deletedSessions[session.id]) return false;
+      if (!previous || state.deletedSessions[session.id] || removedTurns.has(turn.id)) return false;
       if (requestId !== ticket.requestId || (ticket.sessionId && session.id !== ticket.sessionId)) {
         throw new Error('提交回执与原请求不一致');
       }
@@ -168,7 +189,7 @@ export function createCreationConversationStore(ownerId) {
       // A definitive rejection cannot later become an accepted local request.
       if (previous.state === 'rejected') return false;
       mutation += 1;
-      const sessions = mergeSessions(state.sessions, [session]);
+      const sessions = mergeSessions(state.sessions, [session], true);
       const turns = mergeTurns(state.turns[session.id], [turn], ticket.serial);
       const previousPage = state.turnPages[session.id] || page();
       store.setState({ sessions, turns: { ...state.turns, [session.id]: turns },

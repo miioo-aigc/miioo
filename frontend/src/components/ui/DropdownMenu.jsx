@@ -163,13 +163,15 @@ function DropdownMenuItem({ item, onClose, openSubmenuKey, onOpenSubmenu, surfac
   );
 }
 
-export default function DropdownMenu({ items = [], onClose, width = '178px', style, className = '' }) {
+export default function DropdownMenu({ items = [], onClose, triggerSelector, width = '178px', style, className = '' }) {
   const menuRef = useRef(null);
   const surfaceId = useId();
   const [openSubmenuKey, setOpenSubmenuKey] = useState(null);
 
   useEffect(() => {
     function handleOutsidePointerDown(event) {
+      // 触发按钮由自身的点击事件切换菜单，避免按下时先关闭、点击时又打开。
+      if (triggerSelector && event.target?.closest?.(triggerSelector)) return;
       const surface = event.target?.closest?.('[data-dropdown-menu-surface]');
       if (menuRef.current?.contains(event.target) || surface?.dataset.dropdownMenuSurface === surfaceId) return;
       onClose?.();
@@ -185,7 +187,7 @@ export default function DropdownMenu({ items = [], onClose, width = '178px', sty
       document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [onClose, surfaceId]);
+  }, [onClose, surfaceId, triggerSelector]);
 
   return (
     <div

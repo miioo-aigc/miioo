@@ -1,5 +1,6 @@
 /** Mio 会话的唯一响应边界。领域状态保留原值，展示组件只选择对应的展示方式。 */
 import { resolvePublicErrorMessage } from '../utils/ProviderModelMessages.js';
+import { rememberDubbing, restoreDubbing } from '../utils/dubbingAnnotations.js';
 
 const fail = () => { throw new Error('会话接口响应结构无效'); };
 const id = value => typeof value === 'string' && value ? value : fail();
@@ -9,6 +10,9 @@ const state = value => states.has(value) ? value : fail();
 export const isGenerating = value => active.has(value);
 const pending = value => isGenerating(value) || value === 'unknown';
 export const needsConfirmation = turn => pending(turn.state) || turn.cards.some(card => pending(card.status));
+export const canDeleteTurn = turn => Boolean(turn?.id && turn.sessionId &&
+  ['completed', 'ready', 'partial', 'failed', 'cancelled', 'materialization_failed'].includes(turn.state) &&
+  Array.isArray(turn.cards) && !needsConfirmation(turn));
 
 // 配音任务完成后，资产历史可能稍晚才写入。等待播放地址不影响会话删除或新提交。
 export const awaitingAudioHistory = card => card.type === 'audio' && card.status === 'ready' && !card.audioUrl;
@@ -33,6 +37,7 @@ const invalidInput = new Set([
 export function normalizeConversationSession(raw) {
   if (typeof raw?.title !== 'string' || !Number.isFinite(Date.parse(raw.lastAcceptedAt))) return fail();
   return { id: id(raw.id), title: raw.title, sessionType: raw.sessionType, businessDate: raw.businessDate,
+    titleCustomized: raw.titleCustomized,
     lastAcceptedAt: raw.lastAcceptedAt, createdAt: raw.createdAt };
 }
 
@@ -66,7 +71,9 @@ function referenceFile(item) {
 
 /** 有序输入槽位和同批签出的预览共用一份引用，重签只替换媒体字段。 */
 export function projectReferences(references) {
-  const result = { referenceFiles: references.map(referenceFile), refImages: [], refVideos: [], refAudios: [] };
+  // 蒙版仅用于编辑请求，不进入会话缩略图和预览列表。
+  const referenceFiles = references.filter(ref => ref.role !== 'mask').map(referenceFile);
+  const result = { referenceFiles, refImages: [], refVideos: [], refAudios: [] };
   for (const file of result.referenceFiles) {
     if (file.available === false || file.previewUnavailable) continue;
     if (file.role === 'first_frame') result.firstFrameFile = file;
@@ -88,7 +95,7 @@ export function resolvedReferences(references, raw, turnId) {
   return references.map(({ assetId, materialId, role, mediaType, name }) => {
     const item = materialId ? materials.get(materialId) : assets.get(assetId);
     if (typeof item?.available !== 'boolean') return fail();
-    if (!item.available) return present({ assetId, materialId, available: false, referenceUnavailable: true });
+    if (!item.available) return present({ assetId, materialId, role, available: false, referenceUnavailable: true });
     return present({ ...item, role, mediaType, name, turnId });
   });
 }
@@ -113,11 +120,17 @@ export function normalizeConversationTurn(raw, sessionId) {
   if (!['image', 'video', 'audio'].includes(raw?.mediaType) || !Number.isInteger(raw.sequence) || raw.sequence < 1 || !raw.input || !Array.isArray(raw.cards)
     || (sessionId && raw.sessionId !== sessionId)) return fail();
   const cards = raw.cards.map(normalizeCard).sort((a, b) => a.index - b.index);
+  const input = normalizeInput(raw.input, raw.mediaType);
+  if (raw.mediaType === 'audio' && input.text) {
+    const assets = cards.map(card => card.assetId).filter(Boolean);
+    input.prompt = restoreDubbing([raw.requestId, ...assets], input.text);
+    if (assets.length && input.prompt !== input.text) rememberDubbing(assets, input.prompt);
+  }
   return { id: id(raw.id), sessionId: id(raw.sessionId), sequence: raw.sequence, requestId: id(raw.requestId),
     mediaType: raw.mediaType, taskKind: raw.taskKind, taskId: raw.taskId, state: state(raw.state), expectedCount: raw.expectedCount,
     ...(['failed', 'partial', 'materialization_failed'].includes(raw.state)
       ? present({ errorCode: raw.errorCode, errorMessage: raw.errorMessage }) : {}),
-    input: normalizeInput(raw.input, raw.mediaType), cards, createdAt: raw.createdAt };
+    input, cards, createdAt: raw.createdAt };
 }
 
 export function normalizeConversationReceipt(raw, expected) {
@@ -197,6 +210,12 @@ export function createConversationAdapter(api) {
       return session.id === args.sessionId ? session : fail();
     },
     delete: args => call('delete', args),
+    deleteTurn: async args => {
+      const result = await call('deleteTurn', args);
+      if (result?.turnId !== args.turnId || result.deleted !== true) return fail();
+      const session = normalizeConversationSession(result.session);
+      return session.id === args.sessionId ? session : fail();
+    },
     resolveTurnReferences: async args => {
       const items = await resolve(args);
       if (args.purpose !== 'detail' && items.some(item => !item.available)) throw new Error('本轮存在不可用的参考素材');

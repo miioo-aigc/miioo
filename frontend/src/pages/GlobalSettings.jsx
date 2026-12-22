@@ -50,6 +50,8 @@
  *   2026-11-27  画面比例与创作类型在项目信息中改为只读，仅展示当前值的默认选项卡。
  */
 
+import NameField from '../components/ui/NameField';
+import { validateName } from '../utils/nameRules';
 import { lazy, Suspense, useState, useRef, useEffect } from 'react';
 
 const ScriptPage = lazy(() => import('./ScriptPage'));
@@ -347,7 +349,7 @@ export default function GlobalSettings({
 
     if (hasChanges && projectId && onProjectUpdateRef.current) {
       const updates = {};
-      if (name !== projectName) updates.name = name;
+      if (name !== projectName && !validateName(name)) updates.name = name;
       if (description !== projectDescription) updates.description = description;
       if (coverUrl !== projectCoverUrl) updates.cover_url = coverUrl;
 
@@ -389,7 +391,7 @@ export default function GlobalSettings({
       console.log('[GlobalSettings] Setting save timer');
       saveTimerRef.current = setTimeout(async () => {
         const updates = {};
-        if (name !== projectName) updates.name = name;
+        if (name !== projectName && !validateName(name)) updates.name = name;
         if (description !== projectDescription) updates.description = description;
         if (coverUrl !== projectCoverUrl) updates.cover_url = coverUrl;
 
@@ -500,11 +502,11 @@ export default function GlobalSettings({
             <div style={{ display: 'flex', gap: '14px', width: '600px', alignItems: 'center' }}>
               <div style={{ width: '56px', flexShrink: 0, fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFFB3' }}>项目名称</div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <TextField
+                <NameField
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="输入项目名称"
-                  maxLength={50}
+                  error={!name.trim()} errorMsg={!name.trim() ? '名称不能为空' : undefined}
                 />
               </div>
             </div>

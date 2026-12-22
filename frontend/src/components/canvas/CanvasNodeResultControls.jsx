@@ -70,8 +70,8 @@ export default function CanvasNodeResultControls({ data, title = '节点', nodeT
       src,
       ...(imageSources.length > 1 ? { imageSources } : {}),
       poster: unavailable ? undefined : view?.posterUrl,
-      transcript: unavailable ? '' : batch.source === 'generation' && typeof batch.snapshot?.prompt === 'string'
-        ? batch.snapshot.prompt.trim() : view?.source !== 'local-preview' ? view?.transcript : '',
+      transcript: unavailable ? '' : result.transcript || (batch.source === 'generation' && batch.snapshot?.prompt?.trim())
+        || (view?.source !== 'local-preview' ? view?.transcript : ''),
       message: view?.message,
       ...(revision ? { revision } : {}),
     };

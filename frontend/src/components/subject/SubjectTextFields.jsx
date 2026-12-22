@@ -15,6 +15,7 @@
  *   2026-07-17  改为复用 components/ui/TextField，保留主体字段标签和保存回调
  *   2026-09-21  提示词增加 3000 字输入上限及现有 TextField 字数统计
  */
+import NameField from '../ui/NameField';
 import TextField from '../ui/TextField';
 
 export default function SubjectTextFields({
@@ -31,7 +32,7 @@ export default function SubjectTextFields({
 }) {
   return (
     <>
-      <TextField label="角色名称" error={Boolean(nameError)} errorMsg={nameError} value={name} onChange={onNameChange} onBlur={onNameBlur} />
+      <NameField label="角色名称" error={Boolean(nameError)} errorMsg={nameError} value={name} onChange={onNameChange} onBlur={onNameBlur} />
       <TextField label="描述" value={description} multiline onChange={onDescriptionChange} onBlur={onDescriptionBlur} />
       <TextField label="提示词" value={prompt} multiline maxLength={3000} onChange={onPromptChange} onBlur={onPromptBlur} />
     </>

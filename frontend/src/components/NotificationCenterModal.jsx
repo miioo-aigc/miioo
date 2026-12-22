@@ -1,6 +1,6 @@
 import ListLoading from './feedback/ListLoading';
 import { useState, useEffect, useRef } from 'react';
-import { apiMarkAnnouncementRead, apiMarkNotificationRead } from '../api/user';
+import { apiGetNotificationDownloads, apiMarkAnnouncementRead, apiMarkNotificationRead } from '../api/user';
 import useNotificationFeed from '../hooks/useNotificationFeed';
 import { notificationKey, mergeConfirmedReads } from '../utils/NotificationReadState';
 
@@ -22,6 +22,9 @@ function formatNotificationTime(value) {
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
+
+// Keep signed links for the current page session so reopening a detail does not sign them again.
+const notificationDownloadsCache = new Map();
 
 function CloseIcon() {
   return (
@@ -153,7 +156,108 @@ function NotificationEmptyState() {
   );
 }
 
+function DownloadLinkItem({ item, onCopy, copied, expired, onRefresh }) {
+  const stillValid = () => Date.parse(item.expiresAt) > Date.now();
+  return (
+    <div className="flex flex-col gap-[8px] self-stretch rounded-medium px-[12px] py-[10px]" style={{ background: '#FFFFFF08' }}>
+      <div className="flex items-center justify-between gap-[12px]">
+        <span className="min-w-0 truncate text-[13px] leading-[18px]" style={{ fontFamily: FONT, color: '#FFFFFFCC' }} title={item.name}>
+          {item.name || `原始文件 ${Number(item.index ?? 0) + 1}`}
+        </span>
+        <button
+          type="button"
+          onClick={() => expired || !stillValid() ? onRefresh() : onCopy(item.downloadUrl)}
+          className="shrink-0 border-0 bg-transparent p-0 text-[12px] leading-[16px] cursor-pointer"
+          style={{ fontFamily: FONT, color: '#2DC3E1' }}
+        >
+          {expired ? '重新获取' : (copied ? '已复制' : '复制链接')}
+        </button>
+      </div>
+      {expired ? (
+        <div className="line-clamp-3 cursor-not-allowed break-all text-[12px] leading-[18px]" style={{ fontFamily: FONT, color: '#FFFFFF66' }} title="链接已失效" aria-disabled="true">
+          {item.downloadUrl}
+        </div>
+      ) : (
+        <a
+          href={item.downloadUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="line-clamp-3 break-all text-[12px] leading-[18px] no-underline underline-offset-2 text-[#FFFFFFCC] hover:text-[#2DC3E1] hover:underline"
+          style={{ fontFamily: FONT }}
+          onClick={(event) => { if (!stillValid()) event.preventDefault(); }}
+        >
+          {item.downloadUrl}
+        </a>
+      )}
+    </div>
+  );
+}
+
 function NotificationDetailModal({ item, onClose }) {
+  const isCreationLog = item.kind === 'notification';
+  const [downloads, setDownloads] = useState(() => isCreationLog ? notificationDownloadsCache.get(item.id) || null : null);
+  const [downloadError, setDownloadError] = useState('');
+  const [copiedUrl, setCopiedUrl] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const [loadingDownloads, setLoadingDownloads] = useState(false);
+  const downloadRequest = useRef(null);
+
+  useEffect(() => {
+    if (!isCreationLog) return undefined;
+    setDownloads(notificationDownloadsCache.get(item.id) || null);
+    setDownloadError('');
+    setCopiedUrl('');
+    setNow(Date.now());
+  }, [isCreationLog, item.id]);
+
+  useEffect(() => () => downloadRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (!downloads?.items?.length) return undefined;
+    const next = Math.min(...downloads.items.map(file => Date.parse(file.expiresAt)).filter(time => time > now));
+    if (!Number.isFinite(next)) return undefined;
+    const update = () => setNow(Date.now());
+    const timer = window.setTimeout(update, Math.max(0, next - Date.now()));
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [downloads, now]);
+
+  const copyDownloadUrl = async (url) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      window.setTimeout(() => setCopiedUrl((current) => current === url ? '' : current), 1600);
+    } catch {
+      setDownloadError('复制链接失败，请手动选择链接复制');
+    }
+  };
+
+  const requestDownloads = () => {
+    downloadRequest.current?.abort();
+    const controller = new AbortController();
+    downloadRequest.current = controller;
+    setLoadingDownloads(true);
+    setDownloadError('');
+    apiGetNotificationDownloads(item.id, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const normalized = Array.isArray(result?.items) ? result : { ...result, items: [] };
+        notificationDownloadsCache.set(item.id, normalized);
+        setNow(Date.now());
+        setDownloads(normalized);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setDownloadError(error?.message || '原始文件链接获取失败，请稍后重试');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingDownloads(false);
+      });
+  };
+  const expiresAtText = formatNotificationTime(downloads?.items?.[0]?.expiresAt);
+
   return (
     <div
       className="fixed inset-0 z-[200] flex items-center justify-center bg-surface-overlay backdrop-blur-[20px]"
@@ -179,6 +283,47 @@ function NotificationDetailModal({ item, onClose }) {
           <div className="text-[14px] leading-[175%] self-stretch font-['AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif] text-[#FFFFFFCC] break-words whitespace-pre-wrap">
             {item.content}
           </div>
+          {isCreationLog && (
+            <div className="flex flex-col gap-[8px] self-stretch">
+              <div className="text-[13px] leading-[18px]" style={{ fontFamily: FONT_MEDIUM, color: '#FFFFFFCC' }}>下载链接</div>
+              {downloads === null && !downloadError && !loadingDownloads && (
+                <div className="flex items-center gap-[8px] text-[12px] leading-[18px]" style={{ fontFamily: FONT, color: '#FFFFFF66' }}>
+                  <span>尚未获取下载链接</span>
+                  <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-[#2DC3E1]" onClick={requestDownloads}>获取链接</button>
+                </div>
+              )}
+              {loadingDownloads && (
+                <div className="text-[12px] leading-[18px]" style={{ fontFamily: FONT, color: '#FFFFFF66' }}>正在获取链接...</div>
+              )}
+              {downloadError && (
+                <div className="text-[12px] leading-[18px]" style={{ fontFamily: FONT, color: '#FF8A8A' }}>
+                  {downloadError}
+                  <button type="button" className="ml-2 cursor-pointer border-0 bg-transparent p-0 text-[#2DC3E1]" onClick={requestDownloads}>重试</button>
+                </div>
+              )}
+              {downloads?.items?.length > 0 && downloads.items.map((download) => {
+                const expired = !download.downloadUrl || !(Date.parse(download.expiresAt) > now);
+                return (
+                  <DownloadLinkItem
+                    key={`${download.index}-${download.downloadUrl}`}
+                    item={download}
+                    copied={copiedUrl === download.downloadUrl}
+                    expired={expired}
+                    onCopy={copyDownloadUrl}
+                    onRefresh={requestDownloads}
+                  />
+                );
+              })}
+              {downloads && downloads.items.length === 0 && !downloadError && (
+                <div className="text-[12px] leading-[18px]" style={{ fontFamily: FONT, color: '#FFFFFF66' }}>暂无可下载的原始文件</div>
+              )}
+              {downloads?.items?.length > 0 && (
+                <div className="text-[12px] leading-[18px]" style={{ fontFamily: FONT, color: '#FFFFFF66' }}>
+                  当前链接有效期为24小时，可分享链接供他人使用{expiresAtText && `，本链接有效期至${expiresAtText}`}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer */}

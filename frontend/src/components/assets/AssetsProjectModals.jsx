@@ -1,5 +1,8 @@
 import { useRef } from 'react';
-import { Button, IconButton, TextField } from '../ui';
+import { createPortal } from 'react-dom';
+import { Button, IconButton } from '../ui';
+import NameField from '../ui/NameField';
+import { validateName } from '../../utils/nameRules';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -14,13 +17,13 @@ function CloseIcon() {
 }
 
 function ModalShell({ children, onClose, width, className = '' }) {
-  return (
+  return createPortal(
     <div
       className={className}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 100,
+        zIndex: 2100,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -36,7 +39,8 @@ function ModalShell({ children, onClose, width, className = '' }) {
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -66,7 +70,7 @@ export function AssetsProjectRenameModal({
   confirmingText = '创建中...',
 }) {
   const handleClose = () => { if (!confirming) onClose(); };
-  const canConfirm = Boolean(value.trim());
+  const canConfirm = !validateName(value);
   const isComposingRef = useRef(false);
 
   const handleNameKeyDown = (event) => {
@@ -92,7 +96,7 @@ export function AssetsProjectRenameModal({
           <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: 'rgba(255,255,255,0.6)' }}>
             {nameLabel}
           </span>
-          <TextField
+          <NameField
             disabled={confirming}
             autoFocus
             value={value}

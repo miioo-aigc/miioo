@@ -95,6 +95,7 @@ import { syncCanvasTextEdits } from '../components/canvas/CanvasTextEdits';
 import * as canvasTextApi from '../api/CanvasTextSubmissions';
 import { useCanvasTextEditor } from '../components/canvas/UseCanvasTextEditor';
 import { useCanvasAutosave } from '../components/canvas/UseCanvasAutosave';
+import { awaitingCanvasSubmission } from '../components/canvas/CanvasAutosave.js';
 import CanvasGridBackground from '../components/canvas/CanvasGridBackground';
 import { useCanvasSnapping } from '../components/canvas/UseCanvasSnapping';
 import CanvasSnapGuides from '../components/canvas/CanvasSnapGuides';
@@ -945,7 +946,7 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
     if (!canvasId || loadedCanvasId !== canvasId || error || !Number.isInteger(canvasRevision)
       || saveSessionRef.current?.canvasId !== canvasId) return false;
     const snapshot = history.getSnapshot();
-    if (snapshot.nodes.some((node) => (node.data?.generating || node.data?.generationPending)
+    if (snapshot.nodes.some((node) => awaitingCanvasSubmission(node)
       && !(submitting && ['image', 'video', 'audio'].includes(node.type) && node.data.generating
         && node.data.generationRequestId && !node.data.canvasEditOperation)
       && !(allowTextTask && node.type === "text" && node.data.textSubmission))) return false;
@@ -1063,12 +1064,10 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
         return owner.session.mutate(action);
       } };
   }, [canvasId, loadedCanvasId, error, history.getCurrentNodes, persistCanvas, setNodes]);
-  const saveBeforeNavigation = async () => { await textTasks.cancel(); return persistCanvas(); };
   const leaveCanvas = async (action) => {
-    try { await textTasks.cancel(); await autosave.leave(action); }
-    catch (failure) { showGlobalToast(failure.message || "取消任务失败，请重试", "error"); }
+    if (action && await autosave.prepareLeave()) action();
   };
-  const canvasList = useCanvasList({ canvas, persistCanvas: saveBeforeNavigation, onSelectCanvas, onBackProjects,
+  const canvasList = useCanvasList({ canvas, persistCanvas, prepareLeave: () => autosave.prepareLeave(), onSelectCanvas, onBackProjects,
     onRenamed: (title, revision) => { setCanvas((current) => ({ ...current, title })); setCanvasRevision(revision); } });
   const reportSaveError = canvasFiles.reportSaveError;
   const addHistoryAssetToCanvas = useCallback(async (asset) => {
@@ -1468,6 +1467,9 @@ export default function CanvasPage({ canvasId, onBackHome, onBackProjects, onSel
   }, []);
 
   return <div data-text-editing={Boolean(textEditor.session)} className="relative h-screen w-screen overflow-hidden bg-surface-base text-text-primary [font-synthesis:none] antialiased">
+    {autosave.confirmation && <CertificationDialog manageFocus title="确定离开画布吗？"
+      description="未保存的修改、未完成的上传或尚未提交的任务可能会丢失。已提交的生成任务将在后台继续执行。"
+      confirmText="仍然离开" {...autosave.confirmation} />}
     {imageEdits.editor && <LocalImageEditor key={`${imageEdits.editor.card.imageUrl}:${imageEdits.editor.mode}`} {...imageEdits.editor} onClose={imageEdits.close} />}
     {videoEdits.editor && <CanvasVideoEditor key={`${videoEdits.editor.videoUrl}:${videoEdits.editor.mode}`} editor={videoEdits.editor} onClose={videoEdits.close} />}
     <CanvasFileInput inputRef={canvasFiles.inputRef} onChange={canvasFiles.importFile} />

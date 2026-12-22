@@ -84,3 +84,14 @@ test('全能参考按实时能力区分纯文字与媒体，不覆盖首尾帧�
   modes[1].supported=false;
   assert.equal(await submit(['text']),'full');
 });
+test('画布图片独立省略空尺寸和比例，保留有效选项', () => {
+  const input = runInNewContext(source + '\nexecutionInput');
+  for (const [params, expected] of [
+    [{ resolution: '', ratio: '' }, {}],
+    [{ size: ' ', resolution: '2K', ratio: '' }, { size: '2K' }],
+    [{ size: '', aspect_ratio: '16:9' }, { aspectRatio: '16:9' }],
+  ]) {
+    const result = input({ prompt: '生成', params }, 'image', 1, 0);
+    assert.deepEqual({ ...result.parameters }, { prompt: '生成', n: 1, ...expected });
+  }
+});

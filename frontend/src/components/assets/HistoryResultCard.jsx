@@ -2,6 +2,7 @@ import useHistoryMediaEdits from "../../hooks/useHistoryMediaEdits";
 import { VideoEditSubmissionContext } from "../video-edit/VideoEditSubmissionContext";
 import { historyImageSnapshot } from '../../utils/SubjectHistorySnapshot';
 import { generationDetail, libraryGeneration } from '../../utils/LibraryGeneration';
+import { restoreDubbing } from '../../utils/dubbingAnnotations.js';
 import { useCreationModelName } from '../../hooks/useCreationModelName';
 import { getAuthSessionGeneration, getAuthSessionUserId } from '../../api/request';
 import { readSubjectCandidateRecords } from '../../api/DramaSubjects';
@@ -129,6 +130,9 @@ export default function HistoryResultCard({
     ...generation,
   };
   detailAsset.model = detailAsset.modelName || model || detailAsset.model || detailAsset.modelRef || '';
+  if (mediaType === 'audio') {
+    detailAsset.prompt = restoreDubbing([assetId], item.transcript || media.transcript || detailAsset.prompt);
+  }
 
   function handleOpenDetail() {
     if (selectionMode) { onToggleSelect?.(); return; }
@@ -143,7 +147,8 @@ export default function HistoryResultCard({
       status="done"
       audioUrl={previewUrl}
       prompt={cardLabel}
-      assetCaption={item.transcript || media.transcript || item.prompt || media.prompt || cardLabel}
+      assetCaption={detailAsset.prompt || cardLabel}
+      compactAudio={Boolean(detailAsset.prompt)}
       retainUnavailableLayout
       showFavorite={false}
       showSaveToAsset={false}

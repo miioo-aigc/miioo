@@ -1,4 +1,17 @@
 import assert from 'node:assert/strict';
+import { projectReferences } from '../src/api/CreationConversationAdapter.js';
+
+test('创作会话隐藏编辑蒙版，保留原图和其他参考图的顺序及原始请求', () => {
+  const refs = [
+    { assetId: 'original', mediaType: 'image', role: 'source', thumbnailUrl: '/original.jpg' },
+    { assetId: 'mask', mediaType: 'image', role: 'mask', thumbnailUrl: '/mask.png' },
+    { assetId: 'dark', mediaType: 'image', thumbnailUrl: '/black.png' },
+  ];
+  const media = projectReferences(refs);
+  assert.deepEqual(media.referenceFiles.map(file => file.assetId), ['original', 'dark']);
+  assert.deepEqual(media.refImages.map(file => file.assetId), ['original', 'dark']);
+  assert.deepEqual(refs.map(ref => ref.assetId), ['original', 'mask', 'dark']);
+});
 import { after, test } from 'node:test';
 import { tabStorage, editReceipt } from './lib/creation-media-edits.mjs';
 import { createElement } from 'react';
@@ -11,6 +24,7 @@ import { createConversationOutputActions } from '../src/components/creation/Crea
 import { createConversationRecovery } from '../src/components/creation/CreationConversationRecovery.js';
 import { createCreationConversationStore } from '../src/stores/creationConversationStore.js';
 import { adaptVideoDirectoryCapabilities } from '../src/utils/VideoDirectoryCapabilities.js';
+import { dubbingSubmission } from '../src/utils/dubbingSubmission.js';
 
 const server = await createTestViteServer({
   server: { middlewareMode: true, hmr: false, ws: false, watch: null },
@@ -314,7 +328,11 @@ test('就绪资产显示编辑入口，提交和轮次挂载没有前置重签',
   const pageSource = source('pages/CreationConversationPage.jsx');
   assert.doesNotMatch(results + media, /保存为新结果|favorite|getOutputDetail|CreationVideoEditAction|api\/creation\//);
   const audio = { ...turn, state: 'completed', cards: [{ ...slot, type: 'audio', audioUrl: '/result.mp3' }] };
-  const html = renderToStaticMarkup(createElement(Results, { turn: audio, actions: {} }));
+  const editableHtml = renderToStaticMarkup(createElement(Results, { turn: audio, actions: {} }));
+  // 静态渲染未测量卡片宽度，多项操作折叠到「更多」。无资产编号时仅提供下载。
+  assert.match(editableHtml, /aria-label="更多"/);
+  const downloadOnly = { ...audio, cards: [{ ...audio.cards[0], assetId: undefined }] };
+  const html = renderToStaticMarkup(createElement(Results, { turn: downloadOnly, actions: {} }));
   assert.match(html, /aria-label="下载"/);
   assert.doesNotMatch(html, /截取|变速/);
   assert.match(results, /showEditActions: editable/);
@@ -566,4 +584,23 @@ test('二次编辑标签只展示该场景采用的参数，普通提示词不�
   assert.doesNotMatch(expansion, /左 0px|上 0px|5:4|2K|张|image.outpaint/);
   assert.match(render(items[2]), />2张</);
   assert.doesNotMatch(render(items[2]), /多机位|智能超清|扩图/);
+});
+test('单一情绪转换为整段参数，多情绪和画布降级并保留停顿语气词', async t => {
+  const caps = ['happy', 'sad'];
+  const marked = '{happy}你好<#3#>{/happy}{happy}回来啦(laughs){/happy}';
+  const single = dubbingSubmission(marked, caps);
+  assert.deepEqual(single, { text: '你好<#3#>回来啦(laughs)', emotion: 'happy' });
+  const mixed = '{happy}你好<#3#>{/happy}{sad}回来啦(laughs){/sad}';
+  for (const fallback of [dubbingSubmission(marked, []), dubbingSubmission(mixed, caps)]) {
+    assert.equal(fallback.text, single.text);
+    assert.equal(fallback.emotion, undefined);
+    assert.ok(fallback.warning);
+  }
+  const input = creationComposerInput({ genType: 'dubbing', model: 'voice', prompt: single.text, emotion: single.emotion, voiceId: 'v' },
+    [{ model_id: 'voice', modelRef: 'ref', is_enabled: true }]);
+  const calls = responses(t, { ...receipt, turn: { ...turn, mediaType: 'audio', input: { text: single.text, voiceRef: 'v' } } });
+  const controller = createCreationConversationController(createCreationConversationStore('owner'), transport);
+  await controller.submit({ ...request, input, mediaType: 'dubbing' });
+  assert.equal(calls[0].body.input.parameters.emotion, 'happy');
+  assert.equal(calls[0].body.input.text, single.text);
 });

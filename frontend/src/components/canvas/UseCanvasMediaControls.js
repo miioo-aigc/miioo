@@ -44,7 +44,7 @@ export function useCanvasMediaControls(nodeType, selectedModel, onModelChange, o
       : activeParams;
   }, [baseCreationParams, model, nodeType, requestModel, selectedOption, videoCapabilities]);
   const controls = nodeType === 'video'
-    ? getCanvasVideoControlValues(creationParams, model, params)
+    ? getCanvasVideoControlValues(creationParams, model, params, selectedOption?.label)
     : { ...params, creationParams };
   const imageReferenceLimit = nodeType === 'image' && model ? getImageReferenceLimit(catalog.capabilities?.[model]) : undefined;
   const imageModels = nodeType === 'image' ? catalog.models.filter(item => item.is_enabled !== false &&

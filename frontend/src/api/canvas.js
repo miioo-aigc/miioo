@@ -42,6 +42,18 @@ function canvasSummary(item) {
     created_at: item.createdAt, updated_at: item.updatedAt, status: item.archivedAt ? 'archived' : 'active' };
 }
 
+export async function editLease(canvasId, action, token) {
+  const response = await authFetch(BASE + '/api/v1/' + docPath(canvasId) + '/edit-lease', {
+    method: 'POST', body: JSON.stringify({ action, token }), keepalive: action === 'release',
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('无法确认画布编辑权限');
+  const result = await response.json();
+  const granted = (result.data ?? result).granted;
+  if (typeof granted !== 'boolean') throw new Error('画布编辑权限响应异常');
+  return granted;
+}
+
 async function v1(path, {method = 'GET', body, signal} = {}) {
   const session = getAuthSessionGeneration();
   const response = await authFetch(BASE + '/api/v1/' + path, { method, signal, cache: 'no-store',

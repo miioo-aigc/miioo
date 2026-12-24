@@ -1,4 +1,5 @@
 /** 画布专用视频目录；2026-09-30：模型清单、模式文案与占位符独立适配，不参与创作页聚合。 */
+import { usesFirstFrameRatio, smartVideoRatio } from '../../utils/videoModelCapabilities.js';
 const MODE_LABELS = {
   text_to_video: '文生视频',
   first_frame: '首帧参考',
@@ -272,7 +273,7 @@ export function getCanvasVideoPromptPlaceholder(model, mode) {
 const keepSavedSelection = () => {};
 
 // 不把编辑态写回共享状态：退出时原选择仍在，也不会重置分辨率。
-export function getCanvasVideoControlValues(creationParams, model, params) {
+export function getCanvasVideoControlValues(creationParams, model, params, modelName) {
   if (!creationParams) return { ...params, creationParams };
   if (isCanvasSeedanceVideoEdit(model, params.refMode)) {
     return {
@@ -288,12 +289,14 @@ export function getCanvasVideoControlValues(creationParams, model, params) {
       setVideoDuration: keepSavedSelection,
     };
   }
+  const smart = usesFirstFrameRatio(params.refMode, model, modelName);
   const ratios = creationParams.ratios.map((option) => option.value);
   const durations = creationParams.durations;
   return {
     ...params,
-    creationParams,
-    videoRatio: ratios.includes(params.videoRatio) ? params.videoRatio
+    creationParams: smart ? { ...creationParams, ratios: [smartVideoRatio], resolutionRatios: {} } : creationParams,
+    setVideoRatio: smart ? keepSavedSelection : params.setVideoRatio,
+    videoRatio: smart ? smartVideoRatio.value : ratios.includes(params.videoRatio) ? params.videoRatio
       : ratios.includes(creationParams.defaults?.ratio) ? creationParams.defaults.ratio : ratios[0] || '',
     videoDuration: durations.includes(params.videoDuration) ? params.videoDuration
       : durations.includes(creationParams.defaults?.duration) ? creationParams.defaults.duration : durations[0] || '',

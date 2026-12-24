@@ -130,6 +130,7 @@ export default function CreationParamsControls({
           />
           <VideoParamsSelector
             ratio={videoRatio}
+            ratioLabel={videoRatio === 'adaptive' ? '智能' : videoRatio}
             resolution={videoResolution}
             duration={videoDuration}
             onRatioChange={onVideoRatioChange}

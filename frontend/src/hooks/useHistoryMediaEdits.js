@@ -22,7 +22,7 @@ export default function useHistoryMediaEdits({ enabled, item, api, ownerId }) {
       };
     };
     const submit = (options) => { action ||= createAction(); return action(item, options); };
-    return { image: Object.assign(() => {}, { submitEdit: ({ options }) => submit(options) }),
+    return { image: Object.assign(() => {}, { workbench: !configured, submitEdit: ({ options }) => submit(options) }),
       video: async (_source, options, onStarted) => { const result = await submit(options); onStarted?.(); return result; }, audio: submit };
   }, [enabled, item, api, ownerId, capture]);
 }

@@ -557,11 +557,15 @@ export default function StoryboardPage({ example, edit, ownerId, projectId, proj
         dialogues_json: (s.dialogues || []).map(d => ({ role: d.speaker, lines: d.text, subject_id: d.subjectId, audio_url: files.get(d.audioId)?.url })),
         subject_references: (s.subjectIds || []).map(subject_id => {
           const subject = storyboardSubjects.find(item => item.id === subject_id);
+          const file = files.get(subject?.imageId);
+          const url = file?.url || subject?.imageUrl;
           return { subject_id, subject_name: subject?.name, subject_type: subject?.type,
-            image_url: subject?.imageUrl, imageUrl: subject?.imageUrl, url: subject?.imageUrl };
+            previewUrl: file?.thumbnailUrl || url, image_url: url, imageUrl: url, url };
         }) };
     });
-    setShots(normalizeStoryboardList(rows, storyboardSubjects, 0, projectId));
+    // 公开分镜编号不是业务接口编号，但必须与候选和定稿表的键一致。
+    const normalized = normalizeStoryboardList(rows, storyboardSubjects, 0, projectId);
+    setShots(normalized.map((shot, index) => ({ ...shot, id: rows[index].id })));
     setCandidateMediaMap(candidates);
     setFinalizedMediaMap(finals);
     setLoadedEpisodeDataKey(generationEpisodeId);
@@ -788,7 +792,11 @@ export default function StoryboardPage({ example, edit, ownerId, projectId, proj
         const id = subject?.subjectId || subject?.subject_id || subject?.id;
         if (id && !subjectsById.has(String(id))) subjectsById.set(String(id), subject);
       });
-      const repair = repairStoryboardPromptBindings(shot, [...subjectsById.values()]);
+      // 只允许已有参考关系的主体参与旧提示词修复，不能按项目内同名主体恢复已解除的绑定。
+      const referencedIds = new Set(shotSubjects.map(item => String(item.subjectId || item.subject_id || item.id)));
+      const repair = repairStoryboardPromptBindings(shot, [...subjectsById]
+        .filter(([id]) => referencedIds.has(id))
+        .map(([, subject]) => subject));
       if (!repair) return;
       const signature = `${backendId}:${prompt}:${repair.mentions.map((item) => item.subject_id).join(',')}`;
       if (promptBindingRepairRef.current.get(backendId) === signature) return;
@@ -2603,7 +2611,7 @@ function hasStoryboardMediaHint(shot = {}) {
               chars={chars}
               subjects={storyboardBindingSubjects}
               subjectsById={storyboardSubjectsById}
-              onResolveReferencePreview={resolveReferencePreview}
+              onResolveReferencePreview={example ? undefined : resolveReferencePreview}
               isDragging={listState.isDragging}
               insertBefore={listState.insertBefore}
               insertAfter={listState.insertAfter}

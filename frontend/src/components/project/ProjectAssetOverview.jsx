@@ -12,6 +12,59 @@ import { projectOverviewMedia } from '../../utils/projectOverviewMedia';
 
 const sections = [['storyboards', '分镜'], ['exports', '成片']];
 
+function EpisodeStrip({ options, activeId, onSelect }) {
+  const strip = useRef(null);
+  const wheelTarget = useRef(null);
+
+  useEffect(() => {
+    const row = strip.current;
+    function handleWheel(event) {
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
+        wheelTarget.current = null;
+        return;
+      }
+      const max = row.scrollWidth - row.clientWidth;
+      if (max <= 0) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? row.clientWidth : 1;
+      const delta = event.deltaY * unit;
+      // 连续滚轮输入按目标位置累加，避免动画尚未结束时丢失滚动距离。
+      const last = wheelTarget.current;
+      const start = last && last.delta * delta > 0 && event.timeStamp - last.time < 180
+        ? last.left : row.scrollLeft;
+      const left = Math.max(0, Math.min(max, start + delta));
+      if (Math.abs(left - row.scrollLeft) < 0.5) return;
+      event.preventDefault();
+      wheelTarget.current = { left, delta, time: event.timeStamp };
+      row.scrollTo({ left, behavior: 'smooth' });
+    }
+    row.addEventListener('wheel', handleWheel, { passive: false });
+    return () => row.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  function select(value, index) {
+    const row = strip.current;
+    const tag = row.children[index];
+    const bounds = row.getBoundingClientRect();
+    const current = tag.getBoundingClientRect();
+    const previous = tag.previousElementSibling?.getBoundingClientRect();
+    const next = tag.nextElementSibling?.getBoundingClientRect();
+    wheelTarget.current = null;
+    // 相邻标签放不下时，保留点击项作为新一页的边界。
+    if (current.right > bounds.right + 0.5 || (next && next.right > bounds.right + 0.5 && current.left >= bounds.left)) {
+      row.scrollBy({ left: current.left - bounds.left, behavior: 'smooth' });
+    } else if (current.left < bounds.left - 0.5 || (previous && previous.left < bounds.left - 0.5)) {
+      row.scrollBy({ left: current.right - bounds.right, behavior: 'smooth' });
+    }
+    onSelect(value);
+  }
+
+  return <div ref={strip} className="flex min-w-0 items-center gap-[16px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    {options.map((episode, index) => <div key={episode.value} className="flex shrink-0">
+      <EpisodeTag compact active={episode.value === activeId} title={episode.label} onClick={() => select(episode.value, index)}>{episode.label}</EpisodeTag>
+    </div>)}
+  </div>;
+}
+
 function CardViewport({ count, loading, resetKey, children }) {
   const viewport = useRef(null);
   useLayoutEffect(() => { viewport.current.scrollTop = 0; }, [resetKey]);
@@ -59,7 +112,7 @@ export default function ProjectAssetOverview({ projectId, example, episodes = []
       return <section key={section} style={{ position: 'relative', borderRadius: '8px', padding: '16px', background: '#1D1E1E', display: 'flex', flexDirection: 'column', gap: '12px', boxSizing: 'border-box', flexShrink: 0 }}>
         <header className="flex h-[24px] items-center justify-between gap-[12px]">
           <div className="flex min-w-0 items-center gap-[24px]"><h3 className="shrink-0 text-[14px] font-medium text-text-primary">{label}</h3>
-            {section === 'storyboards' && <div className="flex min-w-0 items-center gap-[16px] overflow-x-auto">{episodeOptions.map((episode) => <EpisodeTag key={episode.value} compact active={episode.value === activeId} title={episode.label} onClick={() => setEpisodeId(episode.value)}>{episode.label}</EpisodeTag>)}</div>}
+            {section === 'storyboards' && <EpisodeStrip key={projectId} options={episodeOptions} activeId={activeId} onSelect={setEpisodeId} />}
           </div>
           {section === 'storyboards' && items.length > 0 && <OverviewNavigateButton label="打开当前分集分镜页面" disabled={!activeId || !onOpenStoryboard} onClick={openEpisode} />}
         </header>

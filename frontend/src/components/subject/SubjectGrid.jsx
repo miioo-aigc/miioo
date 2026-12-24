@@ -88,6 +88,7 @@ export default function SubjectGrid({
             name={item.name}
             desc={item.desc}
             imageUrl={item.imageUrl}
+            thumbnailUrl={item.imageUrl && item.imageUrl === item.primary_image_url ? item.primary_thumbnail_url : null}
             emptyIcon={emptyIcon}
             voice={isCharacterTab ? voiceId : undefined}
             // 音色名称优先使用主体字段；保存后的本地映射用于等待父级列表回传期间的即时展示。

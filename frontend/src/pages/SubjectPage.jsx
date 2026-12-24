@@ -1821,7 +1821,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
     // only_undrafted=true 时，只有没有定稿图（primary_image_url 为空）的主体才会被后端处理
     const loadingMap = {};
     (currentSubjects || []).forEach(s => {
-      const isUndrafted = !(s.primary_image_url || s.imageUrl);
+      const isUndrafted = !(s.primaryCandidateId || s.primary_image_url || s.imageUrl);
       if (!params.only_undrafted || isUndrafted) {
         loadingMap[s.id] = true;
       }

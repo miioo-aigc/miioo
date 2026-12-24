@@ -41,7 +41,8 @@ export function parseDramaSubjectMentions(text, subjects) {
         type: subject.type || 'char',
       });
     } else {
-      pushText(match[0]);
+      // 主体列表可能晚于分镜返回。保留原编号，避免编辑其他文字时把占位写回正文。
+      segments.push({ kind: 'mention', id: match[1], name: '〔待确认主体〕', type: 'unknown' });
     }
     cursor = start + match[0].length;
   }
@@ -104,7 +105,7 @@ export function writeDramaPrompt(prompt, subjects) {
 export function showDramaPrompt(prompt, subjects) {
   return prompt?.replace(SUBJECT_MENTION_PATTERN, (original, id) => {
     const subject = lookupDramaSubject(subjects, id);
-    return subject?.name ? `@${subject.name}` : original;
+    return subject?.name ? `@${subject.name}` : '〔待确认主体〕';
   });
 }
 

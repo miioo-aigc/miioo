@@ -1,0 +1,157 @@
+diff --git a/src/canvas/contracts.ts b/src/canvas/contracts.ts
+index 5aea8f8..12eda70 100644
+--- a/src/canvas/contracts.ts
++++ b/src/canvas/contracts.ts
+@@ -105,6 +105,7 @@ export class CanvasError extends HttpError<
+   | 'ASSET_NOT_FOUND'
+   | 'REQUEST_CONFLICT'
+   | 'REVISION_CONFLICT'
++  | 'CANVAS_EDIT_LOST'
+   | 'OUTPUT_VERSION_CONFLICT'
+   | 'CANVAS_ORDER_VERSION_CONFLICT'
+   | 'CANVAS_ORDER_MEMBERSHIP_CONFLICT'
+diff --git a/src/canvas/edit-lease.ts b/src/canvas/edit-lease.ts
+new file mode 100644
+index 0000000..2730ba0
+--- /dev/null
++++ b/src/canvas/edit-lease.ts
+@@ -0,0 +1,39 @@
++import { AsyncLocalStorage } from 'node:async_hooks';
++import type { Pool, PoolClient } from 'pg';
++import { HTTP_STATUS } from '@mio/foundation/http-status';
++import { CanvasError } from './contracts.ts';
++
++export const editorContext = new AsyncLocalStorage<{ id: string; token: string }>();
++
++// Keep the canvas row locked through commit so a delayed write cannot cross a takeover.
++export async function checkEditor(client: PoolClient, owner: string) {
++  const editor = editorContext.getStore();
++  if (!editor) return;
++  const result = await client.query(
++    'SELECT id FROM mio_canvases WHERE owner_id=$1 AND id=$2 AND edit_token=$3 AND edit_until>clock_timestamp() FOR UPDATE',
++    [owner, editor.id, editor.token],
++  );
++  if (!result.rowCount) throw new CanvasError(HTTP_STATUS.CONFLICT, 'CANVAS_EDIT_LOST');
++}
++
++export async function updateLease(pool: Pool, owner: string, id: string, token: string,
++  action: 'acquire' | 'renew' | 'takeover' | 'release') {
++  const result = await pool.query(
++    `UPDATE mio_canvases c SET
++       edit_token=CASE WHEN $4='release' THEN NULL ELSE $3::text END,
++       edit_until=CASE WHEN $4='release' THEN NULL ELSE clock_timestamp()+interval '60 seconds' END
++     WHERE c.owner_id=$1 AND c.id=$2 AND c.archived_at IS NULL
++       AND EXISTS (SELECT 1 FROM mio_canvas_projects p WHERE p.owner_id=$1 AND p.id=c.project_id AND p.archived_at IS NULL)
++       AND ($4='takeover' OR ($4='acquire' AND (edit_until IS NULL OR edit_until<=clock_timestamp()))
++         OR ($4 IN ('renew','release') AND edit_token=$3 AND edit_until>clock_timestamp()))`,
++    [owner, id, token, action],
++  );
++  if (!result.rowCount && (action === 'takeover' || action === 'acquire')) {
++    const found = await pool.query(
++      'SELECT c.id FROM mio_canvases c JOIN mio_canvas_projects p ON p.id=c.project_id AND p.owner_id=c.owner_id WHERE c.owner_id=$1 AND c.id=$2 AND c.archived_at IS NULL AND p.archived_at IS NULL',
++      [owner, id],
++    );
++    if (!found.rowCount) throw new CanvasError(HTTP_STATUS.NOT_FOUND, 'CANVAS_NOT_FOUND');
++  }
++  return { granted: action !== 'release' && result.rowCount === 1 };
++}
+diff --git a/src/canvas/http.ts b/src/canvas/http.ts
+index 6b72f77..b903612 100644
+--- a/src/canvas/http.ts
++++ b/src/canvas/http.ts
+@@ -50,11 +50,13 @@ import { canvasHistoryQuery } from './history-query.ts';
+ import type { ImportItem, ProjectImport } from './import-project.ts';
+ import { isShareToken } from './share-view.ts';
+ import type { CanvasService } from './service.ts';
++import { editorContext } from './edit-lease.ts';
+ 
+ type Body = Readonly<Record<string, unknown>>;
+ const MAX_PROJECT_IMPORT_REQUEST_BYTES = 32 * 1024;
+ const MAX_RESULT_REQUEST_BYTES = 256 * 1024;
+ type Route =
++  | { kind: 'editLease'; id: string; methods: readonly ['POST'] }
+   | { kind: 'projects' | 'canvases'; methods: readonly ['GET', 'POST'] }
+   | { kind: 'project' | 'canvas'; id: string; methods: readonly ['GET', 'PATCH', 'DELETE'] }
+   | { kind: 'history' | 'operation'; id: string; methods: readonly ['GET'] }
+@@ -108,6 +110,8 @@ function route(path: string): Route | undefined {
+     if (resource === 'canvas-operations') return { kind: 'operation', id, methods: ['GET'] };
+   }
+   if (parts.length === 6) {
++    if (resource === 'canvases' && area === 'edit-lease')
++      return { kind: 'editLease', id, methods: ['POST'] };
+     if (area === 'purge' && (resource === 'canvas-projects' || resource === 'canvases'))
+       return {
+         kind: resource === 'canvas-projects' ? 'projectPurge' : 'canvasPurge',
+@@ -531,6 +535,13 @@ function read(
+ 
+ function write(service: CanvasService, owner: string, method: string, target: Route, body: Body) {
+   switch (target.kind) {
++    case 'editLease': {
++      const { token, action } = body;
++      if (typeof token !== 'string' || !isUuidV4(token) ||
++          (action !== 'acquire' && action !== 'renew' && action !== 'takeover' && action !== 'release'))
++        return invalidBody();
++      return service.editLease(owner, target.id, token, action);
++    }
+     case 'projectImport':
+       return service.importProject(owner, parseProjectImport(body));
+     case 'projectCopy':
+@@ -643,7 +654,15 @@ export function createCanvasHandler(
+                 ? MAX_RESULT_REQUEST_BYTES
+                 : 8192;
+         const body = await readJsonBody(request, limit, true);
+-        result = await write(service, actor.userId, method, target, body);
++        const owner = actor.userId;
++        const guarded = target.kind === 'results' || target.kind === 'selection' ||
++          target.kind === 'executions' || target.kind === 'cancel' || target.kind === 'recovery' ||
++          (target.kind === 'canvas' && method === 'PATCH' && 'document' in body);
++        const execute = () => write(service, owner, method, target, body);
++        const token = request.headers['x-canvas-editor'];
++        result = guarded && 'id' in target
++          ? await editorContext.run({ id: target.id, token: typeof token === 'string' ? token : '' }, execute)
++          : await execute();
+       }
+       const status =
+         method !== 'POST' || target.kind === 'projectPurge' || target.kind === 'canvasPurge'
+diff --git a/src/canvas/service.ts b/src/canvas/service.ts
+index f49c97a..a05498e 100644
+--- a/src/canvas/service.ts
++++ b/src/canvas/service.ts
+@@ -8,6 +8,7 @@ import type { AssetLibraryService } from '../asset-library/service.ts';
+ import type { HistoryQuery } from '../asset-library/contracts.ts';
+ import { canonicalMedia } from '../compute/media/model.ts';
+ import { CanvasError } from './contracts.ts';
++import { updateLease } from './edit-lease.ts';
+ import type { OwnCopy } from './copy-store.ts';
+ import { scopedHistoryCursor } from './history-query.ts';
+ import { importCanvasProject } from './import-project.ts';
+@@ -66,6 +67,9 @@ export function createCanvasService(
+         ? Boolean(text())
+         : operation === 'image.transform' || imageAvailable();
+   return {
++    editLease(owner: string, id: string, token: string, action: 'acquire' | 'renew' | 'takeover' | 'release') {
++      return updateLease(store.pool, owner, id, token, action);
++    },
+     createProject(owner: string, requestId: string, name: string) {
+       return store.write(owner, 'POST projects', requestId, fingerprint(name), (client) =>
+         store.createProject(client, owner, name),
+diff --git a/src/canvas/store.ts b/src/canvas/store.ts
+index 839d574..bef1ee6 100644
+--- a/src/canvas/store.ts
++++ b/src/canvas/store.ts
+@@ -4,6 +4,7 @@ import { createLogger } from '@mio/foundation/logging';
+ import { HTTP_STATUS } from '@mio/foundation/http-status';
+ import { lockAssetOwner } from '../asset-library/references.ts';
+ import { transaction } from '../generations/transaction.ts';
++import { checkEditor } from './edit-lease.ts';
+ import { CanvasError } from './contracts.ts';
+ import {
+   advanceCanvasOrder,
+@@ -145,6 +146,7 @@ export class CanvasStore {
+             throw new CanvasError(HTTP_STATUS.CONFLICT, 'ASSET_SOURCE_CHANGED');
+         }
+       }
++      await checkEditor(client, owner);
+       const previous = await this.replay<T>(client, owner, scope, requestId, fingerprint);
+       if (previous !== undefined) return previous;
+       const result = await action(client);

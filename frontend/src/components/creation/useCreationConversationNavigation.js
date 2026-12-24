@@ -3,9 +3,9 @@ import { createConversationEntry } from './CreationConversationEntry';
 import { expireCreationDraftScope } from './CreationDraftStorage';
 
 /** Same navigation/draft boundary for preview and formal shells; separate storage namespaces. */
-export function useCreationConversationNavigation(ownerId, namespace = '') {
+export function useCreationConversationNavigation(ownerId, namespace = '', importedDraft = null) {
   const [manager] = useState(() => createConversationEntry(namespace + String(ownerId), window.localStorage));
-  const [entry, setEntry] = useState(() => manager.enter());
+  const [entry, setEntry] = useState(() => importedDraft ? manager.remember(importedDraft) : manager.enter());
   const saveRef = useRef(null);
   const scopeKey = (key) => namespace + key;
   useEffect(() => {

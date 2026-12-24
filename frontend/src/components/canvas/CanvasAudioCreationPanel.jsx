@@ -82,7 +82,7 @@ export default function CanvasAudioCreationPanel({ onGuestLogin, nodeId, prompt 
     if (!snapshot.requestText?.trim()) { showGlobalToast('warning', '请先输入台词'); return; }
     if (!controls.model) { setFeedback('请先选择模型'); return; }
     const caps = controls.capabilities?.[controls.model];
-    const submission = dubbingSubmission(snapshot.requestText, caps?.supported_emotions, [], caps?.maxSegmentRequests);
+    const submission = dubbingSubmission(snapshot.requestText, caps?.supported_emotions, [], caps?.supportsSegmentedSynthesis);
     if (submission.warning) { showGlobalToast('warning', submission.warning); return; }
     onGenerate?.({ nodeId, prompt: submission.text, displayPrompt: snapshot.requestText, model: controls.model, params: {
       speed: controls.dubbingSpeed, pitch: controls.dubbingPitch, volume: controls.dubbingVolume,

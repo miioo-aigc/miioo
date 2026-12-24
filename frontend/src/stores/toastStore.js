@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { certificationMessage, needsVideoCertification } from '../utils/videoCertification.js';
 
 const TOAST_DURATIONS = Object.freeze({
   error: 5000,
@@ -24,12 +25,17 @@ export const useToastStore = create((set, get) => ({
   downloadToasts: [],
   showToast: (first, second, options = {}) => {
     const { type, message, duration: defaultDuration } = normalizeToastArgs(first, second);
+    const certification = type === 'error' && needsVideoCertification(message);
     const action = options?.action;
     const duration = Number.isFinite(options.duration) && options.duration > 0
       ? options.duration : action ? 8000 : defaultDuration;
     if (!message) return;
     if (get().timer) clearTimeout(get().timer);
     const id = ++nextToastId;
+    if (certification) {
+      set({ toast: { id, type, message: certificationMessage, certification }, timer: null });
+      return;
+    }
     const timer = setTimeout(() => {
       if (get().toast?.id === id) set({ toast: null, timer: null });
     }, duration);

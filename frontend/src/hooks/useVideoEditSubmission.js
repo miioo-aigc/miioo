@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { VideoEditSubmissionContext } from '../components/video-edit/VideoEditSubmissionContext';
-import { EMPTY_VIDEO_EDIT, runVideoEdit, useVideoEditStore, videoEditKey } from '../stores/videoEditStore';
+import { EMPTY_VIDEO_EDIT, useVideoEditStore, videoEditKey } from '../stores/videoEditStore';
 import { showGlobalToast } from '../stores/toastStore';
 
 export default function useVideoEditSubmission(source, onComplete, mode = 'trim') {
@@ -43,10 +43,14 @@ export default function useVideoEditSubmission(source, onComplete, mode = 'trim'
         }
       } else {
         if (typeof host === 'function') setLocal({ busy: true });
-        result = await (typeof host === 'function' ? host : host?.submit || runVideoEdit)(source, options, onStarted);
+        const send = typeof host === 'function' ? host : host?.submit;
+        if (!send) throw new Error('缺少视频编辑来源，请从创作记录、资产库、画布或分镜重新打开');
+        result = await send(source, options, onStarted);
       }
       if (result && mounted.current) await onComplete?.(result);
       return result;
+    } catch (error) {
+      if (mounted.current && error.name !== 'AbortError') showGlobalToast(error.message || '视频编辑失败', 'error');
     } finally {
       inFlight.current = false;
       if (mounted.current && typeof host === 'function') setLocal(EMPTY_VIDEO_EDIT);

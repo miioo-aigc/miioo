@@ -60,7 +60,7 @@ export function getCanvasReferences(nodes, targetId) {
   const target = nodes.find((node) => node.id === targetId);
   return (target?.data.referenceInputs || []).flatMap((input) => {
     const source = nodes.find((node) => node.id === input.sourceId);
-    return ['image', 'video', 'audio'].includes(source?.type)
+    return (target?.type === 'clip' && source?.type === 'text') || ['image', 'video', 'audio'].includes(source?.type)
       ? [{ id: source.id, slot: input.slot, asset: source.data.asset }] : [];
   }).sort((a, b) => a.slot - b.slot);
 }

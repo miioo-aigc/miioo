@@ -34,11 +34,11 @@ export function appendCanvasImageEdit(nodes, source, asset, resultId, operation)
   return appendCanvasMediaEdit(nodes, source, asset, resultId, 'image', operation);
 }
 
-export function appendCanvasMediaEdit(nodes, source, asset, resultId, type, operation) {
+export function appendCanvasMediaEdit(nodes, source, asset, resultId, type, operation, separate = false) {
   if (operation) {
     if (nodes.find((node) => node.id === source.id)?.data.canvasEditOperation !== operation) return nodes;
     const clean = finishCanvasMediaEdit(nodes, source.id, operation);
-    const result = appendCanvasMediaEdit(clean, source, asset, resultId, type);
+    const result = appendCanvasMediaEdit(clean, source, asset, resultId, type, null, separate);
     return result === clean ? nodes : result;
   }
   const currentSource = nodes.find((node) => node.id === source.id);
@@ -47,11 +47,11 @@ export function appendCanvasMediaEdit(nodes, source, asset, resultId, type, oper
   const identity = (node) => getCanvasPermanentAssetId(node.data?.asset) || node.data?.asset?.url;
   if (identity(currentSource) !== identity(source)
     || currentSource.data.nodeResults?.currentResultId !== source.data.nodeResults?.currentResultId) return nodes;
-  if (currentSource.type === type) {
+  if (currentSource.type === type && !separate) {
     const updated = commitCanvasMediaOutput(currentSource, asset, 'edit', `edit-${resultId}`);
     return updated === currentSource ? nodes : nodes.map((node) => node.id === source.id ? updated : node);
   }
-  if (currentSource.type !== 'video' || type !== 'image' || nodes.some((node) => node.id === resultId)) return nodes;
+  if (currentSource.type !== 'video' || !(type === 'image' || (separate && type === 'video')) || nodes.some((node) => node.id === resultId)) return nodes;
   const anchor = getCanvasAbsolutePosition(nodes, currentSource);
   const position = planCanvasImportPositions(1, anchor,
     nodes.map((node) => ({ ...node, selected: node.id === source.id })), [getCanvasAssetNodeSize(asset)])[0];

@@ -37,13 +37,27 @@ test('Seedance 视频编辑只提供智能与 -1，点击唯一选项不覆盖�
 test('退出编辑后原值失效回退默认选项，非 Seedance 模型不受限制', () => {
   assert.equal(typeof videoModels.getCanvasVideoControlValues, 'function');
   const base = getCanvasVideoParams(editCapabilities);
-  const restored = videoModels.getCanvasVideoControlValues(base, 'doubao-seedance-2-0-fast', { refMode: 'first_frame', videoRatio: '4:3', videoDuration: '12' });
+  const restored = videoModels.getCanvasVideoControlValues(base, 'doubao-seedance-2-0-fast', { refMode: 'full', videoRatio: '4:3', videoDuration: '12' });
   assert.equal(restored.videoRatio, '16:9');
   assert.equal(restored.videoDuration, '5');
   const other = videoModels.getCanvasVideoControlValues(base, 'happyhorse-1.0-video-edit', { refMode: 'video_edit', videoRatio: '9:16', videoDuration: '8' });
   assert.equal(other.creationParams, base);
   assert.equal(other.videoRatio, '9:16');
   assert.equal(other.videoDuration, '8');
+});
+
+test('首帧决定比例，不覆盖原比例、时长和分辨率', () => {
+  const base = getCanvasVideoParams({ ...editCapabilities, supported_aspect_ratios: ['21:9'] });
+  for (const refMode of ['first_frame', 'start_end']) {
+    const saved = { refMode, videoRatio: '21:9', videoDuration: '8', videoResolution: '720P' };
+    const active = videoModels.getCanvasVideoControlValues(base, 'seedance-2.5', saved);
+    assert.deepEqual(active.creationParams.ratios.map(r => r.label), ['智能']);
+    assert.equal(active.videoRatio, 'adaptive');
+    assert.equal(active.videoDuration, '8');
+    assert.equal(active.videoResolution, '720P');
+    assert.equal(videoModels.getCanvasVideoControlValues(base, 'kling', saved).videoRatio, '21:9');
+    assert.equal(videoModels.getCanvasVideoControlValues(base, 'seedance-2.5', { ...saved, refMode: 'full' }).videoRatio, '21:9');
+  }
 });
 
 test('只将 Seedance 的视频参考改名为视频编辑，保留模式原值', () => {

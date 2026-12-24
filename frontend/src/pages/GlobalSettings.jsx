@@ -307,6 +307,7 @@ export default function GlobalSettings({
   onGoToSubject,
   isSubjectUnlocked = false,
   scriptSubjectConfirmed = false,
+  scriptConfirmation,
   onScriptSubjectConfirmedChange,
   scriptFinalizedSinceExtraction = false,
   onScriptFinalized,
@@ -442,6 +443,7 @@ export default function GlobalSettings({
             onGoToSubject={onGoToSubject}
             isSubjectUnlocked={isSubjectUnlocked}
             scriptSubjectConfirmed={scriptSubjectConfirmed}
+            scriptConfirmation={scriptConfirmation}
             onScriptSubjectConfirmedChange={onScriptSubjectConfirmedChange}
             scriptFinalizedSinceExtraction={scriptFinalizedSinceExtraction}
             onScriptFinalized={onScriptFinalized}

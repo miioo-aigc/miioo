@@ -18,7 +18,8 @@ export function restoreExampleNode(node, state, media) {
   const snapshot = output?.inputSnapshot ?? output?.snapshot ?? batch?.snapshot ?? batch?.inputSnapshot
     ?? batch?.input_snapshot ?? state?.inputSnapshot ?? state?.snapshot ?? data.inputSnapshot ?? {};
   const prompt = text(data.prompt, data.promptSnapshot?.requestText, snapshot.displayPrompt, snapshot.prompt,
-    output?.prompt, state?.prompt, data.promptSnapshot?.text);
+    output?.prompt, state?.prompt, data.promptSnapshot?.text,
+    node.type === 'audio' && output?.transcript);
   const model = text(snapshot.modelName, snapshot.model?.name, snapshot.model, output?.model, state?.model, data.model);
   const inputs = snapshot.inputs ?? snapshot.references ?? [];
   const previewReferences = Array.isArray(inputs) ? inputs.map(input => ({

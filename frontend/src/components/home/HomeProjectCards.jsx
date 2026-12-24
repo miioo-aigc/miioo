@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { authFetch, getAuthSessionGeneration } from '../../api/request';
 import { claimExample, exampleCards } from './HomeExamples';
+import { showGlobalToast } from '../../stores/toastStore';
+import { startExampleNotice, finishExampleNotice } from './ExampleNotice';
 import { Button } from '../ui';
 import useHomeCardTilt from './useHomeCardTilt';
 import HomeLightWash from './HomeLightWash';
@@ -40,6 +42,7 @@ export default function HomeProjectCards({ projects = [], loading, error, onRetr
     }).catch(() => { if (!signal.aborted) setFailed(true); });
     return () => {
       controller.abort();
+      if (task.current) finishExampleNotice();
       task.current?.abort();
       task.current = null;
     };
@@ -47,6 +50,7 @@ export default function HomeProjectCards({ projects = [], loading, error, onRetr
 
   async function openExample(card) {
     if (task.current) return;
+    if (card.slot === 'canvas' && !startExampleNotice()) return;
     if (ownerId == null) { onOpenProject(card); return; }
     const controller = new AbortController();
     task.current = controller;
@@ -64,11 +68,18 @@ export default function HomeProjectCards({ projects = [], loading, error, onRetr
       }, () => new Promise(resolve => setTimeout(resolve, 1500)));
       if (!current()) return;
       try { storage()?.setItem(card.key, id); } catch { /* 仍可打开副本 */ }
-      onOpenProject({ id, name: card.name, project_type: card.kind });
+      await onOpenProject({ id, name: card.name, project_type: card.kind });
     } catch {
-      if (current()) setClaimError(card.id);
+      if (current()) {
+        setClaimError(card.id);
+        if (card.slot === 'canvas') showGlobalToast('打开官方示例失败，请重试', 'error');
+      }
     } finally {
-      if (task.current === controller) { task.current = null; setBusy(null); }
+      if (task.current === controller) {
+        if (card.slot === 'canvas') finishExampleNotice();
+        task.current = null;
+        setBusy(null);
+      }
     }
   }
   const { compact, cards } = selectHomeCards(projects, officialExamples);

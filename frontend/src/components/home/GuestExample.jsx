@@ -4,8 +4,9 @@ import '@xyflow/react/dist/style.css';
 import { authFetch, getAuthSessionGeneration } from '../../api/request';
 import { claimExample, exampleCards } from './HomeExamples';
 import { Button } from '../ui';
-import defaultCover from '../../assets/project-default-cover.png';
+import ProjectList from '../../pages/ProjectList';
 import './GuestExample.css';
+import { finishExampleNotice } from './ExampleNotice';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '') + '/api/v1/home-examples';
 
@@ -43,7 +44,7 @@ function GuestSubjects({ tab, setTab, groups, edit, project }) {
   </SubjectWorkspace>;
 }
 
-function Project({ example, edit, close, navItems, bottomItems }) {
+function Project({ example, edit, close, navItems, bottomItems, onNavigate, onBottomChange }) {
   const [step, setStep] = useState('global');
   const [tab, setTab] = useState('char');
   const [episode, setEpisode] = useState(0);
@@ -71,10 +72,10 @@ function Project({ example, edit, close, navItems, bottomItems }) {
   const openEpisode = (index = 0) => { setEpisode(index); change('storyboard'); };
   return <>
     <WorkflowHeadbar activeStep={step} onStepChange={change} unlockedSteps={unlocked} isLoggedIn={false}
-      currentUser={{}} onLoginClick={edit} onLogoClick={close} onGoToAssets={edit} />
+      currentUser={{}} onLoginClick={edit} onLogoClick={() => onNavigate('home')} onGoToAssets={() => onNavigate('assets')} />
     <div className="flex flex-1 min-h-0 overflow-hidden self-stretch">
-    <HomeNavigationRail items={navItems} bottomItems={bottomItems} activeKey="project" onBottomChange={edit}
-      onChange={key => key === 'home' ? close() : key === 'project' ? change('global') : edit()} />
+    <HomeNavigationRail items={navItems} bottomItems={bottomItems} activeKey="project" onBottomChange={onBottomChange}
+      onChange={key => key === 'project' ? change('global') : onNavigate(key)} />
     <div className="relative isolate flex flex-1 min-w-0 min-h-0 overflow-hidden self-stretch w-auto">
       {step === 'storyboard' ? <StoryView {...project} example={example} edit={edit} initialEpisodeIndex={episode} onStartEdit={() => change('edit')} onGenerateStoryboards={edit} />
         : step === 'edit' ? <Editor embedded example={example} onGuestLogin={edit} projectName={example.title}
@@ -94,7 +95,7 @@ function Project({ example, edit, close, navItems, bottomItems }) {
   </>;
 }
 
-export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin, ownerId, navItems, bottomItems }) {
+export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin, ownerId, navItems, bottomItems, onNavigate, onBottomChange }) {
   const slot = listSlot || card.slot;
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
@@ -103,6 +104,16 @@ export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin,
   const open = useRef(onOpen);
   open.current = onOpen;
   const claiming = !listSlot && ownerId != null;
+  useEffect(() => {
+    if (listSlot || slot !== 'canvas') return;
+    if (error) finishExampleNotice();
+    return () => queueMicrotask(() => { if (!mounted.current) finishExampleNotice(); });
+  }, [error, listSlot, slot]);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -139,13 +150,11 @@ export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin,
   }, [slot, listSlot, claiming, ownerId, retry]);
   const status = error ? <div role="alert">{error} <Button onClick={() => reload(n => n + 1)}>重试</Button></div>
     : claiming ? '正在准备副本…' : !snapshot ? '加载中…' : null;
-  if (listSlot) return <div className="guest-project-list">
-    <h2>{slot === 'canvas' ? '画布项目' : '故事板项目'}</h2>
-    <Button onClick={onLogin}>新建项目</Button>
-    {status || (snapshot.unpublished ? <p>暂无项目</p> : <button className="guest-example-card" onClick={() => onOpen(snapshot)}>
-      <img src={snapshot.cover || defaultCover} alt="" /><strong>{snapshot.name}</strong><span>官方示例</span>
-    </button>)}
-  </div>;
+  if (listSlot) return <ProjectList
+    title={slot === 'canvas' ? '画布项目' : '故事板项目'}
+    projects={snapshot?.slot === slot ? [snapshot] : []}
+    loading={!snapshot && !error} error={error} onRetry={() => reload(value => value + 1)}
+    onNewProject={onLogin} onOpenProject={onOpen} />;
   const edit = () => { if (!claiming && snapshot) onLogin(); };
   const refresh = () => {
     if (Date.now() - refreshed.current < 30000) return;
@@ -166,6 +175,7 @@ export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin,
       }
     }}>
     {status ? <div><Button onClick={onClose}>返回</Button>{status}</div>
-      : <Project key={snapshot.revision} example={snapshot} edit={edit} close={onClose} navItems={navItems} bottomItems={bottomItems} />}
+      : <Project key={snapshot.revision} example={snapshot} edit={edit} close={onClose} navItems={navItems} bottomItems={bottomItems}
+          onNavigate={onNavigate} onBottomChange={onBottomChange} />}
   </div>;
 }

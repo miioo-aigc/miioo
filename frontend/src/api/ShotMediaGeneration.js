@@ -1,4 +1,6 @@
 /** 第12批镜头媒体任务：稳定请求、项目任务读取、后端候选只读回。 */
+import { certificationMessage, needsVideoCertification } from '../utils/videoCertification.js';
+import { usesFirstFrameRatio } from '../utils/videoModelCapabilities.js';
 import { requestJson, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
 import { runProjectWrite, readProjectWrite } from './projectWriteJournal.js';
 import { apiListModels } from './config.js';
@@ -45,7 +47,7 @@ export async function submitShotMediaGeneration(projectId, episodeId, shotId, ty
         if (!['text_to_video','first_frame','last_frame','start_end','reference_subjects','full'].includes(mode)
           || !capability.modes?.some(item => item.mode === mode && item.supported)) throw invalid('当前模型不支持所选视频模式');
         parameters.mode = mode;
-        if (input.ratio) parameters.ratio = input.ratio;
+        if (input.ratio && !usesFirstFrameRatio(mode, matches[0].model_id, matches[0].name)) parameters.ratio = input.ratio;
         if (input.resolution) parameters.resolution = input.resolution;
         if (input.duration != null) {
           const duration = Number.parseFloat(input.duration);
@@ -97,7 +99,8 @@ export async function readShotMediaGeneration(projectId, taskId, shotId, type) {
   }
   return { ...task, _v1: true, task_id: task.id, results,
     status: task.state === 'succeeded' ? 'completed' : ['failed','conflicted'].includes(task.state) ? 'failed' : task.state,
-    error: task.errorCode || target?.errorCode || null };
+    error: type === 'video' && (needsVideoCertification(target) || needsVideoCertification(task))
+      ? certificationMessage : task.errorCode || target?.errorCode || null };
 }
 export async function recoverShotMediaSubmission(projectId, episodeId, shotId, type, onAccepted, submissionKey) {
   const record = readProjectWrite(scope(projectId, shotId, type) + (submissionKey ? ":" + submissionKey : ""));

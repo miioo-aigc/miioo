@@ -1,8 +1,9 @@
 import { fitCanvasGroups, getCanvasAbsolutePosition } from './CanvasGroups.js';
 
-export const CANVAS_NODE_TYPES = ['text', 'image', 'video', 'audio'];
+export const CANVAS_NODE_TYPES = ['text', 'image', 'video', 'audio', 'clip'];
 
 const NODE_LABELS = {
+  clip: '剪辑',
   text: '文本',
   image: '图片',
   video: '视频',
@@ -10,6 +11,7 @@ const NODE_LABELS = {
 };
 
 const NODE_PORTS = {
+  clip: { input: 'clip-input', output: 'clip-output' },
   text: { input: 'text-input', output: 'text-output' },
   image: { input: 'image-input', output: 'image-output' },
   video: { input: 'video-input', output: 'video-output' },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { createCanvasHistory } from './CanvasHistory';
+import { syncClips } from './ClipProject.js';
 import { guardCanvasNodeUpdate, guardCanvasSystemUpdate } from './CanvasOperationGuards.js';
 
 export function useCanvasHistory(cancelPendingClicks, enabled) {
@@ -13,7 +14,7 @@ export function useCanvasHistory(cancelPendingClicks, enabled) {
     const guarded = origin === 'system' ? guardCanvasSystemUpdate(current, next)
       : guardCanvasNodeUpdate(current, next, { origin });
     accepted = guarded !== current;
-    return guarded;
+    return accepted ? syncClips(guarded) : guarded;
     }, options);
     return accepted;
   }, [history]);

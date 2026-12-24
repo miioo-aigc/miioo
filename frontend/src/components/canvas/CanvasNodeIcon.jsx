@@ -31,7 +31,8 @@ function AudioNodeIcon({ size }) {
   </svg>;
 }
 
-const ICONS = { text: TextNodeIcon, image: ImageNodeIcon, video: VideoNodeIcon, audio: AudioNodeIcon };
+import { Scissors } from 'lucide-react';
+const ICONS = { clip: Scissors, text: TextNodeIcon, image: ImageNodeIcon, video: VideoNodeIcon, audio: AudioNodeIcon };
 
 export default function CanvasNodeIcon({ nodeType, size = 16 }) {
   const Icon = ICONS[nodeType] || TextNodeIcon;

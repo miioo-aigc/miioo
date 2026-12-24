@@ -172,6 +172,10 @@ async function request(url, options, { reportWrite, authLibraryResponse, session
   const signal = sessionScoped ? getAuthRequestSignal(options.signal) : options.signal;
   signal?.throwIfAborted();
   const headers = new Headers(options.headers);
+  const pathForEdit = new URL(url, 'http://localhost').pathname;
+  const editorMatch = isWrite && pathForEdit.match(/^\/api\/v1\/canvases\/([^/]+)(?:$|\/(?:nodes|executions)\/|\/executions$)/);
+  const editor = editorMatch && canvasEditors.get(editorMatch[1]);
+  if (editor) headers.set('X-Canvas-Editor', editor.token);
   headers.delete('Authorization');
   if (typeof options.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -198,7 +202,11 @@ async function request(url, options, { reportWrite, authLibraryResponse, session
     throw error;
   }
 
-  if (response.ok && reportWrite && isWrite && !url.includes('/storage-usage/reminders/ack')) {
+  if (editor && response.status === 409) {
+    const payload = await response.clone().json().catch(() => null);
+    if (payload?.error?.code === 'CANVAS_EDIT_LOST') editor.lost();
+  }
+  if (response.ok && reportWrite && isWrite && !pathForEdit.endsWith('/edit-lease') && !url.includes('/storage-usage/reminders/ack')) {
     window.dispatchEvent(new CustomEvent('storage:write-success'));
   }
   return response;
@@ -274,3 +282,4 @@ export async function refreshAccessToken() {
   setAuthSession(identity);
   return true;
 }
+import { canvasEditors } from './canvasEditors.js';

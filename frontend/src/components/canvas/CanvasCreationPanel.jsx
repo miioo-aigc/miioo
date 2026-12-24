@@ -34,11 +34,25 @@ function ExamplePanel(props) {
   const items = [...references, ...previewReferences.filter(item => !references.some(ref =>
     (item.nodeId && item.nodeId === ref.nodeId) || (item.asset && item.asset.asset_id === ref.asset?.asset_id)))];
   const model = data.model || '示例模型';
+  const mode = previewParams.generationMode || previewParams.mode;
+  const modes = { video_edit: '视频编辑', image_to_video: '图生视频', text_to_video: '文生视频', first_last_frame: '首尾帧', reference: '参考生成' };
+  const duration = previewParams.duration;
+  const details = [data.model, previewParams.ratio || previewParams.aspectRatio,
+    previewParams.resolution || previewParams.size, previewParams.quality,
+    mode && (Object.hasOwn(modes, mode) ? modes[mode] : mode),
+    duration != null && (Number(duration) === -1 ? '自适应' : `${duration}秒`),
+    previewParams.voiceName, previewParams.speed != null && `${previewParams.speed}倍速`,
+    previewParams.pitch != null && `音调 ${previewParams.pitch}`].filter(Boolean);
   const options = [{ value: model, label: model }];
   const controls = { ...props.mediaControls, ...previewParams, model, options, loading: false, error: null,
     videoRatio: previewParams.ratio, videoResolution: previewParams.resolution, videoDuration: previewParams.duration };
-  return <AccountPanel {...props} model={model} modelState={{ options }} mediaControls={controls}
-    references={items.map((item, slot) => ({ type: item.asset?.asset_type || 'text', slot, ...item }))} />;
+  return <>
+    <AccountPanel {...props} model={model} modelState={{ options }} mediaControls={controls}
+      references={items.map((item, slot) => ({ type: item.asset?.asset_type || 'text', slot, ...item }))} />
+    {details.length > 0 && <div className="nodrag nopan absolute left-0 top-full mt-2 max-w-full break-words rounded-lg bg-[#232323] px-3 py-2 text-xs text-white/80">
+      {details.join(' · ')}
+    </div>}
+  </>;
 }
 
 export default function CanvasCreationPanel(props) {

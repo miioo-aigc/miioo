@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { certificationLabel, certificationMessage, certificationUrl } from '../../utils/videoCertification.js';
 import { createPortal } from 'react-dom';
 import LoadingAnimation from '../LoadingAnimation';
 import { useToastStore } from '../../stores/toastStore';
@@ -35,6 +38,39 @@ function ToastIcon({ type }) {
   return null;
 }
 
+const [beforeLink, afterLink] = certificationMessage.split(certificationLabel);
+export function CertificationText() {
+  return <>{beforeLink}<a href={certificationUrl} target="_blank" rel="noopener noreferrer"
+    className="cursor-pointer whitespace-nowrap hover:underline" style={{ color: '#60a5fa' }}>{certificationLabel}</a>{afterLink}</>;
+}
+
+function CertificationToast({ id }) {
+  const remaining = useRef(10000);
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const paused = hover || focus;
+  useEffect(() => {
+    if (paused) return;
+    const start = performance.now();
+    const timer = setTimeout(() => {
+      const state = useToastStore.getState();
+      if (state.toast?.id === id) state.hideToast();
+    }, remaining.current);
+    return () => {
+      clearTimeout(timer);
+      remaining.current -= performance.now() - start;
+    };
+  }, [id, paused]);
+  return <div role="alert" className="pointer-events-auto flex items-center gap-[8px] px-[16px] py-[8px] rounded-medium bg-toast-bg backdrop-blur-[20px] text-text-primary text-font-size-16"
+    style={{ width: 'max-content', maxWidth: 'min(720px,92vw)', fontFamily: FONT }}
+    onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+    onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}>
+    <ToastIcon type="error" />
+    <span><CertificationText /></span>
+    <button type="button" aria-label="关闭提示" title="关闭提示" className="shrink-0 cursor-pointer p-1" onClick={() => useToastStore.getState().hideToast()}><X size={16} /></button>
+  </div>;
+}
+
 export default function GlobalToast() {
   const toast = useToastStore((state) => state.toast);
   const downloadToasts = useToastStore((state) => state.downloadToasts);
@@ -47,6 +83,7 @@ export default function GlobalToast() {
   return createPortal(
     <div style={{ position: 'fixed', top: '80px', left: '50%', transform: 'translateX(-50%)', zIndex: 99999, maxWidth: '92vw', pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
       {visibleToasts.map((item) => {
+        if (item.certification) return <CertificationToast key={item.id} id={item.id} />;
         const message = item.kind === 'download' && item.progress !== null
           ? `${item.message} ${item.progress}%`
           : item.message;

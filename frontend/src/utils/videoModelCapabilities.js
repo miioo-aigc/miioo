@@ -70,6 +70,12 @@ export function resolveGenerationReferenceModeMap({ capabilities = {} } = {}) {
   return normalizeGenerationReferenceModeMap(capabilities);
 }
 
+// 首帧决定画幅，智能仅用于展示，提交时省略比例。
+export const smartVideoRatio = { value: 'adaptive', label: '智能', w: 1, h: 1 };
+export function usesFirstFrameRatio(mode, modelId, modelName) {
+  return ['first_frame', 'start_end'].includes(mode) && isSeedanceVideoModel({ modelId, modelName });
+}
+
 export function isSeedanceVideoModel({ modelId = '', modelName = '' } = {}) {
   return /seedance/i.test(`${modelId} ${modelName}`.replace(/[\s•、_-]+/g, ''));
 }

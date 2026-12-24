@@ -75,7 +75,7 @@ function parseSegments(text, allSubjects) {
     parseNames(source.slice(start, match.index));
     const subject = byId.get(match[1].toLowerCase());
     if (subject?.name) parts.push({ kind: 'mention', name: subject.name, type: subject._type || subject.type || 'char', token: match[0] });
-    else parts.push({ kind: 'text', text: match[0] });
+    else parts.push({ kind: 'mention', name: '〔待确认主体〕', type: 'unknown', token: match[0] });
     start = match.index + match[0].length;
   }
   parseNames(source.slice(start));

@@ -1,0 +1,61 @@
+diff --git a/src/home-examples/preview-canvas.ts b/src/home-examples/preview-canvas.ts
+index 2e64623..146dae7 100644
+--- a/src/home-examples/preview-canvas.ts
++++ b/src/home-examples/preview-canvas.ts
+@@ -12,6 +12,40 @@ type Canvas = Omit<SharedCanvas, 'selected' | 'direct'> & {
+   direct: { node_id: string; asset_id: string; node_type: NodeKind }[];
+ };
+ 
++function fields(value: unknown): Record<string, unknown> {
++  return value && typeof value === 'object' && !Array.isArray(value)
++    ? (value as Record<string, unknown>) : {};
++}
++
++// Only official examples expose authored text and display settings. Never return raw editor HTML or history.
++export function exampleSettings(value: unknown, clean: (text: string) => string) {
++  const props = fields(value);
++  const history = fields(props.nodeResults);
++  const batches = Array.isArray(history.batches) ? history.batches : [];
++  const batch = batches.map(fields).find(item => {
++    const results = item.results ?? item.outputs;
++    return typeof history.currentResultId === 'string' && Array.isArray(results) &&
++      results.some(result => (fields(result).resultId ?? fields(result).id) === history.currentResultId);
++  });
++  const snapshot = fields(batch?.snapshot);
++  const draft = fields(props.promptSnapshot);
++  const saved = fields(snapshot.params);
++  const current = fields(props.params);
++  const text = (...values: unknown[]) => {
++    const v = values.find((item): item is string => typeof item === 'string' && !!item.trim());
++    return v ? clean(v) : '';
++  };
++  const prompt = text(props.prompt, draft.requestText, draft.text, snapshot.prompt);
++  const model = text(props.modelName, current.modelName, saved.modelName, props.model, snapshot.model);
++  const params: Record<string, string | number> = {};
++  for (const key of ['ratio', 'aspectRatio', 'resolution', 'duration', 'generationMode', 'mode', 'voiceName', 'speed', 'pitch', 'quality', 'size']) {
++    const v = current[key] ?? props[key] ?? saved[key] ?? snapshot[key];
++    if (typeof v === 'number' && Number.isFinite(v)) params[key] = v;
++    if (typeof v === 'string' && v.trim() && v.length <= 128) params[key] = clean(v);
++  }
++  return { prompt, model, params };
++}
++
+ export async function previewCanvas(
+   client: AssetTransaction,
+   projectId: string,
+@@ -106,7 +140,14 @@ export async function previewCanvas(
+     return {
+       id: 'canvas-' + (index + 1),
+       title: previewText(row.title),
+-      document: snapshot.document,
++      document: {
++        ...snapshot.document,
++        // publicSnapshot remaps identifiers but preserves the filtered record order.
++        records: snapshot.document.records.map((record, i) => record.type === 'canvasGroup' ? record : {
++          ...record,
++          props: { ...record.props, ...exampleSettings(records[i]!.props, previewText) },
++        }),
++      },
+       nodeStates,
+     };
+   });

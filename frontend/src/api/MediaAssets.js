@@ -1,3 +1,4 @@
+import { retryUpload, isExistingObject } from './uploadRetry.js';
 import { normalizeImageUpload } from '../utils/ImageFileFormat.js';
 import { publishAssetChange } from '../utils/assetManagementEvents.js';
 import { requestJson, getAuthRequestSignal, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
@@ -19,11 +20,20 @@ export async function apiUploadMediaAsset(file, { signal, canvasId } = {}) {
   });
   check();
   if (!ticket?.assetId || !ticket.uploadUrl || !ticket.uploadHeaders) throw new Error('上传凭证响应异常');
-  const response = await fetch(ticket.uploadUrl, {
-    method: 'PUT', headers: ticket.uploadHeaders, body: file, credentials: 'omit', signal: scopedSignal,
-  });
+  await retryUpload(async () => {
+    check();
+    const response = await fetch(ticket.uploadUrl, {
+      method: 'PUT', headers: ticket.uploadHeaders, body: file, credentials: 'omit', signal: scopedSignal,
+    }).catch(error => {
+      if (error instanceof TypeError) throw Object.assign(new Error('文件上传网络异常', { cause: error }), { isNetworkError: true });
+      throw error;
+    });
+    if (!response.ok) {
+      const fileExists = response.status === 409 && isExistingObject(await response.text());
+      throw Object.assign(new Error('文件上传失败，请重新上传'), { status: response.status, fileExists });
+    }
+  }, scopedSignal);
   check();
-  if (!response.ok) throw Object.assign(new Error('文件上传失败，请重新上传'), { status: response.status });
   const asset = await requestJson('/api/v1/assets/' + encodeURIComponent(ticket.assetId) + '/complete', {
     method: 'POST', body: {}, signal: scopedSignal,
   });

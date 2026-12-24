@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCanvasNewConnectionError } from './CanvasNewConnection';
 import { appendCanvasNode } from './canvasNodeUtils';
+import { canLinkClip, linkClip } from './ClipProject';
 import { CANVAS_CARD_PULSE_DURATION, getCanvasPulseTiming } from './CanvasPulseMotion';
 import { showGlobalToast } from '../../stores/toastStore';
 import { getCanvasReferenceEdges, removeCanvasReference } from './CanvasReferences';
@@ -63,6 +64,7 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
     setNodes((current) => disconnectCanvasText(disconnectCanvasVideo(disconnectCanvasImage(removeCanvasReference(current, nodeId, sourceId), nodeId, sourceId), nodeId, sourceId), nodeId, sourceId));
   }, [setNodes]);
   const connectNodes = useCallback((current, connection, options) => {
+    if (canLinkClip(current, connection)) return linkClip(current, connection);
     if (isCanvasVideoConnection(current, connection)) {
       const target = current.find((node) => node.id === connection.target);
       return connectCanvasVideo(current, connection, target?.data?.videoCapabilities, options);
@@ -73,6 +75,7 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
       : connectTextToAudio(current, connection);
   }, []);
   const isConnectionValid = useCallback((connection, currentNodes = nodes) => {
+    if (canLinkClip(currentNodes, connection)) return true;
     if (isCanvasVideoConnection(currentNodes, connection)) {
       const target = currentNodes.find((node) => node.id === connection.target);
       return canConnectCanvasVideo(currentNodes, connection, target?.data?.videoCapabilities);

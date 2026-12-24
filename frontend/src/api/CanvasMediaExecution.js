@@ -1,3 +1,4 @@
+import { usesFirstFrameRatio } from '../utils/videoModelCapabilities.js';
 import { apiAppendCanvasTextBatch } from './CanvasTextSubmissions.js';
 import { apiGetCanvasRun, apiSubmitCanvasExecution, apiResolveCanvasAssetViews, apiCanvasNodeResults, appendImportedCanvasResult } from './canvas.js';
 import { apiListModels } from './config.js';
@@ -30,8 +31,9 @@ export function executionInput(plan, type, revision, outputVersion) {
     const caps = plan.capabilities || p.videoCapabilities || {};
     const expectedCapabilitiesVersion = p.expectedCapabilitiesVersion ?? caps.capabilitiesVersion ?? caps.version;
     if (expectedCapabilitiesVersion == null) throw new Error('视频能力版本缺失，请重新选择模型');
-    return { ...base, expectedCapabilitiesVersion, parameters: { prompt, mode: plan.generationMode || p.generationMode || p.mode || p.generation_mode,
-      ratio: p.ratio ?? p.aspectRatio ?? p.aspect_ratio,
+    const mode = plan.generationMode || p.generationMode || p.mode || p.generation_mode;
+    return { ...base, expectedCapabilitiesVersion, parameters: { prompt, mode,
+      ...(!usesFirstFrameRatio(mode, plan.model, plan.modelName || p.modelName) && { ratio: p.ratio ?? p.aspectRatio ?? p.aspect_ratio }),
       durationSeconds: (p.durationSeconds ?? p.duration ?? p.videoDuration) != null ? Number(p.durationSeconds ?? p.duration ?? p.videoDuration) : undefined,
       generateAudio: p.generateAudio ?? p.generate_audio,
       ...pick(p,['resolution','firstFrame','lastFrame']) } };
@@ -63,7 +65,7 @@ export async function resolveCanvasRoute(plan, type, signal, check) {
     ? caps.modes.some(item => item.mode === 'text_to_video' && item.supported === true)
     : plan.capabilities?.supported_generation_modes?.includes('text_to_video');
   const generationMode = mode === 'full' && textOnly && supportsText ? 'text_to_video' : mode;
-  return { ...plan, modelRef, generationMode, params: { ...params, expectedCapabilitiesVersion: caps.capabilitiesVersion } };
+  return { ...plan, modelRef, modelName: matches[0].name, generationMode, params: { ...params, expectedCapabilitiesVersion: caps.capabilitiesVersion } };
 }
 
 function wait(signal) {
@@ -106,7 +108,7 @@ function mediaIdentity(asset) {
 }
 
 // 画布文档不写入结果。仅补齐尚未绑定的素材，不覆盖其他会话已选择的结果。
-async function ensureMediaInputs(bridge, canvasId, plan, signal, check) {
+export async function ensureMediaInputs(bridge, canvasId, plan, signal, check) {
   const inputs = new Map((plan.sources || []).filter(source => ["image", "video", "audio"].includes(source.type)).map(source => [source.id, source]));
   for (const [id, source] of inputs) {
     const read = () => bridge.getNodes().find(node => node.id === id);
@@ -132,6 +134,7 @@ async function ensureMediaInputs(bridge, canvasId, plan, signal, check) {
     }
     const selected = state.batches.flatMap(batch => batch.outputs).find(item => item.resultId === state.currentResultId);
     if (!state.currentResultId || selected?.[key] !== value) throw new Error("上游素材结果不一致，请刷新画布后重试");
+    if (inputs.size === 1) return state;
   }
 }
 

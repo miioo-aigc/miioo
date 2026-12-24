@@ -37,7 +37,7 @@ function SectionTitle({ children }) {
   );
 }
 
-export default function PropsPanel() {
+export default function PropsPanel({ canvasClip = false }) {
   const segments = useCompositionEditorStore((s) => s.segments);
   const selectedId = useCompositionEditorStore((s) => s.selectedId);
   const selectedIds = useCompositionEditorStore((s) => s.selectedIds);
@@ -87,13 +87,14 @@ export default function PropsPanel() {
 
             <div className="flex flex-col gap-[8px]">
               <span className="text-font-size-14 text-text-secondary" style={{ fontFamily: FONT }}>画面比例</span>
-              <div className="flex gap-[8px]">
-                {ASPECTS.map((a) => (
+              <div className={canvasClip ? 'flex flex-wrap gap-[8px]' : 'flex gap-[8px]'}>
+                {(canvasClip ? [...ASPECTS, ...['4:3','3:4','3:2','2:3','21:9'].map(key => ({ key, label: key, Icon: ['3:4','2:3'].includes(key) ? RectangleVertical : RectangleHorizontal }))] : ASPECTS).map((a) => (
                   <button
                     key={a.key}
                     type="button"
                     onClick={() => requestAspectRatio(a.key)}
                     aria-pressed={aspectRatio === a.key}
+                    style={canvasClip ? { minWidth: 74 } : undefined}
                     className={settingOptionClass(aspectRatio === a.key)}
                     style={{ fontFamily: FONT }}
                   >

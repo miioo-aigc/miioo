@@ -225,7 +225,7 @@ function ProjectCard({ project, permanentDelete, onRename, onCopy, onDelete, onO
   const [pressed, setPressed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const moreRef = useRef(null);
-  const canOperate = Boolean(onRename || onCopy || onDelete);
+  const canOperate = !project.official && Boolean(onRename || onCopy || onDelete);
 
   function handleMoreClick(e) {
     e.stopPropagation();
@@ -310,7 +310,7 @@ function ProjectCard({ project, permanentDelete, onRename, onCopy, onDelete, onO
             {project.name}
           </span>
           <span style={{ fontFamily: FONT, fontSize: '12px', color: '#FFFFFF66' }}>
-            {formatRelativeTime(project.created_at || project.updated_at || project.date)}
+            {project.official ? '官方示例' : formatRelativeTime(project.created_at || project.updated_at || project.date)}
           </span>
         </div>
         {canOperate && (hovered || menuOpen) && (

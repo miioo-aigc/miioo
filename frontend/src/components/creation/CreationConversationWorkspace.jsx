@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import CreationSessionSidebar from './CreationSessionSidebar';
-import CreationLoginEmptyState from './CreationLoginEmptyState';
 import CreationConversationTurns from './CreationConversationTurns';
 
 /**
@@ -10,7 +9,7 @@ import CreationConversationTurns from './CreationConversationTurns';
  * renderTurnResults reuses the media cards through the integration layer, never infers media from input mode.
  */
 export default function CreationConversationWorkspace({
-  isLoggedIn = true, onLoginClick, sessions = [], activeSessionId = null,
+  isLoggedIn = true, sessions = [], activeSessionId = null,
   sessionsLoading = false, sessionsError, sessionsHasMore = false,
   onSessionsRetry, onSessionsLoadMore, onSessionSelect, onNewSession, onSessionRename, onSessionDelete,
   turns = [], turnsLoading = false, turnsError, turnsHasMore = false, onTurnsLoadMore,
@@ -42,7 +41,6 @@ export default function CreationConversationWorkspace({
           error={sessionsError} hasMore={sessionsHasMore} onRetry={onSessionsRetry}
           onLoadMore={onSessionsLoadMore} onSelect={onSessionSelect} onNew={onNewSession} onRename={onSessionRename} onDelete={onSessionDelete} newSessionBlockedReason={newSessionBlockedReason} />
         <section aria-label="会话内容" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {isLoggedIn === false ? <CreationLoginEmptyState onLoginClick={onLoginClick} /> : <>
             {acceptanceControls}
             {submissionStatus}
             {notice && <p role="status" className="shrink-0 px-[24px] pt-[16px] pb-[12px] text-font-size-12 text-text-alert">{notice}</p>}
@@ -55,7 +53,6 @@ export default function CreationConversationWorkspace({
               </div>
               </div>
             </footer>
-          </>}
         </section>
       </div>
     </div>

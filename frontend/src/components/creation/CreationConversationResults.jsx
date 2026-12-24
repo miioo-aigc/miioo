@@ -51,7 +51,9 @@ function ResultStatus({ status, card, onRecover }) {
     ? resolvePublicErrorMessage({ code: card?.errorCode, message: card?.errorMessage, fallback: statusText[status] })
     : statusText[status];
   return <div role="status" className="flex h-full w-full items-center justify-center gap-[8px] bg-surface-card text-font-size-14 text-text-hint">
-    <span className="min-w-0 truncate px-[8px]" title={message}>{message}</span>
+    {needsVideoCertification(card)
+      ? <span className="min-w-0 px-[8px] whitespace-normal text-text-primary"><CertificationText /></span>
+      : <span className="min-w-0 truncate px-[8px]" title={message}>{message}</span>}
     {onRecover && <Button variant="link" onClick={onRecover}>恢复</Button>}
   </div>;
 }
@@ -174,7 +176,7 @@ export default function CreationConversationResults({ turn, actions }) {
     const { width, height, row } = sizes[index];
     const status = turn.state === 'unknown' && isGenerating(slot.status) ? 'unknown' : slot.status;
     const recover = status === 'materialization_failed' && slot.recoverable ? () => actions.recover(slot, destination) : undefined;
-    const errorSource = slot.errorMessage || slot.errorCode ? slot : turn;
+    const errorSource = needsVideoCertification(turn) && !slot.errorMessage ? turn : slot.errorMessage || slot.errorCode ? slot : turn;
     (rows[row] ||= []).push(<div key={slot.id} data-result-slot={slot.index} style={{ width, height, flexShrink: 0 }}>
       {(status === 'ready' && !awaitingAudioHistory(slot)) || status === 'completed'
         ? <ReadyResult card={{ ...input, ...slot, taskId: turn.taskKind === 'compute.media' ? undefined : turn.taskId, createdAt: turn.createdAt }} actions={actions} destination={destination} />
@@ -187,3 +189,5 @@ export default function CreationConversationResults({ turn, actions }) {
     {rows.map((row, index) => <div key={index} className="flex items-start gap-[4px]">{row}</div>)}
   </div>;
 }
+import { CertificationText } from '../feedback/GlobalToast';
+import { needsVideoCertification } from '../../utils/videoCertification.js';

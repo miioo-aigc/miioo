@@ -1,4 +1,3 @@
-import { IMAGE_EDIT_SCENES } from '../../utils/MediaEditPolicy.js';
 import { conversationDay } from '../creation/CreationConversationEntry.js';
 
 // 只使用正式会话列表，首次受理后以服务端回执为准。查回不重新选会话。
@@ -7,17 +6,33 @@ export function assetImageTurn(api, item, current, now = () => new Date(), owner
   return {
     usesTurns: true,
     findAssetEdit: ({ requestId }) => api.findSubmission({ requestId }),
-    async submitAssetEdit({ requestId, mediaType, options }) {
+    async submitAssetEdit({ requestId, mediaType, options, source }) {
+      const mode = options.edit_mode || options.mode;
+      if (mediaType === 'video' || (mediaType === 'image' && mode !== 'multi_angle')) {
+        const assetId = item.asset_id || item.creation_asset_id || item.media?.asset_id || item.assetId || item.media?.assetId;
+        if (!assetId || !source?.resource_id || item.available === false) reject('源素材不可用，请重新选择');
+        if (!['library_item', 'generation_history'].includes(source.resource_type)) reject('无法确认素材来源');
+        if (!current()) reject('入口已变化，请重新打开');
+        const operation = mediaType + '.' + mode;
+        let parameters;
+        try {
+          parameters = await api.prepareEdit({ operation, options });
+        } catch (error) {
+          reject(error.message || '无法准备编辑素材');
+        }
+        if (!current()) reject('入口已变化，请重新打开');
+        const origin = source.resource_type === 'library_item'
+          ? { type: 'library_item', itemId: source.resource_id, assetId }
+          : { type: 'generation_history', historyId: source.resource_id, assetId };
+        return api.submit({ requestId, kind: 'media.edit', input: { operation, source: origin, parameters } });
+      }
       let input;
       try {
         if (mediaType !== 'image') reject('当前会话暂不支持此类媒体编辑');
         const assetId = item.asset_id || item.creation_asset_id || item.media?.asset_id || item.assetId;
         if (!assetId || item.available === false) reject('原图不可用，请重新选择');
-        const mode = options.edit_mode || options.mode;
         const draft = { files: [{ assetId }] };
-        if (mode === 'outpaint') Object.assign(draft, { sceneKey: IMAGE_EDIT_SCENES.outpaint, prompt: options.prompt, geometry: options.geometry });
-        else if (mode === 'upscale') Object.assign(draft, { sceneKey: IMAGE_EDIT_SCENES.upscale, resolution: options.target_resolution, prompt: item.prompt?.trim() || item.display_prompt?.trim() || '保持原图内容，提升清晰度' });
-        else if (mode === 'multi_angle') {
+        if (mode === 'multi_angle') {
           const modelRef = options.modelRef || options.model_ref || item.modelRef || item.model_ref || item.source_snapshot?.modelRef || item.sourceSnapshot?.modelRef;
           if (!modelRef || !options.internal_prompt) reject('缺少可用的多机位模型或视角，请重新选择');
           Object.assign(draft, { modelRef, prompt: options.internal_prompt });
@@ -63,8 +78,8 @@ export async function imagePreview(api, receipt, current) {
   let { turn } = receipt;
   for (let i = 0; i < 300 && current(); i++) {
     const card = turn.cards[0];
-    if (card?.status === 'ready' && (card.imageUrl || card.originalUrl)) return card;
-    if (['failed','cancelled','deleted','materialization_failed'].includes(card?.status) || ['failed','cancelled','materialization_failed'].includes(turn.state)) throw new Error(card?.errorMessage || '图片编辑未完成，请查看二次编辑会话');
+    if (card?.status === 'ready' && (card.imageUrl || card.videoUrl || card.originalUrl)) return card;
+    if (['failed','cancelled','deleted','materialization_failed'].includes(card?.status) || ['failed','cancelled','materialization_failed'].includes(turn.state)) throw new Error(card?.errorMessage || '编辑未完成，请查看二次编辑会话');
     await new Promise(resolve => setTimeout(resolve, 2000));
     if (!current()) break;
     try {

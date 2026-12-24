@@ -543,7 +543,7 @@ export default function CreationVideoDetailModal({
     {!historyMode && upscaleOpen && <VideoUpscaleModal key={workbench ? sourceAsset.id : videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setUpscaleOpen(false)} onCloseDetail={workbench ? undefined : onClose} />}
     {!historyMode && subtitleOpen && <VideoSubtitleModal key={workbench ? sourceAsset.id : videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setSubtitleOpen(false)} onCloseDetail={workbench ? undefined : onClose} />}
     {!historyMode && trimOpen && <VideoTrimModal key={workbench ? sourceAsset.id : videoUrl} videoUrl={videoUrl} posterUrl={posterUrl} sourceAsset={sourceAsset} onClose={() => setTrimOpen(false)} onCloseDetail={workbench ? undefined : onClose} />}
-    {!historyMode && frameOpen && <VideoFrameModal serverExport={workbench} key={workbench ? sourceAsset.id : originalVideoUrl || videoUrl} videoUrl={videoUrl} originalVideoUrl={originalVideoUrl || videoUrl} sourceAsset={sourceAsset} resultDestination={frameResultDestination} onClose={() => setFrameOpen(false)} />}
+    {!historyMode && frameOpen && <VideoFrameModal serverExport key={workbench ? sourceAsset.id : originalVideoUrl || videoUrl} videoUrl={videoUrl} originalVideoUrl={originalVideoUrl || videoUrl} sourceAsset={sourceAsset} resultDestination={frameResultDestination} onClose={() => setFrameOpen(false)} />}
     {!historyMode && confirmDelete && (
       <ConfirmDialog
         title={deleteTitle}

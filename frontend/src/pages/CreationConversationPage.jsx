@@ -1,9 +1,10 @@
 import { localConversationIndex } from '../components/creation/LocalConversationIndex';
-import { expireCreationDraftScope } from '../components/creation/CreationDraftStorage';
+import { expireCreationDraftScope, readCreationDraftFromMemory, saveCreationDraft } from '../components/creation/CreationDraftStorage';
+import { HOME_PREVIEW_MODELS, matchHomePreviewModel } from '../components/home/HomePreviewModels';
 import { useCreationConversationMedia } from '../components/creation/useCreationConversationMedia';
 import { withDeletedSessionHandling } from '../components/creation/CreationConversationDeleted';
 import { conversationCapacityReason } from '../components/creation/CreationConversationCapacity';
-import { canDeleteTurn, isGenerating } from '../api/CreationConversationAdapter';
+import { canDeleteTurn } from '../api/CreationConversationAdapter';
 import { publishAssetChange, subscribeAssetChanges } from '../utils/assetManagementEvents';
 import { getAuthRequestSignal } from '../api/request';
 import { createSubmissionJournal } from '../components/creation/CreationSubmissionJournal';
@@ -23,8 +24,8 @@ import CreationSubmissionStatus from '../components/creation/CreationSubmissionS
 import { applySubmissionAcceptance, conversationSubmission } from '../components/creation/CreationConversationSubmission';
 
 // 页面按账号挂载；首页交接、空白首轮和查回共用同一提交控制器。
-function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTransport, acceptanceControls, manualRecovery = false, homeCreationRequest, onHomeCreationConsumed }) {
-  const { entry, remember, saveRef, fresh } = useCreationConversationNavigation(ownerId);
+function ConversationPage({ importedDraft, ownerId, isLoggedIn, onLoginClick, transport: rawTransport, acceptanceControls, manualRecovery = false, homeCreationRequest, onHomeCreationConsumed }) {
+  const { entry, remember, saveRef, fresh } = useCreationConversationNavigation(ownerId, '', importedDraft);
   const [local] = useState(() => localConversationIndex(ownerId, window.localStorage));
   const [drafts, setDrafts] = useState(local.read);
   const saveIndex = (change) => {
@@ -135,7 +136,6 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
   }, [controller, sessionKey, entry.genType, store, remember, prefill]);
   const submission = Object.values(state.submissions).find((item) => item.sessionKey === sessionKey && ['submitting', 'unknown'].includes(item.state));
   const turns = (state.turnPages[activeId]?.ids || []).map(id => state.turns[activeId][id]);
-  const dubbing = entry.genType === 'dubbing' && turns.findLast(turn => turn.mediaType === 'audio' && isGenerating(turn.state));
   const blockedReason = capacityReason || (submission ? '此对话有待确认的提交，请先确认受理结果' : '');
   const turnPage = state.turnPages[activeId];
   const historyLoading = (state.sessionPage.loading && !state.sessionPage.initialized)
@@ -220,11 +220,10 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
         remember({ genType });
       },
       showToast: showGlobalToast, submissionMode: true, onGenerate: submit, resolveDraftReferences: transport.resolveDraftReferences,
-      submissionBlockedReason: historyLoading ? '会话加载完成后即可发送' : blockedReason, disabled: Boolean(dubbing),
-      onCancelGeneration: () => media.actions.stopDubbing(null, { sessionId: activeId, turnId: dubbing.id }),
+      submissionBlockedReason: historyLoading ? '会话加载完成后即可发送' : blockedReason,
       onRegisterSaveDraft: (save) => { saveRef.current = save; } }}
     renderInputCard={(props) => <CreationScopedComposer key={JSON.stringify([ownerId, activeId || entry.temporaryKey])}
-      ownerId={ownerId} sessionKey={activeId || entry.temporaryKey} {...props} />} />
+      ownerId={ownerId} sessionKey={activeId || entry.temporaryKey} matchPreviewModel={matchHomePreviewModel} {...props} />} />
     {action && <CreationConversationSessionDialog key={JSON.stringify([action.kind, action.session.id])} action={action} management={action.session.id.startsWith('draft:') ? draftManagement : management}
       onClose={() => setAction(null)} onComplete={({ kind, session }) => {
         if (session.id.startsWith('draft:')) return;
@@ -233,6 +232,54 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
       }} />}
   </>;
 }
+function GuestConversation({ draft, onLoginClick }) {
+  const [genType, setType] = useState(draft.genType);
+  const save = useRef(null);
+  const login = () => {
+    save.current?.();
+    onLoginClick();
+    return false;
+  };
+  return <CreationConversationWorkspace isLoggedIn={false} onNewSession={login}
+    inputProps={{ genType, onGenTypeChange: type => {
+      save.current?.();
+      draft.genType = type;
+      setType(type);
+    } }}
+    renderInputCard={input => <CreationScopedComposer {...input} ownerId={draft.ownerId} sessionKey={draft.sessionKey}
+      previewModels={HOME_PREVIEW_MODELS[genType]} submissionMode showToast={showGlobalToast}
+      onRegisterSaveDraft={callback => { save.current = callback; }}
+      onGuestAssetPick={login} onBeforeGenerate={login} onGenerate={login} />} />;
+}
+
+function newGuestDraft() {
+  const sessionKey = 'temporary:' + crypto.randomUUID();
+  return { ownerId: 'creation-guest:' + sessionKey, sessionKey, genType: 'image' };
+}
+
 export default function CreationConversationPage(props) {
-  return <ConversationPage key={String(props.ownerId)} {...props} />;
+  const { ownerId, isLoggedIn } = props;
+  const [guest, setGuest] = useState(() => isLoggedIn ? null : newGuestDraft());
+  const [imported, setImported] = useState(null);
+  useEffect(() => {
+    if (!isLoggedIn) {
+      if (!guest) setGuest(newGuestDraft());
+      setImported(null);
+      return;
+    }
+    if (!guest || ownerId == null) return;
+    // 会话输入框将正文、参考文件与各模式参数分开存储。先同步复制到独立临时会话，再挂载账号页面。
+    const target = { ownerId, sessionKey: guest.sessionKey };
+    const types = ['shared', 'image', 'video', 'dubbing', 'music'];
+    const drafts = types.map(type => [type, readCreationDraftFromMemory(type, guest)]);
+    if (drafts.some(([, value]) => value)) {
+      for (const [type, value] of drafts) if (value) void saveCreationDraft(type, value, target);
+      setImported({ ownerId, entry: { sessionId: null, temporaryKey: guest.sessionKey, genType: guest.genType } });
+    }
+    void expireCreationDraftScope(guest);
+    setGuest(null);
+  }, [guest, isLoggedIn, ownerId]);
+  if (guest) return <GuestConversation draft={guest} onLoginClick={props.onLoginClick} />;
+  if (!isLoggedIn || ownerId == null) return null;
+  return <ConversationPage key={String(ownerId)} {...props} importedDraft={imported?.ownerId === ownerId ? imported.entry : null} />;
 }

@@ -1,0 +1,10 @@
+.canvas-edit-gate {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  background: #0a0a0a; color: #aaa; font-size: 14px;
+}
+.canvas-edit-gate section {
+  box-sizing: border-box; width: min(320px, calc(100% - 32px)); padding: 40px 18px;
+  border: 1px solid #292929; border-radius: 24px; text-align: center; background: #121212;
+}
+.canvas-edit-gate h2 { margin: 0; color: #eee; font-size: 18px; font-weight: 600; }
+.canvas-edit-gate p { margin: 16px 0 30px; color: #aaa; line-height: 22px; }

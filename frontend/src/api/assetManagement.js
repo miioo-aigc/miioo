@@ -1,3 +1,4 @@
+import { retryUpload, isExistingObject } from './uploadRetry.js';
 import { canvasImportItems, mapCanvasImportReceipt } from '../utils/CanvasAssetImportContract.js';
 import { historyOutputs, recycleApi, downloadSource } from './RecycleV1.js';
 import { authFetch, getAuthRequestSignal, getAuthSessionGeneration, getAuthSessionUserId } from './request.js';
@@ -28,11 +29,14 @@ function xhrUpload(url, { method, headers, file, signal, onProgress }) {
       if (event.lengthComputable) onProgress?.({ loaded: event.loaded, total: event.total, percent: Math.round((event.loaded / event.total) * 100) });
     };
     xhr.onerror = () => reject(Object.assign(new Error('文件上传网络异常'), { isNetworkError: true }));
+    xhr.ontimeout = () => reject(new DOMException('文件上传超时', 'TimeoutError'));
     xhr.onabort = () => reject(new DOMException('上传已取消', 'AbortError'));
     xhr.onload = () => {
       const body = xhr.responseText ? (() => { try { return JSON.parse(xhr.responseText); } catch { return xhr.responseText; } })() : null;
       if (xhr.status >= 200 && xhr.status < 300) resolve(body);
-      else reject(Object.assign(new Error(body?.detail || body?.message || `文件上传失败（${xhr.status}）`), { status: xhr.status }));
+      else reject(Object.assign(new Error(body?.detail || body?.message || `文件上传失败（${xhr.status}）`), {
+        status: xhr.status, fileExists: xhr.status === 409 && isExistingObject(xhr.responseText),
+      }));
     };
     signal?.addEventListener('abort', abort, { once: true });
     xhr.onloadend = () => signal?.removeEventListener('abort', abort);
@@ -65,7 +69,10 @@ async function realRequest(path, { method = 'GET', body, signal, headers } = {})
 }
 
 async function realUploadContent({ uploadUrl, headers, file, signal, onProgress }) {
-  return xhrUpload(uploadUrl, { method: 'PUT', headers, file, signal: getAuthRequestSignal(signal), onProgress });
+  const scopedSignal = getAuthRequestSignal(signal);
+  return retryUpload(() => xhrUpload(uploadUrl, {
+    method: 'PUT', headers, file, signal: scopedSignal, onProgress,
+  }), scopedSignal);
 }
 
 /**

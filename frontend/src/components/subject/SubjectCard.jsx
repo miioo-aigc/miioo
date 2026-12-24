@@ -129,7 +129,7 @@ function SubjectMoreMenu({ onDownload, onDelete }) {
       {showConfirm && (
         <ConfirmDialog
           title="确定要删除吗？"
-          description="删除后，该主体相关数据将被清除且不可恢复。"
+          description="删除后，分镜将不再引用该主体作为参考，已生成的图片和视频不受影响。此操作不可撤销。"
           confirmText="删除"
           onCancel={() => setShowConfirm(false)}
           onConfirm={() => { setShowConfirm(false); onDelete?.(); }}
@@ -140,7 +140,15 @@ function SubjectMoreMenu({ onDownload, onDelete }) {
   );
 }
 
-export function SubjectCard({ name, desc, imageUrl, voice, voiceName, voicePreviewUrl, onVoiceClick, onVoiceRemove, onClick, onDownloadImage, onDeleteSubject, loading = false, selected = false, emptyIcon, certificationStatus, certificationGroups = [], onCertificationClick, onCertificationCreateGroup }) {
+function SubjectCover({ original, thumbnail, emptyIcon }) {
+  const [src, setSrc] = useState(thumbnail || original);
+  if (!src) return <div className="absolute inset-0 flex items-center justify-center">{emptyIcon}</div>;
+  return <img alt="" loading="lazy" decoding="async" draggable={false} src={src}
+    className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+    onError={() => setSrc(src === original ? null : original)} />;
+}
+
+export function SubjectCard({ name, desc, imageUrl, thumbnailUrl, voice, voiceName, voicePreviewUrl, onVoiceClick, onVoiceRemove, onClick, onDownloadImage, onDeleteSubject, loading = false, selected = false, emptyIcon, certificationStatus, certificationGroups = [], onCertificationClick, onCertificationCreateGroup }) {
   const [hovered, setHovered] = useState(false);
   const [voiceHovered, setVoiceHovered] = useState(false);
   const [voicePlaying, setVoicePlaying] = useState(false);
@@ -169,8 +177,8 @@ export function SubjectCard({ name, desc, imageUrl, voice, voiceName, voicePrevi
 
   return (
     <div className="[font-synthesis:none] flex flex-col rounded-[12px] overflow-clip relative bg-[#1A1A1A] antialiased cursor-pointer" style={{ aspectRatio: '200/246', outline: selected ? '1px solid rgba(45,195,225,0.6)' : hovered ? '1px solid rgba(255,255,255,0.15)' : '1px solid rgba(255,255,255,0.08)', transition: 'outline-color 0.15s' }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={onClick}>
-      <div className="self-stretch relative shrink-0" style={{ flex: '1', background: imageUrl ? `url(${imageUrl}) 50% / cover no-repeat` : '#0D0D0D' }}>
-        {!imageUrl && emptyIcon && <div className="absolute inset-0 flex items-center justify-center">{emptyIcon}</div>}
+      <div className="self-stretch relative shrink-0" style={{ flex: '1', background: '#0D0D0D' }}>
+        <SubjectCover key={`${imageUrl}|${thumbnailUrl}`} original={imageUrl} thumbnail={thumbnailUrl} emptyIcon={emptyIcon} />
         {certificationStatus === 'pending' && <div className="absolute inset-0 z-[5]" style={{ backgroundColor: 'rgba(0,0,0,0.50)' }} />}
         {certificationStatus && (
           <div className="absolute z-[6]" style={{ top: 0, right: 0 }} onClick={(event) => event.stopPropagation()}>

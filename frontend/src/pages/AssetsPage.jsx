@@ -27,6 +27,7 @@ import { AssetTabActivity } from '../components/assets/AssetTabActivity';
  */
 
 import { useMemo, useState } from 'react';
+import CreationLoginEmptyState from '../components/creation/CreationLoginEmptyState';
 import { AssetsModuleTabBar, GenerationHistoryPanel, PersonalLibraryPanel, RecycleBinPanel, SeedanceAssetLibraryPanel } from '../components/assets';
 import { assetManagementApi } from '../api/assetManagement';
 import { liveMaterialsApi } from '../api/liveMaterials';
@@ -51,7 +52,7 @@ const MODULE_TABS = [
 ];
 const LEGACY_MODULE_MAP = { creative: 'history', project: 'library', canvas: 'library' };
 
-export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'history', initialSeedanceTab = 'virtual' }) {
+export default function AssetsPage({ isLoggedIn, onLoginClick, ownerId, initialModule = 'history', initialSeedanceTab = 'virtual' }) {
   const entry = useMemo(() => {
     const query = new URLSearchParams(window.location.search);
     const requested = query.get('module') || initialModule;
@@ -89,10 +90,12 @@ export default function AssetsPage({ isLoggedIn, ownerId, initialModule = 'histo
         overflow: 'hidden',
       }}>
         <AssetsModuleTabBar tabs={MODULE_TABS} active={activeModule} onChange={switchModule} />
-        <AssetTabPanel active={activeModule === 'history'}><GenerationHistoryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
-        <AssetTabPanel active={activeModule === 'library'}><PersonalLibraryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
-        <AssetTabPanel active={activeModule === 'seedance'}><SeedanceAssetLibraryPanel initialTab={activeModule === entry ? initialSeedanceTab : 'virtual'} api={liveMaterialsApi} assetManagementApi={assetManagementApi} /></AssetTabPanel>
-        <AssetTabPanel active={activeModule === 'recycle'}><RecycleBinPanel accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
+        {!isLoggedIn ? <CreationLoginEmptyState onLoginClick={onLoginClick} /> : <>
+          <AssetTabPanel active={activeModule === 'history'}><GenerationHistoryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
+          <AssetTabPanel active={activeModule === 'library'}><PersonalLibraryPanel ownerId={ownerId} accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
+          <AssetTabPanel active={activeModule === 'seedance'}><SeedanceAssetLibraryPanel initialTab={activeModule === entry ? initialSeedanceTab : 'virtual'} api={liveMaterialsApi} assetManagementApi={assetManagementApi} /></AssetTabPanel>
+          <AssetTabPanel active={activeModule === 'recycle'}><RecycleBinPanel accountKey={accountKey} api={assetManagementApi} /></AssetTabPanel>
+        </>}
       </div>
     </div>
   );

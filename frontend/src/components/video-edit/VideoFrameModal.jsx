@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SkipBack, SkipForward } from 'lucide-react';
 import ImageEditChrome from '../image-edit/ImageEditChrome';
 import Button from '../ui/Button';
 import LoadingAnimation from '../LoadingAnimation';
@@ -10,7 +11,7 @@ import './VideoFrame.css';
 import { resolveFrameOriginalUrl } from './FrameOriginalSource';
 import { showGlobalToast } from '../../stores/toastStore';
 
-export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsset, onClose, onSaved, persistToCreation = true, resultDestination = '', serverExport = false }) {
+export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsset, onClose, onSaved, persistToCreation = true, resultDestination = '', serverExport = true }) {
   const canvasRef = useRef(null);
   const [savingCandidate, setSavingCandidate] = useState(false);
   const destination = useRef(videoFrameDestination(resultDestination || ''));
@@ -74,7 +75,17 @@ export default function VideoFrameModal({ videoUrl, originalVideoUrl, sourceAsse
       <div className="frame-controls">
         <div className="frame-toolbar">
           <span>{times.length ? `第 ${index + 1} / ${times.length} 帧` : '—'}</span>
-          <span className="frame-keyboard-hint">使用键盘方向键切换上一帧或者下一帧</span>
+          <div className="frame-shortcuts">
+            <span className="frame-keyboard-hint">使用键盘方向键切换上一帧或者下一帧</span>
+            <div className="frame-jumps">
+              <button type="button" disabled={disabled || index === 0} onClick={() => select(0)}>
+                <SkipBack size={14} aria-hidden="true" />跳到首帧
+              </button>
+              <button type="button" disabled={disabled || index === times.length - 1} onClick={() => select(times.length - 1)}>
+                <SkipForward size={14} aria-hidden="true" />跳到尾帧
+              </button>
+            </div>
+          </div>
         </div>
         <VideoFrameTimeline times={times} index={index} dimensions={dimensions} thumbnails={thumbnails} requestThumbnails={requestThumbnails}
           disabled={disabled} onSelect={select} />

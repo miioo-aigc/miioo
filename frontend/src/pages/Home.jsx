@@ -2,6 +2,7 @@ import { subscribeAssetChanges } from '../utils/assetManagementEvents.js';
 import { creationConversationTransport } from '../api/CreationConversationHttp';
 import { recoverStoryboardGeneration } from '../api/StoryboardGenerationV1.js';
 import useHomeRecentProjects from '../components/home/useHomeRecentProjects';
+import useScriptConfirmation from '../hooks/useScriptConfirmation';
 /**
  * 2026-12-21 账户菜单共享存储用量，按会话和资产变动刷新。
  * 2026-12-15 主体任务修复：抽取与恢复 L1226；严格结束判定轮询 L1258。partial 读取结果，unknown 暂停保留；页面继续集中编排会话和列表归属。
@@ -121,6 +122,7 @@ import { useCreationStore } from '../stores/creationStore';
 import { recoverVideoEdits, useVideoEditStore } from '../stores/videoEditStore';
 import { normalizeImageUrl } from '../utils/imageUrl';
 import { normalizeSubjects, mergeSubjectItems } from '../utils/subjectAdapter';
+import { loadSubjectCovers } from '../api/DramaSubjects.js';
 import { normalizeProjectList } from '../utils/projectAdapter';
 import { createProjectSaveQueue, applyProjectSave } from '../utils/ProjectSaveQueue';
 import { createProjectRouteRestore } from '../utils/ProjectRouteRestore';
@@ -277,20 +279,6 @@ function readUnlockedSteps(projectId) {
   } catch {
     localStorage.removeItem(`miioo_unlocked_steps_${projectId}`);
     return new Set();
-  }
-}
-
-const scriptSubjectConfirmedKey = (projectId) => `miioo_script_subject_confirmed_${projectId}`;
-
-function readScriptSubjectConfirmed(projectId, unlockedSteps = new Set()) {
-  if (!projectId) return false;
-  try {
-    const stored = localStorage.getItem(scriptSubjectConfirmedKey(projectId));
-    if (stored !== null) return stored === 'true';
-    // 兼容上线前已经点击过生成主体的项目，仅迁移旧操作状态，不根据主体数量推断。
-    return unlockedSteps.has('subject');
-  } catch {
-    return unlockedSteps.has('subject');
   }
 }
 
@@ -451,7 +439,6 @@ export default function Home() {
   }, []);
   // 自上次提取主体后，剧本是否又重新定稿过（用于控制"开始提取主体"按钮行为）
   const [scriptFinalizedSinceExtraction, setScriptFinalizedSinceExtraction] = useState(false);
-  const [scriptSubjectConfirmed, setScriptSubjectConfirmed] = useState(false);
   const [scriptEpisodes, setScriptEpisodes] = useState([]);
   const [scriptPhase, setScriptPhase] = useState('initial');
   const [scriptHasStarted, setScriptHasStarted] = useState(false);
@@ -683,7 +670,6 @@ export default function Home() {
       setScriptPhase('initial');
       setScriptHasStarted(false);
       setScriptFinalizedSinceExtraction(false);
-      setScriptSubjectConfirmed(false);
       setForceExtract(false);
       setSharedChars([]);
       setSharedScenes([]);
@@ -730,7 +716,6 @@ export default function Home() {
         setActiveStep(savedStep || 'script');
         const cachedUnlockedSteps = readUnlockedSteps(projectId);
         setUnlockedSteps(cachedUnlockedSteps);
-        setScriptSubjectConfirmed(readScriptSubjectConfirmed(projectId, cachedUnlockedSteps));
         const savedFinalized = localStorage.getItem(`miioo_finalized_since_extraction_${projectId}`);
         setScriptFinalizedSinceExtraction(savedFinalized === 'true');
         // 立即关掉 loading，让 StoryboardPage 先渲染缓存数据
@@ -746,13 +731,12 @@ export default function Home() {
       // 2. 恢复步骤解锁状态（从 localStorage，按项目 ID）
       const restoredUnlockedSteps = readUnlockedSteps(projectId);
       setUnlockedSteps(restoredUnlockedSteps);
-      setScriptSubjectConfirmed(readScriptSubjectConfirmed(projectId, restoredUnlockedSteps));
 
       // 如果后端已有主体数据，自动解锁 subject 步骤
       // （避免换浏览器/清缓存后明明有数据却被锁住）
       if (!restoredUnlockedSteps.has('subject')) {
         try {
-          const anySubjects = await apiGetSubjects(projectId, { type: 'character', limit: 1 }).catch(() => null);
+          const anySubjects = await apiGetSubjects(projectId, { type: 'character', limit: 1, deferCovers: true }).catch(() => null);
           if (!isCurrent()) return;
           if (!anySubjects) setProjectRead({ projectId, requestedStep, loading: true, error: '主体步骤状态读取失败，请重试' });
           if (Array.isArray(anySubjects) && anySubjects.length > 0) {
@@ -786,9 +770,9 @@ export default function Home() {
         // 注意：失败时返回 error 哨兵，而非空列表。
         // 否则某一类主体接口 500（如后端主图脏数据触发 MultipleResultsFound）会被吞成空数组，
         // 直接清空该类卡片，让用户误以为数据被删。error 标记让下方保留原有卡片并提示重试。
-        apiGetSubjectsPage(projectId, { type: 'character', limit: SUBJECT_LIMIT }).catch((err) => ({ error: true, err })),
-        apiGetSubjectsPage(projectId, { type: 'scene', limit: SUBJECT_LIMIT }).catch((err) => ({ error: true, err })),
-        apiGetSubjectsPage(projectId, { type: 'prop', limit: SUBJECT_LIMIT }).catch((err) => ({ error: true, err })),
+        apiGetSubjectsPage(projectId, { type: 'character', limit: SUBJECT_LIMIT, deferCovers: true }).catch((err) => ({ error: true, err })),
+        apiGetSubjectsPage(projectId, { type: 'scene', limit: SUBJECT_LIMIT, deferCovers: true }).catch((err) => ({ error: true, err })),
+        apiGetSubjectsPage(projectId, { type: 'prop', limit: SUBJECT_LIMIT, deferCovers: true }).catch((err) => ({ error: true, err })),
         apiGetEpisodes(projectId).catch(() => null),
         apiGetProjectOverview(projectId).catch(() => null),
       ]);
@@ -818,7 +802,15 @@ export default function Home() {
       const subjectSetters = { chars: setSharedChars, scenes: setSharedScenes, props: setSharedProps };
       Object.entries(subjectPages).forEach(([key, page]) => {
         if (!page.error && isCurrentSubjectRequest(key, subjectVersions[key], projectId, session)) {
-          subjectSetters[key](normalizeSubjects(page.list));
+          const subjects = normalizeSubjects(page.list);
+          const current = () => isCurrentSubjectRequest(key, subjectVersions[key], projectId, session);
+          subjectSetters[key](subjects);
+          loadSubjectCovers(projectId, subjects, covers => {
+            subjectSetters[key](previous => !current() ? previous : previous?.map(item => {
+              const cover = covers.get(item);
+              return cover ? normalizeSubjects([{ ...item, ...cover }])[0] : item;
+            }));
+          }, current).catch(error => { if (current()) console.warn('主体封面加载失败', error); });
         }
       });
 
@@ -1159,7 +1151,9 @@ export default function Home() {
   };
 
   const editingEpisodes = episodesReadProjectId && episodesReadProjectId === activeProject?.id ? confirmedEditingEpisodes : [];
-  const effectiveUnlockedSteps = resolveEpisodeSteps(unlockedSteps, editingEpisodes);
+  const confirmation = useScriptConfirmation(activeKey === 'project' ? activeProject?.id : null,
+    extractionOwnerId, activeStep === 'script', readUnlockedSteps, showToast);
+  const effectiveUnlockedSteps = resolveEpisodeSteps(confirmation.confirmed ? new Set([...unlockedSteps, 'subject']) : unlockedSteps, editingEpisodes);
   const displayEpisodeStatuses = useMemo(() => buildEpisodeStatusMap({
     episode_progress: scriptEpisodes.map((episode, index) => ({
       episode_id: episode.id,
@@ -1488,12 +1482,6 @@ export default function Home() {
     } catch (err) {
       if (!isCurrent()) return;
       console.error('提取主体失败:', err);
-      // 只有服务端明确宣告主体解析失败/取消时才撤销剧本确认态。
-      // 网络异常、查询暂停或结果同步延迟仍保留用户已经点击过“生成主体”的状态。
-      if (err.taskTerminal) {
-        localStorage.setItem(scriptSubjectConfirmedKey(projectId), 'false');
-        if (currentProjectIdRef.current === projectId) setScriptSubjectConfirmed(false);
-      }
       const saved = readPendingSubjectExtraction(projectId, ownerId);
       const unknown = ['submitting', 'unknown'].includes(saved?.status);
       const message = unknown
@@ -1869,11 +1857,6 @@ export default function Home() {
     }
   };
 
-  const handleScriptSubjectConfirmedChange = (confirmed) => {
-    const next = Boolean(confirmed);
-    setScriptSubjectConfirmed(next);
-    if (activeProject?.id) localStorage.setItem(scriptSubjectConfirmedKey(activeProject.id), String(next));
-  };
 
   const handleNavChange = (key) => {
     if (key === 'assets') setAssetsEntry({ module: 'history', seedanceTab: 'virtual' });
@@ -1890,6 +1873,20 @@ export default function Home() {
     if (key === 'project') {
       readProjects();
     }
+  };
+
+  const handleGuestNavigation = key => {
+    if (key === activeKey) {
+      closeGuestExample();
+      return;
+    }
+    // 用目标页面替换预览记录，避免后退时再次进入空的预览层。
+    if (previewHistory.current && window.history.state?.guestSlot) {
+      updateWorkspaceUrl({ key }, { replace: true });
+    }
+    previewHistory.current = false;
+    setGuestExample(null);
+    handleNavChange(key);
   };
 
   const handleCreateCanvas = canvasProjects.create;
@@ -2050,7 +2047,7 @@ export default function Home() {
                 onOpenProject={(project) => {
                   if (project.official && project.slot) { openGuestExample(project); return; }
                   if (!isLoggedIn) { setLoginOpen(true); return; }
-                  if (project.project_type === 'canvas') { void canvasProjects.open(project); return; }
+                  if (project.project_type === 'canvas') return canvasProjects.open(project);
                   setActiveKey('project');
                   void loadProjectDetails(project.id);
                 }}
@@ -2186,9 +2183,10 @@ export default function Home() {
                 activeStep={activeStep}
                 onStepChange={setActiveStep}
                 onUnlockStep={handleUnlockStep}
-                isSubjectUnlocked={unlockedSteps.has('subject')}
-                scriptSubjectConfirmed={scriptSubjectConfirmed}
-                onScriptSubjectConfirmedChange={handleScriptSubjectConfirmedChange}
+                isSubjectUnlocked={effectiveUnlockedSteps.has('subject')}
+                scriptSubjectConfirmed={confirmation.confirmed}
+                scriptConfirmation={confirmation}
+                onScriptSubjectConfirmedChange={confirmation.change}
                 chars={sharedChars ?? []}
                 scenes={sharedScenes ?? []}
                 props={sharedProps ?? []}
@@ -2333,6 +2331,7 @@ export default function Home() {
             {activeKey === 'assets' && (
               <AssetsPage
                 key={assetsEntry.requestId || 'assets'}
+                onLoginClick={() => setLoginOpen(true)}
                 projects={projects}
                 isLoggedIn={isLoggedIn}
                 ownerId={isLoggedIn ? currentUser.id : null}
@@ -2345,7 +2344,6 @@ export default function Home() {
                 transport={creationConversationTransport}
                 homeCreationRequest={homeCreationRequest}
                 onHomeCreationConsumed={() => setHomeCreationRequest(null)}
-                key={isLoggedIn ? currentUser.id : 'guest'}
                 ownerId={isLoggedIn ? currentUser.id : null}
                 isLoggedIn={isLoggedIn}
                 onLoginClick={() => setLoginOpen(true)}
@@ -2360,6 +2358,7 @@ export default function Home() {
       </div>
 
       {guestExample && <Suspense fallback={null}><GuestExample card={guestExample} ownerId={isLoggedIn ? currentUser.id : null} navItems={NAV_ITEMS} bottomItems={bottomNavItems}
+        onNavigate={handleGuestNavigation} onBottomChange={handleBottomNavChange}
         onClose={closeGuestExample} onLogin={() => setLoginOpen(true)} onOpen={project => {
           previewHistory.current = false;
           setGuestExample(null);

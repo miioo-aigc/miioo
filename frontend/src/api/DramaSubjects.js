@@ -122,7 +122,7 @@ export async function writeSubjectMedia(projectId, id, suffix, method, fields = 
 }
 
 /** 后端主体列表目前无分页参数，不伪造分页或静默截断。 */
-export async function readSubjectList(projectId, { type, episode_id } = {}) {
+export async function readSubjectList(projectId, { type, episode_id, deferCovers = false } = {}) {
   const query = new URLSearchParams();
   if (type) query.set('kind', type);
   if (episode_id) query.set('episodeId', episode_id);
@@ -132,19 +132,51 @@ export async function readSubjectList(projectId, { type, episode_id } = {}) {
     if (value.projectId !== projectId) throw new Error('主体不属于当前项目');
     return projectSubject(value);
   });
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(4, items.length) }, async () => {
-    while (next < items.length) {
-      const subject = items[next++];
-      if (!subject.primaryCandidateId) { subject.primary_image_url = null; continue; }
-      const candidates = await readSubjectCandidates(projectId, subject.id);
-      if (candidates.revision !== subject.revision) throw new Error('主体列表已变化，请刷新后重试');
-      const primary = candidates.items.find(item => item.id === candidates.primaryCandidateId);
-      subject.primary_image_url = primary?.image_url || null;
-      subject.primary_asset_id = primary?.assetId || null;
+  for (const item of items) item.primary_image_url = null;
+  if (!deferCovers) await loadSubjectCovers(projectId, items, covers => {
+    for (const [item, cover] of covers) Object.assign(item, cover);
+  });
+  return items;
+}
+
+export async function loadSubjectCovers(projectId, items, publish, current = () => true) {
+  const generation = getAuthSessionGeneration();
+  const pending = items.filter(item => item.primaryCandidateId);
+  let cursor = 0;
+  let ready = [];
+  async function flush() {
+    if (!ready.length || !current()) return;
+    const batch = ready;
+    ready = [];
+    assertAuthSessionGeneration(generation);
+    const media = await resolveSubjectMedia(projectId, batch.map(([, id]) => id));
+    assertAuthSessionGeneration(generation);
+    if (!current()) return;
+    const covers = new Map();
+    for (const [item, id] of batch) {
+      const asset = media.get(id);
+      if (!asset?.available) continue;
+      covers.set(item, { primary_asset_id: id, primary_image_url: asset.originalUrl,
+        primary_thumbnail_url: asset.thumbnailUrl || null });
+    }
+    if (covers.size) publish(covers);
+  }
+  await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
+    while (cursor < pending.length && current()) {
+      assertAuthSessionGeneration(generation);
+      const item = pending[cursor++];
+      try {
+        const data = await readSubjectCandidateRecords(item.id);
+        if (data.revision !== item.revision || data.primaryCandidateId !== item.primaryCandidateId) continue;
+        const primary = data.items.find(candidate => candidate.id === item.primaryCandidateId);
+        if (primary?.assetId) ready.push([item, primary.assetId]);
+      } catch (error) {
+        console.warn('读取主体封面失败', item.id, error);
+      }
+      if (ready.length >= 8 || cursor >= pending.length) await flush();
     }
   }));
-  return items;
+  await flush();
 }
 
 export async function addSubjectCandidate(projectId, id, assetId, source) {

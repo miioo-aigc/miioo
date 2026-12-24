@@ -27,7 +27,26 @@ export function migrateLegacyCanvasResults(node, { batchId, resultId } = {}) {
  */
 export function cloneCanvasNodeResults(state) {
   validateCanvasNodeResults(state);
+  state = repairHistoryImport(state);
   return { version: 1, batches: state.batches.map(normalizeCanvasResultBatch),
     currentResultId: state.currentResultId,
     selections: state.selections.map(({ resultId, reason }) => ({ resultId, reason })) };
+}
+
+// 旧版从生成历史添加时，先迁移了刚赋值的素材，再提交了同一素材。
+function repairHistoryImport(state) {
+  const [legacy, imported, ...later] = state.batches;
+  if (legacy?.source !== 'legacy' || !legacy.id.startsWith('legacy-')
+    || imported?.source !== 'generation' || !/^history-[\da-f-]{36}$/i.test(imported.id)
+    || [legacy, imported].some(batch => batch.requestedCount !== 1 || batch.results.length !== 1
+      || batch.snapshot != null || batch.taskIds?.length)) return state;
+  const [old] = legacy.results;
+  const [result] = imported.results;
+  if (!old.assetId || old.assetId !== result.assetId || old.type !== result.type
+    || old.id !== `legacy-result-${legacy.id.slice(7)}` || result.id !== `${imported.id}-result`) return state;
+  const remap = id => id === old.id ? result.id : id;
+  return { ...state, batches: [{ ...imported, source: 'upload' }, ...later],
+    currentResultId: remap(state.currentResultId),
+    selections: state.selections.filter(s => s.resultId !== old.id || s.reason !== 'legacy')
+      .map(s => ({ ...s, resultId: remap(s.resultId) })) };
 }

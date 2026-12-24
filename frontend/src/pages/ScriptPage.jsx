@@ -256,7 +256,7 @@ function Toast({ toasts }) {
 
 void Toast;
 
-export default function ScriptPage({ projectId, projectName = '', projectVisualStyle, projectVisualStyleLabel, projectAspectRatio, projectCreationType, onGoToSubject, onEpisodesChange, phase: phaseProp, onPhaseChange, hasStarted: hasStartedProp, onHasStartedChange, scriptContent: scriptContentProp, onScriptContentChange, scriptSubjectConfirmed = false, onScriptSubjectConfirmedChange }) {
+export default function ScriptPage({ projectId, projectName = '', projectVisualStyle, projectVisualStyleLabel, projectAspectRatio, projectCreationType, onGoToSubject, onEpisodesChange, phase: phaseProp, onPhaseChange, hasStarted: hasStartedProp, onHasStartedChange, scriptContent: scriptContentProp, onScriptContentChange, scriptSubjectConfirmed = false, scriptConfirmation, onScriptSubjectConfirmedChange }) {
   const [phaseLocal, setPhaseLocalRaw] = useState('initial');
   const [hasStartedLocal, setHasStartedLocalRaw] = useState(false);
   const [scriptContentLocal, setScriptContentLocalRaw] = useState('');
@@ -1297,13 +1297,15 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
 
   const handleConfirmModifyScript = useCallback(async () => {
     setModifyConfirmOpen(false);
-    onScriptSubjectConfirmedChange?.(false);
+    const changed = await onScriptSubjectConfirmedChange?.(false, async () => {
+      const workspace = await apiGetScriptWorkspace(projectId, { fresh: true });
+      if (workspace.stage === 'published') await apiReopenScriptDialogue(projectId, { expected_draft_revision: workspace.revision });
+    });
+    if (!changed) return;
     setScriptOutlineMode(true);
     setScriptOutlineError('');
     setScriptOutlineLoading(true);
     try {
-      const workspace = await apiGetScriptWorkspace(projectId, { fresh: true });
-      if (workspace.stage === 'published') await apiReopenScriptDialogue(projectId, { expected_draft_revision: workspace.revision });
       const latestStructure = normalizeScriptStructure(await apiGetScriptStructure(projectId));
       setScriptOutlineData(latestStructure);
     } catch (error) {
@@ -1381,12 +1383,10 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
         overflow: 'hidden',
       }}
     >
-      {importingScript ? (
-        <ScriptOutlineLoading finalSectionTitle="分集剧情" />
-      ) : scriptOutlineMode ? (
-        <div style={{ position: 'relative', display: 'flex', minHeight: '100%', flex: 1, justifyContent: 'center', alignItems: 'stretch', overflow: 'visible' }}>
-          {scriptOutlineLoading ? (
-            <ScriptOutlineLoading finalSectionTitle={scriptOutlineType === 'storyboard' ? '分镜脚本' : '分集剧情'} />
+      {importingScript || scriptOutlineMode ? (
+        <div style={{ position: 'relative', display: 'flex', minWidth: 0, minHeight: '100%', flex: 1, justifyContent: 'center', alignItems: 'stretch', overflow: 'visible' }}>
+          {importingScript || scriptOutlineLoading ? (
+            <ScriptOutlineLoading finalSectionTitle={!importingScript && scriptOutlineType === 'storyboard' ? '分镜脚本' : '分集剧情'} />
           ) : scriptOutlineError ? (
             <div role="alert" style={{ display: 'flex', width: 'min(960px, 100%)', height: '100%', minHeight: 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', border: '1px solid #FFFFFF14', borderRadius: '16px', background: '#060606', color: '#FFFFFF', fontFamily: FONT }}>
               <div style={{ color: '#F75F5F', fontSize: '16px', lineHeight: '24px' }}>{scriptOutlineError}</div>
@@ -1404,7 +1404,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               onDeleteEpisode={handleDeleteEpisode}
               episodeActionLoading={episodeActionLoading || reopeningDialogue}
               episodeActionError={episodeActionError}
-              hideEpisodeActions={scriptSubjectConfirmed}
+              hideEpisodeActions={scriptSubjectConfirmed !== false || Boolean(scriptConfirmation?.busy || scriptConfirmation?.error)}
               outlineType={scriptOutlineType}
               storyboardFileName={storyboardFileName || storyboardInputFile?.name || ''}
               storyboardDownloadUrl={storyboardDownloadUrl}
@@ -1417,10 +1417,12 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
               <div style={{ position: 'absolute', top: 0, left: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start' }}>
                 <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} disabled={reopeningDialogue || episodeActionLoading} onClick={handleBackToConversation}>{reopeningDialogue ? '正在返回…' : '返回对话'}</Button>
               </div>
-              {scriptSubjectConfirmed ? (
+              {scriptConfirmation?.error ? (
+                <Button type="button" variant="secondary" size="large" style={{ position: 'absolute', top: 0, right: 0, height: '32px' }} onClick={() => scriptConfirmation.change()}>重新读取剧本状态</Button>
+              ) : scriptSubjectConfirmed === null ? null : scriptSubjectConfirmed ? (
                 <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 3, display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
                   <Button type="button" variant="secondary" size="large" style={{ height: '32px' }} onClick={handleDownloadScript}>下载剧本</Button>
-                  <Button type="button" variant="accent" size="large" style={{ height: '32px' }} disabled={reopeningDialogue} onClick={handleRequestModifyScript}>修改剧本</Button>
+                  <Button type="button" variant="accent" size="large" style={{ height: '32px' }} disabled={reopeningDialogue || scriptConfirmation?.busy} onClick={handleRequestModifyScript}>修改剧本</Button>
                 </div>
               ) : (
                 <Button
@@ -1434,8 +1436,8 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
                     </svg>
                   )}
                   iconPosition="right"
-                  onClick={() => { onScriptSubjectConfirmedChange?.(true); onGoToSubject?.('char'); }}
-                  disabled={reopeningDialogue}
+                  onClick={async () => { if (await onScriptSubjectConfirmedChange?.(true)) onGoToSubject?.('char'); }}
+                  disabled={reopeningDialogue || scriptConfirmation?.busy}
                   style={{ position: 'absolute', top: 0, right: 0, zIndex: 3 }}
                 >
                   下一步：生成主体

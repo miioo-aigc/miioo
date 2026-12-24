@@ -243,6 +243,7 @@ export default function HistoryResultCard({
             onSpeed={edits.audio}
             prompt={detailAsset.prompt}
             model={detailAsset.model}
+            voiceSnapshot={source.voiceSnapshot}
             voiceName={item.voice_name || media.voice_name || ''}
             voiceId={detailAsset.voiceId || item.voice_id || media.voice_id || ''}
             voiceOriginLabel={item.voice_origin_label || media.voice_origin_label || ''}

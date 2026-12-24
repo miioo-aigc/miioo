@@ -18,7 +18,7 @@ function projectNode(node, nodeResults, views) {
   const projection = projectCanvasCurrentResult(nodeResults);
   const asset = projection.asset ? { ...views[projection.asset.asset_id], ...projection.asset } : null;
   return { ...node, data: { ...node.data, nodeResults, resultAssetViews: views,
-    content: projection.content, asset,
+    content: projection.content, asset, generationError: '',
     ...(node.type === 'audio' ? { transcript: getCanvasResultAudioTranscript(nodeResults, asset) } : {}),
     persistenceState: 'draft' } };
 }

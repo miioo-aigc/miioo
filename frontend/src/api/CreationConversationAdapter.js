@@ -1,6 +1,7 @@
 /** Mio 会话的唯一响应边界。领域状态保留原值，展示组件只选择对应的展示方式。 */
 import { resolvePublicErrorMessage } from '../utils/ProviderModelMessages.js';
 import { rememberDubbing, restoreDubbing } from '../utils/dubbingAnnotations.js';
+import { annotatedSpeech } from '../utils/dubbingSubmission.js';
 
 const fail = () => { throw new Error('会话接口响应结构无效'); };
 const id = value => typeof value === 'string' && value ? value : fail();
@@ -123,7 +124,7 @@ export function normalizeConversationTurn(raw, sessionId) {
   const input = normalizeInput(raw.input, raw.mediaType);
   if (raw.mediaType === 'audio' && input.text) {
     const assets = cards.map(card => card.assetId).filter(Boolean);
-    input.prompt = restoreDubbing([raw.requestId, ...assets], input.text);
+    input.prompt = input.segments?.length ? annotatedSpeech(input.segments) : restoreDubbing([raw.requestId, ...assets], input.text);
     if (assets.length && input.prompt !== input.text) rememberDubbing(assets, input.prompt);
   }
   return { id: id(raw.id), sessionId: id(raw.sessionId), sequence: raw.sequence, requestId: id(raw.requestId),
@@ -211,7 +212,12 @@ export function createConversationAdapter(api) {
     },
     delete: args => call('delete', args),
     deleteTurn: async args => {
-      const result = await call('deleteTurn', args);
+      const result = await call('deleteTurn', args).catch(error => {
+        if (error.code === 'TURN_ACTIVE') throw new Error('本批次还在生成或等待确认，请稍后再删除');
+        if (error.code === 'SESSION_DELETED') throw new Error('该会话已删除，请刷新列表');
+        if (error.code === 'TURN_NOT_FOUND') throw new Error('本批次已不存在，请刷新会话');
+        throw error;
+      });
       if (result?.turnId !== args.turnId || result.deleted !== true) return fail();
       const session = normalizeConversationSession(result.session);
       return session.id === args.sessionId ? session : fail();

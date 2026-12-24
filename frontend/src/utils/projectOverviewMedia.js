@@ -17,7 +17,7 @@ export function projectOverviewMedia(item, section) {
     name: item.name || item.versionName, prompt: type === 'audio' ? source.transcript : source.displayPrompt,
     candidateCreatedAt: shot ? source.createdAt : undefined,
     createdAt: shot ? generation?.completedAt : source.completedAt,
-    ratio: generation?.ratio, resolution: generation?.resolution, duration: generation?.durationSeconds,
+    ratio: generation?.ratio, resolution: generation?.resolution, duration: generation?.durationSeconds ?? (Number.isFinite(source.duration) ? source.duration : undefined),
     refMode: generation?.mode, sound: generation?.generateAudio,
   };
 }

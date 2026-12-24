@@ -1,3 +1,4 @@
+import { sortNumericOptions } from '../../utils/generationOptionOrder';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Toggle from '../Toggle';
@@ -222,7 +223,7 @@ export function BatchImageModal({ shots = [], shotCount, finalizedMediaMap = {},
       <CountRow label="待生成的分镜图数量" count={onlyUndrafted ? undraftedCount : (shots.length || shotCount || 0)} />
       <ModelReadStatus loading={modelsLoading} error={modelsError} empty={!modelList.length} onRetry={retryModels} />
       <ModelSelect modelList={modelList} model={model} loading={modelsLoading} onChange={handleModelChange} />
-      <CapabilitySelect label="分辨率" value={resolution} options={resolutionOptions} onChange={setResolution} />
+      <CapabilitySelect label="分辨率" value={resolution} options={sortNumericOptions(resolutionOptions)} onChange={setResolution} />
     </ModalShell>
   );
 }
@@ -278,8 +279,8 @@ export function BatchVideoModal({ shots, finalizedMediaMap = {}, onClose, onConf
       <CountRow label="待生成的分镜视频数量" count={onlyUndrafted ? undraftedCount : (shots?.length || 0)} />
       <ModelReadStatus loading={modelsLoading} error={modelsError} empty={!modelList.length} onRetry={retryModels} />
       <ModelSelect modelList={modelList} model={model} loading={modelsLoading} onChange={handleModelChange} />
-      <CapabilitySelect label="分辨率" value={resolution} options={resolutionOptions} onChange={setResolution} />
-      <CapabilitySelect label="时长" value={duration} options={durationOptions} onChange={setDuration} />
+      <CapabilitySelect label="分辨率" value={resolution} options={sortNumericOptions(resolutionOptions)} onChange={setResolution} />
+      <CapabilitySelect label="时长" value={duration} options={sortNumericOptions(durationOptions)} onChange={setDuration} />
       <div style={{ display: 'flex', gap: '8px', alignSelf: 'stretch', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ fontSize: '14px', lineHeight: '18px', color: 'rgba(255,255,255,0.60)', fontFamily: FONT, flexShrink: 0 }}>音效</span>
         <Toggle value={sound} onChange={setSound} />

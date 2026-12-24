@@ -8,6 +8,7 @@ import { getCanvasAudioTranscript } from './CanvasAssets';
 import { downloadUrlWithFeedback } from '../../utils/downloadFeedback';
 
 export default function VideoCanvasNode({ id, data, selected }) {
+  const playbackBlocked = data?.submissionLocked || data?.generationPending || data?.generating || data?.canvasEditOperation;
   const asset = data?.asset;
   const handleToolbarAction = (action) => {
     if (!asset?.url) return;
@@ -22,7 +23,7 @@ export default function VideoCanvasNode({ id, data, selected }) {
       ? <AsyncImagePreview plain imageClassName="canvas-node__media" src={getCanvasImagePreview(asset)} fallbackSrc={getCanvasOriginalImage(asset)} imageStyle={{ objectFit: 'contain' }} alt={asset.name || '参考图片'} draggable={false} />
       : asset.asset_type === 'audio'
         ? <CanvasAudioPlayer key={asset.url} url={asset.url} name={asset.name} transcript={getCanvasAudioTranscript(asset)} />
-        : <CanvasVideoPlayer key={asset.url} src={asset.url} poster={getCanvasVideoPoster(asset)} active={selected} />
+        : <CanvasVideoPlayer key={asset.url} src={asset.url} poster={getCanvasVideoPoster(asset)} active={selected && !playbackBlocked} />
       : <div className="canvas-node__empty-state">{asset?.liveMaterialAssetId ? <span>真人素材暂不可预览，节点与引用已保留</span> : <FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'video')}>从资产中选择</FileUploadButton>}</div>}
   </CanvasNodeShell>;
 }

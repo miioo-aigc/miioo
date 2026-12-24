@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiLogout } from '../api/auth';
 import { normalizeImageUrl } from '../utils/imageUrl';
+import { apiGetProfile } from '../api/user';
+import { getAuthSessionGeneration, getAuthSessionUserId } from '../api/request';
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -127,12 +129,52 @@ function AvatarTrigger({ size, onOpenProfile, avatarUrl }) {
   );
 }
 
+function useMenuAvatar(avatarUrl) {
+  const src = normalizeImageUrl(avatarUrl);
+  const generation = getAuthSessionGeneration();
+  const owner = getAuthSessionUserId();
+  const [loaded, setLoaded] = useState(null);
+
+  useEffect(() => {
+    if (!src) return;
+    const controller = new AbortController();
+    const image = new Image();
+    const current = () => !controller.signal.aborted && generation === getAuthSessionGeneration() && owner === getAuthSessionUserId();
+    image.onload = () => {
+      if (current()) setLoaded({ src, generation, owner, url: image.src });
+    };
+    image.onerror = async () => {
+      // 同一头像只刷新一次，即使服务端返回相同地址也允许重新加载。
+      image.onerror = null;
+      if (!current()) return;
+      let retryUrl = src;
+      try {
+        const profile = await apiGetProfile({ signal: controller.signal });
+        if (owner && String(profile.userId) !== String(owner)) return;
+        retryUrl = normalizeImageUrl(profile.avatarUrl);
+      } catch {
+        // 资料请求失败时仅重试原图。
+      }
+      if (current() && retryUrl) image.src = retryUrl;
+    };
+    image.src = src;
+    return () => {
+      controller.abort();
+      image.onload = image.onerror = null;
+    };
+  }, [src, generation, owner]);
+
+  return loaded?.src === src && loaded?.generation === generation && loaded?.owner === owner ? loaded?.url : null;
+}
+
 function AvatarSvg({ size, avatarUrl }) {
-  if (avatarUrl) {
+  const [failedUrl, setFailedUrl] = useState(null);
+  if (avatarUrl && failedUrl !== avatarUrl) {
     return (
       <img
-        src={normalizeImageUrl(avatarUrl)}
-        alt="avatar"
+        src={avatarUrl}
+        alt=""
+        onError={() => setFailedUrl(avatarUrl)}
         width={size}
         height={size}
         style={{ borderRadius: 'calc(infinity * 1px)', display: 'block', width: size, height: size, objectFit: 'cover' }}
@@ -164,6 +206,7 @@ export default function AccountMenu({
   onGoToAssets,
 }) {
   const [open, setOpen] = useState(false);
+  const menuAvatar = useMenuAvatar(avatarUrl);
   const ref = useRef(null);
 
   useEffect(() => {
@@ -187,7 +230,7 @@ className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4p
        }}
        aria-expanded={open}
      >
-       <AvatarSvg size={28} avatarUrl={avatarUrl} />
+       <AvatarSvg size={28} avatarUrl={menuAvatar} />
         <span
           className="truncate max-w-[120px]"
           style={{ fontFamily: FONT_REGULAR, fontSize: '14px', lineHeight: '20px', color: '#FFFFFF' }}
@@ -210,7 +253,7 @@ className="[font-synthesis:none] flex items-center gap-[8px] rounded-full pl-[4p
             <AvatarTrigger
               size={40}
               onOpenProfile={() => { setOpen(false); onOpenProfile?.(); }}
-              avatarUrl={avatarUrl}
+              avatarUrl={menuAvatar}
             />
             {/* Nickname */}
             <span

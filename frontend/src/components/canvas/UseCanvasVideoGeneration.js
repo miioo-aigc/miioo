@@ -78,7 +78,8 @@ export function useCanvasVideoGeneration(nodes, setNodes, cancelPendingClicks, e
           ? `${summary}\n${error.message}` : error.message?.includes('\n') ? error.message : summary;
         onRejected?.(message);
         showGlobalToast(`视频创作失败\n${message}`, 'error', { duration: message.includes('\n') ? 12000 : 8000 });
-        systemSetNodes((current) => recoverCanvasVideoGenerationFailure(current, plan), { record: false });
+        const reason = /取消|cancel/i.test(message) ? '视频生成已取消' : '视频生成失败，请重新生成或重新选择结果';
+        systemSetNodes((current) => recoverCanvasVideoGenerationFailure(current, plan, reason), { record: false });
       }
       controller.abort();
     } finally {

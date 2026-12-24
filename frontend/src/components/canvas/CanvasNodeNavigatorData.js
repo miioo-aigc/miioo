@@ -29,20 +29,25 @@ export function getCanvasNodeNavigator(nodes, query = '', type = 'all') {
   });
 
   const count = nodes.filter(matches).length;
-  const buildGroup = (group, ancestors = new Set()) => {
+  const searching = query.trim().length > 0;
+  const initiallyCollapsed = new Set();
+  const buildGroup = (group, ancestors = new Set(), insideMatch = false) => {
     if (ancestors.has(group.id)) return null;
+    const matching = matches(group);
+    const showAll = insideMatch || (searching && matching);
+    if (showAll) initiallyCollapsed.add(group.id);
     const nextAncestors = new Set(ancestors).add(group.id);
     const directChildren = childrenByParent.get(group.id) || [];
     const childNodes = directChildren
-      .filter((node) => node.type !== 'canvasGroup' && matchesGroupChild(node))
-      .map((node) => ({ node, matching: true }));
+      .filter((node) => node.type !== 'canvasGroup')
+      .map((node) => ({ node, matching: matchesGroupChild(node) }))
+      .filter((item) => showAll || item.matching);
     const childGroups = directChildren
       .filter((node) => node.type === 'canvasGroup')
-      .map((node) => buildGroup(node, nextAncestors))
+      .map((node) => buildGroup(node, nextAncestors, showAll))
       .filter(Boolean);
-    const matching = matches(group);
 
-    if (!matching && !childNodes.length && !childGroups.length) return null;
+    if (!insideMatch && !matching && !childNodes.length && !childGroups.length) return null;
     return {
       id: group.id,
       node: group,
@@ -64,6 +69,7 @@ export function getCanvasNodeNavigator(nodes, query = '', type = 'all') {
 
   return {
     groups,
+    initiallyCollapsed,
     ungrouped,
     count,
     nodeCount,

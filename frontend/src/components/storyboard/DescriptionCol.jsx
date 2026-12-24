@@ -1,3 +1,4 @@
+import { sortNumericOptions } from '../../utils/generationOptionOrder';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import SubjectMentionText from './SubjectMentionText';
@@ -237,7 +238,7 @@ function DescriptionCol({ shot, onChange, durationOptions = [], subjects = [], s
             field={field}
             label={label}
             value={shot.params[field]}
-            options={field === 'duration' ? durationOptions : undefined}
+            options={field === 'duration' ? sortNumericOptions(durationOptions) : undefined}
             isActive={activeParam === field}
             triggerRef={triggerRefs[field]}
             onToggle={() => setActiveParam(activeParam === field ? null : field)}

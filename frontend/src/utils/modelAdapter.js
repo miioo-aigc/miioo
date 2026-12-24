@@ -310,6 +310,7 @@ export function creationComposerInput(payload, models) {
     const voiceModify = effects && { pitch: effects.pitch, intensity: effects.intensity,
       timbre: effects.timbre, soundEffects: effects.sound_effects };
     return { ...base, voiceId, pitch, speed, volume, voiceModify, emotion: payload.emotion,
+      ...(payload.segments && { segments: payload.segments }),
       ...(payload.displayPrompt && { displayPrompt: payload.displayPrompt }) };
   }
   if (genType === 'video') {

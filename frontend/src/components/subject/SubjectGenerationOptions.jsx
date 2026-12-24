@@ -15,6 +15,7 @@
  *   2026-07-15  改为复用 components/ui/Select 基础选择器
  *   2026-10-30  模型菜单按实际行高限制为最多 7.5 项，超出后内部滚动
  */
+import { sortRatioOptions, sortNumericOptions } from '../../utils/generationOptionOrder';
 import { ModelIcon, Select } from '../ui';
 
 export default function SubjectGenerationOptions({
@@ -57,7 +58,7 @@ export default function SubjectGenerationOptions({
         label="选择画面比例"
         width="100%"
         value={selectedRatio}
-        options={availableRatios}
+        options={sortRatioOptions(availableRatios)}
         selectedOptionColor="#FFFFFF"
         selectedOptionBackground="rgba(255,255,255,0.08)"
         optionHoverBackground="rgba(255,255,255,0.06)"
@@ -67,7 +68,7 @@ export default function SubjectGenerationOptions({
         label="分辨率"
         width="100%"
         value={selectedResolution}
-        options={availableResolutions}
+        options={sortNumericOptions(availableResolutions)}
         selectedOptionColor="#FFFFFF"
         selectedOptionBackground="rgba(255,255,255,0.08)"
         optionHoverBackground="rgba(255,255,255,0.06)"

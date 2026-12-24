@@ -127,7 +127,9 @@ async function prepareSubmission({ mediaType, input }) {
   if (mediaType === 'video') return videoInput(input);
   if (mediaType === 'dubbing') {
     const { speed, pitch, volume, voiceModify, voiceId } = input;
-    return { modelRef, voiceRef: voiceId, text: prompt, mode: 'standard', parameters: { speed, pitch, volume, voiceModify, emotion: input.emotion } };
+    const speech = input.segments ? { segments: input.segments } : { text: prompt };
+    return { modelRef, voiceRef: voiceId, ...speech, mode: 'standard', parameters: { speed, pitch, volume, voiceModify,
+      ...(input.segments ? { format: 'mp3' } : { emotion: input.emotion }) } };
   }
   const parameters = { prompt };
   if (input.ratio) parameters.aspectRatio = input.ratio;

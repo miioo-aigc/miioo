@@ -354,6 +354,18 @@ export default function Home() {
   // 检查登录凭证，退出登录后显示未登录状态
   const [isLoggedIn, setIsLoggedIn] = useState(getToken());
   const [guestExample, setGuestExample] = useState(null);
+  const previewHistory = useRef(false);
+  function openGuestExample(card) {
+    if (!isLoggedIn && !previewHistory.current) {
+      window.history.pushState({ guestSlot: card.slot }, '', window.location.href);
+      previewHistory.current = true;
+    }
+    setGuestExample(card);
+  }
+  function closeGuestExample() {
+    if (previewHistory.current && window.history.state?.guestSlot) window.history.back();
+    else setGuestExample(null);
+  }
   useEffect(() => { setGuestExample(null); }, [activeKey]);
   const [apiConfigured, setApiConfigured] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -895,6 +907,11 @@ export default function Home() {
   // 工作台采用轻量 History 路由，保留现有页面状态和登录边界。
   useEffect(() => {
     const handlePopState = () => {
+      if (previewHistory.current) {
+        previewHistory.current = false;
+        setGuestExample(null);
+        return;
+      }
       const route = readWorkspaceRoute();
       if (route.key === 'assets' && new URLSearchParams(window.location.search).get('module') === 'creative') {
         setAssetsEntry({ module: 'history', seedanceTab: 'virtual', requestId: Date.now() });
@@ -1877,7 +1894,7 @@ export default function Home() {
 
   const handleCreateCanvas = canvasProjects.create;
 
-  const showApiBubble = !apiConfigOpen && (!isLoggedIn || (isLoggedIn && !apiConfigured));
+  const showApiBubble = !guestExample && !apiConfigOpen && (!isLoggedIn || (isLoggedIn && !apiConfigured));
 
   const bottomNavItems = useMemo(() => BOTTOM_NAV_ITEMS.map((item) => {
     if (item.key === 'menu') {
@@ -2031,7 +2048,7 @@ export default function Home() {
             {activeKey === 'home' && (
               <HomeComparisonContent recentProjects={homeRecentProjects}
                 onOpenProject={(project) => {
-                  if (project.official && project.slot) { setGuestExample(project); return; }
+                  if (project.official && project.slot) { openGuestExample(project); return; }
                   if (!isLoggedIn) { setLoginOpen(true); return; }
                   if (project.project_type === 'canvas') { void canvasProjects.open(project); return; }
                   setActiveKey('project');
@@ -2049,7 +2066,7 @@ export default function Home() {
                 }} />
             )}
             {!isLoggedIn && (activeKey === 'canvas' || activeKey === 'project') && (
-              <GuestExample key={activeKey} listSlot={activeKey === 'canvas' ? 'canvas' : 'drama'} onOpen={setGuestExample} onLogin={() => setLoginOpen(true)} />
+              <GuestExample key={activeKey} listSlot={activeKey === 'canvas' ? 'canvas' : 'drama'} onOpen={openGuestExample} onLogin={() => setLoginOpen(true)} />
             )}
             {isLoggedIn && activeKey === 'canvas' && (
               <ProjectList
@@ -2191,9 +2208,10 @@ export default function Home() {
                   handleUnlockStep('subject');
                   setActiveStep('subject');
                 }}
-                onGoToEdit={(_episodeIndex, episode) => {
+                onGoToEdit={(_episodeIndex, episode, { direct = false } = {}) => {
                   if (!isEpisodeEditingUnlocked(episode)) return;
-                  window.history.pushState({}, '', '/project/' + encodeURIComponent(activeProject.id) + '/edit?episode_id=' + encodeURIComponent(episode.id));
+                  const path = direct ? 'edit/editor' : 'edit';
+                  window.history.pushState({}, '', `/project/${encodeURIComponent(activeProject.id)}/${path}?episode_id=${encodeURIComponent(episode.id)}`);
                   setEditEntry({ projectId: activeProject.id, episodeId: episode.id });
                   setActiveStep('edit');
                 }}
@@ -2341,8 +2359,9 @@ export default function Home() {
         </div>
       </div>
 
-      {guestExample && <Suspense fallback={null}><GuestExample card={guestExample} ownerId={isLoggedIn ? currentUser.id : null}
-        onClose={() => setGuestExample(null)} onLogin={() => setLoginOpen(true)} onOpen={project => {
+      {guestExample && <Suspense fallback={null}><GuestExample card={guestExample} ownerId={isLoggedIn ? currentUser.id : null} navItems={NAV_ITEMS} bottomItems={bottomNavItems}
+        onClose={closeGuestExample} onLogin={() => setLoginOpen(true)} onOpen={project => {
+          previewHistory.current = false;
           setGuestExample(null);
           if (project.project_type === 'canvas') void canvasProjects.open(project);
           else { setActiveKey('project'); void loadProjectDetails(project.id); }

@@ -827,8 +827,8 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
     if (requirePrompt && !currentText.trim()) { showToast?.('warning', '请输入提示词'); return; }
     const submittedRevision = submissionMode ? persistDraft(true) : null;
     const dubbing = genType === 'dubbing' && dubbingAdvancedEnabled
-      ? dubbingSubmission(requestText, capabilitiesMap?.[model]?.supported_emotions) : null;
-    if (dubbing?.warning) showToast?.('warning', dubbing.warning);
+      ? dubbingSubmission(requestText, capabilitiesMap?.[model]?.supported_emotions, [], capabilitiesMap?.[model]?.maxSegmentRequests) : null;
+    if (dubbing?.warning) { showToast?.('warning', dubbing.warning); return; }
     const savedFiles = activeFiles;
     let videoGenerationMode;
     let videoReferenceMode;
@@ -922,6 +922,7 @@ function InputCard({ onBeforeGenerate, requirePrompt = false, alwaysBrightSend =
       prompt: dubbing?.text ?? currentText,
       ...(dubbing && dubbing.text !== requestText && { displayPrompt: requestText }),
       ...(dubbing?.emotion && { emotion: dubbing.emotion }),
+      ...(dubbing?.segments && { segments: dubbing.segments }),
       promptHTML: savedHTML,
       genType,
           model: requestModel,

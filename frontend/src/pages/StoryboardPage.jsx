@@ -265,7 +265,7 @@ import {
 
 const STORYBOARD_PAGE_SIZE = 10;
 
-export default function StoryboardPage({ ownerId, projectId, projectName = '', projectRatio, chars = [], scenes = [], props = [], episodes = [], initialEpisodeIndex = null, notificationCenterOpen = false, onUnlockStep, onStartEdit, onGenerateStoryboards, onRetryGenerateStoryboards, generateError = null, isGenerating: homeIsGenerating = false, completedEpisodesCount = 0, statusMessage = '' }) {
+export default function StoryboardPage({ example, edit, ownerId, projectId, projectName = '', projectRatio, chars = [], scenes = [], props = [], episodes = [], initialEpisodeIndex = null, notificationCenterOpen = false, onUnlockStep, onStartEdit, onGenerateStoryboards, onRetryGenerateStoryboards, generateError = null, isGenerating: homeIsGenerating = false, completedEpisodesCount = 0, statusMessage = '' }) {
   const localImageScopes = useLocalImageEditStore((state) => state.byScope);
 
   // 分镜主体参考可能同时包含角色、场景和道具；旁白列仍只使用 chars。
@@ -539,6 +539,35 @@ export default function StoryboardPage({ ownerId, projectId, projectName = '', p
   const [candidateMediaMap, setCandidateMediaMap] = useState({});
   const [pendingCandidateMap, setPendingCandidateMap] = useState({});
   const [finalizedMediaMap, setFinalizedMediaMap] = useState({});
+  useEffect(() => {
+    if (!example) return;
+    const files = new Map((example.media || []).map(m => [m.id, m]));
+    const candidates = {}, finals = {};
+    const rows = (example.data.shots || []).filter(s => !generationEpisodeId || s.episodeId === generationEpisodeId).map((s, i) => {
+      const image = files.get(s.imageId), video = files.get(s.videoId);
+      candidates[s.id] = [video, image].filter(Boolean).map(m => ({ ...m, asset_id: m.id, media_type: m.type,
+        mediaType: m.type, is_finalized: m === (video || image), thumbnail_url: m.thumbnailUrl, poster_url: m.posterUrl }));
+      const primary = candidates[s.id][0];
+      finals[s.id] = primary ? { ...primary, previewUrl: primary.url, mediaUrl: primary.url,
+        thumbnailUrl: primary.thumbnailUrl || primary.posterUrl || image?.url, posterUrl: primary.posterUrl || image?.url,
+        thumbnail_url: primary.thumbnailUrl || image?.url, poster_url: primary.posterUrl || image?.url } : null;
+      return { ...s, episode_id: s.episodeId, shot_number: s.shotNumber || i + 1, content: s.description,
+        shot_type: s.framing, camera: s.cameraMotion, camera_angle: s.angle, duration: s.durationSeconds,
+        image_prompt: s.imagePrompt, video_prompt: s.videoPrompt, image_url: image?.url, video_url: video?.url,
+        dialogues_json: (s.dialogues || []).map(d => ({ role: d.speaker, lines: d.text, subject_id: d.subjectId, audio_url: files.get(d.audioId)?.url })),
+        subject_references: (s.subjectIds || []).map(subject_id => {
+          const subject = storyboardSubjects.find(item => item.id === subject_id);
+          return { subject_id, subject_name: subject?.name, subject_type: subject?.type,
+            image_url: subject?.imageUrl, imageUrl: subject?.imageUrl, url: subject?.imageUrl };
+        }) };
+    });
+    setShots(normalizeStoryboardList(rows, storyboardSubjects, 0, projectId));
+    setCandidateMediaMap(candidates);
+    setFinalizedMediaMap(finals);
+    setLoadedEpisodeDataKey(generationEpisodeId);
+    setHasLoadedEpisodeData(true);
+    setIsLoadingEpisode(false);
+  }, [example, generationEpisodeId, storyboardSubjects, projectId]);
   const [mediaLoadingMap, setMediaLoadingMap] = useState({});
   const candidateMediaMapRef = useRef(candidateMediaMap);
   const pendingCandidateMapRef = useRef(pendingCandidateMap);
@@ -1854,6 +1883,10 @@ function hasStoryboardMediaHint(shot = {}) {
   }, [shots.length, onUnlockStep]);
 
   function updateShot(id, next) {
+    if (example) {
+      setShots(previous => previous.map(shot => shot.id === id ? next : shot));
+      return;
+    }
     if (isGenerating || homeIsGenerating) return;
     // 主体参考列与创作面板的参考主体必须共享同一份当前镜头集合。
     // 优先读取表单 ref，避免弹窗尚未重新渲染时把旧 creationForm 快照写回。
@@ -1927,8 +1960,14 @@ function hasStoryboardMediaHint(shot = {}) {
   const resolveReferencePreview = useCallback(async (reference, { signal } = {}) => {
     const isCurrent = captureGenerationScope();
     const assetId = reference?.assetId || reference?.asset_id;
-    const subjectId = reference?.subjectId || reference?.subject_id
-      || (['char','scene','prop'].includes(reference?.type) ? reference.id : null);
+    // 普通参考图的 id 可能就是资产编号；旧主体引用才需要从 id 恢复身份。
+    const explicitId = reference?.subjectId || reference?.subject_id;
+    const legacyId = ['char', 'scene', 'prop'].includes(reference?.type) ? reference.id : null;
+    const candidateId = explicitId || legacyId;
+    const subjectId = candidateId && (
+      !assetId || (explicitId && String(explicitId) !== String(assetId)) ||
+      storyboardBindingSubjects.some(subject => String(subject.subjectId || subject.subject_id || subject.id) === String(candidateId))
+    ) ? candidateId : null;
     const cacheKey = JSON.stringify([ownerId, projectId, generationEpisodeId, subjectId, assetId, reference?.url]);
     const cached = referencePreviewCache.current.get(cacheKey);
     if (cached && Date.now() - cached.at < 60000) {
@@ -1941,8 +1980,13 @@ function hasStoryboardMediaHint(shot = {}) {
     entry.promise = (async () => {
       let selectedAsset = assetId;
       if (subjectId) {
-        const candidates = await readSubjectCandidates(projectId, subjectId);
-        selectedAsset = candidates.items.find(item => item.id === candidates.primaryCandidateId)?.assetId;
+        try {
+          const candidates = await readSubjectCandidates(projectId, subjectId);
+          selectedAsset = candidates.items.find(item => item.id === candidates.primaryCandidateId)?.assetId || assetId;
+        } catch (error) {
+          // 旧引用可能指向不存在的主体，原图仍需通过当前项目的资产鉴权。
+          if (!assetId || error?.name === 'AbortError' || [401, 403].includes(error?.status)) throw error;
+        }
       }
       if (!isCurrent()) throw new Error('已离开原分集');
       if (!selectedAsset) {
@@ -1962,7 +2006,7 @@ function hasStoryboardMediaHint(shot = {}) {
     const url = await entry.promise;
     signal?.throwIfAborted();
     return url;
-  }, [ownerId, projectId, generationEpisodeId, captureGenerationScope]);
+  }, [ownerId, projectId, generationEpisodeId, captureGenerationScope, storyboardBindingSubjects]);
 
   async function deleteMediaCandidate(shot, media) {
     if (!shot?.id || !isBackendStoryboardId(media?.id)) {
@@ -2553,9 +2597,9 @@ function hasStoryboardMediaHint(shot = {}) {
               projectId={projectId}
               durationOptions={getShotDurationOptions(shot)}
               onChange={(next) => updateShot(shot.id, next)}
-              onAdd={() => addShotAfter(shot.id)}
-              onCopy={() => copyShot(shot.id)}
-              onDelete={() => deleteShot(shot.id)}
+              onAdd={example ? edit : () => addShotAfter(shot.id)}
+              onCopy={example ? edit : () => copyShot(shot.id)}
+              onDelete={example ? edit : () => deleteShot(shot.id)}
               chars={chars}
               subjects={storyboardBindingSubjects}
               subjectsById={storyboardSubjectsById}
@@ -2563,7 +2607,7 @@ function hasStoryboardMediaHint(shot = {}) {
               isDragging={listState.isDragging}
               insertBefore={listState.insertBefore}
               insertAfter={listState.insertAfter}
-              onDragStart={() => setDragId(shot.id)}
+              onDragStart={example ? edit : () => setDragId(shot.id)}
               onDragOver={listState.onDragOver}
               onDrop={listState.onDrop}
               onGenerateImage={() => {
@@ -2594,10 +2638,10 @@ function hasStoryboardMediaHint(shot = {}) {
                 });
                 setVideoPanel({ shot, nextShot: shots[idx + 1] ?? null });
               }}
-              onUploadImage={handleShotImageUpload}
-              onUploadVideo={handleShotVideoUpload}
+              onUploadImage={example ? edit : handleShotImageUpload}
+              onUploadVideo={example ? edit : handleShotVideoUpload}
               globalVoiceParams={globalVoiceParams}
-              onVoiceChange={handleStoryboardVoiceChange}
+              onVoiceChange={example ? edit : handleStoryboardVoiceChange}
               generatingImage={generatingImageShotIds.has(shot.id)}
               generatingVideo={generatingVideoShotIds.has(shot.id)}
               genImageHistoryMap={genImageHistoryMap}
@@ -2605,7 +2649,7 @@ function hasStoryboardMediaHint(shot = {}) {
               candidates={getCreationCandidates(shot.id)}
               mediaLoading={isMediaLoading(shot)}
               onOpenCreation={() => openCreationPanel(shot)}
-              onFinalizeToggle={(media) => handleFinalizeToggle(shot, media)}
+              onFinalizeToggle={example ? edit : (media) => handleFinalizeToggle(shot, media)}
               onSelectShot={() => selectActiveShot(shot.id)}
               isSelectMode={downloadMode}
               isSelected={selectedShotIds.has(shot.id)}
@@ -2669,7 +2713,7 @@ function hasStoryboardMediaHint(shot = {}) {
       key={regenerateModalKey}
       open={regenerateModalOpen}
       error={regenerateModalError}
-      onSubmit={handleRegenerate}
+      onSubmit={example ? edit : handleRegenerate}
       onClose={() => {
         setRegenerateModalOpen(false);
         setRegenerateModalError('');
@@ -2684,7 +2728,7 @@ function hasStoryboardMediaHint(shot = {}) {
         media={timelinePreviewMedia.media}
         candidates={getCreationCandidates(timelinePreviewMedia.shot.id)}
         onClose={() => setTimelinePreviewMedia(null)}
-        onFinalizeChange={handleTimelineFinalizeChange}
+        onFinalizeChange={example ? edit : handleTimelineFinalizeChange}
         onDownload={(media) => downloadCandidateMedia(media, timelinePreviewMedia.shot)}
         onDelete={media => deleteMediaCandidate(timelinePreviewMedia.shot, media)}
         onFrameSaved={(result) => saveExtractedFrame(timelinePreviewMedia.shot, result)}
@@ -2701,7 +2745,7 @@ function hasStoryboardMediaHint(shot = {}) {
         onTabChange={handleCreationTabChange}
         candidates={getCreationCandidates(creationPanel.shot?.id)}
         onCandidateMedia={(media) => saveCandidateMedia(creationPanel.shot?.id, media)}
-        onFinalizeToggle={(media) => handleFinalizeToggle(creationPanel.shot, media)}
+        onFinalizeToggle={example ? edit : (media) => handleFinalizeToggle(creationPanel.shot, media)}
         onPreview={(media) => openTimelinePreview(media, creationPanel.shot)}
         onDownload={(media) => downloadCandidateMedia(media, creationPanel.shot)}
         onClose={handleCreationPanelClose}
@@ -2739,7 +2783,7 @@ function hasStoryboardMediaHint(shot = {}) {
          if (item) return handleFinalizeToggle(shot, item, enabled);
          showToast('候选身份尚未就绪，请刷新后重试', 'error');
        }}
-      onGenerate={params => runShotMedia('image', imagePanel.shot, params)}
+      onGenerate={example ? edit : params => runShotMedia('image', imagePanel.shot, params)}
       />
     )}
     {!isGenerating && !homeIsGenerating && videoPanel && creationPanel?.tab === 'video' && (
@@ -2810,7 +2854,7 @@ function hasStoryboardMediaHint(shot = {}) {
           if (item) return handleFinalizeToggle(shot, item, enabled);
           showToast('候选身份尚未就绪，请刷新后重试', 'error');
         }}
-         onGenerate={params => runShotMedia('video', videoPanel.shot, params)}
+         onGenerate={example ? edit : params => runShotMedia('video', videoPanel.shot, params)}
       />
     )}
       </StoryboardCreationPanel>

@@ -1,0 +1,15 @@
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-opening-sheen {
+    position: absolute;
+    inset: 2rem 0 0;
+    pointer-events: none;
+    z-index: 2;
+    background: linear-gradient(105deg, transparent 20%, rgb(255 255 255 / 14%) 50%, transparent 80%);
+    animation: canvas-opening-sweep 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes canvas-opening-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}

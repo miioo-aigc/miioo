@@ -255,7 +255,7 @@ export async function uploadCanvasFileMedia(keys, upload, {
 
 
 // 旧文件只有编号时由服务端校验本人是否仍持有；不读取文件内的远程地址。
-export async function preparePortableCanvas(text, current, upload, signal) {
+export async function preparePortableCanvas(text, current, upload, signal, onUpload) {
   const file = parsePortable(text);
   const { legacyNodes } = file;
   const source = legacyNodes || readCanvasDocument(file.document).nodes;
@@ -264,7 +264,10 @@ export async function preparePortableCanvas(text, current, upload, signal) {
   if (!legacyNodes) {
     const keys = [...new Set([...file.inputs, ...file.results.flatMap(row => row.batches.flatMap(batch => batch.outputs))]
       .map(item => item.mediaKey).filter(Boolean))];
-    await uploadCanvasFileMedia(keys, upload, { files: decodeCanvasFileMedia(file.media, keys), signal, uploadedByKey, failedByKey });
+    const files = decodeCanvasFileMedia(file.media, keys);
+    const onProgress = () => onUpload?.(uploadedByKey.size, keys.length);
+    if (keys.length) onProgress();
+    await uploadCanvasFileMedia(keys, upload, { files, signal, uploadedByKey, failedByKey, onProgress });
     if (failedByKey.size) throw failedByKey.values().next().value;
   }
   signal?.throwIfAborted();
@@ -321,4 +324,81 @@ export async function preparePortableCanvas(text, current, upload, signal) {
     throw new Error('合并后画布过大，请拆分后导入');
   }
   return { nodes, queues };
+}
+
+// 保存后已有结果的节点先核对历史；并发写入导致冲突时也执行相同校验。
+export async function appendPortableHistory(queue, append, read, onProgress, savedVersion = 0, importNode, select) {
+  let version = 0;
+  let index = 0;
+  let pending = queue.slice();
+  let targetId;
+  const key = value => value.assetId ? `asset:${value.assetId}` : value.materialId ? `material:${value.materialId}` : null;
+  async function reconcile(error) {
+    const state = await read();
+    const outputs = state.batches.flatMap(batch => batch.outputs);
+    function rejectHistory(reason, mismatch = null) {
+      if (import.meta.env?.DEV) {
+        const media = item => ({ 素材编号: item.assetId ?? null, 材料编号: item.materialId ?? null });
+        console.warn('[画布导入诊断]', JSON.stringify({
+          失败原因: reason, 不匹配序号: mismatch === null ? null : mismatch + 1,
+          节点名称: importNode?.data?.label, 节点类型: importNode?.type, 节点编号: importNode?.id,
+          后端节点编号: state.nodeId, 导入节点素材编号: importNode?.data?.asset?.asset_id ?? null,
+          导入节点材料编号: importNode?.data?.asset?.liveMaterialAssetId ?? null,
+          保存前本地版本: importNode?.data?.outputVersion ?? null, 保存后快照版本: savedVersion,
+          已确认条数: index, 当前写入版本: version, 后端结果版本: state.outputVersion,
+          当前结果编号: state.currentResultId, 待恢复队列: queue.map(media),
+          后端结果按核对顺序: outputs.map(item => ({ 结果编号: item.resultId, ...media(item) })),
+        }, null, 2));
+      }
+      throw error;
+    }
+    if (outputs.length <= index) rejectHistory('后端结果数未超过已确认条数');
+    if (outputs.length > queue.length) rejectHistory('后端结果数超过导入队列长度');
+    if (!Number.isInteger(state.outputVersion) || state.outputVersion < savedVersion || state.outputVersion <= version) rejectHistory('后端版本异常');
+    if (importNode && state.nodeId !== importNode.id) rejectHistory('节点编号不一致');
+    const current = outputs.find(o => o.resultId === state.currentResultId);
+    if (!current?.resultId) rejectHistory('找不到当前结果');
+    // 队尾是导出时选中的素材。优先复用已有选中项，同一编号每次只匹配一条记录。
+    const remaining = queue.slice();
+    const targetKey = key(queue.at(-1));
+    const target = key(current) === targetKey ? current : outputs.find(o => key(o) === targetKey);
+    if (target) remaining.pop();
+    outputs.forEach((result, i) => {
+      if (result === target) return;
+      const match = remaining.findIndex(item => key(item) === key(result));
+      if (match < 0 || !key(result)) rejectHistory('后端存在额外素材或记录', i);
+      remaining.splice(match, 1);
+    });
+    if (remaining.some(item => !pending.includes(item) && !pending.some(p => key(p) === key(item)))) rejectHistory('已确认的素材发生变化');
+    pending = remaining;
+    targetId = target?.resultId;
+    index = outputs.length;
+    version = state.outputVersion;
+    onProgress?.(index);
+    return state;
+  }
+  if (savedVersion > 0) {
+    const state = await reconcile(new Error('节点已有不同的历史结果，已停止导入以免覆盖'));
+    if (index === queue.length && state.currentResultId === targetId) return state;
+  }
+  while (index < queue.length) {
+    try {
+      version = await append(pending[0], version);
+      pending.shift();
+      index++;
+    } catch (error) {
+      if ((error?.code ?? error?.data?.error?.code ?? error?.body?.error?.code) !== 'OUTPUT_VERSION_CONFLICT') throw error;
+      const state = await reconcile(error);
+      if (index === queue.length && state.currentResultId === targetId) return state;
+      continue;
+    }
+    onProgress?.(index);
+  }
+  if (targetId) {
+    const selected = await select(targetId, version);
+    if (selected.currentResultId !== targetId || selected.outputVersion !== version + 1) throw new Error('未能恢复原选中结果');
+    const final = await read();
+    if (final.outputVersion !== selected.outputVersion || final.currentResultId !== targetId) throw new Error('节点结果已变化，请刷新画布');
+    return final;
+  }
 }

@@ -408,6 +408,7 @@ function CanvasGenerationHistoryDialog({ canvasId, canvases = [], targetCanvasId
     setSelection((current) => ({ ...current, retry: current.retry + 1 }));
   };
   const detailEntry = selected ? {
+    history: { ...selected.raw, id: selected.historyId, assetId: selected.assetId, mediaType: selected.type },
     id: selected.assetId,
     type: 'asset',
     asset_id: selected.assetId,

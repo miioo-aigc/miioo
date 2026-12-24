@@ -275,5 +275,4 @@ button.canvas-reference-bar__slot:disabled { opacity: 0.4; cursor: not-allowed; 
 }
 
 /* 祖先保持不透明；输入卡整体淡出，包含填充、边框与光效。 */
-.canvas-creation-presence { opacity: 1; --composer-backdrop-blur: 0px; }
-.canvas-creation-presence .composer-surface { opacity: 0; }
+.canvas-creation-presence { --composer-backdrop-blur: 20px; }

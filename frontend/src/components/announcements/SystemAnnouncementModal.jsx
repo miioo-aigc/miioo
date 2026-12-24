@@ -49,7 +49,9 @@ export default function SystemAnnouncementModal({ userId, showToast, onViewAll }
         <p className="text-font-size-14 leading-[1.8] text-text-secondary whitespace-pre-wrap break-words">{announcement.content}</p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-[16px] px-[24px] py-[16px]">
-        <time className="min-w-0 text-font-size-12 text-text-hint [overflow-wrap:anywhere]">{announcement.publishedAt}</time>
+        <time className="min-w-0 text-font-size-12 text-text-hint [overflow-wrap:anywhere]">
+          {formatPublishedAt(announcement.publishedAt)}
+        </time>
         <div className="ml-auto flex items-center gap-[16px]">
           <Button variant="link" disabled={closing} onClick={() => dismiss(true)}>查看全部公告</Button>
           <Button disabled={closing} onClick={dismiss}>{closing ? '处理中...' : '我知道了'}</Button>
@@ -57,4 +59,12 @@ export default function SystemAnnouncementModal({ userId, showToast, onViewAll }
       </div>
     </div>
   </div>, document.body);
+}
+
+function formatPublishedAt(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = number => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

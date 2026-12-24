@@ -5,17 +5,19 @@ import { getErrorMessage } from '../../api/error';
 import { Button } from '../ui/Button';
 import DotsLoading from '../DotsLoading';
 import EditDraftManager from './EditDraftManager';
+import EditDraftList from './EditDraftList';
 import EditExportProgress from './EditExportProgress';
 import { EpisodeSelector } from '../storyboard/StoryboardControls';
 import { getEpisodeId } from '../storyboard/storyboardControlUtils';
 import { createStoryboardDraft } from '../../api/CompositionDraftCreation';
 
-export default function EditWorkspace({ projectId, projectName = '项目', episodes = [], initialEpisodeId = null, showToast, onOpenEditor }) {
+export default function EditWorkspace({ projectId, projectName = '项目', episodes = [], initialEpisodeId = null, showToast, onOpenEditor, onGuestLogin, preview }) {
   const [episodeSelection, setEpisodeSelection] = useState(() => {
+    if (onGuestLogin) return null;
     const id = new URLSearchParams(window.location.search).get('episode_id');
     return id ? { projectId, id } : null;
   });
-  const selectedEpisode = (episodeSelection?.projectId === projectId
+  const selectedEpisode = (episodeSelection && episodeSelection.projectId === projectId
     ? episodes.find((episode) => getEpisodeId(episode) === episodeSelection.id)
     : episodes.find((episode) => String(getEpisodeId(episode)) === String(initialEpisodeId))) || episodes[0] || null;
   const episodeId = selectedEpisode?.id;
@@ -26,8 +28,12 @@ export default function EditWorkspace({ projectId, projectName = '项目', episo
   const creatingRef = useRef(false);
   const current = result?.key === requestKey ? result : null;
   const loading = Boolean(projectId) && !current;
-  const storyboards = current?.storyboards || [];
-  const drafts = current?.drafts || [];
+  const inEpisode = item => !episodeId || String(item.episodeId ?? item.episode_id) === String(episodeId);
+  const storyboards = preview ? (preview.shots || []).filter(inEpisode) : current?.storyboards || [];
+  const publicDrafts = preview?.compositions ?? preview?.drafts;
+  const drafts = !preview ? current?.drafts || [] : Array.isArray(publicDrafts)
+    ? publicDrafts.filter(item => inEpisode(item) || (!item.episodeId && !item.episode_id && episodes.length <= 1))
+    : storyboards.length ? [{ id: 'preview', name: (selectedEpisode?.name || projectName) + ' · 分镜预览' }] : [];
   const error = current?.error;
   const totalDuration = storyboards.reduce((sum, storyboard) => {
     const duration = Number(storyboard.duration || storyboard.storyboard_video?.duration || 0);
@@ -68,6 +74,7 @@ export default function EditWorkspace({ projectId, projectName = '项目', episo
   }
 
   async function handleCreate() {
+    if (onGuestLogin) return onGuestLogin();
     if (!projectId || busy || creatingRef.current) return;
     creatingRef.current = true;
     setBusy('create');
@@ -100,6 +107,7 @@ export default function EditWorkspace({ projectId, projectName = '项目', episo
                 onChange={(episode) => {
                   const id = getEpisodeId(episode);
                   setEpisodeSelection({ projectId, id });
+                  if (onGuestLogin) return;
                   const url = new URL(window.location.href);
                   url.searchParams.set('episode_id', id);
                   window.history.replaceState({}, '', url.pathname + url.search);
@@ -110,7 +118,7 @@ export default function EditWorkspace({ projectId, projectName = '项目', episo
               {loading ? '加载中…' : error ? '分镜数据加载失败' : '分镜数' + String(storyboards.length).padStart(2, '0') + '，时长' + Math.round(totalDuration) + '秒'}
             </span>
           </div>
-          <EditExportProgress projectId={projectId} />
+          {!onGuestLogin && <EditExportProgress projectId={projectId} />}
         </header>
         {loading ? (
           <div role="status" aria-label="正在加载剪辑草稿" className="flex flex-1 items-center justify-center"><DotsLoading /></div>
@@ -119,6 +127,8 @@ export default function EditWorkspace({ projectId, projectName = '项目', episo
             <span>{error}</span>
             <Button onClick={() => { setResult(null); setRetry((value) => value + 1); }}>重新加载</Button>
           </div>
+        ) : onGuestLogin ? (
+          <EditDraftList drafts={drafts} onOpen={onGuestLogin} onCreate={onGuestLogin} onCopy={onGuestLogin} onRename={onGuestLogin} onDelete={onGuestLogin} />
         ) : !projectId ? (
           <div className="flex flex-1 items-center justify-center text-text-secondary">请先选择项目</div>
         ) : (

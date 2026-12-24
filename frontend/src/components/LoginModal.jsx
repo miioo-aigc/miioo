@@ -586,7 +586,7 @@ function LoginSession({ onClose, onSuccess, onWechatActivity, onRecheckSession }
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 50,
+        zIndex: 110, // 高于官方示例工作区（100）
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

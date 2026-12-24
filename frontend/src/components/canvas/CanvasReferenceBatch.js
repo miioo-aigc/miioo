@@ -20,7 +20,7 @@ export function planCanvasReferenceBatch(nodes, targetId, assets, mode) {
       // 能力未加载时 imageReferenceLimit 为 undefined（未知）：不拦截，等真实上限回填后再判定。
       const limit = target.data.imageReferenceLimit;
       if (Number.isInteger(limit)) {
-        const count = getCanvasPromptReferences(next, targetId).filter((item) => item.asset.asset_type === 'image').length;
+        const count = getCanvasPromptReferences(next, targetId).filter((item) => item.asset?.asset_type === 'image').length;
         if (count >= limit) return { allowed: false, message: `当前图片模型最多支持 ${limit} 张参考图`, nodes };
       }
     }

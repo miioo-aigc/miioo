@@ -201,7 +201,9 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
   const modes = getCanvasVideoRequestModes(capabilities, mode);
   const ids = getCanvasVideoSourceIds(target);
   const upstream = ids.map((id) => find(nodes, id));
-  if (upstream.some((source) => source?.data.generating || source?.data.submissionLocked || source?.data.editing)) throw new Error('直接上游正在提交或生成');
+  if (upstream.some((source) => source?.data.generating || source?.data.generationPending || source?.data.submissionLocked || source?.data.editing)) throw new Error('直接上游正在提交或生成');
+  const failed = upstream.find(source => source?.type !== 'text' && source?.data.generationError);
+  if (failed) throw new Error(failed.data.generationError);
   if (upstream.some((source) => !TYPES.includes(source?.type))) throw new Error('直接上游素材已不存在');
   const sources = upstream.map((source) => ({
     id: source.id, type: source.type === 'text' ? 'text' : source.data.asset?.asset_type || source.type,
@@ -267,9 +269,9 @@ export function acceptCanvasVideoSubmission(nodes, plan, { taskId, taskIds } = {
     ? { ...node, data: { ...node.data, submissionLocked: false, generationTaskIds: [...plan.taskIds] } } : node);
 }
 
-export function recoverCanvasVideoGenerationFailure(nodes, plan) {
+export function recoverCanvasVideoGenerationFailure(nodes, plan, generationError = '') {
   return nodes.map((node) => node.id === plan.resultId && node.data.generationRequestId === plan.requestId
-    ? { ...node, data: { ...node.data, generating: false, generationError: '', generationRequestId: undefined,
+    ? { ...node, data: { ...node.data, generating: false, generationError, generationRequestId: undefined,
       submissionLocked: false, executionSourceIds: undefined, generationTaskIds: undefined } } : node);
 }
 

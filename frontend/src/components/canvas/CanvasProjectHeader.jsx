@@ -43,11 +43,13 @@ export default function CanvasProjectHeader({ saveStatus, projectName, canvasNam
         </IconButton>
       </Tooltip>
       <div className="relative flex items-center gap-[6px]">
-        <CanvasHeaderName key={'project-' + activeCanvasId} name={projectName || '未命名项目'} label="项目名称" onRename={onRename} onStart={() => setMenuOpen(false)} disabled={canvasListBusy}
+        {projectName ? <CanvasHeaderName key={'project-' + activeCanvasId} name={projectName} label="项目名称" onRename={onRename} onStart={() => setMenuOpen(false)} disabled={canvasListBusy}
           maxLength={PROJECT_NAME_MAX_LENGTH} normalize={normalizeProjectName} validate={validateProjectName} />
+          : <span role="status" aria-label="正在加载项目名称" className="h-3 w-20 rounded-sm bg-white/10" />}
         <span className="text-[14px] text-text-hint" aria-hidden="true">/</span>
-        <CanvasHeaderName key={activeCanvasId} name={canvasName || '未命名画布'} label="画布名称" onRename={(name) => onRenameCanvas(activeCanvasId, name)} onStart={() => setMenuOpen(false)} disabled={canvasListBusy}
+        {canvasName ? <CanvasHeaderName key={activeCanvasId} name={canvasName} label="画布名称" onRename={(name) => onRenameCanvas(activeCanvasId, name)} onStart={() => setMenuOpen(false)} disabled={canvasListBusy}
           maxLength={PROJECT_NAME_MAX_LENGTH} normalize={normalizeProjectName} validate={validateCanvasName} />
+          : <span role="status" aria-label="正在加载画布名称" className="h-3 w-16 rounded-sm bg-white/10" />}
         <button type="button" aria-label="画布菜单" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="flex size-[18px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-white-80 hover:text-text-primary active:text-text-secondary">
           <ChevronDown size={16} strokeWidth={1.7} />
         </button>

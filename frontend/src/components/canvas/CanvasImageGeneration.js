@@ -123,7 +123,8 @@ export function planCanvasImageGeneration(nodes, nodeId, prompt, model, params =
   const sources = directSourceIds(target).map((id) => {
     const source = findNode(nodes, id);
     if (!source || !['text', 'image'].includes(source.type)) throw new Error('直接参考节点已失效，请检查参考素材');
-    if (source.data.generating || source.data.submissionLocked || source.data.editing) throw new Error('直接上游正在创作，请稍后再试');
+    if (source.data.generating || source.data.generationPending || source.data.submissionLocked || source.data.editing) throw new Error('直接上游正在创作，请稍后再试');
+    if (source.type === 'image' && source.data.generationError) throw new Error(source.data.generationError);
     if (source.type === 'text' ? !source.data.content?.trim()
       : (!source.data.asset?.liveMaterialAssetId && (!source.data.asset?.url
         || ['missing', 'forbidden'].includes(source.data.asset.availability)))) throw new Error('直接参考没有有效结果，请检查参考素材');
@@ -159,10 +160,10 @@ export function beginCanvasImageGeneration(nodes, plan) {
   } } : node);
 }
 
-export function recoverCanvasImageGenerationFailure(nodes, plan) {
+export function recoverCanvasImageGenerationFailure(nodes, plan, generationError = '') {
   return nodes.map((node) => node.id === plan.nodeId && node.data.generationRequestId === plan.requestId
     ? { ...node, data: { ...node.data, generating: false, submissionLocked: false,
-      executionSourceIds: undefined, generationTaskIds: undefined, generationError: '', generationRequestId: undefined } } : node);
+      executionSourceIds: undefined, generationTaskIds: undefined, generationError, generationRequestId: undefined } } : node);
 }
 
 export function getCanvasImageGenerationSummary(plan, assets) {

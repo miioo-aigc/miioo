@@ -24,8 +24,8 @@ function AudioIcon({ color = 'currentColor' }) {
   );
 }
 
-export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, projectId, onAssetAdded, onRemoveAsset }) {
-  const [mediaType, setMediaType] = useState('video');
+export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, projectId, onAssetAdded, onRemoveAsset, onGuestLogin }) {
+  const [mediaType, setMediaType] = useState(() => onGuestLogin && !albumState.assets.some(item => item.type === 'video') ? 'image' : 'video');
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const fileInputRef = useRef(null);
@@ -68,7 +68,7 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
         <Tabs options={[{ value: 'video', label: '视频' }, { value: 'image', label: '图片' }, { value: 'audio', label: '音频' }, { value: 'subtitle', label: '字幕' }]} value={mediaType} onChange={setMediaType} gap="12px" variant="plain-ghost" />
         <div className={`relative shrink-0 ${mediaType === 'subtitle' ? 'hidden' : ''}`}>
           <input ref={fileInputRef} type="file" multiple accept={compositionUploadAccept(mediaType)} className="hidden" onChange={handleUpload} />
-          <button type="button" onClick={() => setMenuOpen((open) => !open)} className="flex h-[28px] cursor-pointer items-center justify-center gap-[4px] rounded-[4px] px-[6px] text-[14px] leading-[16px] text-text-secondary hover:bg-white-10 disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={onGuestLogin || (() => setMenuOpen((open) => !open))} className="flex h-[28px] cursor-pointer items-center justify-center gap-[4px] rounded-[4px] px-[6px] text-[14px] leading-[16px] text-text-secondary hover:bg-white-10 disabled:cursor-not-allowed disabled:opacity-50">
             <span>添加素材</span>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
               <path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />

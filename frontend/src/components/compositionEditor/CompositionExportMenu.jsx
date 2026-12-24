@@ -10,7 +10,7 @@ import { downloadResolvedAsset } from '../../api/assetDownload';
 import { startDownloadFeedback } from '../../utils/downloadFeedback';
 
 /** 现有导出按钮扩展双入口；工程剪映先保存，不替换分镜定稿导出。 */
-export default function CompositionExportMenu({ ready }) {
+export default function CompositionExportMenu({ ready, onGuestLogin }) {
   const [open, setOpen] = useState(false);
   const [packing, setPacking] = useState(false);
   const lock = useRef(false);
@@ -60,7 +60,7 @@ export default function CompositionExportMenu({ ready }) {
   return <div className="relative shrink-0">
     <Tooltip label={disabledReason || '选择导出方式'} placement="bottom" offset={8}>
       <Button size="large" className="cursor-pointer" variant="accent" icon={<EditExportIcon />} aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen(value => !value)}>{exporting ? '成片导出中' : '导出成片'}<ChevronDown size={16} /></Button>
+        onClick={onGuestLogin || (() => setOpen(value => !value))}>{exporting ? '成片导出中' : '导出成片'}<ChevronDown size={16} /></Button>
     </Tooltip>
     {open && <DropdownMenu style={{ top:'100%', bottom:'auto', right:0, marginTop:'4px' }} onClose={() => setOpen(false)} items={[
       { key:'render', label:'导出成片', icon:<Film size={16} />, disabled:!exporting && Boolean(disabledReason), onClick:() => {

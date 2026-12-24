@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeVisualWindows, computeAudioWindows, computeSubtitleWindows, computeTotalDuration, useCompositionEditorStore } from '../../stores/compositionEditorStore';
 import { useOriginalVideoSources } from './UseOriginalVideoSources';
+const ignoreRefresh = () => {};
 import Select from '../ui/Select';
 import VideoPlayerBar from '../ui/VideoPlayerBar';
 import PreviewAudioLayer from './PreviewAudioLayer';
@@ -28,7 +29,8 @@ export default function PreviewCanvas() {
   const seekEpoch = useCompositionEditorStore((s) => s.seekEpoch);
   const segments = useCompositionEditorStore((s) => s.segments);
   const projectId = useCompositionEditorStore(state => state.projectId);
-  const originals = useOriginalVideoSources(segments, quality === 'original', projectId);
+  const guest = useCompositionEditorStore(state => state.guestPreview);
+  const originals = useOriginalVideoSources(segments, !guest && quality === 'original', projectId);
   const playing = useCompositionEditorStore((s) => s.playing);
   const cursor = useCompositionEditorStore((s) => s.cursor);
   const play = useCompositionEditorStore((s) => s.play);
@@ -208,7 +210,7 @@ export default function PreviewCanvas() {
               从左侧添加素材开始剪辑
             </span>
           ) : null}
-          {retainedWindows.map((item) => <CompositionVisualItem key={item.seg.id + quality} window={item} active={cursor >= item.start && cursor < item.end} quality={quality} original={originals.sources[item.seg.assetId]} refreshOriginal={originals.refresh}
+          {retainedWindows.map((item) => <CompositionVisualItem key={item.seg.id + quality} window={item} active={cursor >= item.start && cursor < item.end} quality={guest ? 'original' : quality} original={guest ? { status: 'ready', url: item.seg.sourceUrl } : originals.sources[item.seg.assetId]} refreshOriginal={guest ? ignoreRefresh : originals.refresh}
             clipBounds={editing && topSelected?.seg.id === item.seg.id ? null : { width: canvasWidth * view.scale, height: canvasHeight * view.scale }}
             rect={activeRect(item)} playing={playing} clock={clock} seekEpoch={seekEpoch}
             settings={trackSettings[item.seg.track || 'V1']} outputVolume={outputVolume}
@@ -233,7 +235,7 @@ export default function PreviewCanvas() {
       </div>
 
       <VideoPlayerBar playing={playing} currentTime={cursor} duration={total} disabled={total <= 0}
-        trailingControl={<Select width="120px" value={quality} displayValue={quality === 'original' ? '画质优先' : '流畅优先'}
+        trailingControl={!guest && <Select width="120px" value={quality} displayValue={quality === 'original' ? '画质优先' : '流畅优先'}
           options={[{ value: 'smooth', label: '流畅优先' }, { value: 'original', label: '画质优先' }]} menuPlacement="up"
           onChange={value => { if (value === quality) return; clock.setBlocked(true); readiness.current = false; setMediaStatus({}); originals.reset(); setQuality(value); }} />}
         onToggle={togglePlay} onToggleKeyDown={preventPlaybackEnter} onSeek={seek} volume={previewVolume} muted={previewMuted}

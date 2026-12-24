@@ -8,7 +8,8 @@
  * 页面仅负责加载、草稿恢复和面板编排；媒体鉴权由 API 与播放 Hook 承担。
  */
 import { useStartupLoading } from '../components/feedback/UseStartupLoading';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { exampleComposition } from '../components/home/ExampleComposition';
 import { apiGetCompositions } from '../api/compositions';
 import { getErrorMessage } from '../api/error';
 import { normalizeImageUrl } from '../utils/imageUrl';
@@ -75,9 +76,9 @@ function toEditorAsset(item) {
   };
 }
 
-export default function CompositionEditorPage({ embedded = false, projectId: suppliedProjectId, compId: suppliedCompId, projectName, episodes = [], initialEpisode, onBack, showToast } = {}) {
+export default function CompositionEditorPage({ embedded = false, projectId: suppliedProjectId, compId: suppliedCompId, projectName, episodes = [], initialEpisode, onBack, showToast, example, onGuestLogin } = {}) {
   const [query] = useState(() => new URLSearchParams(window.location.search));
-  const projectId = suppliedProjectId || query.get('project_id');
+  const projectId = example ? null : suppliedProjectId || query.get('project_id');
   const compId = suppliedCompId || query.get('comp_id') || undefined;
   const draftEpisodeId = initialEpisode?.id || query.get('episode_id') || undefined;
   const [episode, setEpisode] = useState(initialEpisode || episodes[0] || null);
@@ -105,13 +106,35 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
 
   const [album, setAlbum] = useState({ assets: [], finalized: [], loading: false, error: null });
 
-  const fetchAlbum = useCallback(async (isCancelled = () => false) => {
+  useLayoutEffect(() => {
+    if (!example) return;
+    const store = useCompositionEditorStore;
+    const { album, clips } = exampleComposition(example, episode);
+    const initial = store.getInitialState();
+    store.setState({ ...initial, guestPreview: true, album, name: '官方示例',
+      aspectRatio: example.data.aspectRatio || '16:9', loaded: true }, true);
+    clips.forEach(store.getState().addAsset);
+    store.setState({ selectedId: null, selectedIds: [], dirty: false, dirtyRev: 0, past: [], future: [] });
+    setInitialized(true);
+    return () => { if (store.getState().guestPreview) store.setState(initial, true); };
+  }, [example, episode]);
+
+  const fetchAlbum = useCallback(async (isCancelled = null) => {
+    const refresh = isCancelled === null;
+    const initialId = useCompositionEditorStore.getState().compositionId;
+    isCancelled ??= () => useCompositionEditorStore.getState().compositionId !== initialId;
     if (!projectId) return;
     setAlbum({ assets: [], finalized: [], loading: true, error: null });
     try {
       const finalized = await getFinalizedStoryboardMedia(projectId, draftEpisodeId);
       const { assets, unavailable } = await resolveFinalizedStoryboardAssets(projectId, finalized);
       const list = [...new Map(assets.map((asset) => [String(asset.id), toEditorAsset(asset)])).values()];
+      if (refresh && !isCancelled()) {
+        const current = useCompositionEditorStore.getState();
+        const retained = current.album.filter(asset => asset.manuallyAdded);
+        const ids = new Set(retained.map(asset => String(asset.id)));
+        current.loadAlbum([...retained, ...list.filter(asset => !ids.has(String(asset.id)))]);
+      }
       if (!isCancelled()) setAlbum({ assets: list, finalized, loading: false, error: null, warning: unavailable ? `${unavailable} 个定稿素材缺少可用资产关联或媒体地址，暂不可添加；其他素材可正常使用。` : null });
       return list;
     } catch (err) {
@@ -170,7 +193,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
 
   useStartupLoading(Boolean(projectId) && !loadError && (!initialized || !isLoaded));
 
-  if (!projectId) {
+  if (!projectId && !example) {
     return (
       <div className="bg-neutral-400 h-[100vh] w-screen overflow-clip flex items-center justify-center">
         <div className="bg-surface-card border border-stroke-normal rounded-large px-[32px] py-[32px] flex flex-col items-center gap-[16px]">
@@ -193,6 +216,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
 
   return (
     <div
+      data-example-editor={example ? '' : undefined}
       className={embedded ? 'absolute inset-0 flex min-h-0 flex-col overflow-hidden' : 'bg-neutral-400 h-[100vh] w-screen overflow-clip flex flex-col [font-synthesis:none] antialiased'}
       style={{ fontFamily: FONT, ...(embedded ? { marginBottom: '24px', marginRight: '32px' } : {}) }}
     >
@@ -200,7 +224,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
         className={embedded ? 'flex min-h-0 flex-1 flex-col gap-[8px] overflow-hidden rounded-[12px] border border-stroke-normal bg-[#060606] px-[16px] pt-[8px] pb-[16px]' : 'flex min-h-0 flex-1 flex-col'}
         style={embedded ? { borderRadius: '12px' } : undefined}
       >
-      {embedded ? <WorkspaceHeader projectName={projectName} episodes={episodes} episode={episode} onEpisodeChange={setEpisode} onBack={onBack} showToast={showToast} ready={initialized && isLoaded} /> : <EditorHeader />}
+      {embedded ? <WorkspaceHeader onGuestLogin={onGuestLogin} projectName={projectName} episodes={episodes} episode={episode} onEpisodeChange={setEpisode} onBack={onBack} showToast={showToast} ready={initialized && isLoaded} /> : <EditorHeader />}
 
       {loadError ? (
         <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-[12px] text-text-secondary">
@@ -213,7 +237,7 @@ export default function CompositionEditorPage({ embedded = false, projectId: sup
         </div>
       ) : (
         <ResizableWorkspace
-          assets={<AssetLibraryPanel projectId={projectId} albumState={{ ...album, assets: selectFinalizedStoryboardAssets(storeAlbum, album.finalized, episode?.id) }} onFetch={() => fetchAlbum()} onAssetAdded={(items) => useCompositionEditorStore.getState().addLibraryAssets(items)} onRemoveAsset={requestRemoval} />}
+          assets={<AssetLibraryPanel onGuestLogin={onGuestLogin} projectId={projectId} albumState={{ ...album, assets: example ? storeAlbum : selectFinalizedStoryboardAssets(storeAlbum, album.finalized, episode?.id) }} onFetch={() => fetchAlbum()} onAssetAdded={(items) => useCompositionEditorStore.getState().addLibraryAssets(items)} onRemoveAsset={requestRemoval} />}
           preview={<PreviewCanvas />}
           properties={<PropsPanel />}
           timeline={<TimelineBar showToast={showToast} />}

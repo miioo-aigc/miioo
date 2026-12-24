@@ -211,6 +211,7 @@ function ConversationPage({ ownerId, isLoggedIn, onLoginClick, transport: rawTra
       const ticket = store.beginSnapshot(sessionId);
       const session = await transport.deleteTurn({ turnId, sessionId });
       if (store.removeTurn(ticket, turnId, session)) invalidateRef.current?.publish(sessionId);
+      showGlobalToast('已删除本次创作', 'success');
     }}
     inputProps={{ genType: entry.genType, prefillVersion: prefill.prefillVersion, prefillData: prefill.prefillData,
       onGenTypeChange: (genType) => {

@@ -38,12 +38,13 @@ export default function CreationTurnMenu({ turn, onDelete }) {
       <Ellipsis size={16} />
     </button>
     {menu && createPortal(<DropdownMenu triggerSelector={`[id="${trigger}"]`} onClose={() => setMenu(null)}
+      width="max-content" className="whitespace-nowrap"
       style={{ position: 'fixed', zIndex: 120, bottom: 'auto', right: 'auto', left: Math.max(8, Math.min(menu.left, window.innerWidth - 186)), top: menu.bottom + 68 > window.innerHeight ? menu.top - 60 : menu.bottom + 4 }}
-      items={[{ key: 'delete', label: '删除本批次创作结果', danger: true, icon: <Trash2 size={16} />,
+      items={[{ key: 'delete', label: '删除本次创作', color: '#FFFFFF', dangerOnHover: true, icon: <Trash2 size={16} />,
         onClick: () => { setError(''); setConfirm(true); } }]} />, document.body)}
-    {confirm && <ConfirmDialog manageFocus busy={busy} title="删除本批次创作结果？" confirmText="确认删除"
-      description="只会删除当前会话中本批次的创作记录，不进入回收站，且无法恢复。资产库中的生成历史不受影响。"
+    {confirm && <ConfirmDialog manageFocus busy={busy} title="删除本次创作？" confirmText="确认删除"
       onCancel={() => { if (!busy) setConfirm(false); }} onConfirm={remove}>
+      <p className="text-font-size-14 leading-relaxed text-white/80">删除后无法恢复，资产库中的生成历史不受影响。</p>
       {error && <p role="alert" className="text-font-size-12 text-text-alert">{error}</p>}
     </ConfirmDialog>}
   </>;

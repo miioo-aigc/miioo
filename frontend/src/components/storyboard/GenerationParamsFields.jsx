@@ -10,6 +10,7 @@
  *   只接收展示值、选项和变更回调，不调用模型 API、不读取页面状态
  *   2026-10-30  模型菜单按实际行高限制为最多 7.5 项，超出后内部滚动
  */
+import { sortNumericOptions } from '../../utils/generationOptionOrder';
 import PanelSelect from './PanelSelect';
 import { ModelIcon, ReferenceModeIcon } from '../ui';
 
@@ -62,8 +63,8 @@ export function GenerationReferenceModeField({ value, options, disabled = false,
 export function GenerationOptionFields({ duration, durationOptions, resolution, resolutionOptions, onDurationChange, onResolutionChange, showDuration = false }) {
   return (
     <>
-      {showDuration && <PanelSelect label="时长" value={duration} options={durationOptions} onChange={onDurationChange} />}
-      <PanelSelect label="分辨率" value={resolution} options={resolutionOptions} onChange={onResolutionChange} />
+      {showDuration && <PanelSelect label="时长" value={duration} options={sortNumericOptions(durationOptions)} onChange={onDurationChange} />}
+      <PanelSelect label="分辨率" value={resolution} options={sortNumericOptions(resolutionOptions)} onChange={onResolutionChange} />
     </>
   );
 }

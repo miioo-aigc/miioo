@@ -8,7 +8,8 @@ import { appendCanvasImageEdit, beginCanvasMediaEdit, finishCanvasMediaEdit, can
 import { getCanvasOperationLocks } from './CanvasOperationGuards.js';
 import { commitCanvasMediaOutput, finishCanvasPendingUpload, getCanvasPermanentAssetId, isCanvasOutputProtected } from './CanvasAssets.js';
 import { uploadCanvasAsset } from '../../api/canvasAssets';
-import { apiGetCanvasDocument, apiSubmitCanvasExecution } from '../../api/canvas';
+import { apiGetCanvasDocument, apiSubmitCanvasExecution, apiGetCanvasRun, apiResolveCanvasAssetViews } from '../../api/canvas';
+import { canvasImageEditInput, waitForCanvasImageEdit } from './CanvasRemoteImageEdit.js';
 import { getAuthSessionGeneration } from '../../api/request';
 import { showGlobalToast } from '../../stores/toastStore';
 import { dispatchCanvasAssetsChanged } from '../../utils/canvasAssetsEvents';
@@ -143,7 +144,45 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
         }
       },
     });
-    if (mode === '裁剪' || mode === '翻转') {
+    if (['消除笔', '局部重绘', '智能超清', '扩图'].includes(mode)) {
+      onSave.workbench = true;
+      onSave.submitEdit = async ({ options }) => {
+        const finish = beginSubmission();
+        try {
+          const bridge = bridgeRef.current;
+          const operation = submissionOperation;
+          const imageAssetId = getCanvasPermanentAssetId(source.data.asset);
+          const check = () => {
+            checkContext();
+            const live = bridge.getNodes().find(item => item.id === nodeId);
+            if (!live || live.data.canvasEditOperation !== operation || getCanvasPermanentAssetId(live.data.asset) !== imageAssetId
+              || live.data.nodeResults?.currentResultId !== source.data.nodeResults?.currentResultId) {
+              throw new Error('源节点已变化，请重新打开编辑');
+            }
+          };
+          const input = await canvasImageEditInput(options, imageAssetId, file => uploadCanvasAsset(file, 'image', { canvasId }));
+          const accepted = await bridge.enqueueSubmission(async () => {
+            check();
+            if (!await bridge.persist()) throw new Error('源节点尚未保存');
+            check();
+            return apiSubmitCanvasExecution(canvasId, { requestId: operation, nodeId, baseRevision: bridge.revision(),
+              expectedOutputVersion: source.data.outputVersion ?? 0, ...input });
+          });
+          const output = await waitForCanvasImageEdit(accepted, id => apiGetCanvasRun(canvasId, id, { nodeId }), check);
+          const { items } = await apiResolveCanvasAssetViews(canvasId, [output.assetId]);
+          check();
+          const view = items.find(item => item.asset_id === output.assetId && item.availability === 'ready');
+          const url = view?.original_url || view?.preview_url;
+          if (!url) throw new Error('图片已生成，预览暂不可用，请刷新画布查看');
+          const asset = await prepareCanvasMediaAsset({ ...view, asset_type: 'image', url });
+          check();
+          await bridge.acceptMediaResult(nodeId, asset, { operation });
+          checkContext();
+          dispatchCanvasAssetsChanged(canvasId);
+          return { ...asset, id: output.assetId, imageUrl: url, originalUrl: url, remoteUrl: url };
+        } finally { finish(); }
+      };
+    } else if (mode === '裁剪' || mode === '翻转') {
       onSave.submitEdit = async ({ options }) => {
         const finish = beginSubmission();
         try {

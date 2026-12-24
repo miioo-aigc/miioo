@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ReactFlow, Background, Controls } from '@xyflow/react';
+import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { WorkflowHeadbar } from './WorkflowHeadbar';
 import '@xyflow/react/dist/style.css';
 import { authFetch, getAuthSessionGeneration } from '../../api/request';
 import { claimExample, exampleCards } from './HomeExamples';
@@ -9,61 +9,92 @@ import './GuestExample.css';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '') + '/api/v1/home-examples';
 
-function Media({ item, media, refresh }) {
-  const ids = [item.assetId, item.imageId, item.videoId, item.audioId, item.content?.assetId, ...(item.mediaIds || [])];
-  return [...new Set(ids.filter(Boolean))].map(id => {
-    const file = media.get(id);
-    if (!file?.url) return <span key={id}>暂无素材</span>;
-    const props = { src: file.url, onError: refresh, className: 'nodrag nopan' };
-    if (file.type === 'video') return <video key={id} {...props} controls preload="metadata" />;
-    if (file.type === 'audio') return <audio key={id} {...props} controls preload="none" />;
-    return <img key={id} {...props} draggable={false} alt={item.name || ''} />;
-  });
+const CanvasView = lazy(() => import('../../pages/CanvasPage'));
+const StoryView = lazy(() => import('../../pages/StoryboardPage'));
+
+import HomeNavigationRail from './HomeNavigationRail';
+import { SubjectWorkspace, SubjectEmptyIcons } from '../subject';
+const ScriptOutline = lazy(() => import('../script/ScriptOutlineWorkspace'));
+const GlobalSettings = lazy(() => import('../../pages/GlobalSettings'));
+const Editor = lazy(() => import('../../pages/CompositionEditorPage'));
+const unlocked = new Set(['global', 'script', 'subject', 'storyboard', 'edit']);
+const noop = () => {};
+
+function GuestSubjects({ tab, setTab, groups, edit, project }) {
+  const subjectListRef = useRef(null);
+  const sentinelRef = useRef(null);
+  const [selected, select] = useState(null);
+  const [items, update] = groups[tab] || groups.char;
+  const subject = items.find(item => item.id === selected);
+  return <SubjectWorkspace projectName={project.projectName} activeTab={tab} subjectListRef={subjectListRef}
+    counts={{ char: project.chars.length, scene: project.scenes.length, prop: project.props.length }}
+    onBack={project.onBack} onAddSubject={edit} onBatchGenerate={edit} onStartStoryboard={edit} onEnterSeedanceCertification={edit}
+    onTabChange={key => { select(null); setTab(key); }} gridProps={{ ...project, activeTab: tab, sentinelRef,
+      emptyIcons: SubjectEmptyIcons, charVoices: {}, charVoiceNames: {}, voiceList: [], batchLoadingSubjects: {},
+      certificationGroups: [], certificationBySubject: {}, onSelect: (_, item) => select(item.id),
+      onAdd: edit, onVoiceClick: edit, onVoiceRemove: edit, onDeleteSubject: edit, onDownloadImage: edit }}>
+      {subject && <aside className="absolute right-0 top-0 bottom-0 z-20 bg-surface-base p-[16px] w-[340px] max-w-[42%] overflow-auto flex flex-col gap-[12px]">
+        <div className="flex justify-between items-center">{subject.name}<Button onClick={() => select(null)}>关闭</Button></div>
+        {subject.imageUrl && <img className="max-h-[40vh] object-contain" src={subject.imageUrl} alt={subject.name} />}
+        <textarea className="min-h-[160px] p-[12px] rounded-[8px] bg-white-5" aria-label="提示词" value={subject.prompt ?? subject.description ?? ''}
+          onChange={event => { const prompt = event.target.value; update(prev => prev.map(item => item.id === selected ? { ...item, prompt } : item)); }} />
+        <Button onClick={edit}>生成</Button>
+      </aside>}
+  </SubjectWorkspace>;
 }
 
-function CanvasView({ data, edit, ...assets }) {
-  const [id, select] = useState(data.defaultCanvasId);
-  const canvas = data.canvases.find(c => c.id === id) || data.canvases[0];
-  const { nodes = [], edges = [] } = canvas.document;
-  const drag = useRef(null);
+function Project({ example, edit, close, navItems, bottomItems }) {
+  const [step, setStep] = useState('global');
+  const [tab, setTab] = useState('char');
+  const [episode, setEpisode] = useState(0);
+  const outlineContainer = useRef(null);
+  const [canvasId, select] = useState(example.data.defaultCanvasId || example.data.canvases?.[0]?.id);
+  const initial = useMemo(() => {
+    const media = new Map((example.media || []).map(m => [m.id, m]));
+    const subjects = (example.data.subjects || []).map(s => ({ ...s, image_url: media.get(s.imageId)?.url,
+      primary_image_url: media.get(s.imageId)?.url, desc: s.description, image: media.get(s.imageId)?.url, imageUrl: media.get(s.imageId)?.url, type: s.kind === 'character' ? 'char' : s.kind }));
+    return { projectName: example.title, projectRatio: example.data.aspectRatio || '16:9',
+      chars: subjects.filter(s => s.type === 'char'), scenes: subjects.filter(s => s.type === 'scene'),
+      props: subjects.filter(s => s.type === 'prop'), episodes: (example.data.episodes || []).map((e, i) => ({
+        ...e, name: e.title, episode_number: i + 1, content: e.text })) };
+  }, [example]);
+  const [chars, setChars] = useState(initial.chars);
+  const [scenes, setScenes] = useState(initial.scenes);
+  const [props, setProps] = useState(initial.props);
+  const episodes = initial.episodes;
+  const script = example.data.script || {};
+  const structure = script.structure || script;
+  const project = { ...initial, chars, scenes, props, episodes, onBack: close, onUnlockStep: noop };
+  if (example.slot === 'canvas') return <CanvasView key={canvasId} example={example} edit={edit} canvasId={canvasId}
+    onSelectCanvas={select} onBackHome={close} onBackProjects={close} onGoToAssets={edit} />;
+  const change = next => { if (unlocked.has(next)) startTransition(() => setStep(next)); };
+  const openEpisode = (index = 0) => { setEpisode(index); change('storyboard'); };
   return <>
-    <nav>{data.canvases.map(c => <button key={c.id} aria-pressed={canvas.id === c.id} onClick={() => select(c.id)}>{c.title}</button>)}</nav>
-    <div style={{ flex: 1, minHeight: 0 }}>
-      <ReactFlow key={canvas.id} fitView colorMode="dark" nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} deleteKeyCode={null}
-        onNodeDoubleClick={edit} nodes={nodes.map(n => {
-          const item = n.data || n;
-          return { id: n.id, position: n.position || { x: n.x || 0, y: n.y || 0 }, style: { width: n.width || 280 },
-            data: { label: <div onPointerDown={e => { if (!e.target.closest('audio,video')) drag.current = [e.clientX, e.clientY]; }}
-              onPointerMove={e => {
-                if (drag.current && e.buttons === 1 && Math.hypot(e.clientX - drag.current[0], e.clientY - drag.current[1]) > 5) {
-                  drag.current = null; edit();
-                }
-              }} onPointerUp={() => { drag.current = null; }}>
-              <strong>{item.title || item.name}</strong><Media item={item} {...assets} />
-              <div>{item.text || item.content?.text || item.prompt || (typeof item.content === 'string' ? item.content : '')}</div>
-            </div> } };
-        })} edges={edges.map(({ id, source, target }) => ({ id, source, target }))}>
-        <Background /><Controls showInteractive={false} />
-      </ReactFlow>
+    <WorkflowHeadbar activeStep={step} onStepChange={change} unlockedSteps={unlocked} isLoggedIn={false}
+      currentUser={{}} onLoginClick={edit} onLogoClick={close} onGoToAssets={edit} />
+    <div className="flex flex-1 min-h-0 overflow-hidden self-stretch">
+    <HomeNavigationRail items={navItems} bottomItems={bottomItems} activeKey="project" onBottomChange={edit}
+      onChange={key => key === 'home' ? close() : key === 'project' ? change('global') : edit()} />
+    <div className="relative isolate flex flex-1 min-w-0 min-h-0 overflow-hidden self-stretch w-auto">
+      {step === 'storyboard' ? <StoryView {...project} example={example} edit={edit} initialEpisodeIndex={episode} onStartEdit={() => change('edit')} onGenerateStoryboards={edit} />
+        : step === 'edit' ? <Editor embedded example={example} onGuestLogin={edit} projectName={example.title}
+          episodes={episodes} initialEpisode={episodes[episode]} onBack={() => change('storyboard')} />
+        : step === 'subject' ? <GuestSubjects tab={tab} setTab={setTab} edit={edit} project={project}
+          groups={{ char: [chars, setChars], scene: [scenes, setScenes], prop: [props, setProps] }} />
+        : step === 'script' ? <div ref={outlineContainer} className="relative flex flex-col flex-1 min-w-0 overflow-auto px-[24px]">
+          <ScriptOutline hideEpisodeActions loadingContainerRef={outlineContainer} projectSettings={{ aspectRatio: project.projectRatio }}
+            data={{ ...structure, scriptDesign: structure.scriptDesign || { synopsis: script.synopsis || script.text },
+              subjects: { characters: chars, scenes, props }, episodes: structure.episodes?.length ? structure.episodes : episodes }} />
+        </div>
+        : <GlobalSettings key={step} {...project} example={example} activeStep={step} onStepChange={change} scriptHasStarted scriptSubjectConfirmed isSubjectUnlocked
+          onGoToSubject={next => { setTab(next || 'char'); change('subject'); }} onGoToStoryboard={openEpisode}
+          onGoToEdit={index => { setEpisode(index); change('edit'); }} />}
+    </div>
     </div>
   </>;
 }
 
-function StoryView({ data, edit, ...assets }) {
-  const [tab, select] = useState('分镜');
-  const items = (tab === '主体' ? data.subjects : data.shots) || [];
-  return <>
-    <nav>{['剧本', '主体', '分镜'].map(t => <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>{t}</button>)}</nav>
-    <section key={tab} onDoubleClick={edit}>
-      {tab === '剧本' ? <p>{typeof data.script === 'string' ? data.script : data.script?.text}</p> : items.map((item, index) =>
-        <article key={item.id ?? index}><strong>{item.name || item.title || `${tab} ${item.order ?? index + 1}`}</strong>
-          <p>{item.description || item.text || item.prompt}</p><Media item={item} {...assets} />
-        </article>)}
-    </section>
-  </>;
-}
-
-export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin, ownerId }) {
+export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin, ownerId, navItems, bottomItems }) {
   const slot = listSlot || card.slot;
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
@@ -89,8 +120,8 @@ export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin,
       if (claiming) {
         const id = await claimExample(slot, request, () => new Promise(resolve => setTimeout(resolve, 1500)));
         if (!current()) return;
-        try { localStorage.setItem(`home-example:${ownerId}:${slot}:${snapshot.revision}`, id); } catch { /* 存储不可用 */ }
-        open.current({ id, project_type: card.kind, name: snapshot.title });
+        if (snapshot) try { localStorage.setItem(`home-example:${ownerId}:${slot}:${snapshot.revision}`, id); } catch { /* 存储不可用 */ }
+        open.current({ id, project_type: card.kind, name: snapshot?.title || card.name });
         return;
       }
       const result = await request(listSlot ? '' : `/${slot}/preview`);
@@ -101,9 +132,9 @@ export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin,
       }
       if (result.slot !== slot || result.revision == null || !result.data || !Array.isArray(result.media ?? []) ||
         (slot === 'canvas' && !result.data.canvases?.[0]?.document)) throw new Error('示例内容不完整');
-      setSnapshot(result);
+      startTransition(() => setSnapshot(result));
     }
-    load().catch(() => { if (current()) setError(claiming ? '副本领取失败' : '示例暂不可用'); });
+    load().catch(() => { if (current() && (claiming || !snapshot)) setError(claiming ? '副本领取失败' : '示例暂不可用'); });
     return () => controller.abort();
   }, [slot, listSlot, claiming, ownerId, retry]);
   const status = error ? <div role="alert">{error} <Button onClick={() => reload(n => n + 1)}>重试</Button></div>
@@ -115,21 +146,26 @@ export default function GuestExample({ card, listSlot, onClose, onOpen, onLogin,
       <img src={snapshot.cover || defaultCover} alt="" /><strong>{snapshot.name}</strong><span>官方示例</span>
     </button>)}
   </div>;
-  const View = slot === 'canvas' ? CanvasView : StoryView;
   const edit = () => { if (!claiming && snapshot) onLogin(); };
   const refresh = () => {
     if (Date.now() - refreshed.current < 30000) return;
     refreshed.current = Date.now();
     reload(n => n + 1);
   };
-  return <div className="guest-example-page" tabIndex={-1} autoFocus onPaste={e => { e.preventDefault(); edit(); }}
-    onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); edit(); }} onKeyDown={e => {
+  const block = e => { e.preventDefault(); e.stopPropagation(); edit(); };
+  if (!snapshot && !error && !claiming) return null;
+  return <div className="guest-example-page" tabIndex={-1} autoFocus onErrorCapture={e => {
+    if (['IMG', 'AUDIO', 'VIDEO'].includes(e.target.tagName)) refresh();
+  }} onPasteCapture={e => { if (e.clipboardData?.files.length) block(e); }}
+    onClickCapture={e => { if (e.target.closest?.('input[type=file]')) block(e); }}
+    onDragOver={e => e.preventDefault()} onDropCapture={e => { if (e.dataTransfer?.files.length) block(e); }} onKeyDownCapture={e => {
+      if (e.target.isContentEditable || e.target.closest?.('input, textarea')) return;
+      if (e.target.closest?.('[data-example-editor]') && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) return;
       if (['Delete', 'Backspace'].includes(e.key) || ((e.ctrlKey || e.metaKey) && ['s', 'x', 'z', 'v'].includes(e.key.toLowerCase()))) {
-        e.preventDefault(); edit();
+        block(e);
       }
     }}>
-    <header><Button onClick={onClose}>返回</Button><strong>{snapshot?.title || card.name}</strong><span>只读</span>
-      <Button onClick={edit} disabled={!snapshot || claiming}>编辑</Button></header>
-    {status || <View key={snapshot.revision} data={snapshot.data} edit={edit} refresh={refresh} media={new Map((snapshot.media || []).map(m => [m.id, m]))} />}
+    {status ? <div><Button onClick={onClose}>返回</Button>{status}</div>
+      : <Project key={snapshot.revision} example={snapshot} edit={edit} close={onClose} navItems={navItems} bottomItems={bottomItems} />}
   </div>;
 }

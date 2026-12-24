@@ -1,0 +1,39 @@
+.canvas-file-progress {
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 32px));
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #ffffff1f;
+  border-radius: 16px;
+  background: #202022;
+  color: #dedee2;
+  box-shadow: 0 12px 48px #0005;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-file-progress::backdrop { background: #0008; }
+.canvas-file-progress header { display: flex; justify-content: space-between; font-size: 16px; color: white; }
+.canvas-file-progress small { display: block; min-height: 18px; margin-top: 6px; color: #aaaab1; font-size: 12px; }
+.canvas-file-track {
+  position: relative;
+  overflow: hidden;
+  height: 6px;
+  border-radius: 4px;
+  margin: 18px 0 14px;
+  background: #ffffff20;
+}
+.canvas-file-track > div { height: 100%; background: var(--color-brand-main, #2DC3E1); border-radius: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-file-track > div { transition: width 180ms ease-out; }
+  .canvas-file-track:not([aria-valuenow="100"])::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 30%, #ffffff50, transparent 70%);
+    animation: canvas-file-sweep 1.4s linear infinite;
+  }
+}
+@keyframes canvas-file-sweep {
+  from { transform: translateX(-75%); }
+  to { transform: translateX(75%); }
+}

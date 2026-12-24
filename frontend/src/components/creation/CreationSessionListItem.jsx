@@ -1,3 +1,4 @@
+import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import moreIcon from '../../assets/creation-session-more.svg';
 import { Button, DropdownMenu } from '../ui';
@@ -17,10 +18,10 @@ export default function CreationSessionListItem({ session, selected, onSelect, o
     <Button variant="link" aria-label={'更多操作：' + session.title} aria-haspopup="menu" aria-expanded={Boolean(menu)}
       className={'absolute right-[4px] !text-text-secondary group-hover/session:opacity-100 focus-visible:opacity-100 ' + (menu ? 'opacity-100' : 'opacity-0')}
       style={{ width: '24px', height: '24px', right: '12px', borderRadius: '6px', backgroundColor: menu ? 'rgba(255,255,255,0.15)' : '#00000080' }} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { left: rect.left, top: rect.bottom + 4 }); }}><img src={moreIcon} alt="" aria-hidden="true" width={16} height={16} /></Button>
-    {menu && <DropdownMenu style={{ position: 'fixed', bottom: 'auto', right: 'auto', left: Math.min(menu.left, window.innerWidth - 186), top: Math.min(menu.top, window.innerHeight - 90), zIndex: 120 }}
+    {menu && <DropdownMenu width="max-content" className="whitespace-nowrap" style={{ position: 'fixed', bottom: 'auto', right: 'auto', left: Math.min(menu.left, window.innerWidth - 186), top: Math.min(menu.top, window.innerHeight - 90), zIndex: 120 }}
       onClose={() => setMenu(null)} items={[
-        { key: 'rename', label: '重命名', onClick: () => onRename?.(session), disabled: !onRename },
-        { key: 'delete', label: '删除会话', danger: true, onClick: () => onDelete?.(session), disabled: !onDelete },
+        { key: 'rename', label: '重命名', icon: <Pencil size={16} />, onClick: () => onRename?.(session), disabled: !onRename },
+        { key: 'delete', label: '删除会话', icon: <Trash2 size={16} />, color: '#FFFFFF', dangerOnHover: true, onClick: () => onDelete?.(session), disabled: !onDelete },
       ]} />}
   </div>;
 }

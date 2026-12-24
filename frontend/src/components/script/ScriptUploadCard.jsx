@@ -11,10 +11,9 @@
  */
 import { useRef, useState } from 'react';
 import { IconButton } from '../ui';
+import { SCRIPT_FILE_BYTES, SCRIPT_FILE_ERROR, validateScriptText } from '../../utils/scriptLimits.js';
 
 const SCRIPT_EXTENSIONS = ['.txt', '.md', '.pdf', '.docx', '.doc'];
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const MAX_CHARS = 100000;
 
 function extensionOf(file) {
   return `.${file.name.split('.').pop().toLowerCase()}`;
@@ -27,10 +26,8 @@ function validateStoryboardFile(file) {
 async function validateScriptFile(file) {
   const extension = extensionOf(file);
   if (!SCRIPT_EXTENSIONS.includes(extension)) throw new Error('仅支持 .txt/.docx/.pdf/.md/.doc 格式的文件');
-  if (file.size > MAX_FILE_SIZE) throw new Error('文件大小不能超过 10MB');
-  if (['.txt', '.md'].includes(extension) && (await file.text()).length > MAX_CHARS) {
-    throw new Error('剧本文件不能超过 10 万字符');
-  }
+  if (file.size > SCRIPT_FILE_BYTES) throw new Error(SCRIPT_FILE_ERROR);
+  if (['.txt', '.md'].includes(extension)) validateScriptText((await file.text()).replace(/\r\n?/g, '\n'));
 }
 
 function ScriptUploadCard({ title, accept, file, onFileSelect, onRemove, extraAction, layer = 1, variant = 'script' }) {
@@ -57,6 +54,7 @@ function ScriptUploadCard({ title, accept, file, onFileSelect, onRemove, extraAc
       role="button"
       tabIndex={0}
       aria-label={`${title}，点击选择文件`}
+      title={storyboard ? undefined : '剧本文件最多 10 MB，解析后正文最多 30 万字符'}
       onClick={() => inputRef.current?.click()}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {

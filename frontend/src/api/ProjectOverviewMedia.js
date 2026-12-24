@@ -2,9 +2,25 @@ import { apiResolveMediaAssets } from './MediaAssets.js';
 import { requestJson } from './request.js';
 
 export const OVERVIEW_PAGE_LIMIT = 10;
-/** 分类分页契约尚待后端交付；不调用旧接口或完整摘要冒充分页。 */
-export async function apiReadOverviewCategory() {
-  throw Object.assign(new Error('总览分类分页接口待后端补齐'), { code: 'OVERVIEW_PAGINATION_UNAVAILABLE' });
+export async function apiReadOverviewCategory({ projectId, section, episodeId, cursor, signal }) {
+  const query = new URLSearchParams({ section, limit: String(OVERVIEW_PAGE_LIMIT) });
+  const shots = section === 'storyboards';
+  if (shots && episodeId != null) query.set('episodeId', episodeId);
+  if (cursor) query.set('cursor', cursor);
+  const page = await requestJson(`/api/v1/drama-projects/${encodeURIComponent(projectId)}/overview/media?${query}`, { signal });
+  if (!Array.isArray(page?.items) || page.items.length > OVERVIEW_PAGE_LIMIT) throw new Error('资产分页数据异常');
+  const sources = page.items.map(item => shots ? item.finalizedMedia : item);
+  const assetIds = [...new Set(sources.map(source => source?.assetId).filter(Boolean))];
+  const resolved = assetIds.length ? await apiResolveMediaAssets({ assetIds, dramaProjectId: projectId }, { signal }) : { assets: [] };
+  const files = new Map(resolved.assets.filter(file => file.available).map(file => [file.assetId, file]));
+  const items = page.items.map((item, index) => {
+    const source = sources[index];
+    const file = files.get(source?.assetId);
+    const media = source ? { ...source, projectId, media_type: source.mediaType, original_url: file?.originalUrl,
+      poster_url: file?.posterUrl || file?.thumbnailUrl, duration: file?.durationSeconds ?? source.durationMs / 1000 } : null;
+    return shots ? { ...item, episode_id: item.episodeId, finalized_media: media } : { ...media, version_name: item.versionName };
+  });
+  return { items, nextCursor: page.nextCursor };
 }
 
 export async function apiRefreshOverviewMedia(media, { signal } = {}) {

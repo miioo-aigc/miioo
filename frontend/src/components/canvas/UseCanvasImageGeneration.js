@@ -99,7 +99,8 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
         const message = getCanvasGenerationErrorMessage(error);
         onRejected?.(message);
         showGlobalToast(`图片创作失败：${message}`, 'error');
-        systemSetNodes((current) => recoverCanvasImageGenerationFailure(current, plan), { record: false });
+        const reason = /取消|cancel/i.test(message) ? '图片生成已取消' : '图片生成失败，请重新生成或重新选择结果';
+        systemSetNodes((current) => recoverCanvasImageGenerationFailure(current, plan, reason), { record: false });
       }
     } finally {
       requests.finish(plan.requestId);

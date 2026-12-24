@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { getCanvasImageSources, getCanvasVideoPoster } from './CanvasMediaSources';
 import StoryboardMediaPreview from '../storyboard/StoryboardMediaPreview';
-import { Plus, FileText, ImageOff } from 'lucide-react';
+import { Plus, FileText, ImageOff, LoaderCircle, CircleAlert } from 'lucide-react';
 import { ReferenceRemoveButton, Tooltip } from '../ui';
 import CreationUploadMenu from '../creation/CreationUploadMenu';
 import { getCanvasMediaAccept, getCanvasMediaFileType } from './CanvasLocalMedia';
@@ -45,13 +45,17 @@ export default function CanvasReferenceBar({ nodeType = 'image', references = []
       const textReference = reference.type === 'text';
       const label = textReference ? '参考文本' : frame ? reference.id && !isFrameImage(reference) ? '未参与' : reference.slot === 0 ? '首帧' : '尾帧' : '参考素材';
       const canInsert = Boolean(onInsert && insertableIds.includes(reference.id));
-      return <Tooltip variant="canvas" key={reference.id || `empty-${reference.slot}`} label={reference.id ? reference.label || label : label} placement="top"><div className={'canvas-reference-bar__item' + (textReference ? ' canvas-reference-bar__item--text' : '')} onMouseEnter={() => setHovered(reference.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(reference.id)} onBlur={() => setHovered(null)}>
+      const hint = reference.reason ? `${reference.label || label}：${reference.reason}` : reference.label || label;
+      return <Tooltip variant="canvas" key={reference.id || `empty-${reference.slot}`} label={hint} placement="top"><div className={'canvas-reference-bar__item' + (textReference ? ' canvas-reference-bar__item--text' : '')} onMouseEnter={() => setHovered(reference.id)} onMouseLeave={() => setHovered(null)} onFocus={() => setHovered(reference.id)} onBlur={() => setHovered(null)}>
         <div role={textReference ? 'img' : 'button'} tabIndex={canInsert ? 0 : -1} className={'canvas-reference-bar__slot' + (frame && reference.asset?.asset_type === 'video' ? ' canvas-reference-bar__slot--inactive-video' : '')}
-          aria-label={'引用' + (reference.label || reference.asset?.name || label)} aria-disabled={!canInsert}
+          aria-label={'引用' + hint} aria-disabled={!canInsert} style={{ position: 'relative' }}
           onKeyDown={event => { if (event.target === event.currentTarget && canInsert && ['Enter', ' '].includes(event.key)) { event.preventDefault(); onInsert(reference.id); } }}
           onClick={() => { if (canInsert) onInsert(reference.id); }}>
           {textReference && <FileText size={20} aria-label="参考文本" />}
-          {reference.asset && <CanvasReferencePreview asset={reference.asset} label={reference.label} />}
+          {reference.asset?.url && <CanvasReferencePreview asset={reference.asset} label={reference.label} />}
+          {reference.reason && <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50" style={{ paddingBottom: frame ? 12 : 0 }}>
+            {reference.pending ? <LoaderCircle size={16} className="animate-spin text-white" /> : <CircleAlert size={16} className="text-text-danger" />}
+          </span>}
           {frame && !textReference && <span className="canvas-reference-bar__label">{label}</span>}
         </div>
         {reference.id && !reference.isCurrentNode && <ReferenceRemoveButton visible={hovered === reference.id} ariaLabel={`移除${label}`} onClick={() => onRemove?.(reference.id)} />}

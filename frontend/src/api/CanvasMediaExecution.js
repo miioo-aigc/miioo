@@ -13,7 +13,11 @@ export function executionInput(plan, type, revision, outputVersion) {
   if (type === 'audio') {
     const voiceRef = p.voiceRef || p.voice?.voiceRef || p.voiceId || p.voice_id;
     if (!voiceRef) throw new Error('请选择音色');
-    return { ...base, parameters: { voiceRef, text: prompt, parameters: pick(p, ['speed','volume','pitch','format']) } };
+    const speech = p.segments ? { segments: p.segments } : { text: prompt };
+    const parameters = pick(p, ['speed','volume','pitch','format']);
+    if (p.segments) parameters.format = 'mp3';
+    else if (p.emotion) parameters.emotion = p.emotion;
+    return { ...base, parameters: { voiceRef, ...speech, parameters } };
   }
   if (type === 'image') {
     const size = p.size?.trim() || p.resolution?.trim();

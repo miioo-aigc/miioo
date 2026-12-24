@@ -42,12 +42,12 @@ import './canvas-nodes.css';
 import { useCanvasMediaSize } from './UseCanvasMediaSize';
 
 export default function CanvasNodeShell({ nodeType, title, selected = false, data, children, onPromptChange, onAddReference, onGenerate }) {
-  const textDirectory = useAvailableModels('chat', nodeType === 'text');
+  const textDirectory = useAvailableModels('chat', nodeType === 'text' && !data?.onGuestLogin);
   const modelState = { options: getCanvasTextModels(textDirectory.models), loading: textDirectory.loading, error: textDirectory.error };
   const [audioDraft, setAudioDraft] = useState({});
   const [promptExpanded, setPromptExpanded] = useState(false);
   const mediaSize = useCanvasMediaSize(['image', 'video'].includes(nodeType) ? data?.asset : null);
-  const mediaControls = useCanvasMediaControls(nodeType, data?.model, (value) => data?.onModelChange?.(data?.nodeId, value), (value) => data?.onGenerationModeChange?.(data?.nodeId, value));
+  const mediaControls = useCanvasMediaControls(nodeType, data?.model, (value) => data?.onModelChange?.(data?.nodeId, value), (value) => data?.onGenerationModeChange?.(data?.nodeId, value), !data?.onGuestLogin);
   const {
     nodeId,
     onImageReferenceLimitChange,
@@ -100,6 +100,8 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
     <CanvasCreationPresence open={creationOpen || promptExpanded}><div className="canvas-creation-scale" style={{ visibility: data?.resizeHidden ? 'hidden' : undefined, '--canvas-inverse-zoom': 1 / (data?.viewportZoom || 1) }}><CanvasCreationPanel
       expanded={promptExpanded} onExpandedChange={setPromptExpanded}
       key={data?.promptImportVersion || 0}
+      onGuestLogin={data?.onGuestLogin}
+      previewData={data?.onGuestLogin ? data : undefined}
       nodeId={data?.nodeId}
       nodeType={nodeType}
       prompt={data?.prompt}

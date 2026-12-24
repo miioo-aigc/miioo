@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as assets from '../src/components/canvas/CanvasAssets.js';
 import * as edits from '../src/components/canvas/CanvasImageEdits.js';
+import * as remoteEdits from '../src/components/canvas/CanvasRemoteImageEdit.js';
 import * as scopes from '../src/utils/CreationEditScope.js';
 import { getCanvasOperationLocks, guardCanvasSystemUpdate, guardCanvasNodeUpdate } from '../src/components/canvas/CanvasOperationGuards.js';
 
@@ -101,6 +102,60 @@ test('账号或会话变化后阻止保存和异步结果回写，包括图片�
   }
 });
 
+test('画布四种远程图片编辑通过节点任务提交，蒙版仅作为资产编号传递', async () => {
+  const mask = new Blob(['mask'], { type: 'image/png' });
+  const geometry = { left: 20, right: 20, top: 0, bottom: 0 };
+  for (const [label, options, operation, expected] of [
+    ['消除笔', { mode: 'erase', mask }, 'image.edit', { maskAssetId: 'mask' }],
+    ['局部重绘', { mode: 'inpaint', mask, prompt: '换色' }, 'image.edit', { maskAssetId: 'mask', prompt: '换色' }],
+    ['智能超清', { mode: 'upscale', target_resolution: '2K' }, 'image.smart_upscale', { size: '2K' }],
+    ['扩图', { mode: 'outpaint', geometry, prompt: '天空' }, 'image.outpaint', { geometry, prompt: '天空' }],
+  ]) {
+    let saved, uploads = 0;
+    const hook = mount('UseCanvasImageEdits', [node()], {
+      bridgeRef: { current: {
+        getNodes: () => hook.nodes, revision: () => 7, persist: async () => true, enqueueSubmission: fn => fn(),
+        acceptMediaResult: async (id, asset, ctx) => {
+          assert.equal(id, 'source');
+          assert.equal(ctx.operation, hook.nodes[0].data.canvasEditOperation);
+          saved = asset.asset_id;
+        },
+      } },
+      uploadCanvasAsset: async file => { assert.equal(file, mask); uploads++; return { asset_id: 'mask' }; },
+      apiSubmitCanvasExecution: async (canvasId, input) => {
+        assert.equal(canvasId, 'canvas');
+        assert.equal(input.operation, operation);
+        assert.equal(input.baseRevision, 7);
+        assert.equal(input.parameters.imageAssetId, oldId);
+        assert.ok(input.parameters.prompt);
+        assert.equal(input.parameters.mask, undefined);
+        for (const [key, value] of Object.entries(expected)) assert.deepEqual(input.parameters[key], value);
+        return { executionId: 'task', status: 'queued' };
+      },
+      waitForCanvasImageEdit: (...args) => remoteEdits.waitForCanvasImageEdit(...args, async () => {}),
+      apiGetCanvasRun: async (_, id) => {
+        assert.equal(id, 'task');
+        return { status: 'succeeded', outputs: [{ assetId: newId, resultId: 'result' }] };
+      },
+      apiResolveCanvasAssetViews: async () => ({ items: [{ asset_id: newId, availability: 'ready', original_url: '/new' }] }),
+    });
+    hook.result.open('source', label);
+    assert.equal(hook.editor.onSave.workbench, true);
+    const result = await hook.editor.onSave.submitEdit({ options });
+    assert.equal(result.originalUrl, '/new');
+    assert.equal(uploads, options.mask ? 1 : 0);
+    assert.equal(saved, newId);
+    assert.equal(hook.nodes[0].data.canvasEditOperation, undefined);
+  }
+});
+
+test('画布消除笔拒绝旧版蒙版编码并释放节点锁', async () => {
+  const hook = mount('UseCanvasImageEdits', [node()], { bridgeRef: { current: {} } });
+  hook.result.open('source', '消除笔');
+  await assert.rejects(hook.editor.onSave.submitEdit({ options: { mode: 'erase', mask: 'data:image/png;base64,AA' } }), /重新涂抹/);
+  assert.equal(hook.nodes[0].data.canvasEditOperation, undefined);
+});
+
 function mount(file, initial, overrides = {}) {
   let nodes = initial, editor;
   const writes = [], toasts = [], assetsChanged = [];
@@ -110,14 +165,14 @@ function mount(file, initial, overrides = {}) {
     .replace(/^import .*;$/mg, '').replace(/export /g, '');
   const name = file === 'UseCanvasImageEdits' ? 'useCanvasImageEdits' : 'useCanvasVideoEdits';
   const api = runInNewContext(source + ';' + name, {
-    ...assets, ...edits, ...scopes, crypto, DOMException, getCanvasOperationLocks, useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn),
+    ...assets, ...edits, ...remoteEdits, ...scopes, crypto, DOMException, getCanvasOperationLocks, useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn),
     useCreationStore: Object.assign((select) => select({ ownerId: 'account-a' }), { getState: () => ({ ownerId: 'account-a' }) }),
     useRef: (current) => { const ref = { current }; refs.push(ref); return ref; }, useState: () => [null, (value) => { editor = value; }],
     prepareCanvasMediaAsset: async (asset) => asset, getAuthSessionGeneration: () => 1,
     showGlobalToast: (...args) => toasts.push(args),
     dispatchCanvasAssetsChanged: (...args) => assetsChanged.push(...args), ...overrides,
   });
-  const result = api({ nodes, canvasId: 'canvas', cancelPendingClicks: () => {},
+  const result = api({ nodes, bridgeRef: overrides.bridgeRef, canvasId: 'canvas', cancelPendingClicks: () => {},
     setNodes: (update, options = {}) => {
       writes.push(options);
       const next = typeof update === 'function' ? update(nodes) : update;

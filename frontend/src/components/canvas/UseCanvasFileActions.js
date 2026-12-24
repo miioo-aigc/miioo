@@ -1,14 +1,14 @@
 /** 文件选择、下载与异步保护；页面只提供真实草稿及历史写入回调。 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CANVAS_FILE_LIMIT, canvasImportPosition } from './CanvasFile';
-import { exportPortableCanvas, preparePortableCanvas } from './CanvasPortableFile';
+import { appendPortableHistory, exportPortableCanvas, preparePortableCanvas } from './CanvasPortableFile';
 import { uploadCanvasAsset } from '../../api/canvasAssets';
 import { getAuthSessionGeneration } from '../../api/request';
 import { showGlobalToast } from '../../stores/toastStore';
 import { getCanvasFailureReason } from './CanvasFailureFeedback';
 import { resolveCanvasDocumentAssets } from './CanvasAssetResolver';
 import { normalizeImageUrl } from '../../utils/imageUrl';
-import { apiEnableCanvasShare, apiResolveCanvasAssetViews, canvasExportOriginal, appendImportedCanvasResult, apiCanvasNodeResults } from '../../api/canvas';
+import { apiEnableCanvasShare, apiResolveCanvasAssetViews, canvasExportOriginal, appendImportedCanvasResult, apiCanvasNodeResults, apiGetCanvasDocument } from '../../api/canvas';
 import { copyCanvasShareLink, enableAndCopyCanvasShare } from './CanvasShareLink';
 import { isLiveMaterialOnlySaveFailure } from './CanvasLiveMaterialAvailability';
 
@@ -18,7 +18,9 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
   const scope = useRef(null);
   const latestExport = useRef(null);
   const [focusIds, setFocusIds] = useState(null);
+  const [progress, setProgress] = useState(null);
   useEffect(() => {
+    setProgress(null);
     const token = new AbortController();
     scope.current = token;
     return () => { scope.current = null; token.abort(); };
@@ -53,6 +55,7 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
     });
   }, []);
   const actions = {
+    progress,
     reportSaveError,
     inputRef,
     open: () => { if (!busy.current) inputRef.current?.click(); },
@@ -61,14 +64,35 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
       event.target.value = '';
       if (!file) return;
       return run(async (active) => {
+        const token = scope.current;
+        let stage = '读取画布文件';
+        const report = (label, percent, count = '') => {
+          stage = label;
+          if (active()) setProgress({ label, percent, count });
+        };
+        try {
+          report(stage, 0);
+          await importCanvas();
+        } catch (error) {
+          if (active()) showGlobalToast('error', `${stage}失败：${getCanvasFailureReason(error)}`);
+        } finally {
+          if (scope.current === token) setProgress(null);
+        }
+
+        async function importCanvas() {
         if (file.size > CANVAS_FILE_LIMIT) throw new Error('画布文件不能超过100MB');
         const { signal } = scope.current;
         const bridge = bridgeRef.current;
         if (!bridge?.ready || !bridge.current()) throw new Error('请等待画布加载完成');
         const text = await file.text();
         if (!active()) return;
-        const { nodes: restored, queues } = await preparePortableCanvas(text, bridge.getNodes(), uploadCanvasAsset, signal);
+        report('解析画布文件', 0);
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
         if (!active() || !bridge.current()) return;
+        const { nodes: restored, queues } = await preparePortableCanvas(text, bridge.getNodes(), uploadCanvasAsset, signal,
+          (done, total) => report('上传素材', 5 + Math.floor(65 * done / total), `${done}/${total}`));
+        if (!active() || !bridge.current()) return;
+        report('保存画布节点', 70);
         const accepted = setNodes((current) => {
           const offset = canvasImportPosition(current);
           const placed = restored.map(node => node.parentId ? node : { ...node, position: {
@@ -79,23 +103,34 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
         if (accepted === false) throw new Error('当前画布操作受限');
         setFocusIds(restored.filter(node => !node.parentId).map(node => node.id));
         if (!await bridgeRef.current.persist()) throw new Error('导入节点尚未保存，请等待其他任务完成后再保存');
+        if (!active() || !bridge.current()) return;
+        const total = queues.reduce((sum, queue) => sum + queue.length, 0);
+        let completed = 0;
+        const historyProgress = count => report('恢复历史结果', 75 + Math.floor(20 * count / total), `${count}/${total}`);
+        if (total) historyProgress(0);
         // 先保存节点，再登记每个节点的结果，最后一个版本为导入前选中的版本。
         await bridge.mutate(async () => {
+          if (!total) return;
+          const snapshot = await apiGetCanvasDocument(canvasId);
+          const versions = new Map((snapshot.nodeStates || []).map(state => [state.nodeId, state.outputVersion]));
           for (const [index, node] of restored.entries()) {
             if (!active() || !bridge.current()) return;
             if (!queues[index].length || !bridge.getNodes().some(item => item.id === node.id)) continue;
-            let version = 0;
-            for (const value of queues[index]) {
+            const read = () => apiCanvasNodeResults(canvasId, node.id, { signal });
+            const confirmed = await appendPortableHistory(queues[index], (value, version) => {
               signal.throwIfAborted();
-              version = await appendImportedCanvasResult(canvasId, node.id, value, version, signal);
-            }
+              return appendImportedCanvasResult(canvasId, node.id, value, version, signal);
+            }, read, count => historyProgress(completed + count), versions.get(node.id), node,
+            (resultId, expectedOutputVersion) => apiCanvasNodeResults(canvasId, node.id, { signal, resultId, expectedOutputVersion }));
+            completed += queues[index].length;
             if (!node.data.asset?.liveMaterialAssetId) {
-              const state = await apiCanvasNodeResults(canvasId, node.id, { signal });
+              const state = confirmed ?? await read();
               if (active() && bridge.current()) bridge.acceptTextResult(node.id, state);
             }
           }
         });
         if (!active() || !bridge.current()) return;
+        report('加载素材预览', 95);
         const ids = new Set(restored.map(node => node.id));
         const live = bridge.getNodes().filter(node => ids.has(node.id) && node.data.asset);
         const resolved = await resolveCanvasDocumentAssets(canvasId, live, apiResolveCanvasAssetViews, {
@@ -108,9 +143,13 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
           if (!view || node.data.asset?.asset_id !== view.asset?.asset_id || node.data.outputVersion !== view.outputVersion) return node;
           return { ...node, data: { ...node.data, asset: view.asset, resultAssetViews: view.resultAssetViews } };
         }), { record: false, origin: 'system' });
+        report('导入完成', 100);
+        await new Promise(resolve => setTimeout(resolve, 550));
+        if (!active() || !bridge.current()) return;
         if (resolved.some(node => node.data.assetUnavailable || !node.data.asset?.url)) {
           showGlobalToast('部分素材预览不可用，请核对权限或从原画布重新导出', 'warning');
         } else showGlobalToast('画布文件已合并导入', 'success');
+        }
       });
     },
     share: (action) => {

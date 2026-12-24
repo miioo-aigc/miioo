@@ -1,3 +1,4 @@
+import { sortRatioOptions, sortNumericOptions } from '../../utils/generationOptionOrder';
 import { useEffect, useRef, useState } from 'react';
 import { FONT } from './CreationSelectorPrimitives';
 import { RatioIcon } from '../ui/RatioIcon';
@@ -133,7 +134,7 @@ export function ParamsSelector({ ratio, resolution, count, onRatioChange, onReso
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFF66' }}>比例</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-              {filteredRatioOpts.map((opt) => {
+              {sortRatioOptions(filteredRatioOpts).map((opt) => {
                 const sel = opt.value === ratio;
                 return (
                   <button key={opt.value} type="button" style={cellStyle(sel)}
@@ -155,7 +156,7 @@ export function ParamsSelector({ ratio, resolution, count, onRatioChange, onReso
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFF66' }}>分辨率</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-              {filteredResolutionOpts.map((opt) => {
+              {sortNumericOptions(filteredResolutionOpts).map((opt) => {
                 const sel = opt === resolution;
                 return (
                   <button key={opt} type="button" style={simpleCellStyle(sel)}
@@ -174,7 +175,7 @@ export function ParamsSelector({ ratio, resolution, count, onRatioChange, onReso
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <div style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFF66' }}>数量</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-              {countOptions.map((opt) => {
+              {sortNumericOptions(countOptions).map((opt) => {
                 const sel = opt === count;
                 return (
                   <button key={opt} type="button" style={simpleCellStyle(sel)}

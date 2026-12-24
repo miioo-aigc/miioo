@@ -370,7 +370,13 @@ export default function SeedanceAssetLibraryPanel({
           return asset && (isLiveAssetApproved(asset) || isLiveAssetRejected(asset));
         });
         setFolderAssets((current) => {
-          return applyServerAssets(assets, current);
+          // 轮询可能比上传回调更早拿到新素材，上传期间只更新已有编号。
+          const refreshed = applyServerAssets(assets, current);
+          const byId = new Map(refreshed.map(item => [item.id, item]));
+          const updated = current.map(item => byId.get(item.id) ?? item);
+          if (current.some(item => item.uploadState === 'uploading')) return updated;
+          const knownIds = new Set(current.map(item => item.id));
+          return [...updated, ...refreshed.filter(item => !knownIds.has(item.id))];
         });
         // 目标素材尚未出现在刷新结果中时不能停止，否则会跳过上游审核同步。
         if (!uploadPending.current && targetsFinished) {
@@ -423,7 +429,9 @@ export default function SeedanceAssetLibraryPanel({
         localFile: validation.type === 'video' ? file : null,
         posterUrl: getLiveAssetPoster(asset),
       };
-      setFolderAssets((current) => [pendingAsset, ...current.filter((item) => item.id !== placeholderId && item.id !== pendingAsset.id)]);
+      setFolderAssets((current) => current
+        .filter(item => item.id !== pendingAsset.id)
+        .map(item => item.id === placeholderId ? pendingAsset : item));
       // 与创作模块保持一致：上传成功后无条件启动素材组审核轮询。
       // 审核同步由 assets?refresh=true 触发，不能依赖上传接口返回的初始 status。
       startAssetStatusPolling(groupId, asset.id);

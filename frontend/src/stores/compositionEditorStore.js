@@ -1131,6 +1131,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
 
   save: () => {
     const requested = get();
+    if (requested.guestPreview) return Promise.resolve();
     const requestedGeneration = getAuthSessionGeneration();
     set({ saving: true, saveError: null });
     const task = saveQueue.catch(() => {}).then(async () => {
@@ -1278,6 +1279,7 @@ function scheduleAutoSave() {
 
 function runAutoSave() {
   const st = useCompositionEditorStore.getState();
+  if (!st.projectId) return;
   if (st.transformInProgress) { scheduleAutoSave(); return; }
   if (!st.dirty || st.saving) return;
   st.save().catch(() => {

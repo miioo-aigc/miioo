@@ -14,10 +14,11 @@ export default function CanvasCreationPresence({ open, children, className = 'ca
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const current = getComputedStyle(element);
     const surface = element.querySelector('.composer-surface');
-    const start = { transform: current.transform, ...(surface ? {} : { opacity: current.opacity }) };
+    // 弹窗收起时输入框会重新挂载，持续存在的外层负责同步显示输入框和展开按钮。
+    const start = { transform: current.transform, opacity: current.opacity };
     const frames = open
-      ? [start, { transform: 'scale(1.05)', ...(surface ? {} : { opacity: 1 }), offset: 0.72 }, { transform: 'scale(1)', ...(surface ? {} : { opacity: 1 }) }]
-      : [start, { transform: 'scale(1.015)', ...(surface ? {} : { opacity: 1 }), offset: 0.18 }, { transform: 'scale(0.3)', ...(surface ? {} : { opacity: 0 }) }];
+      ? [start, { transform: 'scale(1.05)', opacity: 1, offset: 0.72 }, { transform: 'scale(1)', opacity: 1 }]
+      : [start, { transform: 'scale(1.015)', opacity: 1, offset: 0.18 }, { transform: 'scale(0.3)', opacity: 0 }];
     const timing = { duration: reduced ? 0 : open ? 300 : 200, easing: 'ease-out', fill: 'forwards' };
     const effects = [];
     if (surface) {
@@ -28,11 +29,6 @@ export default function CanvasCreationPresence({ open, children, className = 'ca
         { backdropFilter: targetFilter, webkitBackdropFilter: targetFilter },
       ], timing);
       effects.push({ animation: blurAnimation, element: surface, final: { backdropFilter: targetFilter, webkitBackdropFilter: targetFilter } });
-      {
-        const targetOpacity = open ? '1' : '0';
-        effects.push({ animation: surface.animate([{ opacity: getComputedStyle(surface).opacity }, { opacity: targetOpacity }], timing),
-          element: surface, final: { opacity: targetOpacity } });
-      }
     }
     const animation = element.animate(frames, {
       duration: reduced ? 0 : open ? 300 : 200,

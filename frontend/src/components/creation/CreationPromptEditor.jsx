@@ -12,13 +12,55 @@
  * 2026-12-01 创作配音空输入时将光标定位到音色控件之后，画布复用方保持原有布局。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import CreationDubbingEmotionMenu from './CreationDubbingEmotionMenu';
 import CreationDubbingPauseMenu from './CreationDubbingPauseMenu';
 import CreationDubbingInterjectionMenu from './CreationDubbingInterjectionMenu';
 import { DubbingVoiceFileCard } from './CreationDubbingVoiceModal';
 import { UploadPlaceholder } from './CreationUploadArea';
 import { Button } from '../ui';
+
+// 每行 24px 缩略图加上下各 8px，外框另含两侧内边距和边线。
+const mentionMaxHeight = 40 * 5.5 + 10;
+
+function useMentionPlacement(editorRef, menuRef, position, count) {
+  useLayoutEffect(() => {
+    const menu = menuRef?.current;
+    const editor = editorRef.current;
+    if (!count || !menu || !editor) return;
+
+    function place() {
+      const rect = editor.getBoundingClientRect();
+      const selection = window.getSelection();
+      const caret = selection?.rangeCount && editor.contains(selection.focusNode)
+        ? selection.getRangeAt(0).getBoundingClientRect() : null;
+      const bottom = caret?.height ? caret.bottom + 4 : rect.top + position.top;
+      const top = caret?.height ? caret.top - 4 : bottom - 28;
+      const edge = 8;
+      const below = window.innerHeight - edge - bottom;
+      const above = top - edge;
+      const desired = Math.min(mentionMaxHeight, count * 40 + 10);
+      const up = below < desired && above > below;
+      const height = Math.max(0, Math.min(desired, up ? above : below, window.innerHeight - 2 * edge));
+      const left = caret?.height ? caret.left : rect.left + position.left;
+      menu.style.left = `${Math.max(edge, Math.min(left, window.innerWidth - edge - menu.offsetWidth))}px`;
+      menu.style.top = `${Math.max(edge, Math.min(up ? top - height : bottom, window.innerHeight - edge - height))}px`;
+      menu.style.maxHeight = `${height}px`;
+    }
+
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    const observer = new ResizeObserver(place);
+    observer.observe(editor);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [editorRef, menuRef, position, count]);
+}
 
 function PromptPlaceholder({ genType, refMode, customText, dubbingAdvancedEnabled, disabled, onDocumentSelect, voiceWrapWidth = 0, allowDocumentUpload = true }) {
   const documentInputRef = useRef(null);
@@ -138,6 +180,8 @@ function CreationPromptEditor({
   lineHeight,
 }) {
   const usesAdvancedDubbingTypography = genType === 'dubbing' && dubbingAdvancedEnabled;
+  // 扩大滚动区域上沿，容纳首行素材标签外悬的关闭按钮，保持文字起点和底边不变。
+  const tagClearance = genType === 'image' || genType === 'video' ? 8 : 0;
   const [voiceButtonHovered, setVoiceButtonHovered] = useState(false);
   const [voiceButtonFocused, setVoiceButtonFocused] = useState(false);
   const voiceControlRef = useRef(null);
@@ -202,6 +246,7 @@ function CreationPromptEditor({
   const mentionFiles = (availableFiles ?? files).filter((file) => (
     mentionQuery === '' || file.name.toLowerCase().includes(mentionQuery.toLowerCase())
   ));
+  useMentionPlacement(editorRef, mentionMenuRef, mentionPos, mentionOpen ? mentionFiles.length : 0);
 
   useEffect(() => {
     if (!mentionOpen || mentionFiles.length === 0) return;
@@ -316,7 +361,8 @@ function CreationPromptEditor({
           '--creation-voice-wrap-width': `${voiceWrapWidth}px`,
           '--creation-voice-wrap-height': `${voiceWrapHeight}px`,
           width: '100%',
-          height: '100%',
+          height: tagClearance ? `calc(100% + ${tagClearance}px)` : '100%',
+          ...(tagClearance && { boxSizing: 'border-box', marginTop: -tagClearance, paddingTop: tagClearance }),
           ...(usesAdvancedDubbingTypography ? { fontSize: voiceControl?.selectionButton ? '14px' : '16px', lineHeight: lineHeight || (voiceControl?.selectionButton ? '18px' : '32px'), color: '#FFFFFFE6' } : {}),
           overflowY: 'auto',
           whiteSpace: 'pre-wrap',
@@ -349,14 +395,15 @@ function CreationPromptEditor({
           <CreationDubbingInterjectionMenu onSelect={onInterjectionSelect} />
         </div>
       )}
-      {mentionOpen && mentionFiles.length > 0 && (
-        <div ref={mentionMenuRef} style={{
-          position: 'absolute',
-          top: mentionPos.top,
-          left: mentionPos.left,
-          zIndex: 100,
+      {mentionOpen && mentionFiles.length > 0 && createPortal(
+        <div ref={mentionMenuRef} className="nowheel nodrag nopan" style={{
+          position: 'fixed',
+          zIndex: 9999,
+          boxSizing: 'border-box',
           width: '200px',
-          maxHeight: '112px',
+          maxWidth: 'calc(100vw - 16px)',
+          maxHeight: mentionMaxHeight,
+          overscrollBehavior: 'contain',
           overflowY: 'auto',
           borderRadius: '8px',
           boxShadow: '#00000066 0px 4px 16px',
@@ -404,7 +451,7 @@ function CreationPromptEditor({
               </span>
             </div>
           ))}
-        </div>
+        </div>, document.body
       )}
       </div>
     </>

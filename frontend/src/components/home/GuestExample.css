@@ -1,17 +1,7 @@
 .guest-example-page {
   position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
-  color: #eee; background: #111; outline: none;
+  background: var(--color-surface-base, #101010); outline: none;
 }
-.guest-example-page header, .guest-example-page nav {
-  display: flex; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid #ffffff18; overflow: auto;
-}
-.guest-example-page header strong { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.guest-example-page nav button { background: none; color: #aaa; border: 0; cursor: pointer; white-space: nowrap; }
-.guest-example-page nav button[aria-pressed=true] { color: #2dc3e1; }
-.guest-example-page section { overflow: auto; padding: 24px; white-space: pre-wrap; }
-.guest-example-page article { padding: 16px 0; border-bottom: 1px solid #ffffff18; }
-.guest-example-page :is(img, video, audio) { display: block; max-width: 100%; max-height: 60vh; margin: 8px 0; }
-.guest-example-page [role=alert] { margin: auto; }
 .guest-project-list { padding: 24px; color: #eee; }
 .guest-example-card { display: grid; gap: 8px; margin-top: 20px; width: min(320px, 100%); color: inherit; text-align: left; background: transparent; border: none; cursor: pointer; }
 .guest-example-card img { width: 100%; aspect-ratio: 5/3; object-fit: cover; border-radius: 8px; }

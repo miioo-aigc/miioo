@@ -16,9 +16,9 @@ import { selectCanvasMediaModel } from './CanvasMediaModels';
 import { getImageReferenceLimit } from './CanvasImageGeneration';
 import { adaptCanvasVideoModels, getCanvasVideoParams, getCanvasVideoControlValues, resolveCanvasVideoCapabilities, resolveCanvasVideoModel } from './CanvasVideoModels';
 
-export function useCanvasMediaControls(nodeType, selectedModel, onModelChange, onGenerationModeChange) {
+export function useCanvasMediaControls(nodeType, selectedModel, onModelChange, onGenerationModeChange, enabled = true) {
   const genType = nodeType === 'audio' ? 'dubbing' : nodeType;
-  const directory = useAvailableModels(nodeType === 'audio' ? 'voice' : nodeType, nodeType !== 'text');
+  const directory = useAvailableModels(nodeType === 'audio' ? 'voice' : nodeType, enabled && nodeType !== 'text');
   const catalog = useMemo(() => {
     const models = directory.models;
     const adapted = nodeType === 'video' ? adaptCanvasVideoModels(models) : adaptModels(models, genType);

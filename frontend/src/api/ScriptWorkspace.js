@@ -1,4 +1,5 @@
 import { readScriptHistory } from './ScriptDialogue.js';
+import { validateScriptText } from '../utils/scriptLimits.js';
 import { requestJson, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
 import { runProjectWrite } from './projectWriteJournal.js';
 import { invalidate } from '../utils/cache.js';
@@ -26,6 +27,7 @@ export async function readScriptWorkspace(projectId, { signal, includeHistory = 
 /** 工作区修订独立于 Project/Episode 修订，结果未知只允许原参数重放。 */
 export async function writeScriptText(projectId, { text, baseRevision, requestId } = {}) {
   if (typeof text !== 'string') throw new Error('剧本正文必须是文本');
+  validateScriptText(text.replace(/\r\n?/g, '\n'));
   const generation = getAuthSessionGeneration();
   return runProjectWrite('script-text:' + projectId, { text, baseRevision, requestId }, async (record, save) => {
     if (record.baseRevision === undefined) {

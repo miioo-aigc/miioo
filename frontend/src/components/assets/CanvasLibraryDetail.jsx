@@ -12,6 +12,10 @@ import { normalizeAudioAssetDetail } from '../../utils/creationAudioDetailAdapte
 import { mergeCreationVideoDetail } from '../../utils/creationDetailAdapter';
 import { showGlobalToast } from '../../stores/toastStore';
 import { canvasLibraryAudioUrl } from './CanvasLibraryItems';
+import { generationDetail } from '../../utils/LibraryGeneration';
+import { useCreationModelName } from '../../hooks/useCreationModelName';
+import { restoreDubbing } from '../../utils/dubbingAnnotations';
+import CanvasHistoryActions from './CanvasHistoryActions';
 
 export default function CanvasLibraryDetail({ entry, onClose, onDownload, onDelete, onChanged, historyMode = false, onAddToCanvas }) {
   const [asset, setAsset] = useState(entry.asset || {});
@@ -50,6 +54,9 @@ export default function CanvasLibraryDetail({ entry, onClose, onDownload, onDele
   let metadata = asset.metadata_json || asset.metadata || {};
   if (typeof metadata === 'string') { try { metadata = JSON.parse(metadata) || {}; } catch { metadata = {}; } }
   const type = String(asset.media_type || asset.asset_type || entry.asset?.media_type || '').split('/')[0];
+  const history = historyMode && entry.history;
+  const generation = history ? generationDetail(history) : {};
+  const model = useCreationModelName(generation.modelRef, type);
   const originalUrl = asset.original_url || asset.originalUrl || asset.file_url || asset.fileUrl || asset.source_url || asset.url;
   const card = {
     ...metadata, ...asset, id: assetId, backendId: assetId, creationAssetId: assetId, type,
@@ -61,13 +68,23 @@ export default function CanvasLibraryDetail({ entry, onClose, onDownload, onDele
     refImages: asset.refImages || metadata.refImages,
   };
   const shared = { onClose, onDownload, onDelete, onFavorite: favorite, showFavorite: false, showEditActions: false };
+  if (history) {
+    Object.assign(card, generation);
+    card.model = generation.modelName || model || history.model || card.model || history.modelRef || generation.modelRef || '';
+    card.ratio ||= history.ratio;
+    card.resolution ||= history.resolution || (asset.width && asset.height ? `${asset.width} × ${asset.height}` : '');
+    card.duration ??= asset.durationSeconds;
+    shared.detailActions = <CanvasHistoryActions item={history} onDownload={onDownload} onDelete={onDelete} />;
+  }
   const starred = Boolean(asset.is_starred ?? asset.is_favorite);
   return createPortal(unavailable ? (
     <div role="dialog" aria-modal="true" aria-label="素材不可用" className="fixed inset-0 z-[2200] flex items-center justify-center bg-black/70"><div className="rounded-[12px] bg-[#1A1A1A] p-[24px] text-text-primary"><p>素材不可用或没有访问权限</p><button className="mt-[16px] underline" onClick={onClose}>关闭</button></div></div>
   ) : type === 'audio' ? (
-    <CreationAudioDetailModal {...normalizeAudioAssetDetail(asset)} {...shared} audioUrl={canvasLibraryAudioUrl(asset)} favorited={starred} historyMode={historyMode} onAddToCanvas={onAddToCanvas} />
+    <CreationAudioDetailModal {...normalizeAudioAssetDetail(asset)} {...(history ? { ...generation, model: card.model,
+      prompt: restoreDubbing([assetId], history.transcript || asset.transcript || card.prompt) } : {})}
+      {...shared} audioUrl={canvasLibraryAudioUrl(asset)} favorited={starred} historyMode={historyMode} onAddToCanvas={onAddToCanvas} />
   ) : (
-    <AssetCardCreativeDetail {...shared} asset={type === 'video' ? mergeCreationVideoDetail(card, asset) : card}
+    <AssetCardCreativeDetail {...shared} asset={type === 'video' && !history ? mergeCreationVideoDetail(card, asset) : card}
       url={card.imageUrl} starred={starred} onCreateImage={historyMode ? undefined : edits.save} historyMode={historyMode} onAddToCanvas={onAddToCanvas} />
   ), document.body);
 }

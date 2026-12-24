@@ -35,6 +35,7 @@
  * 2026-10-23：模型目录仅采用服务器可用项，失败/空目录暂停提交并保留草稿。
  * 当前定义定位：CloseIcon L56；RadioGroup L65；BatchGenerateModal L107。
  */
+import { sortRatioOptions, sortNumericOptions } from '../utils/generationOptionOrder';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 // 模型能力直接从后端 capabilities 获取
 import { useAvailableModels } from '../hooks/useAvailableModels';
@@ -286,7 +287,7 @@ export default function BatchGenerateModal({ open, onClose, onConfirm, generatin
             label="比例"
             width="100%"
             value={ratio}
-            options={ratioOptions}
+            options={sortRatioOptions(ratioOptions)}
             selectedOptionColor="#FFFFFF"
             selectedOptionBackground="rgba(255,255,255,0.08)"
             optionHoverBackground="rgba(255,255,255,0.05)"
@@ -299,7 +300,7 @@ export default function BatchGenerateModal({ open, onClose, onConfirm, generatin
             label="分辨率"
             width="100%"
             value={resolution}
-            options={resolutionOptions}
+            options={sortNumericOptions(resolutionOptions)}
             selectedOptionColor="#FFFFFF"
             selectedOptionBackground="rgba(255,255,255,0.08)"
             optionHoverBackground="rgba(255,255,255,0.05)"

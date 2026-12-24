@@ -24,7 +24,7 @@ import { serializeCanvasPromptHtml } from './CanvasPromptSnapshot';
 
 const NO_FILES = [];
 
-export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSnapshot, controls, draft, onDraftChange, onPromptChange, onGenerate, expanded = false, onExpandedChange }) {
+export default function CanvasAudioCreationPanel({ onGuestLogin, nodeId, prompt = '', promptSnapshot, controls, draft, onDraftChange, onPromptChange, onGenerate, expanded = false, onExpandedChange }) {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const paramsExpanded = expanded;
   const [feedback, setFeedback] = useState('');
@@ -74,16 +74,20 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
   const updateEffects = (patch) => onDraftChange((current) => ({ ...current, effects: { ...effects, ...patch } }));
   const modelAvailable = !controls.loading && controls.options.some(option => option.value === controls.model);
   const send = () => {
+    if (onGuestLogin) return onGuestLogin();
     if (!modelAvailable) return;
     setFeedback('');
     if (!voice?.id) { setVoiceOpen(true); return; }
     const snapshot = getPromptSnapshot();
     if (!snapshot.requestText?.trim()) { showGlobalToast('warning', '请先输入台词'); return; }
     if (!controls.model) { setFeedback('请先选择模型'); return; }
-    const submission = dubbingSubmission(snapshot.requestText, []);
-    if (submission.warning) showGlobalToast('warning', submission.warning);
+    const caps = controls.capabilities?.[controls.model];
+    const submission = dubbingSubmission(snapshot.requestText, caps?.supported_emotions, [], caps?.maxSegmentRequests);
+    if (submission.warning) { showGlobalToast('warning', submission.warning); return; }
     onGenerate?.({ nodeId, prompt: submission.text, displayPrompt: snapshot.requestText, model: controls.model, params: {
       speed: controls.dubbingSpeed, pitch: controls.dubbingPitch, volume: controls.dubbingVolume,
+      ...(submission.segments && { segments: submission.segments }),
+      ...(submission.emotion && { emotion: submission.emotion }),
       voiceId: voice.id, voiceRef: voice.voiceRef || voice.voice_ref || voice.id, voiceName: voice.name, voiceSource: voice.source,
       advancedEnabled: true, effects,
     } });
@@ -128,7 +132,7 @@ export default function CanvasAudioCreationPanel({ nodeId, prompt = '', promptSn
             onEffectToneChange={(key, value) => updateEffects({ toneValues: { ...effects.toneValues, [key]: value } })}
             onEffectToggle={(selectedEffects) => updateEffects({ selectedEffects })} />
         </div>
-        <CreationSendButton onClick={send} disabled={!modelAvailable} />
+        <CreationSendButton onClick={send} disabled={!onGuestLogin && !modelAvailable} />
       </div>
     </>}>
       {expanded && <div style={{ height: '32px', paddingRight: '44px', flexShrink: 0 }}>

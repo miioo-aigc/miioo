@@ -292,6 +292,7 @@ const TAB_OPTIONS = [
 export default function GlobalSettings({
   projectName = '',
   projectId,
+  example,
   projectDescription = '',
   projectCoverUrl = '',
   projectRatio = '16:9',
@@ -489,7 +490,8 @@ export default function GlobalSettings({
             <SubjectOverviewCard label="角色" type="char" subjects={chars} onNavigate={isSubjectUnlocked || chars.length > 0 ? () => onGoToSubject?.('char', { fromOverview: true }) : undefined} />
             <SubjectOverviewCard label="场景" type="scene" subjects={scenes} onNavigate={isSubjectUnlocked || scenes.length > 0 ? () => onGoToSubject?.('scene', { fromOverview: true }) : undefined} />
             <SubjectOverviewCard label="道具" type="prop" subjects={props} emptyLabel="暂无道具" onNavigate={isSubjectUnlocked || props.length > 0 ? () => onGoToSubject?.('prop', { fromOverview: true }) : undefined} />
-            <ProjectAssetOverview projectId={projectId} episodes={episodes} onOpenStoryboard={onGoToStoryboard} />
+            <ProjectAssetOverview projectId={projectId} example={example} episodes={episodes} onOpenStoryboard={onGoToStoryboard}
+              onOpenEditor={(index, episode) => onGoToEdit?.(index, episode, { direct: true })} />
           </div>
         )}
 

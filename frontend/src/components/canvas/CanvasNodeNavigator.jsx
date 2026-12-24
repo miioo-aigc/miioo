@@ -5,10 +5,10 @@
  *   2026-11-06 宫格和列表图标接入 morphicons 平滑变形，宫格采用四个独立方块。
  *   2026-12-08 分组筛选展示匹配搜索词的组内普通节点卡片。
  *   2026-12-08 节点数量只统计普通节点，组合仅作为容器展示。
- *   2026-12-10 分组及搜索筛选继续沿用用户展开／收起状态。
+ *   搜索命中组名时默认收起并保留完整子树，仅命中节点时展开路径。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, CircleX } from 'lucide-react';
 import { MorphIcon } from 'morphicons/react';
 import AsyncImagePreview from '../AsyncImagePreview';
 import { Button } from '../ui/Button';
@@ -130,10 +130,20 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
   const [query, setQuery] = useState('');
   const [type, setType] = useState('all');
   const [viewMode, setViewMode] = useState('grid');
-  const [collapsedGroups, setCollapsedGroups] = useState(EMPTY_COLLAPSED_GROUPS);
+  const [browseCollapsed, setBrowseCollapsed] = useState(EMPTY_COLLAPSED_GROUPS);
+  const [searchToggles, setSearchToggles] = useState(EMPTY_COLLAPSED_GROUPS);
   const panelRef = useRef(null);
   const inputRef = useRef(null);
   const data = useMemo(() => getCanvasNodeNavigator(nodes, query, type), [nodes, query, type]);
+  const searching = query.trim().length > 0;
+  const collapsedGroups = useMemo(() => {
+    if (!searching) return browseCollapsed;
+    const result = new Set(data.initiallyCollapsed);
+    for (const id of searchToggles) {
+      if (!result.delete(id)) result.add(id);
+    }
+    return result;
+  }, [searching, browseCollapsed, data, searchToggles]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -160,7 +170,12 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
   }, [onOpenChange, open]);
 
   const close = () => onOpenChange(false);
+  const updateQuery = (value) => {
+    setQuery(value);
+    setSearchToggles(EMPTY_COLLAPSED_GROUPS);
+  };
   const toggleGroup = (id) => {
+    const setCollapsedGroups = searching ? setSearchToggles : setBrowseCollapsed;
     setCollapsedGroups((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -183,12 +198,22 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
       aria-hidden={!open} inert={open ? undefined : true}>
       <form className="canvas-node-navigator__search-row" role="search"
         onSubmit={(event) => { event.preventDefault(); inputRef.current?.focus(); }}>
-        <TextField inputRef={inputRef} value={query} onChange={(event) => setQuery(event.target.value)}
+        <TextField inputRef={inputRef} value={query} onChange={(event) => updateQuery(event.target.value)}
           aria-label="搜索节点名称" placeholder="搜索节点" autoComplete="off" spellCheck="false" showFocusState={false}
           wrapperClassName="canvas-node-navigator__search-field"
           inputClassName="canvas-node-navigator__search-input"
-          suffix={<Button type="submit" variant="secondary" size="small"
-            className="canvas-node-navigator__search-button !h-[24px] !rounded-[6px] !px-[8px]">搜索</Button>} />
+          suffix={<span className="flex shrink-0 items-center gap-1">
+            {query && <button type="button" aria-label="清空搜索" title="清空搜索"
+              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-text-hint hover:text-text-primary focus-visible:text-text-primary"
+              onClick={() => {
+                updateQuery('');
+                inputRef.current?.focus();
+              }}>
+              <CircleX size={16} aria-hidden="true" />
+            </button>}
+            <Button type="submit" variant="secondary" size="small"
+              className="canvas-node-navigator__search-button !h-[24px] !rounded-[6px] !px-[8px]">搜索</Button>
+          </span>} />
         <Tooltip variant="canvas" label={viewMode === 'grid' ? '切换为列表展示' : '切换为宫格展示'}>
           <Button variant="secondary" size="large" iconOnly
             className="canvas-node-navigator__view-toggle"
@@ -203,7 +228,10 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
       </form>
       <div className="canvas-node-navigator__filters" role="group" aria-label="节点类型筛选">
         {CANVAS_SEARCH_TYPES.map((item) => <button key={item.value} type="button" aria-pressed={type === item.value}
-          onClick={() => setType(item.value)}>{item.label}</button>)}
+          onClick={() => {
+            if (type !== item.value) setSearchToggles(EMPTY_COLLAPSED_GROUPS);
+            setType(item.value);
+          }}>{item.label}</button>)}
       </div>
       <div className="canvas-node-navigator__content" aria-live="polite" data-view={viewMode}>
         {!nodes.length && <div className="canvas-node-navigator__empty" role="status"><img src={nodeNavigatorEmptyIcon} width={48} height={48} alt="" aria-hidden="true" /><span>暂无节点</span></div>}

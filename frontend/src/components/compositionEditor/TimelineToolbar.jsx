@@ -8,8 +8,8 @@ import splitLeftIcon from '../../assets/compositionEditor/SplitLeft.svg';
 import splitRightIcon from '../../assets/compositionEditor/SplitRight.svg';
 import { computeAudioWindows, computeVisualWindows, computeSubtitleWindows, useCompositionEditorStore } from '../../stores/compositionEditorStore';
 
-export default function TimelineToolbar({ showToast }) {
-  useTimelineShortcuts(showToast);
+export default function TimelineToolbar({ showToast, onSave }) {
+  useTimelineShortcuts(showToast, onSave);
   const state = useCompositionEditorStore();
   const selected = state.segments.find((item) => item.id === state.selectedId);
   const window = [...computeVisualWindows(state.segments).windows, ...computeAudioWindows(state.segments).windows, ...computeSubtitleWindows(state.segments).windows].find((item) => item.seg.id === state.selectedId);

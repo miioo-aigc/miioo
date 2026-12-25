@@ -1,5 +1,37 @@
 const pending = new Set(['queued','running','processing','pending']);
 
+export function mergeClipJob(list, entry) {
+  const index = list.findIndex(j => j.canvasId === entry.canvasId && j.executionId === entry.executionId);
+  if (index < 0) return [...list, entry];
+  const next = list.slice();
+  next[index] = {...entry,position:list[index].position ?? entry.position};
+  return next;
+}
+
+export function presentClipJobs(nodes, jobs) {
+  const result = nodes.slice();
+  const activeTargets = new Set(jobs.filter(j=>j.phase !== 'failed').map(j=>j.targetNodeId));
+  const taken = nodes.filter(n=>!n.parentId).map(n=>n.position);
+  for (const job of jobs) {
+    if (job.phase === 'done') continue;
+    const index = nodes.findIndex(n=>n.id === job.targetNodeId);
+    const target = nodes[index];
+    const failed = job.phase === 'failed';
+    if (!failed && target?.data.asset?.asset_id) continue;
+    const replace = target && !target.data.asset?.asset_id && (!failed || !activeTargets.has(target.id));
+    let position = replace ? target.position : job.position;
+    if (!replace && failed) {
+      position = {...position};
+      while (taken.some(p=>Math.abs(p.x-position.x)<350 && Math.abs(p.y-position.y)<260)) position.y+=300;
+    }
+    if (!replace) taken.push(position);
+    const card = {id:replace ? target.id : `clip-preview:${job.executionId}`,position,type:'clipOutput',data:{exportJob:job},selectable:false,draggable:false,deletable:false,connectable:false};
+    if (replace) result[index] = {...card,parentId:target.parentId};
+    else result.push(card);
+  }
+  return result;
+}
+
 function delay(signal, ms) {
   return new Promise(resolve => {
     const timer = setTimeout(done, ms);
@@ -69,9 +101,9 @@ export function createClipExports({canvasId, signal, current, submit, get, recov
     resume(job) {
       if (!active() || job.operation !== 'clip.render' || job.canvasId !== canvasId || !job.targetNodeId || !job.executionId || known.has(job.executionId)) return;
       if (pending.has(job.status)) void follow(job);
-      else if (job.status === 'failed' && job.canRecover === true) {
+      else if (job.status === 'failed') {
         known.add(job.executionId);
-        update({...job,phase:'failed',retry:()=>follow(job,'recover')});
+        update({...job,phase:'failed',retry:job.canRecover === true ? ()=>follow(job,'recover') : null});
       }
     },
     async start(nodeId, baseRevision) {

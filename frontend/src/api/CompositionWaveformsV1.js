@@ -8,11 +8,11 @@ export function normalizeCompositionWaveform(result) {
     peaks:result.state==='succeeded'&&valid?result.peaks:[],duration:valid?result.durationSeconds:0,errorCode:result.errorCode};
 }
 /** 波形重读沿用同一请求身份；不写草稿、不返回模拟峰值。 */
-export async function readCompositionWaveform(projectId,assetId,signal,retry=false) {
+export async function readCompositionWaveform(projectId,assetId,signal,retry=false,canvasId) {
   const generation=getAuthSessionGeneration();
   const key=generation+':'+projectId+':'+assetId;
   if(retry||!requests.has(key))requests.set(key,crypto.randomUUID());
-  const result=await requestJson('/api/v1/drama-projects/'+encodeURIComponent(projectId)+'/media-waveforms',
+  const result=await requestJson((canvasId ? '/api/v1/canvases/'+encodeURIComponent(canvasId) : '/api/v1/drama-projects/'+encodeURIComponent(projectId))+'/media-waveforms',
     {method:'POST',body:{requestId:requests.get(key),assetId},signal});
   assertAuthSessionGeneration(generation);
   if(result.assetId!==assetId)throw new Error('波形资产身份异常');

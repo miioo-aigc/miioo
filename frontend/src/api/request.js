@@ -175,6 +175,10 @@ async function request(url, options, { reportWrite, authLibraryResponse, session
   const pathForEdit = new URL(url, 'http://localhost').pathname;
   const editorMatch = isWrite && pathForEdit.match(/^\/api\/v1\/canvases\/([^/]+)(?:$|\/(?:nodes|executions)\/|\/executions$)/);
   const editor = editorMatch && canvasEditors.get(editorMatch[1]);
+  if (editor?.writable && !editor.writable()) {
+    editor.lost();
+    throw new Error('画布编辑权限尚未恢复，请稍后重试');
+  }
   if (editor) headers.set('X-Canvas-Editor', editor.token);
   headers.delete('Authorization');
   if (typeof options.body === 'string' && !headers.has('Content-Type')) {

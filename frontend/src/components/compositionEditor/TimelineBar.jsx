@@ -41,7 +41,21 @@ const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-u
 const ZOOM_MIN = 4;
 const ZOOM_MAX = 240;
 const ZOOM_FACTOR = 1.1;
-// 内容区右侧固定留白（不承载刻度，仅作时间线末端呼吸空间）
+import { useState as useRulerState, useCallback as useRulerCallback } from 'react';
+
+// 只测量刻度尺，不将空白区域计入工程时长。
+function useRulerWidth() {
+  const [width, setWidth] = useRulerState(0);
+  const ref = useRulerCallback((element) => {
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
+
+// 内容区右侧固定留白
 const TRAILING_PAD = 24;
 // 刻度步进档位（秒）与标签最小间距：取「步进 × zoom ≥ 60px」的最小档，全部不足时用最大档
 const TICK_STEPS = [0.5, 1, 2, 5, 10, 30, 60, 300, 600];
@@ -99,12 +113,12 @@ function ImageFilmstrip({ src }) {
   );
 }
 
-export default function TimelineBar({ showToast }) {
+export default function TimelineBar({ canvasId, showToast, onSave }) {
   const segments = useCompositionEditorStore((s) => s.segments);
   const projectId = useCompositionEditorStore((s) => s.projectId);
   const compositionId = useCompositionEditorStore((s) => s.compositionId);
   const requestFrames = useMemo(() => createFilmstrips(), [projectId, compositionId]);
-  const { waveforms, retryWaveform } = useCompositionWaveforms(segments, projectId, compositionId);
+  const { waveforms, retryWaveform } = useCompositionWaveforms(segments, projectId, compositionId, canvasId);
   const cursor = useCompositionEditorStore((s) => s.cursor);
   const zoom = useCompositionEditorStore((s) => s.zoom);
   const selectedId = useCompositionEditorStore((s) => s.selectedId);
@@ -470,11 +484,13 @@ export default function TimelineBar({ showToast }) {
   // 刻度步进自适应：满足「步进 × zoom ≥ 60px」的最小档，保证标签不重叠
   const tickStep = TICK_STEPS.find((step) => step * zoom >= TICK_MIN_PX) || TICK_STEPS[TICK_STEPS.length - 1];
   const tickMarks = [];
-  const lastTick = Math.floor(timeMax / tickStep);
+  const [rulerRef, rulerWidth] = useRulerWidth();
+  const rulerEnd = Math.max(timeMax, rulerWidth / zoom);
+  const lastTick = Math.floor(rulerEnd / tickStep);
   for (let i = 0; i <= lastTick; i += 1) tickMarks.push(i * tickStep);
   const subdivisions = tickStep * zoom / 5 >= 8 ? 5 : 2;
   const minorStep = tickStep / subdivisions;
-  const minorTicks = Array.from({ length: Math.floor(timeMax / minorStep) + 1 }, (_, index) => index)
+  const minorTicks = Array.from({ length: Math.floor(rulerEnd / minorStep) + 1 }, (_, index) => index)
     .filter((index) => index % subdivisions !== 0).map((index) => index * minorStep);
   const formatTick = (time) => tickStep < 1
     ? `${formatTime(time)}.${Math.round((time % 1) * 10)}` : formatTime(time);
@@ -571,7 +587,7 @@ export default function TimelineBar({ showToast }) {
         description="删除轨道将同时删除轨道内的全部片段，素材区及资产库原文件不受影响。" confirmText="删除轨道"
         onCancel={() => setDeleteTrackTarget(null)} onConfirm={() => { useCompositionEditorStore.getState().deleteTrack(deleteTrackTarget); setDeleteTrackTarget(null); }} />}
       {selection.menu && <TimelineContextMenu onDeleteTrack={requestDeleteTrack} position={selection.menu} onClose={() => selection.setMenu(null)} />}
-      <div className="shrink-0 pr-[208px]"><TimelineToolbar showToast={showToast} /></div>
+      <div className="shrink-0 pr-[208px]"><TimelineToolbar showToast={showToast} onSave={onSave} /></div>
       {/* 滚动容器：承载全部时间线内容，Ctrl/Cmd+滚轮缩放绑定其上 */}
       <div className="flex h-full min-h-0 flex-1 overflow-hidden">
       <div className="relative w-[146px] shrink-0 overflow-hidden bg-neutral-200">
@@ -597,7 +613,7 @@ export default function TimelineBar({ showToast }) {
         className="timeline-scrollbar h-full min-h-0 min-w-0 flex-1 overflow-auto outline-none focus-visible:outline-none" onScroll={(event) => { if (trackLabelRef.current) trackLabelRef.current.style.transform = `translateY(${-event.currentTarget.scrollTop}px)`; }} style={{ scrollbarGutter: 'stable both-edges', overscrollBehaviorX: 'contain' }}>
         <div className="relative flex-shrink-0" onPointerDown={selection.startBox} onClickCapture={selection.captureClick} style={{ width: contentWidth, minWidth: '100%', minHeight: RULER_H + trackHeight + 16, height: RULER_H + trackHeight + 16 }}>
           {/* 刻度（步进自适应，每格一个刻度 + 标签） */}
-          <div className="sticky top-0 z-[60] bg-neutral-200" style={{ height: RULER_H, cursor: 'pointer' }} onClick={clickTrack}>
+          <div ref={rulerRef} className="sticky top-0 z-[60] bg-neutral-200" style={{ height: RULER_H, cursor: 'pointer', overflowX: 'clip' }} onClick={clickTrack}>
             {minorTicks.map((time) => <div key={time} className="absolute top-0 h-[5px] w-[1px] bg-white/45" style={{ left: time * zoom }} />)}
             {tickMarks.map((t) => (
               <div key={t} className="absolute top-0 flex flex-col justify-between items-start" style={{ left: t * zoom, width: tickStep * zoom, height: RULER_H }}>

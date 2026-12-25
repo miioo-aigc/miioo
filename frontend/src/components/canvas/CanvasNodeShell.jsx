@@ -36,7 +36,7 @@ import CanvasLocalUpload from './CanvasLocalUpload';
 import CanvasGenerationLoading, { CanvasGenerationFallback } from './CanvasGenerationLoading';
 import CanvasNodeConnectionPulse from './CanvasConnectionPulse';
 import CanvasEffectBoundary from './CanvasEffectBoundary';
-import CanvasNodeToolbar from './CanvasNodeToolbar';
+import { CanvasNodeToolbarAnchor } from './CanvasNodeToolbar';
 import CanvasNodeResultControls from './CanvasNodeResultControls';
 import './canvas-nodes.css';
 import { useCanvasMediaSize } from './UseCanvasMediaSize';
@@ -80,7 +80,7 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
     event.stopPropagation();
   };
   return <div className={`canvas-node ${selected ? 'canvas-node--selected' : ''}`} inert={submissionLocked && !data?.onCancelText} onPointerDownCapture={guardSubmission} onClickCapture={guardSubmission} onDoubleClickCapture={guardSubmission} onKeyDownCapture={guardSubmission} data-node-type={nodeType} data-media-sized={Boolean(mediaSize)} style={{ ...(nodeType === 'text' ? { '--canvas-text-width': (data?.textWidth || 240) + 'px', '--canvas-text-height': (data?.textHeight || 240) + 'px' } : {}), '--canvas-node-outline-width': (2 / (data?.viewportZoom || 1)) + 'px', '--canvas-node-outline-offset': (-1 / (data?.viewportZoom || 1)) + 'px', ...(mediaSize ? { '--canvas-media-width': `${mediaSize.width}px`, '--canvas-media-height': `${mediaSize.height}px` } : {}) }}>
-    <div className="canvas-node__toolbar-scale" inert={!creationOpen || data?.resizeHidden} style={{ visibility: data?.resizeHidden ? 'hidden' : undefined, '--canvas-inverse-zoom': 1 / (data?.viewportZoom || 1) }}><CanvasCreationPresence open={creationOpen} className="canvas-node__toolbar-presence"><fieldset className="canvas-node__interaction-guard" disabled={Boolean(generating || submissionLocked)} inert={Boolean(generating || submissionLocked)}><CanvasNodeToolbar nodeType={nodeType} content={data?.content} asset={data?.asset} onAction={data?.onToolbarAction} onMore={data?.onMore} moreOpen={data?.moreOpen} onPreview={data?.onPreview} /></fieldset></CanvasCreationPresence></div>
+    <CanvasNodeToolbarAnchor open={creationOpen} nodeType={nodeType} data={data} locked={Boolean(generating || submissionLocked)} />
     <CanvasNodeHeader nodeType={nodeType} title={title} zoom={data?.viewportZoom || 1} onRename={data?.onRename} onStart={data?.onRenameStart} selectOnClick upstreamUpdated={Boolean(data?.upstreamUpdated)} upstreamUpdateKey={data?.upstreamUpdateKey} />
     <div className="canvas-node__frame" aria-busy={generating} data-state={data?.editing ? 'editing' : 'default'} data-connection-target={data?.connectionTarget ? 'true' : 'false'} data-connection-target-status={data?.connectionTargetStatus || ''}>
       <CanvasNodePorts ports={data?.ports} connectingType={data?.connectingType} nodeActive={Boolean(selected || data?.editing || generating)} onUpstreamConnectStart={(event) => data?.onUpstreamConnectStart?.(data?.nodeId, event)} />

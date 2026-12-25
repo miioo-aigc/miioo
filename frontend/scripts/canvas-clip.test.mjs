@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {syncClips,linkClip} from '../src/components/canvas/ClipProject.js';
+import {syncClips,linkClip,serializeClip} from '../src/components/canvas/ClipProject.js';
+test('居中铺满的横竖素材使用铺满模式，保留普通手动位置和大小', () => {
+  const manual = {version:1, mode:'manual', center_x:0.5, center_y:0.5, width:1, height:1.0205761316872428};
+  const moved = {...manual, center_x:0.3, width:0.5, height:0.6};
+  const segments = [manual, {...manual,width:1.2,height:1}, moved].map(visualTransform => ({type:'video',visualTransform}));
+  const cover = {version:1,mode:'cover'};
+  assert.deepEqual(serializeClip({segments}).segments.map(s => s.visualTransform), [cover,cover,moved]);
+  assert.equal(manual.mode,'manual');
+});
+
+test('旧工程只保存具体比例，不提交比例模式', () => {
+  for (const aspectMode of ['auto', 'fixed']) {
+    const clip = serializeClip({aspectMode, aspectRatio:'864:496'});
+    assert.equal(clip.aspectRatio, '864:496');
+    assert.equal('aspectMode' in clip, false);
+  }
+});
 const input = (id,type='video') => ({id,type,data:{asset:{asset_id:id,duration:5},content:'字幕'}});
 function fixture(manual=false) {
   let nodes = [{id:'c',type:'clip',data:{}},input('a'),input('b'),input('d','audio'),input('e','text')];

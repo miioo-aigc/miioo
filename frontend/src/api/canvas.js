@@ -42,16 +42,20 @@ function canvasSummary(item) {
     created_at: item.createdAt, updated_at: item.updatedAt, status: item.archivedAt ? 'archived' : 'active' };
 }
 
-export async function editLease(canvasId, action, token) {
+export async function editLease(canvasId, action, token, expectedHolderId) {
+  if (action === 'takeover' && !/^[a-f0-9]{64}$/.test(expectedHolderId)) throw new Error('缺少画布持有者标识');
   const response = await authFetch(BASE + '/api/v1/' + docPath(canvasId) + '/edit-lease', {
-    method: 'POST', body: JSON.stringify({ action, token }), keepalive: action === 'release',
+    method: 'POST', body: JSON.stringify({ action, token, expectedHolderId }), keepalive: action === 'release',
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('无法确认画布编辑权限');
   const result = await response.json();
-  const granted = (result.data ?? result).granted;
+  const { granted, holderId } = result.data ?? result;
   if (typeof granted !== 'boolean') throw new Error('画布编辑权限响应异常');
-  return granted;
+  if (!granted && (action === 'acquire' || action === 'takeover') && !/^[a-f0-9]{64}$/.test(holderId)) {
+    throw new Error('无法确认当前画布持有者');
+  }
+  return { granted, holderId };
 }
 
 async function v1(path, {method = 'GET', body, signal} = {}) {
@@ -64,6 +68,51 @@ async function v1(path, {method = 'GET', body, signal} = {}) {
   return data;
 }
 const docPath = id => 'canvases/' + encodeURIComponent(id);
+
+const pendingDownloads = new Set();
+export async function startClipDownload(canvasId, nodeId, baseRevision, notify) {
+  const session = getAuthSessionGeneration();
+  const key = JSON.stringify([session, canvasId, nodeId, baseRevision]);
+  if (pendingDownloads.has(key)) return notify('当前版本正在合成，请稍候');
+  const path = docPath(canvasId) + '/clip-downloads';
+  pendingDownloads.add(key);
+  try {
+    const job = await v1(path, {method:'POST', body:{requestId:writeId(), nodeId, baseRevision}});
+    if (!job?.jobId) throw new Error('未收到下载任务编号');
+    notify('正在合成，完成后将自动下载，您可以继续剪辑');
+    async function watch() {
+      let result = job;
+      const signal = AbortSignal.timeout(30 * 60 * 1000);
+      while (['queued','processing'].includes(result.status)) {
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (session !== getAuthSessionGeneration()) return;
+        signal.throwIfAborted();
+        result = await v1(`${path}/${encodeURIComponent(job.jobId)}`, {signal});
+        if (result.jobId !== job.jobId) throw new Error('下载任务不匹配');
+      }
+      if (result.status !== 'succeeded' || !result.downloadUrl) throw new Error('成片合成失败，未开始下载');
+      const url = new URL(result.downloadUrl, window.location.origin);
+      if (url.protocol !== 'https:' && url.origin !== window.location.origin) throw new Error('下载地址无效');
+      const link = document.createElement('a');
+      link.href = url.href;
+      link.download = '成片.mp4';
+      link.rel = 'noreferrer';
+      link.click();
+      notify('已请求下载，请查看浏览器下载列表');
+    }
+    watch().catch(error => {
+      if (session === getAuthSessionGeneration()) notify(signalMessage(error), 'warning');
+    }).finally(() => pendingDownloads.delete(key));
+  } catch (error) {
+    pendingDownloads.delete(key);
+    if (error.status === 404) throw new Error('当前服务暂不支持本地下载');
+    throw error;
+  }
+}
+
+function signalMessage(error) {
+  return error.name === 'TimeoutError' ? '下载任务查询超时，请勿重复提交' : error.message || '下载任务查询失败';
+}
 function writeId(value) {
   if (!value) return crypto.randomUUID();
   if (!UUID.test(value) || value[14] !== '4' || !/[89ab]/i.test(value[19])) throw new Error('画布请求编号无效');
@@ -116,11 +165,23 @@ function withoutResultState(value) {
     .map(([key, item]) => [key, withoutResultState(item)]));
 }
 
+import { serializeCanvasTransform } from '../components/canvas/ClipProject.js';
+
 export function canvasDocumentForSave(document) {
   if (!document?.records) return document;
   return {
     ...document,
-    records: document.records.map(record => ({ ...record, props: withoutResultState(record.props) })),
+    records: document.records.map(record => {
+      const props = withoutResultState(record.props);
+      // 旧草稿可能仍带有后端不接受的比例模式。
+      if (props?.nodeType === 'clip' && props.clip) {
+        delete props.clip.aspectMode;
+        for (const segment of props.clip.segments || []) {
+          if (segment.visualTransform) segment.visualTransform = serializeCanvasTransform(segment.visualTransform);
+        }
+      }
+      return { ...record, props };
+    }),
   };
 }
 

@@ -24,7 +24,7 @@ function AudioIcon({ color = 'currentColor' }) {
   );
 }
 
-export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, projectId, onAssetAdded, onRemoveAsset, onGuestLogin }) {
+export default function AssetLibraryPanel({ canvas, albumState, onFetch, episodeNumber, projectId, onAssetAdded, onRemoveAsset, onGuestLogin }) {
   const [mediaType, setMediaType] = useState(() => onGuestLogin && !albumState.assets.some(item => item.type === 'video') ? 'image' : 'video');
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -35,15 +35,16 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
   const segments = useCompositionEditorStore((s) => s.segments);
 
   const addedSet = useMemo(
-    () => new Set(segments.map((s) => s.assetId)),
-    [segments],
+    () => new Set(segments.map((s) => canvas ? s.sourceId : s.assetId)),
+    [segments, canvas],
   );
 
   const assets = (albumState.assets || []).filter((asset) => asset.asset_type === mediaType
     && (episodeNumber == null || asset.episode_number == null || String(asset.episode_number) === String(episodeNumber)));
 
   const handleClick = (asset) => {
-    addAsset(asset);
+    if (canvas) canvas.place(asset.source);
+    else addAsset(asset);
   };
 
   const imports = useCompositionImports(projectId, items => {
@@ -56,10 +57,11 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
     const files = Array.from(event.target.files || []);
     const uploadType = uploadTypeRef.current || mediaType;
     event.target.value = '';
-    if (!files.length || !projectId) return;
+    if (!files.length || (!projectId && !canvas)) return;
     scrollRef.current?.scrollTo({ top: 0 });
     setMenuOpen(false);
-    imports.uploadFiles(files, uploadType);
+    if (canvas) canvas.add(files);
+    else imports.uploadFiles(files, uploadType);
   };
 
   return (
@@ -86,11 +88,15 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
         onConfirm={(selected) => {
           setPickerOpen(false);
           scrollRef.current?.scrollTo({ top: 0 });
-          imports.selectAssets(selected, mediaType);
+          if (canvas) canvas.add(selected);
+          else imports.selectAssets(selected, mediaType);
         }}
       />
       {imports.error && <div role="alert" className="whitespace-pre-line text-text-danger text-[12px]">{imports.error}</div>}
-      {mediaType === 'subtitle' && <SubtitleLibraryPanel />}
+      {mediaType === 'subtitle' && <>
+        {canvas && <div className="max-h-[40%] overflow-y-auto">{canvas.subtitles}</div>}
+        <SubtitleLibraryPanel />
+      </>}
       <div ref={scrollRef} className={`min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto mr-[-6px] pr-[12px] ${mediaType === 'subtitle' ? 'hidden' : ''}`} style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.3) transparent', scrollbarGutter: 'stable' }}>
         {albumState.warning && !albumState.loading && (
           <div role="status" className="px-[8px] py-[12px] text-text-secondary text-font-size-12">
@@ -136,13 +142,15 @@ export default function AssetLibraryPanel({ albumState, onFetch, episodeNumber, 
               </div>
             ))}
             {assets.map((asset) => {
-              const added = addedSet.has(asset.id);
+              const identity = canvas ? asset.source.sourceId : asset.id;
+              const added = addedSet.has(identity);
               const isVideo = asset.asset_type === 'video';
               const isAudio = asset.asset_type === 'audio';
               const showDuration = (isVideo || isAudio) && asset.duration != null;
               return (
                 <div
-                  key={asset.id}
+                  key={identity}
+                  {...(canvas ? canvas.drag(asset.source) : {})}
                   onClick={() => handleClick(asset)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {

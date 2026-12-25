@@ -67,13 +67,13 @@ export default function CanvasNodeActionOverlays({ menu, dialog, nodes, canPaste
     addToGroup,
     item('moveOut', '移出组', '', LogOut, !node?.parentId),
     { key: 'delete-divider', type: 'separator' },
-    item('download', '下载', '', Download, !downloadable),
+    ...(node?.type === 'clip' ? [] : [item('download', '下载', '', Download, !downloadable)]),
     item('delete', '删除节点', '⌫ / del', Trash2),
   ];
   return <>
     {menu && (node || menu.kind === 'pane') && createPortal(<DropdownMenu items={items} onClose={onCloseMenu}
       triggerSelector={node ? '[data-canvas-more-trigger]' : undefined} width="200px" style={{
-      ...(['text', 'image', 'video', 'audio'].includes(node?.type) ? { borderColor: 'rgba(255, 255, 255, 0.15)' } : {}),
+      ...(['text', 'image', 'video', 'audio', 'clip'].includes(node?.type) ? { borderColor: 'rgba(255, 255, 255, 0.15)' } : {}),
       '--dropdown-menu-item-gap': '6px',
       position: 'fixed', bottom: 'auto', right: 'auto', zIndex: 100,
       maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)', overflowY: 'auto',

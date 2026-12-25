@@ -66,15 +66,30 @@ export function copyCanvasNodes(nodes) {
   }));
 }
 
+function pasteData(node, mapping, existing) {
+  const data = copyData(node);
+  if (node.type !== 'clip') return remapSources(data, (id) => mapping.get(id));
+  // 单独复制工程沿用画布上的素材；一起复制时优先指向素材副本。
+  const resolve = (id) => mapping.get(id) ?? (existing.has(id) ? id : null);
+  const next = remapSources(data, resolve);
+  if (next.clip) {
+    for (const entry of [...next.clip.sources, ...next.clip.segments]) {
+      if (entry.sourceId) entry.sourceId = mapping.get(entry.sourceId) ?? entry.sourceId;
+    }
+  }
+  return next;
+}
+
 export function pasteCanvasNodes(nodes, clipboard, position, makeId = () => crypto.randomUUID(), options = {}) {
   if (!clipboard.length) return nodes;
   const mapping = new Map(clipboard.map((node) => [node.id, `canvas-${node.type}-${makeId()}`]));
+  const existing = new Set(nodes.map((node) => node.id));
   const roots = clipboard.filter((node) => !node.parentId);
   const origin = { x: Math.min(...roots.map((node) => node.position.x)), y: Math.min(...roots.map((node) => node.position.y)) };
   const copies = clipboard.map((node) => ({ ...node, id: mapping.get(node.id),
     parentId: mapping.get(node.parentId),
     position: node.parentId ? { ...node.position } : { x: node.position.x - origin.x + position.x, y: node.position.y - origin.y + position.y },
-    data: { ...remapSources(copyData(node), (id) => mapping.get(id)),
+    data: { ...pasteData(node, mapping, existing),
       label: options.preserveLabels ? node.data.label : `${node.data.label} 副本`, creationPanelOpen: false, persistenceState: 'draft' },
   }));
   return setCanvasSelection([...nodes, ...copies], copies.filter((node) => !node.parentId).map((node) => node.id));

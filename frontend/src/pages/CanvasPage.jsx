@@ -87,6 +87,7 @@ import { apiListModels } from '../api/config';
 import { followCanvasExecutions, syncRecoveredMedia, isRecoveredMedia } from '../components/canvas/CanvasExecutionRecovery.js';
 import { apiGetCanvasRun, apiGetCanvasRuns, apiSubmitCanvasExecution, apiRecoverCanvasRun } from '../api/canvas.js';
 import { ClipOutput, ClipSourceEdge } from '../components/canvas/ClipOutput.jsx';
+import { mergeClipJob, presentClipJobs } from '../components/canvas/ClipExports';
 import { createClipExports } from '../components/canvas/ClipExports.js';
 import { saveCanvasSelection } from '../components/canvas/CanvasSelectionPersistence.js';
 import { pendingMediaResults, syncMediaResults } from '../components/canvas/CanvasUploadHistory.js';
@@ -133,7 +134,9 @@ import { restoreExampleNode } from '../components/canvas/CanvasExample';
 import { LoginButton } from '../components/home/HomeHeaderActions';
 import AssetPickerModal from '../components/AssetPickerModal';
 import { ClipContext } from '../components/canvas/ClipCanvasNode';
+import { mediaSeconds } from '../components/canvas/ClipProject';
 import { lazy, Suspense } from 'react';
+import { startClipDownload } from '../api/canvas';
 const ClipWorkspace = lazy(() => import('../components/canvas/ClipWorkspace'));
 import ProfileModal from '../components/ProfileModal';
 import { applyCanvasAsset, commitCanvasMediaOutput, finishCanvasPendingUpload, getCanvasPermanentAssetId, planCanvasAssetImport, toCanvasAsset } from '../components/canvas/CanvasAssets';
@@ -349,6 +352,25 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const history = useCanvasHistory(cancelPendingClicks, !clipSession &&
     !assetPickerOpen && !profileOpen && !actionDialog && !searchOpen);
   const { nodes, setNodes } = history;
+  useEffect(() => {
+    const inputs = new Set(nodes.filter(n=>n.type==='clip').flatMap(n=>(n.data.referenceInputs || []).map(r=>r.sourceId)));
+    const probes = [];
+    for (const n of nodes) {
+      const asset = n.data.asset;
+      if (!inputs.has(n.id) || !['audio','video'].includes(n.type) || !asset?.url || mediaSeconds(asset)) continue;
+      const el = document.createElement(n.type);
+      el.preload = 'metadata';
+      el.onloadedmetadata = () => {
+        const duration = el.duration;
+        if (!Number.isFinite(duration) || duration < 0.001) return;
+        setNodes(items=>items.map(item=>item.id===n.id && item.data.asset?.url===asset.url && !mediaSeconds(item.data.asset)
+          ? {...item,data:{...item.data,asset:{...item.data.asset,duration_ms:duration*1000}}} : item),{record:false,origin:'system'});
+      };
+      el.src = asset.url;
+      probes.push(el);
+    }
+    return ()=>probes.forEach(el=>{el.onloadedmetadata=null;el.removeAttribute('src');el.load();});
+  },[nodes,setNodes]);
   useCanvasCover(project, example ? null : canvas, example ? null : canvasId, nodes, canvasRevision);
   const operationLocks = useMemo(() => getCanvasOperationLocks(nodes), [nodes]);
   const selectionLocks = useRef(new Set());
@@ -496,7 +518,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const nodeActions = useCanvasNodeActions({ nodes, setNodes, undo: history.undo, redo: history.redo, getUndoToken: history.getUndoToken, cancelPendingClicks, flowInstance,
     projectId: canvas?.project_id,
     containerRef: canvasContainerRef, beforeDelete: (ids) => textCancelRef.current?.(ids),
-    enabled: loadedCanvasId === canvasId && !error && !assetPickerOpen && !profileOpen && !searchOpen,
+    enabled: !clipSession && loadedCanvasId === canvasId && !error && !assetPickerOpen && !profileOpen && !searchOpen,
     dialog: actionDialog, setDialog: setActionDialog });
   // 多图生成完成后的历史入口提示属运行态：只保留到用户查看或刷新页面，不写入画布文档与撤销历史。
   const [resultHintCounts, setResultHintCounts] = useState({});
@@ -522,19 +544,11 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const referenceGraph = useCanvasReferences(grouping.nodes, setNodes, openReferencePicker, uploadFilesRef);
   const { upstreamUpdatedIds, upstreamUpdateKeys } = getCanvasUpstreamUpdates(nodes, referenceGraph.edges);
   const stack = getCanvasStackPresentation(referenceGraph.nodes, referenceGraph.edges);
-  const presentation = {nodes:[...stack.nodes],edges:[...stack.edges]};
   const jobs = exportJobs.filter(j => j.canvasId === canvasId);
-  for (const job of jobs) {
-    const index = presentation.nodes.findIndex(n => n.id === job.targetNodeId);
-    const target = presentation.nodes[index];
-    if (target?.data.asset?.asset_id || job.phase === 'done') continue;
-    const card = {id:`clip-preview:${job.executionId}`,position:job.position,type:'clipOutput',data:{exportJob:job},selectable:false,draggable:false,deletable:false,connectable:false};
-    if (target) presentation.nodes[index] = {...card,id:target.id,position:target.position,parentId:target.parentId};
-    else presentation.nodes.push(card);
-  }
+  const presentation = {nodes:presentClipJobs(stack.nodes,jobs),edges:[...stack.edges]};
   for (const video of presentation.nodes) {
     if (!['video','clipOutput'].includes(video.type)) continue;
-    const job = video.data.exportJob || jobs.find(j => j.targetNodeId === video.id);
+    const job = video.data.exportJob || jobs.find(j => j.targetNodeId === video.id && j.phase !== 'failed');
     const source = video.data.clipSourceId || (!job?.detached && job?.nodeId);
     if (!source || !presentation.nodes.some(n => n.id === source && n.type === 'clip')) continue;
     presentation.edges.push({id:`clip-source:${video.id}`,type:'clipSource',source,sourceHandle:'clip-output',target:video.id,selectable:false,deletable:false,data:{disconnect:example ? null : () => {
@@ -680,11 +694,13 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           const recoveryBase = new Map(restoredNodes.map(node => [node.id,node]));
           const signal = controller.signal;
           const owner = saveSessionRef.current;
-          setExportJobs([]);
+          setExportJobs(list=>list.filter(j=>j.canvasId===canvasId && j.phase==='failed'));
           owner.detached = new Set();
           const positions = new Map();
           owner.exports = createClipExports({canvasId,signal,current:isCurrent,submit:apiSubmitCanvasExecution,
             recover:apiRecoverCanvasRun,update:job=>{
+              const dismissal = `clip-dismissed:${canvasId}:${job.executionId}`;
+              try { if (job.phase==='failed' && localStorage.getItem(dismissal)) return; } catch { /* 浏览器禁用本地存储 */ }
               const items = history.getCurrentNodes();
               const source = items.find(n=>n.id===job.nodeId);
               const target = items.find(n=>n.id===job.targetNodeId);
@@ -695,10 +711,14 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
                 positions.set(job.targetNodeId,target?.position || position);
               }
               const entry = {...job,position:positions.get(job.targetNodeId),detached:owner.detached.has(job.targetNodeId)};
-              setExportJobs(list=>[...list.filter(j=>j.targetNodeId!==job.targetNodeId),entry]);
+              if (job.phase==='failed' && !example) entry.dismiss = () => {
+                try { localStorage.setItem(dismissal,'1'); } catch { showGlobalToast('warning','删除记录无法保存，刷新后可能再次显示'); }
+                setExportJobs(list=>list.filter(j=>j.executionId!==job.executionId));
+              };
+              setExportJobs(list=>mergeClipJob(list,entry));
             },
             get:apiGetCanvasRun,toast:showGlobalToast,sync:async target => {
-              const existing = history.getCurrentNodes().some(n=>n.id===target);
+              const existing = history.getCurrentNodes().some(n=>n.id===target && n.data.asset?.asset_id);
               const revision = await owner.session.refresh(canvasId,()=>syncRef.current.local());
               if (!isCurrent() || owner !== saveSessionRef.current || !Number.isInteger(revision)) return false;
               owner.savedRevision = revision;
@@ -710,7 +730,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
                 if (owner.detached.has(target)) delete data.clipSourceId;
                 return {...n,data,position:existing || n.parentId ? n.position : positions.get(target) || n.position};
               }),{record:false,origin:'system'});
-              return ready;
+              return ready && history.getCurrentNodes().some(n=>n.id===target && n.data.asset?.asset_id);
             }});
           const report = failure => { if (isCurrent() && !signal.aborted) console.warn('画布任务查询未完成', failure?.code || failure?.name); };
           if (states.length || restoredNodes.some(n=>n.type==='clip')) void followCanvasExecutions({
@@ -785,6 +805,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   }, [loading, fittingExample]);
   useStartupLoading(loading && !previewNodes && !error);
   useEffect(() => {
+    if (clipSession) return;
     const onKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f'
         && !event.altKey && !event.shiftKey
@@ -801,7 +822,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [loading, error, assetPickerOpen, profileOpen, actionDialog, searchOpen, nodeNavigatorOpen, search]);
+  }, [clipSession, loading, error, assetPickerOpen, profileOpen, actionDialog, searchOpen, nodeNavigatorOpen, search]);
   const handleLogout = async () => {
     try {
       await apiLogout();
@@ -1694,18 +1715,23 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
         storageUsage={storageUsage} storageError={storageError} onRefreshStorage={onRefreshStorage} onGoToAssets={() => leaveCanvas(onGoToAssets)} />}
     {clipSession && nodes.some(n => n.id === clipSession.id) && <Suspense fallback={<div className="fixed inset-0 z-[100] bg-surface-base">正在加载剪辑…</div>}>
       <ClipWorkspace key={clipSession.id} session={clipSession} nodes={nodes} setNodes={setNodes} persist={persistCanvas} canvasId={canvasId} projectId={canvas?.project_id} close={() => setClipSession(null)}
-        exportClip={async (id, project) => {
+        projectName={headerProject} canvasName={headerTitle} saveStatus={autosave.status} notify={showGlobalToast}
+        onBackHome={() => leaveCanvas(onBackHome)}
+        exportClip={async (id, project, destination) => {
           if (!project.segments.some(s => s.type !== 'subtitle')) throw new Error('请先添加图片、视频或音频片段');
           const owner = saveSessionRef.current;
           if (!await persistCanvas() || owner !== saveSessionRef.current || !Number.isInteger(owner.savedRevision)) throw new Error('工程尚未保存，请稍后重试');
-          await owner.exports.start(id,owner.savedRevision);
+          if (destination === 'download') {
+            return startClipDownload(canvasId, id, owner.savedRevision, showGlobalToast);
+          }
+          if (destination === 'canvas') await owner.exports.start(id,owner.savedRevision);
         }} />
     </Suspense>}
     <div ref={canvasContainerRef} inert={Boolean(clipSession)} className="absolute inset-0 bg-[#121212]">
-      <ClipContext.Provider value={{ nodes, open: (id, preview = false) => example ? edit() : setClipSession({ id, preview }) }}>
+      <ClipContext.Provider value={{ nodes, open: id => example ? edit() : setClipSession({ id }) }}>
       <ReactFlow viewport={viewport} minZoom={example ? 0.001 : 0.2} maxZoom={3}
         data-fitting-example={fittingExample || undefined}
-        onlyRenderVisibleElements={presentation.nodes.length >= 50}
+        onlyRenderVisibleElements={presentation.nodes.length >= 50 && !jobs.some(job=>job.phase!=='done')}
         onDragOver={handleCanvasDragOver} onDrop={handleCanvasDrop}
         onWheelCapture={handleCanvasWheelCapture}
         onMove={(_, nextViewport) => { setViewport(nextViewport); setViewportZoom(nextViewport.zoom); }}
@@ -1713,12 +1739,15 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
           onEditContent: (id) => { clearPendingConnection(); setNodeMenu(null); nodeActions.closeMenu(); textEditor.open(id); },
           onContentChange: (nodeId, content) => commitUserText(nodeId, content),
-          onCancelPendingClick: cancelPendingNodeClick, onEnterEditing: grouping.enterNode } : node.type === 'image' ? { onGenerate: generateImage, onImageEdit: imageEdits.open, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: generateVideo, onVideoEdit: videoEdits.open, refreshVideoSource, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: generateAudio, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); } } : {}),
+          onCancelPendingClick: cancelPendingNodeClick, onEnterEditing: grouping.enterNode } : node.type === 'image' ? { onGenerate: generateImage, onImageEdit: imageEdits.open, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: generateVideo, onVideoEdit: videoEdits.open, refreshVideoSource, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: generateAudio, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); } } : node.type === 'clip' ? {
+            onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
+          } : {}),
           ...(example && { onGuestLogin: edit, creationPanelOpen: node.selected && !node.data.editing,
             onGenerate: edit, onImageEdit: edit, onVideoEdit: edit, onAssetChange: edit, onSelectAsset: edit,
             onContentChange: (id, content) => setNodes(current => current.map(item => item.id === id ? { ...item, data: { ...item.data, content } } : item)),
             onUpload: edit, onDelete: edit }) } }))} edges={presentation.edges} edgeTypes={CANVAS_EDGE_TYPES} onEdgesChange={example ? undefined : referenceGraph.onEdgesChange}
         deleteKeyCode={null}
+        panActivationKeyCode={clipSession ? null : 'Space'}
         onPaneContextMenu={(event) => { clearPendingConnection(); setNodeMenu(null); nodeActions.onPaneContextMenu(event); }}
         onNodeContextMenu={(event, node) => { clearPendingConnection(); nodeActions.onContextMenu(event, node); }}
         onSelectionContextMenu={(event, selectedNodes) => { if (selectedNodes[0]) { clearPendingConnection(); nodeActions.onContextMenu(event, selectedNodes[0]); } }}

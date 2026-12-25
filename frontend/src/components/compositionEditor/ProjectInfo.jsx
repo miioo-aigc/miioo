@@ -9,7 +9,7 @@ export default function ProjectInfo({ segments }) {
 
   return <section className="flex shrink-0 flex-col gap-[8px] pt-[8px] text-font-size-14 text-text-secondary">
     <span>工程信息</span>
-    <dl className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-x-[12px] gap-y-[8px]">
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-[12px] gap-y-[8px]">
       <dt>总时长</dt>
       <dd className="m-0 tabular-nums">{formatTime(tenths / 10)}.{tenths % 10}</dd>
       <dt>片段数</dt>

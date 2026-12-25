@@ -4,11 +4,22 @@ import { normalizeCanvasResultBatch, validateCanvasNodeResults, projectCanvasCur
 
 export function projectRemoteOutputs(node, state) {
   if (state.nodeId !== node.id || !Number.isInteger(state.outputVersion)) throw new Error('节点历史版本不匹配');
+  const copiedLines = new Map();
+  if (node.type === 'audio' && node.data.pendingMediaCopy) {
+    for (const batch of node.data.nodeResults?.batches ?? []) {
+      for (const result of batch.results) {
+        const line = result.transcript || (batch.source === 'generation' && batch.snapshot?.prompt);
+        if (typeof line === 'string' && line.trim()) copiedLines.set(result.assetId, line.trim());
+      }
+    }
+  }
   const batches = state.batches.map(batch => {
     const results = batch.outputs.map(o => {
       if (node.type === 'text' && typeof o.text === 'string') return {id:o.resultId,index:o.index,type:'text',content:o.text};
       if (node.type !== 'text' && o.assetId) {
-        const transcript = node.type === 'audio' && typeof o.transcript === 'string' && restoreDubbing([o.assetId], o.transcript);
+        const transcript = (node.type === 'audio' && typeof o.transcript === 'string' && restoreDubbing([o.assetId], o.transcript))
+          || copiedLines.get(o.assetId)
+          || (node.type === 'audio' && node.data.pendingMediaCopy ? node.data.resultAssetViews?.[o.assetId]?.transcript : undefined);
         return {id:o.resultId,index:o.index,type:node.type,assetId:o.assetId,...(transcript && { transcript })};
       }
       throw new Error('节点结果类型与当前节点不匹配');

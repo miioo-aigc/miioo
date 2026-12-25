@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { beginHandoff, holderFor, resolveLease } from './canvasLease.js';
+import { beginHandoff, holderFor, recordHolder, resolveLease } from './canvasLease.js';
 import { Button } from '../components/ui/Button';
 import { editLease } from '../api/canvas';
 import { canvasEditors } from '../api/canvasEditors';
@@ -17,9 +17,9 @@ export default function CanvasEditGate({ canvasId, back, children }) {
     let blockedBy, previous, own, failures = 0, uncertain = false;
     let ready = false, unlock;
     const done = new Promise(resolve => { unlock = resolve; });
-    function remember() {
+    function remember(confirmed, matched) {
       if (!own || stopped) return;
-      try { sessionStorage.setItem(key, own); } catch { /* 存储不可用 */ }
+      try { recordHolder(sessionStorage, key, own, confirmed, matched); } catch { /* 存储不可用 */ }
     }
     const send = (action, expected) => editLease(canvasId, action, token, expected);
     const release = () => { void send('release').catch(() => {}); };
@@ -49,7 +49,7 @@ export default function CanvasEditGate({ canvasId, back, children }) {
       const started = Date.now();
       try {
         const { granted, holderId } = await resolveLease((action, holder) => {
-          if (action === 'takeover' || (action === 'acquire' && !previous)) remember();
+          if (action === 'takeover' || (action === 'acquire' && !previous)) remember(false, expected ? undefined : holder);
           return send(action, holder);
         }, {
           resume: active || uncertain, expected, previous, cancelled: () => stopped,
@@ -68,7 +68,7 @@ export default function CanvasEditGate({ canvasId, back, children }) {
           setStatus('blocked');
           return;
         }
-        remember();
+        remember(true);
         until = started + 55000;
         if (until <= Date.now()) {
           uncertain = true;

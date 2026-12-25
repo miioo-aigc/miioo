@@ -6,10 +6,10 @@ import { Check, SquarePlus, FileInput, Ellipsis, Pencil, Copy, Trash2 } from 'lu
 import { DropdownMenu, IconButton, Tooltip } from '../ui';
 import ConfirmDialog from '../ConfirmDialog';
 
-export default function CanvasListMenu({ canvases, archivedCanvases, activeCanvasId, busy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas, onImport, onClose }) {
+export default function CanvasListMenu({ canvases, activeCanvasId, busy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas, onImport, onClose }) {
   const [more, setMore] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const confirm = (canvas, purge) => setDeleting({ ...canvas, purge, requestId: crypto.randomUUID() });
+  const confirm = (canvas) => setDeleting({ ...canvas, purge: true, requestId: crypto.randomUUID() });
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState('');
   const submitting = useRef(false);
@@ -48,11 +48,6 @@ export default function CanvasListMenu({ canvases, archivedCanvases, activeCanva
           </IconButton></span>
         </Tooltip>
       </div>)}
-      {archivedCanvases.length > 0 && <div className="px-[6px] py-[4px] text-[12px] text-text-secondary">已归档</div>}
-      {archivedCanvases.map(canvas => <div key={canvas.id} className="flex items-center px-[6px]">
-        <span className="flex-1 truncate text-[13px] text-text-secondary">{canvas.title}</span>
-        <IconButton aria-label={`永久删除已归档画布${canvas.title}`} variant="link" disabled={busy} onClick={() => confirm(canvas, true)}><Trash2 size={14} /></IconButton>
-      </div>)}
     </div>
     <div className="my-[4px] h-[1px] bg-stroke-normal" />
     <button type="button" disabled={busy} onClick={onCreateCanvas} className="flex h-[32px] w-full items-center gap-[4px] rounded-[6px] border-0 bg-transparent px-[10px] text-[13px] text-text-secondary hover:bg-white-5 hover:text-text-primary disabled:cursor-wait"><SquarePlus size={16} strokeWidth={1.7} />新增画布</button>
@@ -61,12 +56,12 @@ export default function CanvasListMenu({ canvases, archivedCanvases, activeCanva
       <DropdownMenu width={160} onClose={() => setMore(null)} style={{ position: 'fixed', left: more.left, top: more.top, bottom: 'auto', right: 'auto', zIndex: 110 }} items={[
         { key: 'rename', label: '重命名', icon: <Pencil size={16} />, disabled: busy, onClick: () => { setEditing(more.canvas.id); setName(more.canvas.name || ''); } },
         { key: 'copy', label: '复制', icon: <Copy size={16} />, disabled: busy, onClick: () => onDuplicateCanvas(more.canvas.id) },
-        { key: 'purge', label: '永久删除', icon: <Trash2 size={16} />, danger: true, disabled: busy || canvases.length <= 1, onClick: () => confirm(more.canvas, true) },
+        { key: 'purge', label: '永久删除', icon: <Trash2 size={16} />, danger: true, disabled: busy || canvases.length <= 1, onClick: () => confirm(more.canvas) },
       ]} />
     </div>, document.body)}
-    {deleting && <div onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}><ConfirmDialog busy={busy} title={deleting.purge ? '永久删除画布？' : '归档画布？'}
-      description={deleting.purge ? `「${deleting.title}」及全部节点版本将永久删除，无法恢复。独立引用、已导入副本和生成历史仍保留。` : `「${deleting.title}」归档后仍占用存储空间。`}
-      confirmText={deleting.purge ? '永久删除' : '归档'} onCancel={() => { if (!busy) setDeleting(null); }}
+    {deleting && <div onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}><ConfirmDialog busy={busy} title="永久删除画布？"
+      description={`「${deleting.title}」及全部节点版本将永久删除，无法恢复。独立引用、已导入副本和生成历史仍保留。`}
+      confirmText="永久删除" onCancel={() => { if (!busy) setDeleting(null); }}
       onConfirm={async () => { if (!busy && await onDeleteCanvas(deleting.id, deleting)) setDeleting(null); }} /></div>}
   </div>;
 }

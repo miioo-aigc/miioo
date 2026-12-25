@@ -13,6 +13,17 @@ test('重新进入画布时按结果恢复台词，不借用其他版本或草�
   assert.equal(domain.getCanvasResultAudioTranscript(nodeResults, asset), 'first');
   assert.equal(domain.getCanvasResultAudioTranscript(domain.selectCanvasNodeResult(nodeResults, 'second'), asset), 'second');
 });
+test('复制音频登记后按素材恢复台词，不借用新草稿或其他结果', async () => {
+  const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  const remote = { ...state, batches: state.batches.map((b, i) => ({ ...b,
+    outputs: [{ index: 0, resultId: b.outputs[0].resultId, assetId: ids[i] }] })) };
+  const data = { pendingMediaCopy: true, prompt: '改过的草稿', nodeResults: { batches: [
+    { source: 'generation', snapshot: { prompt: '原音频台词' }, results: [{ assetId: ids[0] }] },
+  ] } };
+  const [audio] = await restore('c', [{ id: 't', type: 'audio', data }], [remote], undefined, () => true, async () => remote);
+  assert.equal(domain.getCanvasResultAudioTranscript(audio.data.nodeResults, audio.data.asset), '原音频台词');
+  assert.equal(audio.data.nodeResults.batches[1].results[0].transcript, undefined);
+});
 test('情绪标注按账号和资产隔离，保留停顿、语气，不缓存台词正文', t => {
   const entries = new Map();
   const previous = globalThis.sessionStorage;

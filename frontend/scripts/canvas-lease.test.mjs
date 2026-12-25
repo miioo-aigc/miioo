@@ -1,7 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { beginHandoff, holderFor, resolveLease } from '../src/pages/canvasLease.js';
+import { beginHandoff, holderFor, recordHolder, resolveLease } from '../src/pages/canvasLease.js';
+
+for (const outcome of ['未提交', '响应丢失', '其他设备接管', '活跃副本']) test(`交接中断后连续刷新：${outcome}`, async () => {
+  const data = new Map();
+  const storage = { getItem: k => data.get(k), setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) };
+  const old = 'a'.repeat(64), pending = 'b'.repeat(64), own = 'c'.repeat(64);
+  recordHolder(storage, 'canvas', old, true);
+  recordHolder(storage, 'canvas', pending, false);
+  const holderId = outcome === '其他设备接管' ? 'd'.repeat(64) : outcome === '未提交' ? old : pending;
+  const locks = { async request(name, options, callback) {
+    return callback(outcome === '活跃副本' && name.endsWith(pending) ? null : {});
+  } };
+  const previous = await beginHandoff({ key: 'canvas', own, storage, locks, reload: true, done: Promise.resolve(), cancelled: () => false });
+  const result = await resolveLease(async (action, expected) => {
+    if (action === 'acquire') return { granted: false, holderId };
+    assert.equal(action, 'takeover');
+    assert.equal(expected, holderId);
+    return { granted: true };
+  }, { previous, cancelled: () => false });
+  assert.equal(result.granted, ['未提交', '响应丢失'].includes(outcome));
+  if (result.granted) {
+    recordHolder(storage, 'canvas', own, true);
+    assert.deepEqual([...data], [['canvas', own]]);
+  }
+});
 
 test('刷新时旧文档没有执行退出回调，仍可识别旧持有者；活跃副本不可接管', async () => {
   const old = await holderFor(crypto.randomUUID());
@@ -29,6 +53,27 @@ test('刷新交接摘要与后端一致', async () => {
 });
 
 const ok = { granted: true }, expired = { granted: false };
+test('后台超时后恢复，刷新接管后旧页面迟到的释放不影响续期', async () => {
+  let holder = null;
+  const calls = [];
+  const send = id => async (action, expected) => {
+    calls.push(action);
+    if (action === 'renew') return holder === id ? ok : expired;
+    if (action === 'release') {
+      if (holder === id) holder = null;
+      return expired;
+    }
+    if (holder && (action !== 'takeover' || expected !== holder)) return { granted: false, holderId: holder };
+    holder = id;
+    return ok;
+  };
+  const options = { cancelled: () => false };
+  await resolveLease(send('旧页'), { ...options, resume: true });
+  await resolveLease(send('新页'), { ...options, previous: '旧页' });
+  await send('旧页')('release');
+  assert.equal(await resolveLease(send('新页'), { ...options, resume: true }), ok);
+  assert.deepEqual(calls, ['renew', 'acquire', 'acquire', 'takeover', 'release', 'renew']);
+});
 const a = { granted: false, holderId: 'a' }, b = { granted: false, holderId: 'b' };
 for (const [name, options, responses, expected] of [
   ['正常打开', {}, [ok], ['acquire']],

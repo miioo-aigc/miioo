@@ -1297,10 +1297,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
 
   const handleConfirmModifyScript = useCallback(async () => {
     setModifyConfirmOpen(false);
-    const changed = await onScriptSubjectConfirmedChange?.(false, async () => {
-      const workspace = await apiGetScriptWorkspace(projectId, { fresh: true });
-      if (workspace.stage === 'published') await apiReopenScriptDialogue(projectId, { expected_draft_revision: workspace.revision });
-    });
+    const changed = await onScriptSubjectConfirmedChange?.(false);
     if (!changed) return;
     setScriptOutlineMode(true);
     setScriptOutlineError('');
@@ -1436,8 +1433,8 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
                     </svg>
                   )}
                   iconPosition="right"
-                  onClick={async () => { if (await onScriptSubjectConfirmedChange?.(true)) onGoToSubject?.('char'); }}
-                  disabled={reopeningDialogue || scriptConfirmation?.busy}
+                  onClick={async () => { if (await onScriptSubjectConfirmedChange?.(true, scriptOutlineData?.revision)) onGoToSubject?.('char'); }}
+                  disabled={reopeningDialogue || scriptConfirmation?.busy || episodeActionLoading || !scriptOutlineData?.revision}
                   style={{ position: 'absolute', top: 0, right: 0, zIndex: 3 }}
                 >
                   下一步：生成主体

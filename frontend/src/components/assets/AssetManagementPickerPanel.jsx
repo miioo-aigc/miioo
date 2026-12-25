@@ -127,6 +127,7 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
         onClick={() => setCategory(key)}>{label}</button>)}
     </div>}
     {loading && !items.length && <ListLoading />}
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
     {Array.from(groups, ([day, rows]) => <section key={day} className="mb-4">
       {day && <h3 className="mb-2 text-xs text-text-secondary">{day}</h3>}
       <div className="grid grid-cols-3 items-start gap-[16px]">{rows.map(item => {
@@ -163,5 +164,6 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
     {error && <p role="alert">{error}<Button variant="link" onClick={() => load({ append: Boolean(items.length) })}>重试</Button></p>}
     {!loading && !visible.length && <div className="py-[64px] text-center text-sm text-text-hint">暂无可选素材</div>}
     {cursor && <div className="py-[16px] text-center"><Button variant="secondary" disabled={loading} onClick={() => load({ append: true })}>加载更多</Button></div>}
+    </div>
   </div>;
 }

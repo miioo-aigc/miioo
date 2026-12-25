@@ -68,7 +68,7 @@ export async function resolveCanvasDocumentAssets(canvasId, nodes, resolve, { si
           : response.missing_ids?.includes(id) ? { asset_id: id, availability: 'missing' } : null);
       if (!view || !['ready', 'trashed', 'forbidden', 'missing', 'unavailable'].includes(view.availability)) throw new Error('素材解析响应缺少完整的可用状态');
       const visible = ['ready', 'trashed'].includes(view.availability);
-      const url = visible ? [view.original_url, view.download_url, view.preview_url].map((value) => mediaUrl(value, normalizeMediaUrl)).find(Boolean) : undefined;
+      const url = visible ? [view.playback_url, view.original_url, view.download_url, view.preview_url].map((value) => mediaUrl(value, normalizeMediaUrl)).find(Boolean) : undefined;
       if (visible && !url) throw new Error('画布素材恢复失败：可用素材缺少有效媒体地址，已停止加载以保护原内容');
       // 台词只由素材域提供：解析响应没有该字段时保持省略，行为与补齐前一致。
       const transcript = visible && view.media_type === 'audio' && typeof view.transcript === 'string' ? view.transcript.trim() : '';

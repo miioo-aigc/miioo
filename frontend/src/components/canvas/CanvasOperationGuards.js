@@ -103,6 +103,10 @@ export function mergeCanvasResolvedAssetViews(currentNode, resolvedNode) {
   for (const [assetId, view] of Object.entries(resolved)) if (currentIds.has(assetId)) resultAssetViews[assetId] = view;
   const currentAsset = currentNode.data.asset;
   const resolvedAsset = resolvedNode.data.asset;
+  if (['video', 'audio'].includes(currentNode.type) && !currentNode.data.nodeResults && currentAsset?.asset_id
+    && currentAsset.asset_id === resolvedAsset?.asset_id && resolvedAsset.asset_type === currentNode.type) {
+    return { ...currentNode, data: { ...currentNode.data, asset: { ...currentAsset, ...resolvedAsset } } };
+  }
   const sameLiveMaterial = currentAsset?.liveMaterialAssetId
     && currentAsset.liveMaterialAssetId === resolvedAsset?.liveMaterialAssetId;
   return { ...currentNode, data: { ...currentNode.data, resultAssetViews,

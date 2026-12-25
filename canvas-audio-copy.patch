@@ -1,0 +1,111 @@
+diff --git a/src/canvas/media-bindings.ts b/src/canvas/media-bindings.ts
+index 7f9b12c..85d37e3 100644
+--- a/src/canvas/media-bindings.ts
++++ b/src/canvas/media-bindings.ts
+@@ -2,7 +2,7 @@ import { AssetError } from '../assets/contracts.ts';
+ import type { PoolClient } from 'pg';
+ import { HTTP_STATUS } from '@mio/foundation/http-status';
+ import type { MediaType } from '../asset-library/contracts.ts';
+-import { businessHolderType, ordinaryUploadSQL } from '../asset-library/references.ts';
++import { businessHolderType, ordinaryUploadSQL, savedPositionSQL } from '../asset-library/references.ts';
+ import { readGrantedAssets } from './granted-assets.ts';
+ import { CanvasError, invalidBody, requireProcessableCanvasMedia } from './contracts.ts';
+ import type { MediaSelection } from './contracts.ts';
+@@ -89,6 +89,12 @@ export async function authorizeCanvasMedia(
+       )
+       SELECT a.id,a.media_type,a.content_type,a.raw_key,a.size_bytes,a.direct_upload,a.bootstrap FROM candidates a
+       WHERE (a.direct_upload AND a.bootstrap
++        OR ($5::boolean AND a.direct_upload AND a.media_type='audio' AND EXISTS(
++          SELECT 1 FROM mio_canvases dst
++          JOIN mio_canvases src ON src.owner_id=dst.owner_id AND src.project_id=dst.project_id
++          JOIN mio_asset_holders h ON h.owner_id=src.owner_id AND h.holder_type='canvas:'||src.id::text
++          WHERE dst.owner_id=a.owner_id AND dst.id=$4::text::uuid AND dst.archived_at IS NULL
++            AND src.archived_at IS NULL AND h.asset_id=a.id AND ${savedPositionSQL}))
+         OR EXISTS(SELECT 1 FROM mio_asset_holders h WHERE h.owner_id=a.owner_id AND h.asset_id=a.id
+           AND h.holder_type=$3)
+         OR EXISTS(SELECT 1 FROM mio_asset_history h WHERE h.owner_id=a.owner_id AND h.asset_id=a.id AND h.state='active')
+@@ -97,7 +103,7 @@ export async function authorizeCanvasMedia(
+           WHERE p.owner_id=a.owner_id AND p.asset_id=a.id AND p.state='active'))
+         AND NOT EXISTS(SELECT 1 FROM mio_asset_gc_objects gc WHERE gc.object_key=a.raw_key
+           AND gc.state IN ('pending','deleting','deleted'))`,
+-            [owner, assetIds, businessHolderType({ type: 'canvas', id: canvasId }), canvasId],
++            [owner, assetIds, businessHolderType({ type: 'canvas', id: canvasId }), canvasId, usage === 'save'],
+           )
+         ).rows;
+   const materials =
+diff --git a/src/canvas/results.ts b/src/canvas/results.ts
+index c1dee03..675d530 100644
+--- a/src/canvas/results.ts
++++ b/src/canvas/results.ts
+@@ -139,8 +139,15 @@ export async function appendManualResult(
+   ).rows[0]!.created_at.toISOString();
+   const result = (
+     await client.query<Omit<ResultRow, 'used_inputs'>>(
+-      `INSERT INTO mio_canvas_results(id,owner_id,canvas_id,node_id,batch_id,output_index,text_body,asset_id,material_id,granted_asset_id)
+-        VALUES($1,$2,$3,$4,$5,0,$6,$7,$8,$9)
++      `INSERT INTO mio_canvas_results(id,owner_id,canvas_id,node_id,batch_id,output_index,text_body,asset_id,material_id,granted_asset_id,transcript)
++        VALUES($1,$2,$3,$4,$5,0,$6,$7,$8,$9,CASE WHEN $10::boolean THEN (
++          SELECT r.transcript FROM mio_canvas_results r
++          JOIN mio_canvases src ON src.owner_id=r.owner_id AND src.id=r.canvas_id
++          JOIN mio_canvases dst ON dst.owner_id=src.owner_id AND dst.project_id=src.project_id
++          WHERE r.owner_id=$2 AND dst.id=$3 AND src.archived_at IS NULL AND r.asset_id=$7
++            AND r.transcript IS NOT NULL
++          ORDER BY r.id LIMIT 1
++        ) END)
+         RETURNING id,output_index,text_body,COALESCE(asset_id,granted_asset_id) AS asset_id,material_id,transcript`,
+       [
+         resultId,
+@@ -152,6 +159,7 @@ export async function appendManualResult(
+         'text' in value || grantedAssetId !== null ? null : (value.assetId ?? null),
+         'text' in value ? null : (value.materialId ?? null),
+         grantedAssetId,
++        node.node_type === 'audio',
+       ],
+     )
+   ).rows[0]!;
+diff --git a/tests/canvas/results.test.ts b/tests/canvas/results.test.ts
+index a5614a4..33b16df 100644
+--- a/tests/canvas/results.test.ts
++++ b/tests/canvas/results.test.ts
+@@ -300,6 +300,41 @@ it('binds and copies video material results only on matching video nodes', async
+   });
+ });
+ 
++it('copies held direct audio only within the project and retains result speech on reload', async () => {
++  const f = await canvasFixture();
++  const { projectId, firstCanvasId } = await f.project();
++  const other = await f.project('other');
++  const { canvasId } = await (await f.request('canvases', 'POST', {
++    requestId: randomUUID(), projectId, title: 'copy',
++  })).json();
++  const assetId = randomUUID();
++  await f.pool.query(
++    `INSERT INTO mio_assets(id,owner_id,filename,content_type,size_bytes,staging_key,raw_key,
++       source_etag,state,expires_at,staging_deleted_at)
++     VALUES($1,$2,'direct.mp3','audio/mpeg',42,$3,$3,'"etag-direct"','ready',
++       now()+interval '24 hours',now())`,
++    [assetId, f.ownerId, `mio/raw/${assetId}/${randomUUID()}`],
++  );
++  const path = (id: string) => `canvases/${id}/nodes/aud/results`;
++  const append = (id: string) => f.request(path(id), 'POST', {
++    requestId: randomUUID(), expectedOutputVersion: 0, assetId,
++  });
++  for (const id of [firstCanvasId, canvasId, other.firstCanvasId]) {
++    const patch = await f.request('canvases/' + id, 'PATCH', {
++      requestId: randomUUID(), baseRevision: 0, document: document([node('aud', 'audio')]),
++    });
++    expect(patch.status).toBe(200);
++  }
++  expect((await append(firstCanvasId)).status).toBe(201);
++  expect((await append(other.firstCanvasId)).status).toBe(404);
++  await f.pool.query('UPDATE mio_canvas_results SET transcript=$1 WHERE canvas_id=$2 AND asset_id=$3',
++    ['original speech', firstCanvasId, assetId]);
++  expect((await append(canvasId)).status).toBe(201);
++  expect(await (await f.request(path(canvasId))).json()).toMatchObject({
++    batches: [{ outputs: [{ assetId, transcript: 'original speech' }] }],
++  });
++});
++
+ it('authorizes direct-to-raw uploads while rejecting unadopted published audio rows without upload expiry', async () => {
+   const f = await canvasFixture();
+   const { firstCanvasId } = await f.project();

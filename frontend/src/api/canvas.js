@@ -44,8 +44,14 @@ function canvasSummary(item) {
 
 export async function editLease(canvasId, action, token, expectedHolderId) {
   if (action === 'takeover' && !/^[a-f0-9]{64}$/.test(expectedHolderId)) throw new Error('缺少画布持有者标识');
-  const response = await authFetch(BASE + '/api/v1/' + docPath(canvasId) + '/edit-lease', {
-    method: 'POST', body: JSON.stringify({ action, token, expectedHolderId }), keepalive: action === 'release',
+  const url = BASE + '/api/v1/' + docPath(canvasId) + '/edit-lease';
+  const body = JSON.stringify({ action, token, expectedHolderId });
+  // 仅释放当前凭证，不排队等待页面销毁后可能无法执行的异步锁回调。
+  if (action === 'release') return fetch(url, {
+    method: 'POST', body, credentials: 'include', keepalive: true, headers: { 'Content-Type': 'application/json' },
+  });
+  const response = await authFetch(url, {
+    method: 'POST', body,
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('无法确认画布编辑权限');
@@ -219,7 +225,15 @@ export async function apiArchiveCanvasDocument(canvasId, { signal, requestId } =
 }
 
 export async function apiPurgeCanvasDocument(canvasId, { signal, requestId } = {}) {
-  const data = await v1(docPath(canvasId) + '/purge', { method: 'POST', signal, body: { requestId: writeId(requestId) } });
+  let data;
+  try {
+    data = await v1(docPath(canvasId) + '/purge', { method: 'POST', signal, body: { requestId: writeId(requestId) } });
+  } catch (error) {
+    if (error?.code === 'CANVAS_EDIT_OCCUPIED') {
+      error.message = '该画布正在其他页面或设备中编辑，请退出编辑后重试';
+    }
+    throw error;
+  }
   if (data?.id !== canvasId || data.purged !== true) throw new Error('画布永久删除结果未确认，请刷新列表核对');
   if (typeof window !== 'undefined') publishAssetChange('storage');
   return data;
@@ -265,14 +279,15 @@ export function apiResolveCanvasAssetViews(canvasId, assetIds, { signal, liveMat
     function view(item) {
       const media = item.mediaType || item.contentType?.split('/')[0];
       if (item.available !== true || item.previewUnavailable) return { availability: 'missing' };
-      const preview = item.previewUrl || item.playbackUrl || item.originalUrl || item.downloadUrl;
+      const playback = ['video', 'audio'].includes(media) ? item.playbackUrl : undefined;
+      const preview = playback || item.previewUrl || item.originalUrl || item.downloadUrl;
       const expiresIn = typeof item.expiresIn === 'number'
         ? item.expiresIn
         : typeof item.expiresIn === 'string' && item.expiresIn.trim() !== ''
           ? Number(item.expiresIn)
           : NaN;
       return { availability: preview ? 'ready' : 'missing', media_type: media,
-        preview_url: preview, original_url: item.originalUrl || item.downloadUrl,
+        preview_url: preview, playback_url: playback, original_url: item.originalUrl || item.downloadUrl,
         thumbnail_url: item.thumbnailUrl, poster_url: item.posterUrl,
         width: item.width, height: item.height, title: item.filename,
         ...(Number.isFinite(expiresIn) && expiresIn >= 0 ? { expires_in: expiresIn } : {}) };

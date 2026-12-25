@@ -110,7 +110,7 @@ function ConversationPage({ importedDraft, ownerId, isLoggedIn, onLoginClick, tr
   const capacityReason = conversationCapacityReason(state.sessionPage.total, activeId);
   const sessionKey = activeId || entry.temporaryKey;
   const draftManagement = {
-    rename: ({ id }, title) => saveIndex(() => local.update(id, { title: title.trim() })),
+    rename: ({ id }, title) => saveIndex(() => local.rename(id, title)),
     delete: async ({ id }) => {
       if (Object.values(store.getState().submissions).some(s => s.sessionKey === id && ['submitting', 'unknown'].includes(s.state))) {
         showGlobalToast('此对话有待确认的提交，请稍后再删除', 'warning');
@@ -123,10 +123,30 @@ function ConversationPage({ importedDraft, ownerId, isLoggedIn, onLoginClick, tr
       return true;
     },
   };
+  const syncingTitles = useRef(new Set());
+  useEffect(() => {
+    for (const draft of drafts) {
+      if (!draft.sessionId || syncingTitles.current.has(draft.id)) continue;
+      const session = state.sessions[draft.sessionId];
+      if (!session && !state.deletedSessions[draft.sessionId]) continue;
+      if (!session || session.titleCustomized) {
+        saveIndex(() => local.remove(draft.id));
+        continue;
+      }
+      syncingTitles.current.add(draft.id);
+      void management.rename(session, draft.title).then(saved => {
+        if (!saved) return;
+        saveIndex(() => local.remove(draft.id));
+        invalidateRef.current?.publish(session.id);
+      }).catch(() => {
+        if (store.getState().sessions[session.id]) showGlobalToast('创作已提交，对话名称尚未保存，请重新命名或刷新重试', 'warning');
+      });
+    }
+  }, [drafts, state.sessions, state.deletedSessions, management, local, store]);
   useEffect(() => {
     controller.setOnAccepted((ticket, receipt) => {
       const submission = store.getState().submissions[ticket.requestId];
-      if (ticket.sessionKey?.startsWith('draft:')) saveIndex(() => local.remove(ticket.sessionKey));
+      if (ticket.sessionKey?.startsWith('draft:')) saveIndex(() => local.promote(ticket.sessionKey, receipt.session.id));
       if (submission.draftContext) applySubmissionAcceptance({ ticket, receipt, submission,
         sessionKey, genType: entry.genType, acceptEditor: () => prefill.clearPrefill(),
         promote: (id) => { store.selectSession(id); remember({ sessionId: id }); } });
@@ -164,7 +184,11 @@ function ConversationPage({ importedDraft, ownerId, isLoggedIn, onLoginClick, tr
     void submit(request.payload);
   }, [homeCreationRequest, ownerId, sessionKey, activeId, entry.genType, leaveInput, store, remember, onHomeCreationConsumed, submit]);
   return <><CreationConversationWorkspace isLoggedIn={isLoggedIn} onLoginClick={onLoginClick}
-    sessions={[...drafts, ...state.sessionPage.ids.map((id) => state.sessions[id])]} activeSessionId={sessionKey}
+    sessions={[...drafts.filter(draft => !draft.sessionId), ...state.sessionPage.ids.map(id => {
+      const session = state.sessions[id];
+      const pending = drafts.find(draft => draft.sessionId === id);
+      return pending && !session.titleCustomized ? { ...session, title: pending.title } : session;
+    })]} activeSessionId={sessionKey}
     sessionsLoading={state.sessionPage.loading} sessionsError={state.sessionPage.error || readError}
     sessionsHasMore={Boolean(state.sessionPage.cursor)} onSessionsRetry={load}
     newSessionBlockedReason={newSessionBlockedReason}

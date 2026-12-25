@@ -959,6 +959,7 @@ export default function Home() {
   }, [activeKey, activeProject?.id, activeStep, canvasRouteId]);
 
   const authReadVersion = useRef(0);
+  const [canvasAuth, setCanvasAuth] = useState(null);
   useEffect(() => () => { authReadVersion.current++; }, []);
   const restoreAuth = useCallback(async ({ retry = true } = {}) => {
     const version = ++authReadVersion.current;
@@ -972,6 +973,7 @@ export default function Home() {
         }
       }
       if (version !== authReadVersion.current || (user && user.id !== getAuthSessionUserId())) return;
+      setCanvasAuth({ generation: getAuthSessionGeneration(), state: user ? 'ready' : 'anonymous' });
       if (!user) {
         setIsLoggedIn(false); setCurrentUser({}); setProjects([]); setProjectsLoaded(true); setProjectListSession(null);
         return;
@@ -989,6 +991,7 @@ export default function Home() {
       }).catch(() => {});
     } catch (error) {
       if (version !== authReadVersion.current || error.name === 'AbortError') return;
+      setCanvasAuth({ generation: getAuthSessionGeneration(), state: 'failed' });
       if (error?.isNetworkError || error?.status >= 500) {
         setProjectsError('暂时无法验证登录状态，请重试读取项目'); setProjectsLoaded(true); return;
       }
@@ -1069,6 +1072,7 @@ export default function Home() {
 
   useEffect(() => {
     const handleForceLogout = () => {
+      setCanvasAuth({ generation: getAuthSessionGeneration(), state: 'anonymous' });
       projectRouteRestore.cancel();
       cancelProjectRead();
       projectListVersion.current++;
@@ -1152,7 +1156,7 @@ export default function Home() {
 
   const editingEpisodes = episodesReadProjectId && episodesReadProjectId === activeProject?.id ? confirmedEditingEpisodes : [];
   const confirmation = useScriptConfirmation(activeKey === 'project' ? activeProject?.id : null,
-    extractionOwnerId, activeStep === 'script', readUnlockedSteps, showToast);
+    extractionOwnerId, activeStep === 'script', showToast);
   const effectiveUnlockedSteps = resolveEpisodeSteps(confirmation.confirmed ? new Set([...unlockedSteps, 'subject']) : unlockedSteps, editingEpisodes);
   const displayEpisodeStatuses = useMemo(() => buildEpisodeStatusMap({
     episode_progress: scriptEpisodes.map((episode, index) => ({
@@ -1956,7 +1960,8 @@ export default function Home() {
   };
 
   // 直接打开画布时首页列表可能不会启动，首屏等待由 CanvasPage 自己管理。
-  useStartupLoading(!canvasRouteId && (!projectsLoaded || isLoadingProject || Boolean(projectRead?.loading) || (activeKey === 'canvas' && canvasProjects.loading)));
+  const canvasAuthState = canvasAuth?.generation === getAuthSessionGeneration() ? canvasAuth.state : 'pending';
+  useStartupLoading(canvasRouteId ? canvasAuthState === 'pending' : (!projectsLoaded || isLoadingProject || Boolean(projectRead?.loading) || (activeKey === 'canvas' && canvasProjects.loading)));
 
   // 在 iframe 内（微信 redirect 回调）不渲染完整 UI，只执行 useEffect 回调逻辑
   if (window.self !== window.top) {
@@ -1964,7 +1969,15 @@ export default function Home() {
   }
 
   if (canvasRouteId) {
-    // 首次恢复登录会切换会话代次，旧画布请求会被丢弃，需按新会话重新初始化。
+    // 只允许已确认的会话创建画布，避免恢复登录时中断刷新交接。
+    if (canvasAuthState !== 'ready') return <div className="canvas-edit-gate">
+      {canvasAuthState === 'pending' ? <span role="status">正在打开画布…</span> :
+        <section role="alert">
+          <p>{canvasAuthState === 'failed' ? '暂时无法验证登录状态' : '请先登录后再打开画布'}</p>
+          {canvasAuthState === 'failed' && <button type="button" onClick={() => { setCanvasAuth(null); void restoreAuth(); }}>重新连接</button>}
+          <a href="/">返回首页</a>
+        </section>}
+    </div>;
     return <CanvasPage key={`${canvasRouteId}:${getAuthSessionGeneration()}`} canvasId={canvasRouteId}
       storageUsage={storageUsage} storageError={storageError} onRefreshStorage={refreshStorageUsage}
       onGoToAssets={() => handleNavChange('assets')} onSelectCanvas={(id) => {

@@ -6,7 +6,7 @@ import CertificationDialog from '../components/ConfirmDialog';
  * 2026-12-10 初次数据恢复接入统一启动动画，失败结束等待并保留错误入口。
  * 第 01 批：退出失败保留当前界面并提示，不在 finally 伪造退出。
  * @file CanvasPage.jsx
- * 画布目录分别传递活动项及已归档清理项。
+ * 画布目录只展示活动画布。
  * 2026-12-21 共享账户用量，裁剪与翻转按节点回执恢复结果。
  * 2026-11-19：整画布保存前同步已迁移文本编辑历史，复用串行队列与幂等操作；页面仅保留会话编排。
  * 2026-11-16：下游拖线落至空白处并打开新增节点菜单时保留连接预览，选择节点或关闭菜单后清理。
@@ -485,9 +485,11 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     if (loadedCanvasId !== canvasId) return;
     const present = new Set(nodes.map((node) => node.id));
     for (const id of restorePreviewRef.current.keys()) if (!present.has(id)) restorePreviewRef.current.delete(id);
-    const missing = nodes.filter((node) => !restorePreviewRef.current.has(node.id)
-      && node.data.nodeResults?.batches.some((batch) => batch.results.some((result) => result.assetId
-        && !node.data.resultAssetViews?.[result.assetId])));
+    // 目标画布持有素材之前解析会返回不可用，导致保存时丢失素材编号。
+    const missing = nodes.filter((node) => !node.data.pendingMediaCopy && !restorePreviewRef.current.has(node.id)
+      && ((['video', 'audio'].includes(node.type) && node.data.asset?.asset_id && !node.data.asset.url && !node.data.asset.availability)
+        || node.data.nodeResults?.batches.some((batch) => batch.results.some((result) => result.assetId
+          && !node.data.resultAssetViews?.[result.assetId]))));
     if (missing.length) void resolvePreviewAssets(missing, missing.map((node) => node.id));
   }, [nodes, canvasId, loadedCanvasId, resolvePreviewAssets]);
   const [resultMediaRevisions, setResultMediaRevisions] = useState({});
@@ -554,6 +556,8 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     presentation.edges.push({id:`clip-source:${video.id}`,type:'clipSource',source,sourceHandle:'clip-output',target:video.id,selectable:false,deletable:false,data:{disconnect:example ? null : () => {
       if (job) {
         saveSessionRef.current.detached?.add(job.targetNodeId);
+        try { localStorage.setItem(`clip-detached:${canvasId}:${job.targetNodeId}`, '1'); }
+        catch { showGlobalToast('warning','断开记录无法保存，刷新后可能再次显示来源线'); }
         setExportJobs(list=>list.map(j=>j.executionId===job.executionId ? {...j,detached:true} : j));
       }
       setNodes(items=>items.map(n=>{
@@ -704,6 +708,15 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
               const items = history.getCurrentNodes();
               const source = items.find(n=>n.id===job.nodeId);
               const target = items.find(n=>n.id===job.targetNodeId);
+              try {
+                if (localStorage.getItem(`clip-detached:${canvasId}:${job.targetNodeId}`)) owner.detached.add(job.targetNodeId);
+              } catch { /* 浏览器禁用本地存储 */ }
+              if (job.phase === 'done') {
+                if (target?.type === 'video' && source?.type === 'clip') {
+                  setExportJobs(list=>mergeClipJob(list,{...job,position:target.position,detached:owner.detached.has(job.targetNodeId)}));
+                } else setExportJobs(list=>list.filter(j=>j.executionId!==job.executionId));
+                return;
+              }
               if (!positions.has(job.targetNodeId)) {
                 const position = {x:(source?.position.x || 0)+(source?.measured?.width || 360)+100,y:source?.position.y || 0};
                 const taken = [...items.map(n=>n.position),...positions.values()];
@@ -1143,13 +1156,18 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
       const ready = await resolveCanvasDocumentAssets(canvasId,updated,apiResolveCanvasAssetViews,{normalizeMediaUrl:normalizeImageUrl});
       if (!current() || history.getCurrentNodes() !== original) throw new Error('画布仍在编辑，请稍后重试同步');
       const replacements = new Map(ready.map(n=>[n.id,n]));
-      setNodes(incoming.map(n=>{
+      const accepted = setNodes(incoming.map(n=>{
         const old=byId.get(n.id), next=replacements.get(n.id);
         if (!old || !next) return next || old || n;
         if (old.data.generating) return {...old,position:next.position};
         if (!next.data.nodeResults && old.data.nodeResults) return {...next,data:{...next.data,nodeResults:old.data.nodeResults,outputVersion:old.data.outputVersion}};
         return next;
-      }),{record:false,origin:'system'});
+      }),{record:false,origin:'load'});
+      // 回填失败时不能推进版本，否则下一次全量保存会误删服务端新增节点。
+      const applied = new Set(history.getCurrentNodes().map(n=>n.id));
+      if (accepted === false || incoming.some(n=>!applied.has(n.id))) {
+        throw new Error('画布节点尚未完整同步，请稍后重试');
+      }
     }};
   },[canvasId,history,referenceGraph.edges,setNodes,viewport,loadedCanvasId]);
   useEffect(() => {
@@ -1222,6 +1240,9 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
       }
       try {
         const currentNodes = history.getCurrentNodes();
+        if (currentNodes.some(node => node.data.pendingMediaCopy && unavailableAssetIds.includes(node.data.asset?.asset_id))) {
+          throw new Error('目标画布暂时无法使用复制的音视频素材，已保留本地节点，请稍后重试保存');
+        }
         const cleanedNodes = removeUnavailableCanvasReferences(currentNodes, unavailableAssetIds);
         if (cleanedNodes === currentNodes) {
           feedback?.fail?.();
@@ -1239,19 +1260,32 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     if (saveSessionRef.current !== owner || session !== getAuthSessionGeneration()) return false;
     try {
       await owner.session.mutate(async () => {
+        const submitted = new Set(document.records.map(record => record.id));
+        let savedCanvas;
         for (const node of history.getCurrentNodes()) {
-          if (!pendingMediaResults(node).length) continue;
-          const current = () => saveSessionRef.current === owner && session === getAuthSessionGeneration()
-            && history.getCurrentNodes().find(item => item.id === node.id)?.data.nodeResults === node.data.nodeResults;
+          if (!submitted.has(node.id) || !pendingMediaResults(node).length) continue;
+          const current = () => {
+            const live = history.getCurrentNodes().find(item => item.id === node.id);
+            return saveSessionRef.current === owner && session === getAuthSessionGeneration()
+              && !!live && live.data.nodeResults === node.data.nodeResults
+              && live.data.asset?.asset_id === node.data.asset?.asset_id;
+          };
+          if (node.data.pendingMediaCopy) savedCanvas ??= await apiGetCanvasDocument(canvasId);
           const state = await syncMediaResults(node,
             options => apiCanvasNodeResults(canvasId, node.id, options),
-            (assetId, version) => appendImportedCanvasResult(canvasId, node.id, { assetId }, version), current);
+            (assetId, version) => appendImportedCanvasResult(canvasId, node.id, { assetId }, version), current, savedCanvas);
           if (!current()) throw new Error('节点内容已变化，请重新保存');
           setNodes(items => items.map(item => {
-            if (item.id !== node.id || item.data.nodeResults !== node.data.nodeResults) return item;
+            if (item.id !== node.id || item.data.nodeResults !== node.data.nodeResults || item.data.asset?.asset_id !== node.data.asset?.asset_id) return item;
             const remote = projectRemoteOutputs(item, state);
-            return { ...remote, data: { ...remote.data, asset: item.data.asset } };
+            const data = { ...remote.data, asset: item.data.asset };
+            delete data.pendingMediaCopy;
+            return { ...remote, data };
           }), { record: false, origin: 'system' });
+          if (node.data.pendingMediaCopy) {
+            const live = history.getCurrentNodes().find(item => item.id === node.id);
+            if (live && !live.data.asset?.url) void resolvePreviewAssets([live], [live.id]);
+          }
         }
       });
     } catch (failure) {
@@ -1262,7 +1296,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     feedback?.(document);
     if (Number.isInteger(result?.revision)) { owner.savedRevision = result.revision; setCanvasRevision(result.revision); }
     return true;
-  }, [canvasId, loadedCanvasId, error, canvasRevision, history, referenceGraph.edges, viewport, setNodes]);
+  }, [canvasId, loadedCanvasId, error, canvasRevision, history, referenceGraph.edges, viewport, setNodes, resolvePreviewAssets]);
   useLayoutEffect(() => {
     const activeOwner = saveSessionRef.current;
     textBridgeRef.current = { canvasId, current: () => activeOwner === saveSessionRef.current,
@@ -1704,7 +1738,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     {videoEdits.editor && <CanvasVideoEditor key={`${videoEdits.editor.videoUrl}:${videoEdits.editor.mode}`} editor={videoEdits.editor} onClose={videoEdits.close} />}
     <CanvasFileInput inputRef={canvasFiles.inputRef} onChange={canvasFiles.importFile} progress={canvasFiles.progress} />
     <CanvasProjectHeader saveStatus={autosave.status} projectName={headerProject} canvasName={headerTitle} onBackHome={() => leaveCanvas(onBackHome)} onBackProjects={() => leaveCanvas(onBackProjects)} onImport={example ? edit : canvasFiles.open} onRename={example ? edit : renameProject}
-      canvases={canvasList.items} archivedCanvases={canvasList.archived}
+      canvases={canvasList.items}
       activeCanvasId={canvasId}
       canvasListBusy={canvasList.busy || loading || !!error}
       onSelectCanvas={canvasList.select}

@@ -18,7 +18,17 @@ export function localConversationIndex(ownerId, storage) {
       const titles = new Set(entries.map(entry => entry.title));
       let n = 1;
       while (titles.has('新对话 ' + n)) n++;
-      return write([{ id, title: '新对话 ' + n, genType: 'image' }, ...entries]);
+      return write([{ id, title: '新对话 ' + n, titleCustomized: false, genType: 'image' }, ...entries]);
+    },
+    rename(id, title) {
+      return this.update(id, { title: title.trim(), titleCustomized: true });
+    },
+    promote(id, sessionId) {
+      const draft = read().find(item => item.id === id);
+      // 旧草稿没有手动命名标记，只有自动生成的编号名称应随提示词更新。
+      const custom = draft?.titleCustomized ?? !/^新对话 [1-9]\d*$/.test(draft?.title);
+      if (!draft?.title || !custom) return this.remove(id);
+      return this.update(id, { sessionId });
     },
     update(id, patch) {
       return write(read().map(entry => entry.id === id ? { ...entry, ...patch } : entry));

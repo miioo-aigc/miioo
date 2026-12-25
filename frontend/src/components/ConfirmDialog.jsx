@@ -18,7 +18,7 @@ const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-u
  * @param {string}   [confirmText='确认']  - 确认按钮文案
  * @param {string}   [cancelText='取消']   - 取消按钮文案
  * @param {boolean}  [showCancel=true]    - 是否显示取消按钮
- * @param {'danger'|'orange'} [confirmVariant='danger'] - 确认按钮样式
+ * @param {'danger'|'orange'|'secondary'} [confirmVariant='danger'] - 确认按钮样式
  * @param {function} onConfirm       - 点击确认回调
  * @param {function} onCancel        - 点击取消 / 关闭回调
  * @param {number}   [zIndex=9999]   - 弹窗层级
@@ -141,7 +141,7 @@ export default function ConfirmDialog({
             paddingInline: '24px',
           }}
         >
-          {children ?? <p
+          {children != null && children !== false ? children : <p
             style={{
               margin: 0,
               alignSelf: 'stretch',
@@ -190,7 +190,7 @@ export default function ConfirmDialog({
               {confirmText}
             </button>
           ) : (
-            <Button loading={busy} variant="danger" onClick={(event) => { if (!busy) onConfirm?.(event); }}>
+            <Button loading={busy} variant={confirmVariant} onClick={(event) => { if (!busy) onConfirm?.(event); }}>
               {confirmText}
             </Button>
           )}

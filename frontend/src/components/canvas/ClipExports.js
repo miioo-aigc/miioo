@@ -101,6 +101,11 @@ export function createClipExports({canvasId, signal, current, submit, get, recov
     resume(job) {
       if (!active() || job.operation !== 'clip.render' || job.canvasId !== canvasId || !job.targetNodeId || !job.executionId || known.has(job.executionId)) return;
       if (pending.has(job.status)) void follow(job);
+      else if (job.status === 'succeeded' && job.nodeId) {
+        // 只恢复来源关系，不重放导出、同步或成功提示。
+        known.add(job.executionId);
+        update({...job, phase:'done'});
+      }
       else if (job.status === 'failed') {
         known.add(job.executionId);
         update({...job,phase:'failed',retry:job.canRecover === true ? ()=>follow(job,'recover') : null});

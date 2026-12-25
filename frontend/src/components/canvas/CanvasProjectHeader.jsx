@@ -18,7 +18,7 @@ import './CanvasProjectHeader.css';
 const validateCanvasName = value => validateProjectName(value).replace(/^项目名称/, '画布名称');
 
 export default function CanvasProjectHeader({ clip, saveStatus, projectName, canvasName, onBackHome, onBackProjects, onRename, onImport,
-  canvases, archivedCanvases, activeCanvasId, canvasListBusy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas }) {
+  canvases, activeCanvasId, canvasListBusy, onSelectCanvas, onCreateCanvas, onRenameCanvas, onDuplicateCanvas, onDeleteCanvas }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef(null);
   useEffect(() => {
@@ -63,7 +63,7 @@ export default function CanvasProjectHeader({ clip, saveStatus, projectName, can
           <ChevronDown size={16} strokeWidth={1.7} />
         </button>
         <CanvasSaveIndicator status={saveStatus} />
-        {menuOpen && <CanvasListMenu canvases={canvases} archivedCanvases={archivedCanvases} activeCanvasId={activeCanvasId} busy={canvasListBusy} onClose={() => setMenuOpen(false)}
+        {menuOpen && <CanvasListMenu canvases={canvases} activeCanvasId={activeCanvasId} busy={canvasListBusy} onClose={() => setMenuOpen(false)}
           onSelectCanvas={closeAfter(onSelectCanvas)} onCreateCanvas={closeAfter(onCreateCanvas)} onRenameCanvas={onRenameCanvas}
           onDuplicateCanvas={closeAfter(onDuplicateCanvas)} onDeleteCanvas={onDeleteCanvas} onImport={() => { setMenuOpen(false); onImport(); }} />}
       </div>}

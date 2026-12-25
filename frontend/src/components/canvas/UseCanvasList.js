@@ -20,13 +20,9 @@ export function useCanvasList({ canvas, persistCanvas, prepareLeave, onSelectCan
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-    const load = status => apiListCanvasDocuments({ projectId, status, pageSize: Number.MAX_SAFE_INTEGER });
-    Promise.all([load('active'), load('archived')]).then(([active, history]) => {
+    apiListCanvasDocuments({ projectId, status: 'active', pageSize: Number.MAX_SAFE_INTEGER }).then((active) => {
       if (!cancelled) {
-        // The archive can commit between these two reads. Archived IDs cannot become active again.
-        const hidden = new Set(history.items.map(item => item.id));
-        setItems(active.items.filter(item => !hidden.has(item.id)));
-        setArchived(history.items);
+        setItems(active.items);
         setReady(true);
       }
     }).catch((error) => { if (!cancelled) showGlobalToast('error', error.message || '读取画布列表失败'); });

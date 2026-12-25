@@ -24,3 +24,14 @@ test('不同目标的成片接管生成卡片，失败卡片保留，用户删�
   assert.deepEqual(result.map(n=>n.id),['v','clip-preview:first']);
   assert.deepEqual(presentClipJobs([],mergeClipJob(jobs,{...busy,phase:'done'})).map(n=>n.id),['clip-preview:first']);
 });
+import { createClipExports as createSourceRecovery } from '../src/components/canvas/ClipExports.js';
+test('重开画布恢复成功成片来源，不重新生成或补建已删除节点', () => {
+  const updates = [];
+  const exports = createSourceRecovery({canvasId:'c',signal:new AbortController().signal,current:()=>true,update:j=>updates.push(j)});
+  const job = {canvasId:'c',executionId:'success',nodeId:'clip',targetNodeId:'video',operation:'clip.render',status:'succeeded'};
+  exports.resume({...job,canvasId:'other'});
+  exports.resume(job);
+  exports.resume(job);
+  assert.deepEqual(updates,[{...job,phase:'done'}]);
+  assert.deepEqual(presentClipJobs([],updates),[]);
+});

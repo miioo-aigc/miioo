@@ -68,6 +68,11 @@ export function copyCanvasNodes(nodes) {
 
 function pasteData(node, mapping, existing) {
   const data = copyData(node);
+  if (['video', 'audio'].includes(node.type) && data.asset?.asset_id && !data.asset.liveMaterialAssetId) {
+    // 新节点不能沿用来源节点的服务端结果身份。
+    data.pendingMediaCopy = true;
+    data.asset = { asset_id: data.asset.asset_id, asset_type: node.type, source: data.asset.source };
+  }
   if (node.type !== 'clip') return remapSources(data, (id) => mapping.get(id));
   // 单独复制工程沿用画布上的素材；一起复制时优先指向素材副本。
   const resolve = (id) => mapping.get(id) ?? (existing.has(id) ? id : null);

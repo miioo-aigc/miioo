@@ -173,7 +173,7 @@ async function request(url, options, { reportWrite, authLibraryResponse, session
   signal?.throwIfAborted();
   const headers = new Headers(options.headers);
   const pathForEdit = new URL(url, 'http://localhost').pathname;
-  const editorMatch = isWrite && pathForEdit.match(/^\/api\/v1\/canvases\/([^/]+)(?:$|\/(?:nodes|executions)\/|\/executions$)/);
+  const editorMatch = isWrite && pathForEdit.match(/^\/api\/v1\/canvases\/([^/]+)(?:$|\/(?:nodes|executions)\/|\/(?:executions|purge)$)/);
   const editor = editorMatch && canvasEditors.get(editorMatch[1]);
   if (editor?.writable && !editor.writable()) {
     editor.lost();

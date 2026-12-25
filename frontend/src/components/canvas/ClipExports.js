@@ -1,0 +1,96 @@
+const pending = new Set(['queued','running','processing','pending']);
+
+function delay(signal, ms) {
+  return new Promise(resolve => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    signal.addEventListener('abort', done, {once:true});
+  });
+}
+
+// 跟随画布会话，不依赖全屏工作台是否仍挂载。成片节点只由服务端创建。
+export function createClipExports({canvasId, signal, current, submit, get, recover, update = () => {}, sync, toast, wait = delay}) {
+  const watched = new Set();
+  const known = new Set();
+  const active = () => !signal.aborted && current();
+  async function follow(job, action) {
+    const {executionId, nodeId, targetNodeId} = job;
+    if (!active() || !executionId || !targetNodeId || watched.has(executionId)) return;
+    watched.add(executionId);
+    known.add(executionId);
+    const publish = (phase) => {
+      if (active()) update({...job, phase,
+        retry: phase === 'unknown' ? () => follow(job,'query') :
+          phase === 'failed' && job.canRecover === true ? () => follow(job,'recover') : null});
+    };
+    publish('busy');
+    let failures = 0;
+    try {
+    while (active()) {
+      try {
+        if (action || pending.has(job.status)) {
+          if (!action) await wait(signal, 2000);
+          if (!active()) return;
+          const request = action === 'recover' ? recover : get;
+          action = null;
+          const next = await request(canvasId,executionId,{nodeId,signal});
+          if (!active()) return;
+          if (next.targetNodeId !== targetNodeId || next.operation !== 'clip.render' || next.executionId !== executionId || next.canvasId !== canvasId || next.nodeId !== nodeId) throw new Error('导出任务不匹配');
+          job = next;
+          failures = 0;
+          continue;
+        }
+        if (job.status !== 'succeeded') {
+          publish('failed');
+          toast('error', job.canRecover ? '成片导出失败，可在视频节点恢复任务' : '成片导出失败，请检查素材后重试');
+          return;
+        }
+        if (!await sync(targetNodeId)) throw new Error('成片尚未同步');
+        publish('done');
+        if (active()) toast('success','成功在画布添加当前成片视频节点');
+        return;
+      } catch {
+        if (!active()) return;
+        if (!pending.has(job.status) && job.status !== 'succeeded' || ++failures >= 5) {
+          publish('unknown');
+          toast('warning',job.status === 'succeeded' ? '成片已导出，画布同步未完成，请稍后刷新查看' : '导出状态查询中断，请稍后刷新画布查看');
+          return;
+        }
+        await wait(signal, 1000 * failures);
+      }
+    }
+    } finally { watched.delete(executionId); }
+  }
+  return {
+    resume(job) {
+      if (!active() || job.operation !== 'clip.render' || job.canvasId !== canvasId || !job.targetNodeId || !job.executionId || known.has(job.executionId)) return;
+      if (pending.has(job.status)) void follow(job);
+      else if (job.status === 'failed' && job.canRecover === true) {
+        known.add(job.executionId);
+        update({...job,phase:'failed',retry:()=>follow(job,'recover')});
+      }
+    },
+    async start(nodeId, baseRevision) {
+      if (!active()) return;
+      const targetNodeId = `canvas-video-${crypto.randomUUID()}`;
+      const input = {requestId:crypto.randomUUID(),nodeId,baseRevision,operation:'clip.render',expectedOutputVersion:0,parameters:{targetNodeId}};
+      let job;
+      try {
+        job = await submit(canvasId,input,{signal});
+      } catch (error) {
+        if (!active()) return;
+        if (error.status && error.status < 500) throw error;
+        // 仅在响应不确定时原样重放一次，避免重复创建成片。
+        job = await submit(canvasId,input,{signal});
+      }
+      if (!active()) return;
+      if (!job.executionId || job.operation !== input.operation || job.targetNodeId !== targetNodeId) throw new Error('未能确认导出任务，请稍后刷新画布查看');
+      if (pending.has(job.status)) toast('info','导出中，请稍后查看，您可以继续剪辑当前工程',{duration:4000});
+      void follow(job);
+    },
+  };
+}

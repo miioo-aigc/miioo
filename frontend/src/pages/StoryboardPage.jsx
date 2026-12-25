@@ -207,6 +207,17 @@ import { accountImageEditScope } from '../utils/CreationEditScope';
 import { enrichMainRefs, isBackendStoryboardId, makeStoryboardShot, normalizeStoryboard, normalizeStoryboardList, setStoryboardSubjectSnapshot, toBackendStoryboard } from '../utils/storyboardDataAdapter';
 import buildStoryboardPrompt from '../utils/buildStoryboardPrompt';
 import { buildDramaSubjectMap } from '../utils/DramaSubjectMentions';
+import { readDeletedNames, restoreDeletedText } from '../utils/DeletedSubjectText';
+
+function useShotsWithDeletedNames(names, initialShots) {
+  const [rawShots, setRawShots] = useState(initialShots);
+  const shots = useMemo(() => restoreDeletedText(rawShots, names), [rawShots, names]);
+  const setShots = useCallback(update => {
+    setRawShots(previous => typeof update === 'function'
+      ? update(restoreDeletedText(previous, names)) : update);
+  }, [names]);
+  return [shots, setShots];
+}
 import { addPendingTask, removePendingTask, getPendingTasks, assertPendingTaskStorageReady } from '../utils/taskPersistence';
 import { createStoryboardGenerationTracker } from '../utils/StoryboardGenerationTracker';
 import { downloadBlob } from '../utils/downloadBlob';
@@ -291,7 +302,18 @@ export default function StoryboardPage({ example, edit, ownerId, projectId, proj
   const [scriptEpisodes, setScriptEpisodes] = useState(() => episodes.length > 0 ? episodes : []);
   const activeEpisodes = scriptEpisodes;
   // 用 peekCache 同步读取缓存，第一次渲染直接呈现旧数据，避免空状态闪烁
-  const [shots, setShots] = useState(() => {
+  const [deletionVersion, refreshDeletedNames] = useState(0);
+  useEffect(() => {
+    const refresh = () => refreshDeletedNames(version => version + 1);
+    window.addEventListener('subject:deleted', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('subject:deleted', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+  const deletedNames = useMemo(() => example ? new Map() : readDeletedNames(ownerId, projectId), [example, ownerId, projectId, deletionVersion]);
+  const [shots, setShots] = useShotsWithDeletedNames(deletedNames, () => {
     if (!projectId) return [];
     const cachedEpisodes = episodes.length > 0
       ? episodes

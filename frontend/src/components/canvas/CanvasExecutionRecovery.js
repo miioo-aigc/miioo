@@ -1,5 +1,5 @@
 // 恢复只读查询，不重新提交或自动调用会产生副作用的恢复接口。
-export async function followCanvasExecutions({ canvasId, states, signal, current, list, get, apply, wait, report, onPending, onVideoFailure }) {
+export async function followCanvasExecutions({ canvasId, states, signal, current, list, get, apply, wait, report, onPending, onVideoFailure, onClip }) {
   const versions = new Map(states.map(state => [state.nodeId, state.outputVersion]));
   const pending = new Map();
   const seen = new Set();
@@ -11,6 +11,7 @@ export async function followCanvasExecutions({ canvasId, states, signal, current
     if (!active()) return;
     for (const job of page.items) {
       const id = job.targetNodeId || job.nodeId;
+      if (job.operation === 'clip.render') { onClip?.(job); continue; }
       if (job.canvasId !== canvasId || !versions.has(id) || !job.executionId) continue;
       if (['queued','running','processing','pending'].includes(job.status)) pending.set(job.executionId, job);
     }

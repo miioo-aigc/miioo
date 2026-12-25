@@ -29,7 +29,7 @@ import { validateName } from '../utils/nameRules';
 import ListLoading from '../components/feedback/ListLoading';
 import { useState, useRef, useEffect } from 'react';
 import defaultCover from '../assets/project-default-cover.png';
-import { formatRelativeTime } from '../utils/formatTime';
+import { projectListRows } from '../utils/ProjectListRows.js';
 import { normalizeImageUrl } from '../utils/imageUrl';
 import { Button, ButtonGroup, CreateCard, DeleteIcon, DropdownMenu, IconButton, TextButton } from '../components/ui';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -220,7 +220,7 @@ function NewProjectCard({ onClick }) {
   return <CreateCard onClick={onClick} label="新建项目" />;
 }
 
-function ProjectCard({ project, permanentDelete, onRename, onCopy, onDelete, onOpen }) {
+function ProjectCard({ project, timeLabel, permanentDelete, onRename, onCopy, onDelete, onOpen }) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -302,15 +302,15 @@ function ProjectCard({ project, permanentDelete, onRename, onCopy, onDelete, onO
           display: 'flex',
           alignItems: 'flex-end',
           justifyContent: 'space-between',
-          padding: '12px',
+          padding: '12px 12px 8px',
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
           <span style={{ fontFamily: FONT_MEDIUM, fontSize: '14px', color: '#FFFFFF', lineHeight: '1.2', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {project.name}
           </span>
-          <span style={{ fontFamily: FONT, fontSize: '12px', color: '#FFFFFF66' }}>
-            {project.official ? '官方示例' : formatRelativeTime(project.created_at || project.updated_at || project.date)}
+          <span style={{ fontFamily: FONT, fontSize: '12px', color: project.official ? '#FFFFFF66' : '#FFFFFF99' }}>
+            {timeLabel}
           </span>
         </div>
         {canOperate && (hovered || menuOpen) && (
@@ -360,9 +360,7 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
   const [renameTarget, setRenameTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const filtered = projects.filter((p) =>
-    p.name.toLowerCase().includes(searchValue.toLowerCase())
-  );
+  const filtered = projectListRows(projects, searchValue);
 
   const searchBorderColor = searchFocused
     ? 'var(--color-input-border-focus)'
@@ -436,9 +434,10 @@ export default function ProjectList({ title = '所有项目', projects = [], loa
         {/* Card grid */}
         {loading ? <ListLoading /> : <AssetFolderGrid>
           <NewProjectCard onClick={onNewProject} />
-          {filtered.map((project) => (
+          {filtered.map(({ project, timeLabel }) => (
             <ProjectCard
               key={project.id}
+              timeLabel={timeLabel}
               project={project}
               onRename={(p) => setRenameTarget(p)}
               onCopy={(p) => onCopyProject?.(p)}

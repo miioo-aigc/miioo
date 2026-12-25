@@ -64,15 +64,25 @@ function PanelAction({ icon, label, onClick, active = false }) {
 
 
 
+function audioTimeParts(value) {
+  const tenths = Math.round(value * 10);
+  const minutes = Math.floor(tenths / 600);
+  const seconds = Math.floor(tenths % 600 / 10);
+  const fraction = tenths % 10;
+  return { minutes, seconds, suffix: fraction ? `.${fraction}` : '' };
+}
+
 function formatTime(value) {
   if (!Number.isFinite(value) || value < 0) return '0:00';
-  return `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
+  const { minutes, seconds, suffix } = audioTimeParts(value);
+  return `${minutes}:${String(seconds).padStart(2, '0')}${suffix}`;
 }
 
 function formatDuration(value) {
   if (!Number.isFinite(value) || value <= 0) return '暂无';
-  if (value < 60) return `${Math.round(value)}s`;
-  return `${Math.floor(value / 60)}m ${String(Math.round(value % 60)).padStart(2, '0')}s`;
+  const { minutes, seconds, suffix } = audioTimeParts(value);
+  if (!minutes) return `${seconds}${suffix}s`;
+  return `${minutes}m ${String(seconds).padStart(2, '0')}${suffix}s`;
 }
 
 function formatCreatedAt(value) {
@@ -224,9 +234,9 @@ export default function CreationAudioDetailModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '14px 16px 16px', background: '#111111', flexShrink: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                   <button type="button" aria-label={isPlaying ? '暂停播放' : '播放'} onClick={togglePlay} style={{ width: '32px', height: '32px', borderRadius: '50%', border: '1px solid #FFFFFF26', background: '#FFFFFF1A', color: '#FFFFFF', cursor: 'pointer', padding: 0 }}>{isPlaying ? 'Ⅱ' : '▶'}</button>
-                  <span style={{ width: '36px', color: '#FFFFFF99', fontFamily: FONT, fontSize: '14px' }}>{formatTime(currentTime)}</span>
+                  <span style={{ minWidth: '58px', flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: '#FFFFFF99', fontFamily: FONT, fontSize: '14px' }}>{formatTime(currentTime)}</span>
                   <div ref={waveformRef} role="slider" aria-label="音频进度" aria-valuemin={0} aria-valuemax={audioDuration || 0} aria-valuenow={currentTime} tabIndex={0} onClick={seek} onKeyDown={(event) => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || !audioDuration) return; event.preventDefault(); const time = event.key === 'Home' ? 0 : event.key === 'End' ? audioDuration : Math.max(0, Math.min(audioDuration, currentTime + (event.key === 'ArrowRight' ? 5 : -5))); if (audioRef.current) audioRef.current.currentTime = time; setCurrentTime(time); }} style={{ flex: 1, padding: '8px 0', cursor: 'pointer' }}><div style={{ height: '3px', borderRadius: '2px', background: '#FFFFFF1F', overflow: 'hidden' }}><div style={{ width: `${progress * 100}%`, height: '100%', background: '#FFFFFFB3' }} /></div></div>
-                  <span style={{ width: '36px', color: '#FFFFFF66', fontFamily: FONT, fontSize: '14px', textAlign: 'right' }}>{formatTime(audioDuration)}</span>
+                  <span style={{ minWidth: '58px', flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: '#FFFFFF66', fontFamily: FONT, fontSize: '14px', textAlign: 'right' }}>{formatTime(audioDuration)}</span>
                   <button type="button" aria-label={muted ? '取消静音' : '静音'} onClick={() => setMuted((value) => !value)} style={{ padding: 0, border: 0, background: 'transparent', color: '#FFFFFF99', cursor: 'pointer', display: 'flex' }}>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 6H1V10H3L7 13V3L3 6Z" fill="currentColor" />{muted ? <path d="M10 6L14 10M14 6L10 10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /> : <path d="M10 5C11.1 6.1 11.1 9.9 10 11M12.5 3C14.7 5.2 14.7 10.8 12.5 13" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />}</svg>
                   </button>

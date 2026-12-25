@@ -20,6 +20,7 @@ export default function ClipCanvasNode({ id, data, selected }) {
     </NodeToolbar>
     <CanvasNodeHeader nodeType="clip" title={data.label} zoom={zoom} onRename={data.onRename} onStart={data.onRenameStart} selectOnClick />
     <div className="canvas-node__frame" data-connection-target={Boolean(data.connectionTarget)}>
+      <Handle type="source" position={Position.Right} id="clip-output" isConnectable={false} style={{opacity:0,pointerEvents:'none'}} />
       <Handle type="target" position={Position.Left} id="clip-input" onPointerDown={e => data.onUpstreamConnectStart?.(id,e)} />
       <div className="canvas-node__result-body flex items-center justify-center">
         {media?.url ? first.type === 'image' ? <img className="size-full object-contain" src={media.url} alt="剪辑封面"/> : <video muted playsInline preload="metadata" className="size-full object-contain" src={media.url} poster={media.poster_url}/> : <Scissors size={28}/>}

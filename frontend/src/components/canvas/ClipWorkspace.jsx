@@ -1,14 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Trash2, Upload, FolderOpen, X } from 'lucide-react';
-import { useCompositionEditorStore as store, serializeTimeline } from '../../stores/compositionEditorStore';
+import { useCompositionEditorStore as store } from '../../stores/compositionEditorStore';
 import PreviewCanvas from '../compositionEditor/PreviewCanvas';
 import TimelineBar from '../compositionEditor/TimelineBar';
 import PropsPanel from '../compositionEditor/PropsPanel';
 import ResizableWorkspace from '../compositionEditor/ResizableWorkspace';
 import AssetPickerModal from '../AssetPickerModal';
 import { uploadCanvasAsset } from '../../api/canvasAssets';
-import { authFetch } from '../../api/request';
 import { allocateSubtitles, DEFAULT_SUBTITLE_STYLE, parseSubtitleFile } from '../../utils/SubtitleImport';
 import { appendCanvasNode, createCanvasNode } from './canvasNodeUtils';
 import { applyCanvasAsset, toCanvasAsset } from './CanvasAssets';
@@ -19,18 +18,20 @@ import { clipSegment, clipSources, linkClip, timedSegments } from './ClipProject
 function hydrate(segment, sources) {
   const source = sources.find(s => s.sourceId === segment.sourceId);
   const asset = source?.asset;
-  return { ...segment, name: segment.name || source?.name, sourceUrl: asset?.url, thumbnailUrl: asset?.thumbnail_url || (segment.type === 'image' ? asset?.url : null), posterUrl: asset?.poster_url };
+  if (segment.type === 'subtitle') return { ...segment, name:segment.text, style:{...DEFAULT_SUBTITLE_STYLE,...segment.style} };
+  return { ...segment, assetId:source?.key, sourceAspectRatio:source?.ratio,
+    sourceDuration:segment.type === 'image' ? null : source?.duration, name: segment.name || source?.name,
+    sourceUrl: asset?.url, thumbnailUrl: asset?.thumbnail_url || (segment.type === 'image' ? asset?.url : null), posterUrl: asset?.poster_url };
 }
 
-function appendInput(nodes, target, asset, output = false) {
-  let source = !output && nodes.find(n => n.type === asset.asset_type && asset.asset_id && n.data.asset?.asset_id === asset.asset_id);
+function appendInput(nodes, target, asset) {
+  let source = nodes.find(n => n.type === asset.asset_type && asset.asset_id && n.data.asset?.asset_id === asset.asset_id);
   if (!source) {
     const position = getCanvasReferenceNodePosition(nodes, target);
-    if (output) position.x = target.position.x + (target.measured?.width || 240) + 100;
     source = createCanvasNode(asset.asset_type, position);
     nodes = applyCanvasAsset(appendCanvasNode(nodes, source), source.id, asset);
   }
-  return output ? nodes : linkClip(nodes, { source: source.id, target: target.id }, true);
+  return linkClip(nodes, { source: source.id, target: target.id }, true);
 }
 
 function cuesFor(text) {
@@ -41,7 +42,7 @@ function cuesFor(text) {
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line,i) => ({ text: line, start: i*3, duration: 3 }));
 }
 
-export default function ClipWorkspace({ session, nodes, setNodes, canvasId, projectId, persist, close }) {
+export default function ClipWorkspace({ session, nodes, setNodes, canvasId, projectId, persist, exportClip, close }) {
   const node = nodes.find(n => n.id === session.id);
   const project = node.data.clip;
   const sources = clipSources(nodes,node);
@@ -58,11 +59,11 @@ export default function ClipWorkspace({ session, nodes, setNodes, canvasId, proj
     const {project: p, sources: items} = initial.current;
     store.setState({ ...store.getInitialState(), loaded:true, projectId:null, name:node.data.label,
       segments:p.segments.map(s => hydrate(s,items)), aspectRatio:p.aspectRatio || '16:9',
-      trackSettings:p.trackSettings, resolution:p.resolution || '1080p', playing:session.preview,
+      trackSettings:p.trackSettings || store.getInitialState().trackSettings, resolution:p.resolution || '1080p', playing:session.preview,
       mainTracks:p.mainTracks || { V:null,A:null,S:null } },true);
     const unsubscribe = store.subscribe((state,old) => {
       if (restoring.current) return;
-      if (session.preview || state.transformInProgress || (state.dirtyRev === old.dirtyRev && state.trackSettings === old.trackSettings && state.segments === old.segments && state.aspectRatio === old.aspectRatio && state.resolution === old.resolution)) return;
+      if (session.preview || state.transformInProgress || (state.dirtyRev === old.dirtyRev && state.mainTracks === old.mainTracks && state.trackSettings === old.trackSettings && state.segments === old.segments && state.aspectRatio === old.aspectRatio && state.resolution === old.resolution)) return;
       const segments = state.segments.map(s => {
         const clean = {...s};
         for (const field of ['sourceUrl','posterUrl','thumbnailUrl']) delete clean[field];
@@ -104,24 +105,15 @@ export default function ClipWorkspace({ session, nodes, setNodes, canvasId, proj
     if (!source?.key) return;
     try {
       const state = store.getState();
-      const added = source.type === 'subtitle' ? allocateSubtitles(state.segments,cuesFor(source.key),state.mainTracks.S || 'S1').map(c => ({ ...c,id:crypto.randomUUID(),sourceId:source.sourceId,type:'subtitle',name:c.text,offset:0,style:{...DEFAULT_SUBTITLE_STYLE,...c.style} })) : [hydrate(clipSegment(source,state),sources)];
+      const added = source.type === 'subtitle' ? allocateSubtitles(state.segments,cuesFor(source.text),state.mainTracks.S || 'S1').map(c => ({ ...c,id:crypto.randomUUID(),sourceId:source.sourceId,type:'subtitle',name:c.text,offset:0,style:{...DEFAULT_SUBTITLE_STYLE,...c.style} })) : [hydrate(clipSegment(source,state),sources)];
       store.setState({ segments:timedSegments([...state.segments,...added]),dirty:true,dirtyRev:state.dirtyRev+1,playing:false });
     } catch { setMessage('字幕时间码有误，请检查文本'); }
   }
   async function save(action) {
+    if (action === 'export') return exportClip(node.id, project);
     if (!await persist()) throw new Error('画布尚未保存，请等待上传或生成完成后重试');
     if (action === 'exit') return close();
-    if (action !== 'export') return setMessage('已保存');
-    const state = store.getState();
-    const response = await authFetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/canvases/${encodeURIComponent(canvasId)}/nodes/${encodeURIComponent(node.id)}/exports`,{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ requestId:crypto.randomUUID(),timeline:serializeTimeline(state.segments),aspectRatio:state.aspectRatio,resolution:state.resolution,trackSettings:state.trackSettings,mainTracks:state.mainTracks })
-    });
-    if (!response.ok) throw new Error('导出失败，请稍后重试');
-    const asset = toCanvasAsset((await response.json()).asset,'video');
-    if (!asset?.asset_id || asset.asset_type !== 'video') throw new Error('导出未返回视频资产');
-    setNodes(current => appendInput(current,node,asset,true));
-    if (!await persist()) throw new Error('已生成成片，请重新保存画布');
-    setMessage('成片已添加到画布');
+    setMessage('已保存');
   }
   const host = session.preview && document.getElementById(`clip-preview-${session.id}`);
   if (host) return createPortal(<div className="relative size-full overflow-hidden bg-black" onPointerDown={e=>e.stopPropagation()}>

@@ -2318,7 +2318,9 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
             ? 'prop'
             : undefined;
       // 删除主体由后端事务性解除候选和参考持有，不删除源资产或个人历史。
+      const deletedName = [...chars, ...scenes, ...props].find(item => String(item.id) === String(subjectId))?.name;
       await apiDeleteSubject(projectId, subjectId);
+      rememberDeletedName(ownerId, projectId, subjectId, deletedName);
       const assetIds = [];
       const deletionDetail = { projectId, subjectId, subjectType, assetIds };
       window.dispatchEvent(new CustomEvent('subject:deleted', { detail: deletionDetail }));
@@ -2682,3 +2684,4 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
     </SubjectWorkspace>
   );
 }
+import { rememberDeletedName } from '../utils/DeletedSubjectText';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { shouldPauseCanvasVideo } from '../src/components/canvas/CanvasVideoInteraction.js';
+import { hasMultipleCanvasNodesSelected, shouldPauseCanvasVideo } from '../src/components/canvas/CanvasVideoInteraction.js';
 import { hasBlockingDialog } from '../src/components/canvas/CanvasModalGuard.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -9,12 +9,25 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 test('视频卡片选中态只控制播放器激活状态', () => {
   const node = read('../src/components/canvas/VideoCanvasNode.jsx');
   assert.doesNotMatch(node, /canvas-node__media nodrag/);
-  assert.match(node, /<CanvasVideoPlayer[^>]*active=\{selected\}/);
+  assert.match(node, /<CanvasVideoPlayer[^>]*active=\{selected && !playbackBlocked\}/);
+});
+
+test('视频多选和混合多选均禁止播放，恢复单选后解除限制', () => {
+  const video = { type: 'video', selected: true };
+  const image = { type: 'image', selected: true };
+  assert.equal(hasMultipleCanvasNodesSelected({ nodes: [] }), false);
+  assert.equal(hasMultipleCanvasNodesSelected({ nodes: [video, { ...video }] }), true);
+  assert.equal(hasMultipleCanvasNodesSelected({ nodes: [video, image] }), true);
+  assert.equal(hasMultipleCanvasNodesSelected({ nodes: [video, { ...image, selected: false }] }), false);
+  const player = read('../src/components/canvas/CanvasVideoPlayer.jsx');
+  assert.match(player, /const active = requestedActive && !multiSelected/);
+  assert.match(player, /disabled=\{multiSelected\}/);
+  assert.match(player, /if \(multiSelected\) pause\(\)/);
 });
 
 test('自动播放通过手势识别隔离拖动，保留手动播放', () => {
   const player = read('../src/components/canvas/CanvasVideoPlayer.jsx');
-  assert.match(player, /export default function CanvasVideoPlayer\(\{ src, poster, active = false \}\)/);
+  assert.match(player, /const multiSelected = useStore\(hasMultipleCanvasNodesSelected\)/);
   assert.match(player, /video\.muted = false/);
   // 激活态有声播放（不静默降级）。
   assert.doesNotMatch(player, /automatic: true|autoPlay/);

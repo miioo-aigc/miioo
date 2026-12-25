@@ -1,3 +1,40 @@
+// 后端按 UTF-16 码元计算文本版本，不能改成按字节或码点遍历。
+export function clipTextKey(text) {
+  if (!text) return null;
+  let hash = 0xcbf29ce484222325n;
+  for (let i = 0; i < text.length; i++) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n);
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+function pick(value, fields) {
+  return Object.fromEntries(fields.filter(key => value?.[key] != null).map(key => [key, value[key]]));
+}
+
+export function serializeClip(project = {}) {
+  const tracks = Object.entries(project.trackSettings || {}).map(([id, settings]) =>
+    [id, pick(settings, ['volume','locked','hidden','excludeGaps','isMain'])]);
+  const segments = (project.segments || []).map(segment => {
+    const common = pick(segment, ['id','type','track','start','duration','offset','hidden','muted']);
+    common.sourceId = segment.sourceId ?? null;
+    if (segment.duration < 0.001 || segment.start + segment.duration > 3600) throw new Error('剪辑片段时长无效或时间线超过一小时');
+    if (segment.type === 'subtitle') {
+      if (!segment.text?.trim() || segment.text.length > 4096) throw new Error('字幕不能为空或超过4096个字符');
+      common.text = segment.text;
+      if (segment.style) common.style = pick(segment.style, ['fontFamily','fontSize','color','outlineColor','background','outline','textOpacity','outlineOpacity','backgroundOpacity','backgroundOn','align','x','y']);
+    } else {
+      Object.assign(common, pick(segment, ['speed','volume', ...(segment.type === 'audio' ? ['useSourceEnd'] : ['hasAudio'])]));
+      if (segment.type !== 'video') delete common.hasAudio;
+      if (segment.type !== 'audio' && segment.visualTransform) common.visualTransform = pick(segment.visualTransform, ['version','mode','center_x','center_y','width','height']);
+    }
+    return common;
+  });
+  return { ...pick(project, ['aspectRatio','resolution','mainTracks']),
+    sources: (project.sources || []).map(({sourceId,key}) => ({sourceId,key:key ?? null})), segments,
+    ...(project.trackSettings ? {trackSettings:Object.fromEntries(tracks)} : {}) };
+}
+
 export function canLinkClip(nodes, { source, target }) {
   return nodes.some(n => n.id === target && n.type === 'clip') &&
     nodes.some(n => n.id === source && ['text','image','video','audio'].includes(n.type));
@@ -22,10 +59,10 @@ export function clipSources(nodes, node) {
     if (!source) return [];
     const { asset, content, label } = source.data;
     const type = source.type === 'text' ? 'subtitle' : source.type;
-    const key = type === 'subtitle' ? content : asset?.asset_id || asset?.liveMaterialAssetId;
+    const key = type === 'subtitle' ? clipTextKey(content) : asset?.asset_id || asset?.liveMaterialAssetId;
     const width = asset?.width || asset?.metadata?.width;
     const height = asset?.height || asset?.metadata?.height;
-    return [{ ...input, type, key: key || null, name: label, asset,
+    return [{ ...input, type, key: key || null, text: content, name: label, asset,
       ratio: width > 0 && height > 0 ? `${width}:${height}` : asset?.ratio,
       duration: type === 'image' ? 3 : Number(asset?.duration || asset?.metadata?.duration) || 3 }];
   });

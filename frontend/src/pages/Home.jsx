@@ -1924,6 +1924,13 @@ export default function Home() {
 
     setBottomActiveKey((prev) => (prev === key ? null : key));
   };
+  const showingDramaList = isLoggedIn && activeKey === 'project' && !activeProject && !isLoadingProject;
+  const wasShowingDramaList = useRef(showingDramaList);
+  useEffect(() => {
+    if (showingDramaList && !wasShowingDramaList.current) void readProjects();
+    wasShowingDramaList.current = showingDramaList;
+  }, [showingDramaList, readProjects]);
+
 
   const handleProjectCreated = (project) => {
     showToast('项目新建成功', 'success');
@@ -2111,6 +2118,7 @@ export default function Home() {
                   return apiUpdateProject(projectId, { name: newName }).then((saved) => {
                     if (session !== getAuthSessionGeneration()) return;
                     setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, name: saved.name, revision: saved.revision } : p)));
+                    void readProjects();
                     showToast('项目重命名成功', 'success');
                   });
                 }}

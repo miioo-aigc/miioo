@@ -84,7 +84,8 @@ export default function CanvasAudioCreationPanel({ onGuestLogin, nodeId, prompt 
     const caps = controls.capabilities?.[controls.model];
     const submission = dubbingSubmission(snapshot.requestText, caps?.supported_emotions, [], caps?.supportsSegmentedSynthesis);
     if (submission.warning) { showGlobalToast('warning', submission.warning); return; }
-    onGenerate?.({ nodeId, prompt: submission.text, displayPrompt: snapshot.requestText, model: controls.model, params: {
+    onGenerate?.({ nodeId, prompt: submission.text, displayPrompt: snapshot.requestText, model: controls.model,
+      onAccepted: expanded ? () => onExpandedChange?.(false) : undefined, params: {
       speed: controls.dubbingSpeed, pitch: controls.dubbingPitch, volume: controls.dubbingVolume,
       ...(submission.segments && { segments: submission.segments }),
       ...(submission.emotion && { emotion: submission.emotion }),

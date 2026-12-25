@@ -200,6 +200,8 @@ export function getCanvasUnavailableAssetIds(error) {
     : [];
 }
 
+import { serializeClip } from './ClipProject.js';
+
 export function serializeCanvasNode(node) {
   if (node.type !== 'canvasGroup' && !CANVAS_NODE_TYPES.includes(node.type)) throw new Error('画布包含不支持保存的节点类型');
   let nodeResults = readCanvasResultDocument(node.type, node.data);
@@ -220,6 +222,12 @@ export function serializeCanvasNode(node) {
     }
   }
   const props = cleanObject(node.data || {}, TRANSIENT_DATA_FIELDS);
+  if (node.type === 'clip') {
+    for (const field of SOURCE_FIELDS) if (field !== 'referenceInputs') delete props[field];
+    props.clip = serializeClip(node.data.clip);
+    props.referenceInputs = (props.referenceInputs || []).map(({sourceId,slot,manual}) =>
+      ({sourceId,slot,...(typeof manual === 'boolean' ? {manual} : {})}));
+  }
   if (props.promptSnapshot) {
     props.promptSnapshot = normalizeCanvasPromptSnapshot(props.promptSnapshot);
   }
@@ -276,9 +284,10 @@ export function serializeCanvasDocument(nodes, edges = [], viewport = { x: 0, y:
       role: type === 'text' ? 'prompt' : 'reference', order, enabled: true });
   };
   for (const record of records) {
+    if (record.props.clipSourceId && (record.props.nodeType !== 'video' || !nodes.some(n => n.type === 'clip' && n.id === record.props.clipSourceId))) delete record.props.clipSourceId;
     SOURCE_FIELDS.forEach((field) => (record.props[field] || []).forEach((source, index) => add(field === 'referenceInputs' ? source.sourceId : source, record.id, index)));
     if (!SOURCE_FIELDS.some((field) => Object.hasOwn(record.props, field))) {
-      edges.filter((edge) => edge.target === record.id).forEach((edge, index) => add(edge.source, edge.target, index));
+      edges.filter((edge) => edge.target === record.id && edge.type !== 'clipSource').forEach((edge, index) => add(edge.source, edge.target, index));
     }
   }
   return {

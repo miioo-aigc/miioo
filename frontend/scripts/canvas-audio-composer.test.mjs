@@ -7,12 +7,15 @@ const read = (name) => readFileSync(new URL(`../src/components/${name}`, import.
 test('模型不可用时阻止发送，可用后先选择音色再校验台词', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
   const body = source.match(/const send = \(\) => \{([\s\S]*?)\n  \};/)[1];
-  const run = (voice, text, model, available = Boolean(model)) => {
+  const run = (voice, text, model, available = Boolean(model), accepted = false) => {
     const events = [];
-    const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', 'modelAvailable', 'dubbingSubmission', body);
+    const send = new Function('getPromptSnapshot', 'voice', 'controls', 'setVoiceOpen', 'setFeedback', 'showGlobalToast', 'onGenerate', 'nodeId', 'effects', 'modelAvailable', 'dubbingSubmission', 'onGuestLogin', 'expanded', 'onExpandedChange', body);
     send(() => ({ requestText: text }), voice, { model },
       (open) => events.push(['voice', open]), (message) => { if (message) events.push(['feedback', message]); },
-      (...args) => events.push(['toast', ...args]), ({ prompt }) => events.push(['generate', prompt]), 'audio-1', {}, available, dubbingSubmission);
+      (...args) => events.push(['toast', ...args]), ({ prompt, onAccepted }) => {
+        events.push(['generate', prompt]);
+        if (accepted) onAccepted();
+      }, 'audio-1', {}, available, dubbingSubmission, null, true, value => events.push(['expanded', value]));
     return events;
   };
   assert.deepEqual(run(null, '', null), []);
@@ -21,9 +24,10 @@ test('模型不可用时阻止发送，可用后先选择音色再校验台词',
   assert.deepEqual(run({ id: 'voice' }, '台词', null), []);
   assert.deepEqual(run({ id: 'voice' }, '台词', null, true), [['feedback', '请先选择模型']]);
   assert.deepEqual(run({ id: 'voice' }, '台词', 'model'), [['generate', '台词']]);
+  assert.deepEqual(run({ id: 'voice' }, '台词', 'model', true, true), [['generate', '台词'], ['expanded', false]]);
   const tagged = run({ id: 'voice' }, '{happy}台词{/happy}', 'model');
   assert.equal(tagged[0][1], 'warning');
-  assert.deepEqual(tagged[1], ['generate', '台词']);
+  assert.equal(tagged.length, 1, '不支持的情绪标记只提示，不提交也不收起');
   const confirm = source.slice(source.indexOf('onConfirm='));
   assert.match(confirm, /setVoiceOpen\(false\)/);
   assert.doesNotMatch(confirm, /\bsend\(|onGenerate/);
@@ -34,7 +38,7 @@ test('音频使用独立高级创作组件，草稿状态保留在常驻节点�
 });
 test('音频发送按模型可用性禁用，点击时校验文字', () => {
   const source = read('canvas/CanvasAudioCreationPanel.jsx');
-  assert.match(source, /<CreationSendButton onClick=\{send\} disabled=\{!modelAvailable\} \/>/);
+  assert.match(source, /<CreationSendButton onClick=\{send\} disabled=\{!onGuestLogin && !modelAvailable\} \/>/);
   assert.match(source, /if \(!snapshot\.requestText\?\.trim\(\)\)/);
   assert.match(source, /if \(!modelAvailable\)/);
 });

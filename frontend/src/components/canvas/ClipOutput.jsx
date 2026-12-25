@@ -1,0 +1,20 @@
+import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
+import { LoaderCircle, Unlink, Video } from 'lucide-react';
+
+export function ClipOutput({data:{exportJob:job}}) {
+  return <div className="canvas-node" data-node-type="video">
+    <Handle type="target" position={Position.Left} isConnectable={false}/>
+    <div className="canvas-node__frame flex flex-col items-center justify-center gap-3" role="status">
+      {job.phase === 'busy' ? <LoaderCircle className="animate-spin"/> : <Video/>}
+      {job.phase === 'busy' ? '成片生成中…' : job.phase === 'unknown' ? '导出状态待确认' : '成片导出失败'}
+      {job.retry && <button type="button" className="nodrag nopan rounded bg-white/10 px-3 py-1 hover:bg-white/20" onClick={e=>{e.stopPropagation();job.retry();}}>{job.phase === 'unknown' ? '重新查询' : '恢复原任务'}</button>}
+    </div>
+  </div>;
+}
+
+export function ClipSourceEdge(props) {
+  const [path,x,y] = getBezierPath(props);
+  return <><BaseEdge path={path} style={{stroke:'#929292',strokeDasharray:'6 4'}}/>
+    {props.data.disconnect && <EdgeLabelRenderer><button type="button" title="断开来源" aria-label="断开来源" className="nodrag nopan absolute rounded-full bg-neutral-800 p-1 text-white hover:bg-neutral-600" style={{pointerEvents:'all',transform:`translate(-50%,-50%) translate(${x}px,${y}px)`}} onClick={props.data.disconnect}><Unlink size={14}/></button></EdgeLabelRenderer>}
+  </>;
+}

@@ -3,24 +3,31 @@
  * 2026-11-11：区分单击选中和拖动选中，拖动不触发自动播放；失活仍暂停。
  */
 import { useEffect, useRef } from 'react';
+import { useStore } from '@xyflow/react';
 import { LoaderCircle, Play, RotateCw } from 'lucide-react';
+import { useVideoRecovery } from './UseVideoRecovery';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import AsyncImagePreview from '../AsyncImagePreview';
 import VideoCircleBadge from '../ui/VideoCircleBadge';
-import { shouldPauseCanvasVideo } from './CanvasVideoInteraction';
+import { hasMultipleCanvasNodesSelected, shouldPauseCanvasVideo } from './CanvasVideoInteraction';
 import { useCanvasVideoAutoplay } from './UseCanvasVideoAutoplay';
 import { hasBlockingDialog } from './CanvasModalGuard';
 
-export default function CanvasVideoPlayer({ src, poster, active = false }) {
+export default function CanvasVideoPlayer({ src, poster, refreshSource, expiresIn, active: requestedActive = false }) {
+  const multiSelected = useStore(hasMultipleCanvasNodesSelected);
+  const active = requestedActive && !multiSelected;
   const videoRef = useRef(null);
   const containerRef = useRef(null);
   const media = useMediaPlayback(videoRef, src, { deferred: Boolean(poster) });
-  const { pause, play, retry } = media;
+  const { pause, play, retry } = useVideoRecovery(media, videoRef, refreshSource, expiresIn);
   const playing = media.status === 'playing';
   const loading = media.status === 'loading';
   const failed = media.status === 'error';
   const centerActionLabel = failed ? '重新加载视频' : loading ? '正在加载，点击取消等待' : '播放视频';
   useCanvasVideoAutoplay(videoRef, containerRef, active, src, play, pause);
+  useEffect(() => {
+    if (multiSelected) pause();
+  }, [multiSelected, pause]);
   useEffect(() => {
     const stopPlayback = (event) => {
       if (!shouldPauseCanvasVideo(active, containerRef.current, event?.target)) return;
@@ -47,10 +54,10 @@ export default function CanvasVideoPlayer({ src, poster, active = false }) {
     void play();
   };
   return <div ref={containerRef} className="canvas-video">
-    <video ref={videoRef} className="canvas-node__media nodrag nopan nowheel" src={poster ? undefined : src} poster={poster} controls={active} playsInline preload={poster ? 'none' : 'metadata'} />
+    <video ref={videoRef} className="canvas-node__media nodrag nopan nowheel" src={poster ? undefined : src} poster={poster} controls={active} playsInline preload={poster ? 'none' : 'metadata'} onPlay={multiSelected ? pause : undefined} />
     {poster && media.status === 'idle' && <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><AsyncImagePreview plain decorative src={poster} /></div>}
     <div className="canvas-video__drag-surface" data-controls={active ? 'true' : undefined} aria-hidden="true" />
-    {!playing && <button type="button" className="canvas-video__play nodrag nopan" onClick={startFromCenterButton} aria-label={centerActionLabel} title={centerActionLabel}>
+    {!playing && <button type="button" disabled={multiSelected} className="canvas-video__play nodrag nopan" onClick={startFromCenterButton} aria-label={centerActionLabel} title={centerActionLabel}>
       <VideoCircleBadge size={32}>{loading ? <LoaderCircle size={16} className="animate-spin" /> : failed ? <RotateCw size={16} /> : <Play size={16} fill="currentColor" />}</VideoCircleBadge>
     </button>}
   </div>;

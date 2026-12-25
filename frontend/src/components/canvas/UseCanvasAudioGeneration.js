@@ -14,7 +14,7 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, e
   const [requests] = useState(createCanvasTextRequests);
   useEffect(() => () => requests.abortAll(), [requests]);
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
-  return useCallback(async ({ nodeId, prompt, displayPrompt = prompt, model, params = {} }) => {
+  return useCallback(async ({ nodeId, prompt, displayPrompt = prompt, model, params = {}, onAccepted }) => {
     const owner = getAuthSessionUserId();
     if (!executionBridge?.current?.ready) {
       showGlobalToast('画布尚未加载，请稍后重试', 'error');
@@ -44,8 +44,9 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, e
         onProgress: createCanvasProgressHandler(setNodes, plan.requestId, controller.signal),
         onTaskCreated: (task) => {
           if (controller.signal.aborted) return;
-          plan.taskIds = [...new Set([...(plan.taskIds || []), ...(task?.taskIds || [task?.taskId]).filter(Boolean)])];
           setNodes((current) => acceptCanvasAudioSubmission(current, plan, task), { origin: 'system', record: false });
+          onAccepted?.();
+          onAccepted = undefined;
         } });
       const url = result?.audios?.[0];
       const assetId = result?.audioAssetIds?.[0];
@@ -54,6 +55,7 @@ export function useCanvasAudioGeneration(nodes, setNodes, cancelPendingClicks, e
         throw new Error('音频生成未返回永久资产编号，旧结果已保留');
       }
       if (!controller.signal.aborted) {
+        onAccepted?.();
         rememberDubbing([assetId], displayPrompt, owner);
         let wroteResult = false;
         const accepted = setNodes((current) => {

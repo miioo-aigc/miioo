@@ -17,6 +17,43 @@ export function createFrameMonitor() {
   };
 }
 
+// 交互结束后保留稳定期，避免把空闲间隔计入慢帧。
+export function createCanvasSampling(request, cancel, publish) {
+  let frame = null, active = 0, until = 0, paused = false;
+  let sample = createFrameMonitor();
+  function tick(time) {
+    frame = null;
+    if (!active && time >= until) {
+      publish(false);
+      sample = createFrameMonitor();
+      return;
+    }
+    publish(sample(time));
+    frame = request(tick);
+  }
+  function wake() {
+    if (paused) return;
+    until = performance.now() + 4500;
+    if (frame === null) frame = request(tick);
+  }
+  return {
+    wake,
+    retain() {
+      active++;
+      wake();
+      return () => { active--; wake(); };
+    },
+    pause(value) {
+      paused = value;
+      if (paused) {
+        if (frame !== null) cancel(frame);
+        frame = null;
+        sample = createFrameMonitor();
+      } else wake();
+    },
+  };
+}
+
 export function indexCanvasJobs(jobs, videoTasks, canvasId) {
   const exportsByTarget = new Map();
   const tasksByNode = new Map();

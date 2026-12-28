@@ -34,6 +34,9 @@ export function projectRemoteOutputs(node, state) {
   const nodeResults = validateCanvasNodeResults({version:1,batches,currentResultId,
     selections:currentResultId ? [{resultId:currentResultId,reason:'select'}] : []});
   const projection = projectCanvasCurrentResult(nodeResults);
+  if (node.type === 'audio' && projection.asset && projection.asset.asset_id === node.data.asset?.asset_id && node.data.asset.source) {
+    projection.asset.source = node.data.asset.source;
+  }
   return {...node,data:{...node.data,nodeResults,outputVersion:state.outputVersion,
     ...(node.type==='text'?{content:projection.content}:{asset:projection.asset})}};
 }

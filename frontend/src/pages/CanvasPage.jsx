@@ -1,3 +1,5 @@
+import { usePageNodes } from '../components/canvas/UsePageNodes';
+import { createDurationProbes } from '../components/canvas/CanvasDurationProbes';
 import { resolveVideoOnce } from '../components/canvas/CanvasVideoRecovery';
 import { certificationMessage } from '../utils/videoCertification.js';
 import { needsCanvasVideoCertification } from '../components/canvas/CanvasVideoCertification.js';
@@ -5,7 +7,10 @@ import CertificationDialog from '../components/ConfirmDialog';
 /**
  * 2026-12-10 初次数据恢复接入统一启动动画，失败结束等待并保留错误入口。
  * 第 01 批：退出失败保留当前界面并提示，不在 finally 伪造退出。
+ * 节点展示复用：页面返回前按节点组装，提交后切换操作。
  * @file CanvasPage.jsx
+ * 连线新建：左右端口均按松手位置加入展开的分组。
+ * 剪辑时长探测按素材复用，换源及退出由 CanvasDurationProbes 回收。
  * 画布目录只展示活动画布。
  * 2026-12-21 共享账户用量，裁剪与翻转按节点回执恢复结果。
  * 2026-11-19：整画布保存前同步已迁移文本编辑历史，复用串行队列与幂等操作；页面仅保留会话编排。
@@ -28,7 +33,7 @@ import CertificationDialog from '../components/ConfirmDialog';
  *
  *   2026-11-04：双名称分别编辑，画布管理迁入顶部，底部移除列表入口。
  * ─── 页面编排 ─────────────────────────────────────────────────────
- *   CanvasPage L292；首次加载与保存保护 L608；任务恢复 L711；保存 L1224；上传 L1420；画布 L1818。
+ *   CanvasPage L294；展示数据 L540；保存 L1211；自动保存 L1384；画布 L1786。2026-12-28：复用导出任务与展示边。
  *   2026-11-24：保存接受虚拟认证素材身份；恢复失败保留节点并提示。页面保持既有会话编排，本轮不拆分。
  *   2026-11-06：媒体替换独立单素材分支，上传与素材库均复核目标会话/节点，普通导入和参考流程保持原语义。
  *   2026-11-06：统一结果切换、节点级任务操作保护、文本结果历史、直接上游更新标识及复制/导入历史预览恢复。
@@ -358,25 +363,9 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const history = useCanvasHistory(cancelPendingClicks, !clipSession &&
     !assetPickerOpen && !profileOpen && !actionDialog && !searchOpen);
   const { nodes, setNodes } = history;
-  useEffect(() => {
-    const inputs = new Set(nodes.filter(n=>n.type==='clip').flatMap(n=>(n.data.referenceInputs || []).map(r=>r.sourceId)));
-    const probes = [];
-    for (const n of nodes) {
-      const asset = n.data.asset;
-      if (!inputs.has(n.id) || !['audio','video'].includes(n.type) || !asset?.url || mediaSeconds(asset)) continue;
-      const el = document.createElement(n.type);
-      el.preload = 'metadata';
-      el.onloadedmetadata = () => {
-        const duration = el.duration;
-        if (!Number.isFinite(duration) || duration < 0.001) return;
-        setNodes(items=>items.map(item=>item.id===n.id && item.data.asset?.url===asset.url && !mediaSeconds(item.data.asset)
-          ? {...item,data:{...item.data,asset:{...item.data.asset,duration_ms:duration*1000}}} : item),{record:false,origin:'system'});
-      };
-      el.src = asset.url;
-      probes.push(el);
-    }
-    return ()=>probes.forEach(el=>{el.onloadedmetadata=null;el.removeAttribute('src');el.load();});
-  },[nodes,setNodes]);
+  const [probes] = useState(() => createDurationProbes(type => document.createElement(type), mediaSeconds));
+  useEffect(() => () => probes.dispose(), [probes]);
+  useEffect(() => { probes.sync(nodes, setNodes); }, [nodes, probes, setNodes]);
   useCanvasCover(project, example ? null : canvas, example ? null : canvasId, nodes, canvasRevision);
   const operationLocks = useMemo(() => getCanvasOperationLocks(nodes), [nodes]);
   const selectionLocks = useRef(new Set());
@@ -524,7 +513,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const search = useCanvasSearch({ nodes, setNodes, flowInstance, containerRef: canvasContainerRef, cancelPendingClicks, open: searchOpen, setOpen: setSearchOpen });
   const grouping = useCanvasGrouping(nodes, setNodes, cancelPendingClicks, false);
   const nodeActions = useCanvasNodeActions({ nodes, setNodes, undo: history.undo, redo: history.redo, getUndoToken: history.getUndoToken, cancelPendingClicks, flowInstance,
-    projectId: canvas?.project_id,
+    projectId: canvas?.project_id, canvasId,
     containerRef: canvasContainerRef, beforeDelete: (ids) => textCancelRef.current?.(ids),
     enabled: !clipSession && loadedCanvasId === canvasId && !error && !assetPickerOpen && !profileOpen && !searchOpen,
     dialog: actionDialog, setDialog: setActionDialog });
@@ -551,11 +540,11 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   }, []);
   const referenceGraph = useCanvasReferences(grouping.nodes, setNodes, openReferencePicker, uploadFilesRef);
   const { upstreamUpdatedIds, upstreamUpdateKeys } = getCanvasUpstreamUpdates(nodes, referenceGraph.edges);
-  const stack = getCanvasStackPresentation(referenceGraph.nodes, referenceGraph.edges);
-  const jobs = exportJobs.filter(j => j.canvasId === canvasId);
+  const stack = useMemo(() => getCanvasStackPresentation(referenceGraph.nodes, referenceGraph.edges), [referenceGraph.nodes, referenceGraph.edges]);
+  const jobs = useMemo(() => exportJobs.filter(j => j.canvasId === canvasId), [exportJobs, canvasId]);
   const { exportsByTarget, tasksByNode } = indexCanvasJobs(jobs, videoTasks, canvasId);
   const clipIds = new Set(stack.nodes.filter(n => n.type === 'clip').map(n => n.id));
-  const presentation = {nodes:presentClipJobs(stack.nodes,jobs),edges:[...stack.edges]};
+  const presentation = {nodes:useMemo(() => presentClipJobs(stack.nodes, jobs), [stack.nodes, jobs]),edges:stack.edges};
   for (const video of presentation.nodes) {
     if (!['video','clipOutput'].includes(video.type)) continue;
     const job = video.data.exportJob || exportsByTarget.get(video.id);
@@ -1030,7 +1019,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           target: connection.currentNodeId,
           targetHandle: connection.targetHandle,
         } : { ...connection, target: node.id };
-      referenceGraph.onConnect(resolvedConnection, node);
+      referenceGraph.onConnect(resolvedConnection, node, connection.parentId);
     }
     setNodeMenu(null);
     setPendingConnection(null);
@@ -1274,7 +1263,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
       try {
         const currentNodes = history.getCurrentNodes();
         if (currentNodes.some(node => node.data.pendingMediaCopy && unavailableAssetIds.includes(node.data.asset?.asset_id))) {
-          throw new Error('目标画布暂时无法使用复制的音视频素材，已保留本地节点，请稍后重试保存');
+          throw new Error('目标画布暂时无法使用复制的音视频素材，已保留本地节点，请稍后重试保存', { cause: saveError });
         }
         const cleanedNodes = removeUnavailableCanvasReferences(currentNodes, unavailableAssetIds);
         if (cleanedNodes === currentNodes) {
@@ -1618,7 +1607,8 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
       clearPendingConnection();
       return;
     }
-    if (!currentNode || hoveredId || !event.target?.closest?.('.react-flow')) {
+    const group = grouping.nodes.find((node) => node.id === hoveredId && node.type === 'canvasGroup' && !node.data.stacked);
+    if (!currentNode || (hoveredId && !group) || !event.target?.closest?.('.react-flow')) {
       clearPendingConnection();
       return;
     }
@@ -1626,6 +1616,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     const clientY = event?.clientY ?? upstreamConnection.pointer.y;
     setPendingConnection({
       direction: 'upstream',
+      parentId: group?.id,
       currentNodeId: currentNode.id,
       targetHandle: currentNode.data?.ports?.input?.id,
       screen: getCanvasNodeMenuPosition({ clientX, clientY }, { width: window.innerWidth, height: window.innerHeight }),
@@ -1675,7 +1666,9 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     const sourceHandle = connectionState?.fromHandle?.id || (connectingHandleType === 'source' ? `${sourceNode?.type || 'text'}-output` : '');
     const targetFromState = typeof connectionState?.to === 'string' ? connectionState.to : connectionState?.to?.id || connectionState?.toNode?.id;
     const targetId = targetFromState || getConnectionTarget(event);
-    const target = grouping.nodes.find((node) => node.id === targetId);
+    const hit = grouping.nodes.find((node) => node.id === targetId);
+    const group = hit?.type === 'canvasGroup' && !hit.data.stacked ? hit : null;
+    const target = group ? null : hit;
     const connection = { source, sourceHandle, target: target?.id, targetHandle: target?.data?.ports?.input?.id };
     if (source && target && target.id !== source && referenceGraph.isValidConnection(connection)) {
       if (!connectionState?.isValid) referenceGraph.onConnect(connection);
@@ -1701,6 +1694,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     setPendingConnection({
       source,
       sourceHandle,
+      parentId: group?.id,
       screen: getCanvasNodeMenuPosition({ clientX, clientY }, { width: window.innerWidth, height: window.innerHeight }),
       flowPosition: flowInstance?.screenToFlowPosition({ x: clientX, y: clientY }) || { x: 0, y: 0 },
       linePath: getPendingConnectionPath(lineStart, lineEnd),
@@ -1764,6 +1758,25 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     });
   }, []);
 
+  const pageNodes = usePageNodes(presentation.nodes, {
+    canvasId, example, viewportZoom, connectionTargetId, connectionTargetStatus, connectingNodeId, connectingHandleType,
+    upstreamId: upstreamConnection?.nodeId, menuId: nodeActions.menu?.id, protectedIds: operationLocks.upstreamProtected,
+    upstreamUpdatedIds, upstreamUpdateKeys, resultHintCounts, resultMediaRevisions, tasksByNode, refreshVideoSource,
+  }, {
+    acknowledgeResultHint, onSelectResult, retryResultMedia, setNodes, handleNodeModelChange, handleNodeAssetChange, handleNodeSelectAsset, cancelPendingClicks, handleUpstreamConnectStart, handleImageReferenceLimitChange, handleVideoCapabilitiesChange, handleGenerationModeChange, generateText, generateImage, generateVideo, generateAudio, edit, cancelPendingNodeClick, commitUserText, setMediaPreview, clearPendingConnection, setNodeMenu,
+    openImage: imageEdits.open, openVideo: videoEdits.open, enterNode: grouping.enterNode, cancelText: textTasks.cancel, more: nodeActions.onMore, closeMenu: nodeActions.closeMenu, openText: textEditor.open,
+  }, (node, handlers) => ({ ...node, data: { ...node.data, moreOpen: nodeActions.menu?.id === node.id, upstreamProtected: operationLocks.upstreamProtected.has(node.id), upstreamUpdated: upstreamUpdatedIds.has(node.id), upstreamUpdateKey: upstreamUpdateKeys.get(node.id), resultHintCount: resultHintCounts[node.id], onAcknowledgeResultHint: (...args) => handlers.current.acknowledgeResultHint(...args), onSelectResult: (...args) => handlers.current.onSelectResult(...args), onRetryMedia: (...args) => handlers.current.retryResultMedia(...args), resultMediaRevisions: resultMediaRevisions[node.id] || {}, onPromptChange: (nodeId, prompt, promptSnapshot) => handlers.current.setNodes((current) => current.map((item) => item.id === nodeId ? { ...item, data: { ...item.data, prompt, promptSnapshot } } : item)), onModelChange: (...args) => handlers.current.handleNodeModelChange(...args), onAssetChange: (...args) => handlers.current.handleNodeAssetChange(...args), onSelectAsset: (...args) => handlers.current.handleNodeSelectAsset(...args), viewportZoom, onRenameStart: (...args) => handlers.current.cancelPendingClicks(...args), onRename: (label) => handlers.current.setNodes((current) => current.map((item) => item.id === node.id ? { ...item, data: { ...item.data, label } } : item)), connectionTarget: node.id === connectionTargetId, connectionTargetStatus: node.id === connectionTargetId ? connectionTargetStatus : '', connectingType: node.id === connectingNodeId ? connectingHandleType : (node.id === upstreamConnection?.nodeId ? 'target' : ''), onUpstreamConnectStart: (...args) => handlers.current.handleUpstreamConnectStart(...args), onImageReferenceLimitChange: (...args) => handlers.current.handleImageReferenceLimitChange(...args), onVideoCapabilitiesChange: (...args) => handlers.current.handleVideoCapabilitiesChange(...args), onGenerationModeChange: (...args) => handlers.current.handleGenerationModeChange(...args), ...(node.type === 'text' ? { onGenerate: (...args) => handlers.current.generateText(...args), onCancelText: () => handlers.current.cancelText([node.id]).catch((failure) => showGlobalToast(failure.message, "error")),
+          onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); },
+          onEditContent: (id) => { handlers.current.clearPendingConnection(); handlers.current.setNodeMenu(null); handlers.current.closeMenu(); handlers.current.openText(id); },
+          onContentChange: (nodeId, content) => handlers.current.commitUserText(nodeId, content),
+          onCancelPendingClick: (...args) => handlers.current.cancelPendingNodeClick(...args), onEnterEditing: (...args) => handlers.current.enterNode(...args) } : node.type === 'image' ? { onGenerate: (...args) => handlers.current.generateImage(...args), onImageEdit: (...args) => handlers.current.openImage(...args), onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); }, onPreview: (asset) => handlers.current.setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: (...args) => handlers.current.generateVideo(...args), onVideoEdit: (...args) => handlers.current.openVideo(...args), refreshVideoSource, onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); }, onPreview: (asset) => handlers.current.setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: (...args) => handlers.current.generateAudio(...args), onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); } } : node.type === 'clip' ? {
+            onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); },
+          } : {}),
+          ...(node.type === 'video' && !example && { videoTasks: tasksByNode.get(node.id) || [] }),
+          ...(example && { onGuestLogin: (...args) => handlers.current.edit(...args), creationPanelOpen: node.selected && !node.data.editing,
+            onGenerate: (...args) => handlers.current.edit(...args), onImageEdit: (...args) => handlers.current.edit(...args), onVideoEdit: (...args) => handlers.current.edit(...args), onAssetChange: (...args) => handlers.current.edit(...args), onSelectAsset: (...args) => handlers.current.edit(...args),
+            onContentChange: (id, content) => handlers.current.setNodes(current => current.map(item => item.id === id ? { ...item, data: { ...item.data, content } } : item)),
+            onUpload: (...args) => handlers.current.edit(...args), onDelete: (...args) => handlers.current.edit(...args) }) } }));
   return <div data-text-editing={Boolean(textEditor.session)} className="relative h-screen w-screen overflow-hidden bg-surface-base text-text-primary [font-synthesis:none] antialiased">
     {autosave.confirmation && <CertificationDialog manageFocus title="确定离开画布吗？"
       description="未保存的修改、未完成的上传或尚未提交的任务可能会丢失。已提交的生成任务将在后台继续执行。"
@@ -1802,18 +1815,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
         onlyRenderVisibleElements={presentation.nodes.length >= 50}
         onDragOver={handleCanvasDragOver} onDrop={handleCanvasDrop}
         onWheelCapture={handleCanvasWheelCapture}
-        nodes={presentation.nodes.map((node) => ({ ...node, data: { ...node.data, moreOpen: nodeActions.menu?.id === node.id, upstreamProtected: operationLocks.upstreamProtected.has(node.id), upstreamUpdated: upstreamUpdatedIds.has(node.id), upstreamUpdateKey: upstreamUpdateKeys.get(node.id), resultHintCount: resultHintCounts[node.id], onAcknowledgeResultHint: acknowledgeResultHint, onSelectResult, onRetryMedia: retryResultMedia, resultMediaRevisions: resultMediaRevisions[node.id] || {}, onPromptChange: (nodeId, prompt, promptSnapshot) => setNodes((current) => current.map((item) => item.id === nodeId ? { ...item, data: { ...item.data, prompt, promptSnapshot } } : item)), onModelChange: handleNodeModelChange, onAssetChange: handleNodeAssetChange, onSelectAsset: handleNodeSelectAsset, viewportZoom, onRenameStart: cancelPendingClicks, onRename: (label) => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, data: { ...item.data, label } } : item)), connectionTarget: node.id === connectionTargetId, connectionTargetStatus: node.id === connectionTargetId ? connectionTargetStatus : '', connectingType: node.id === connectingNodeId ? connectingHandleType : (node.id === upstreamConnection?.nodeId ? 'target' : ''), onUpstreamConnectStart: handleUpstreamConnectStart, onImageReferenceLimitChange: handleImageReferenceLimitChange, onVideoCapabilitiesChange: handleVideoCapabilitiesChange, onGenerationModeChange: handleGenerationModeChange, ...(node.type === 'text' ? { onGenerate: generateText, onCancelText: () => textTasks.cancel([node.id]).catch((failure) => showGlobalToast(failure.message, "error")),
-          onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
-          onEditContent: (id) => { clearPendingConnection(); setNodeMenu(null); nodeActions.closeMenu(); textEditor.open(id); },
-          onContentChange: (nodeId, content) => commitUserText(nodeId, content),
-          onCancelPendingClick: cancelPendingNodeClick, onEnterEditing: grouping.enterNode } : node.type === 'image' ? { onGenerate: generateImage, onImageEdit: imageEdits.open, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: generateVideo, onVideoEdit: videoEdits.open, refreshVideoSource, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: generateAudio, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); } } : node.type === 'clip' ? {
-            onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
-          } : {}),
-          ...(node.type === 'video' && !example && { videoTasks: tasksByNode.get(node.id) || [] }),
-          ...(example && { onGuestLogin: edit, creationPanelOpen: node.selected && !node.data.editing,
-            onGenerate: edit, onImageEdit: edit, onVideoEdit: edit, onAssetChange: edit, onSelectAsset: edit,
-            onContentChange: (id, content) => setNodes(current => current.map(item => item.id === id ? { ...item, data: { ...item.data, content } } : item)),
-            onUpload: edit, onDelete: edit }) } }))} edges={presentation.edges} edgeTypes={CANVAS_EDGE_TYPES} onEdgesChange={example ? undefined : referenceGraph.onEdgesChange}
+        nodes={pageNodes} edges={presentation.edges} edgeTypes={CANVAS_EDGE_TYPES} onEdgesChange={example ? undefined : referenceGraph.onEdgesChange}
         deleteKeyCode={null}
         panActivationKeyCode={clipSession ? null : 'Space'}
         onPaneContextMenu={(event) => { clearPendingConnection(); setNodeMenu(null); nodeActions.onPaneContextMenu(event); }}

@@ -1,5 +1,7 @@
 import AsyncImagePreview from '../AsyncImagePreview';
 import { getCanvasOriginalImage } from './CanvasMediaSources.js';
+import { rememberPreviewPlayback, videoSource } from './CanvasVideoRecovery';
+import { useCanvasMediaRelease } from './UseCanvasPreview';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import MediaLoadStatus from '../feedback/MediaLoadStatus';
 import { useEffect, useRef } from 'react';
@@ -11,8 +13,9 @@ function getPreviewUrl(asset) {
 }
 
 export default function CanvasMediaPreview({ asset, nodeType, playback, onClose }) {
-  const url = getPreviewUrl(asset);
   const isVideo = nodeType === 'video' && asset?.asset_type !== 'image' && asset?.asset_type !== 'audio';
+  const source = isVideo && videoSource(asset);
+  const url = source && source !== asset.url ? source : getPreviewUrl(asset);
 
   useEffect(() => {
     if (!asset) return undefined;
@@ -33,20 +36,21 @@ export default function CanvasMediaPreview({ asset, nodeType, playback, onClose 
         <X size={20} strokeWidth={1.5} />
       </button>
         {isVideo
-          ? <PreviewVideo key={url} url={url} poster={asset.posterUrl || asset.poster_url} playback={playback} onClose={onClose} />
+          ? <PreviewVideo key={url} asset={asset} url={url} poster={asset.posterUrl || asset.poster_url} playback={playback} onClose={onClose} />
           : <AsyncImagePreview plain onMouseDown={event => { if (event.target === event.currentTarget) onClose?.(); }} src={url} alt={asset.name || '图片详情预览'} style={{ width: '80vw', height: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }} imageStyle={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
     </div>,
     document.body,
   );
 }
 
-function PreviewVideo({ url, poster, playback, onClose }) {
+function PreviewVideo({ asset, url, poster, playback, onClose }) {
   const ref = useRef(null);
+  useCanvasMediaRelease(ref, true);
   const initialized = useRef(false);
   useEffect(() => { if (ref.current) ref.current.volume = playback?.volume ?? 1; }, [playback?.volume]);
   const media = useMediaPlayback(ref, url, { autoPlay: true, mutedFallback: true });
   return <div onMouseDown={event => { if (event.target === event.currentTarget) onClose?.(); }} style={{ position: 'relative', width: '80vw', height: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-    <video ref={ref} className="canvas-media-preview__media" src={url} poster={poster} controls muted={playback?.muted ?? false} playsInline onLoadedMetadata={event => {
+    <video ref={ref} className="canvas-media-preview__media" src={url} poster={poster} controls muted={playback?.muted ?? false} playsInline onPlaying={() => rememberPreviewPlayback(asset, url)} onLoadedMetadata={event => {
       if (initialized.current) return;
       initialized.current = true;
       event.currentTarget.currentTime = playback?.time || 0;

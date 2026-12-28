@@ -4,6 +4,7 @@
  */
 import { isSeedanceVideoModel } from '../../utils/videoModelCapabilities.js';
 import { setCanvasSelection } from './CanvasGroups.js';
+import { mediaSubmissionBlocked } from './CanvasConcurrentMedia.js';
 import { commitCanvasNodeOutput } from './CanvasResultMutations.js';
 import { isCanvasSeedanceVideoEdit } from './CanvasVideoModels.js';
 import { assertCanvasLiveMaterialsGeneratable } from './CanvasLiveMaterialAvailability.js';
@@ -191,7 +192,7 @@ export function planCanvasVideoGeneration(nodes, nodeId, prompt, model, params =
   if (nodes.find(node => node.id === nodeId)?.data.pendingCanvasUpload?.asset?.uploadStatus === 'uploading') throw new Error('素材正在替换上传，请稍后再试');
   const target = find(nodes, nodeId);
   if (target?.type !== 'video') throw new Error('视频节点已不存在');
-  if (target.data.generating || target.data.submissionLocked || target.data.editing || target.data.upstreamProtected) throw new Error('当前节点正在执行或受到任务保护');
+  if (mediaSubmissionBlocked(target.data) || target.data.editing || target.data.upstreamProtected) throw new Error('当前节点正在执行或受到任务保护');
   if (!model) throw new Error('请选择可用的视频模型');
   const capabilities = params.capabilities || target.data.videoCapabilities || {};
   const mode = params.generationMode || target.data.generationMode;
@@ -252,11 +253,11 @@ export function beginCanvasVideoGeneration(nodes, plan) {
   if (nodes.find(node => node.id === plan.nodeId)?.data.pendingCanvasUpload?.asset?.uploadStatus === 'uploading') throw new Error('素材正在替换上传，请稍后再试');
   const target = find(nodes, plan.nodeId);
   if (!target) throw new Error('视频节点已不存在，已取消本次创作');
-  if (target.data.generating || target.data.submissionLocked) throw new Error('当前视频节点正在提交或生成，已取消本次创作');
+  if (mediaSubmissionBlocked(target.data)) throw new Error('当前视频节点正在提交，已取消本次创作');
   const protectedBy = nodes.find((node) => node.id !== target.id && node.data.submissionLocked
     && Array.isArray(node.data.executionSourceIds) && node.data.executionSourceIds.includes(target.id));
   if (protectedBy) throw new Error('当前视频节点已被其他任务作为上游保护，已取消本次创作');
-  return nodes.map((node) => node.id === plan.nodeId ? { ...node, data: { ...node.data, creationPanelOpen: false,
+  return nodes.map((node) => node.id === plan.nodeId ? { ...node, data: { ...node.data,
     generating: true, generationRequestId: plan.requestId, generationError: '', submissionLocked: true,
     executionSourceIds: plan.sources.map((source) => source.id), generationTaskIds: [] } } : node);
 }
@@ -280,7 +281,7 @@ export function applyCanvasVideoResult(nodes, plan, asset) {
   const completedAt = Date.now();
   const committed = nodes.map((node) => {
     if (node.id !== plan.resultId || node.data.generationRequestId !== plan.requestId) return node;
-    if (assetIdentity(node.data.asset) !== plan.originalAssetId) return node;
+    if (!plan.sameGroup && (assetIdentity(node.data.asset) !== plan.originalAssetId)) return node;
     return commitCanvasNodeOutput(plan.outputVersion == null ? node : { ...node, data: { ...node.data, outputVersion: plan.outputVersion } }, { id: plan.requestId, batchId: plan.requestId, source: 'generation', requestedCount: 1,
       results: [{ id: plan.outputIds?.get(0) ?? `result-${plan.requestId}`, index: 0, type: 'video', assetId: asset.asset_id }],
       submittedAt: plan.submittedAt, completedAt, snapshot: plan.snapshot, taskIds: plan.taskIds }, { [asset.asset_id]: asset });

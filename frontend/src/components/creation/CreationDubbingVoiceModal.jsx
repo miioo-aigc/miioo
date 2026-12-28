@@ -52,6 +52,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { getAuthSessionGeneration } from '../../api/request';
 import { getClonePresentation } from '../../utils/VoiceClonePolicy';
+import { normalizeOfficialVoice, getUniqueValues } from './officialVoiceOptions';
 import { apiAddVoiceFavorite, apiDeleteCustomVoice, apiGetCustomVoices, apiGetOfficialVoices, apiRemoveVoiceFavorite } from "../../api/voices";
 import { useCustomVoiceStore } from '../../stores/customVoiceStore';
 import Checkbox from '../Checkbox';
@@ -78,38 +79,6 @@ function SearchIcon({ color = "#FFFFFF99" }) {
 
 function FilterIcon({ color = "#FFFFFF" }) {
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 3h12L9.2 8.606V12.8L6.8 14V8.606L2 3Z" stroke={color} strokeLinejoin="round" /></svg>;
-}
-
-function normalizeOfficialVoice(voice) {
-  const voiceId = voice.voiceRef || voice.voice_id || voice.voiceId || voice.id;
-  const tags = Array.isArray(voice.tags) ? voice.tags.filter(Boolean) : [];
-
-  return {
-    id: voiceId,
-    name: voice.display_name || voice.displayName || voice.name || "未命名音色",
-    mood: voice.style || "官方系统音色",
-    tags,
-    description: voice.description || "暂无音色描述",
-    language: voice.language || "",
-    accent: voice.accent || "",
-    gender: voice.gender || "",
-    ageGroup: voice.age_group || voice.ageGroup || "",
-    audioUrl: voice.preview_url || voice.previewUrl || (!voice.is_custom ? voice.source_audio_url || voice.sourceAudioUrl : undefined),
-    previewAssetId: voice.preview_asset_id || voice.previewAssetId || null,
-    sortOrder: Number(voice.sort_order ?? voice.sortOrder ?? 0),
-    source: voice.source_label || voice.sourceLabel || voice.source || voice.provider || voice.provider_name || "MiniMax 官方音色库",
-    isFavorite: Boolean(voice.is_favorite ?? voice.isFavorite),
-    supportsFavorite: voice.supports_favorite ?? voice.supportsFavorite ?? false,
-    cloneStatus: voice.clone_status,
-    unavailable: voice.supports_generate === false || (voice.is_custom && voice.clone_status !== 'ready'),
-  };
-}
-
-function getUniqueValues(voices, getValue) {
-  return [...new Set(voices.flatMap((voice) => {
-    const value = getValue(voice);
-    return Array.isArray(value) ? value : [value];
-  }).filter(Boolean))].sort((first, second) => String(first).localeCompare(String(second), "zh-CN"));
 }
 
 function VoiceListEmptyState({ message }) {

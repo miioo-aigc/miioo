@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { generateCanvasMedia } from '../../api/CanvasMediaExecution';
+import { settleMedia } from './CanvasConcurrentMedia.js';
 import { ensureCanvasImageAsset } from '../../api/canvasAssets';
 import { getAuthSessionGeneration } from '../../api/request';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -20,6 +21,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
   useEffect(() => { requests.reconcile(nodes); }, [nodes, requests]);
   return useCallback(async ({ nodeId, prompt, model, params = {}, onAccepted, onRejected }) => {
     if (!executionBridge?.current?.ready) {
+      onRejected?.('画布尚未加载，请稍后重试');
       showGlobalToast('画布尚未加载，请稍后重试', 'error');
       return;
     }
@@ -28,6 +30,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
     let controller;
     try {
       plan = planCanvasImageGeneration(nodes, nodeId, prompt, model, params);
+      plan.media = 'image';
       controller = requests.start(plan);
     } catch (error) {
       onRejected?.(error.message);
@@ -67,6 +70,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
           systemSetNodes((current) => current.map((node) => node.id === plan.nodeId && node.data.generationRequestId === plan.requestId
             ? { ...node, data: { ...node.data, generationTaskIds: plan.taskIds, submissionLocked: false } } : node), { record: false });
           onAccepted?.();
+          showGlobalToast('创作请求已提交', 'success');
         },
       });
       const results = getCanvasImageResultAssets(result);
@@ -79,7 +83,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
           .filter(Boolean));
         let wroteResult = false;
         const accepted = systemSetNodes((current) => {
-          const next = applyCanvasImageResult(current, plan, assets);
+          const next = settleMedia(current, plan, applyCanvasImageResult, assets);
           const target = next.find((node) => node.id === plan.nodeId);
           const batch = target?.data?.nodeResults?.batches
             ?.find((item) => item.id === plan.batchId);
@@ -89,7 +93,6 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
           return next;
         }, { record: false });
         if (accepted !== false && wroteResult) dispatchCanvasAssetsChanged(canvasId);
-        onAccepted?.();
         if (successCount < plan.requestedCount) showGlobalToast(`本次成功生成 ${successCount} / ${plan.requestedCount} 张图片`, 'warning');
         // 只把「本次一次生成多张」的通知交给宿主；宿主只保留到用户查看或刷新为止。
         if (successCount > 1) onMultiResultCommitted?.(plan.nodeId, successCount);
@@ -97,7 +100,7 @@ export function useCanvasImageGeneration(nodes, setNodes, cancelPendingClicks, p
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = getCanvasGenerationErrorMessage(error);
-        onRejected?.(message);
+        if (!plan.taskIds?.length) onRejected?.(message);
         showGlobalToast(`图片创作失败：${message}`, 'error');
         const reason = /取消|cancel/i.test(message) ? '图片生成已取消' : '图片生成失败，请重新生成或重新选择结果';
         systemSetNodes((current) => recoverCanvasImageGenerationFailure(current, plan, reason), { record: false });

@@ -312,6 +312,58 @@ test('手动重试在途去重，不会隐式切换当前定稿', async () => {
   assert.equal(ui.choose()[1].props.checked, true);
 });
 
+test('原片过期时直接重新解析，不向过期地址发出请求', async () => {
+  let calls = 0;
+  const ui = session({ results: makeResults('video'), onRetryMedia: () => { calls++; },
+    mediaByResultId: { '结果20': { status: 'ready', src: '/play', videoFallback: '/old', expiresAt: 1 } } });
+  ui.find('video')[0].props.onError(); ui.render();
+  assert.equal(ui.find('video').length, 0);
+  assert.equal(calls, 1);
+  await flush();
+});
+
+test('视频播放地址失败时先尝试同一版本原片，成功后不重复解析', () => {
+  let calls = 0;
+  const ui = session({ results: makeResults('video'), onRetryMedia: () => { calls++; },
+    mediaByResultId: { '结果20': { status: 'ready', src: '/play', videoFallback: '/original' } } });
+  ui.find('video')[0].props.onError(); ui.render();
+  assert.equal(ui.find('video')[0].props.src, '/original');
+  ui.find('video')[0].props.onLoadedData(); ui.render();
+  assert.equal(ui.choose()[0].props.disabled, false);
+  assert.equal(calls, 0);
+});
+
+test('视频历史优先展示封面，封面就绪无需加载视频', () => {
+  const ui = session({ results: makeResults('video'),
+    mediaByResultId: { '结果20': { status: 'ready', src: '/clip.mp4', poster: '/cover.jpg' } } });
+  assert.equal(ui.find('video').length, 0);
+  assert.equal(ui.find('img')[0].props.src, '/cover.jpg');
+  ui.find('img')[0].props.onLoad(); ui.render();
+  assert.equal(ui.choose()[0].props.disabled, false);
+});
+
+test('封面失败回退视频，自动和手动解析期间均不请求旧视频', async () => {
+  let settle;
+  const calls = [];
+  const ui = session({ results: makeResults('video'),
+    mediaByResultId: { '结果20': { status: 'ready', src: '/clip.mp4', poster: '/cover.jpg' } },
+    onRetryMedia: (id, options) => {
+      calls.push(options.automatic);
+      return new Promise(resolve => { settle = resolve; });
+    } });
+  ui.find('img')[0].props.onError(); ui.render();
+  assert.equal(ui.find('video')[0].props.src, '/clip.mp4');
+  ui.find('video')[0].props.onError(); ui.render();
+  assert.equal(ui.find('video').length, 0);
+  settle({ available: false, availability: 'unavailable' }); await flush(); ui.render();
+  ui.find('button').find(node => node.props['aria-label'] === '重试视频结果 1').props.onClick(); ui.render();
+  assert.deepEqual(calls, [true, false]);
+  assert.equal(ui.find('video').length, 0);
+  assert.equal(ui.find('img').length, 0);
+  settle({ available: true }); await flush(); ui.render();
+  assert.equal(ui.find('img')[0].props.src, '/cover.jpg');
+});
+
 test('视频和音频加载失败时同样自动重新解析，重新就绪后才允许选择', async () => {
   for (const type of ['video', 'audio']) {
     const retried = [];

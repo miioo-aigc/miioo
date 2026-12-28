@@ -63,7 +63,7 @@ export default function InpaintModal({ card, onClose, onSave, onComplete = onClo
       showGlobalToast(isEraser ? '请先涂抹需要消除的区域' : '请先涂抹需要重绘的区域', 'error');
       return;
     }
-    generate({ mode: isEraser ? 'erase' : 'inpaint', mask, model_requirement: 'image-2', ...(!isEraser ? { prompt: prompt.trim() } : {}) });
+    generate(isEraser ? { mode: 'erase', mask } : { mode: 'inpaint', mask, model_requirement: 'image-2', prompt: prompt.trim() });
   }
 
   return (

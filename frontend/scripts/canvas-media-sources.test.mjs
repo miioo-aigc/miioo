@@ -5,7 +5,7 @@ import { prepareCanvasMediaAsset } from '../src/components/canvas/CanvasMediaSiz
 import { toCanvasAsset } from '../src/components/canvas/CanvasAssets.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createVideoRecovery } from '../src/components/canvas/CanvasVideoRecovery.js';
+import { createVideoRecovery, videoSource } from '../src/components/canvas/CanvasVideoRecovery.js';
 import { shouldPauseCanvasVideo } from '../src/components/canvas/CanvasVideoInteraction.js';
 
 test('卡片优先缩略图，兼容预览图及缺失回退，保留原文件', () => {
@@ -46,21 +46,22 @@ test('缺少尺寸时使用缩略图或封面探测，不额外读取原图和�
   assert.deepEqual(requests, ['/thumb.jpg', '/thumb.jpg']);
 });
 
-test('选中不加载或播放，明确点击播放后才加载并播放', () => {
+test('有封面时仅改变选中状态不加载，明确点击播放后才加载并播放', () => {
   const source = readFileSync(new URL('../src/components/canvas/CanvasVideoPlayer.jsx', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('  const videoRef'), source.indexOf('  return <div'));
   let loads = 0;
   let plays = 0;
   const video = { getAttribute: () => video.src, load: () => loads++, play: async () => plays++, pause() {} };
-  const createPlayer = (effects) => vm.runInNewContext('(function(src, poster, active, refreshSource, expiresIn, multiSelected = false) {' + body + '; return { videoRef, startFromCenterButton }; })', {
-    shouldPauseCanvasVideo,
+  const createPlayer = (effects) => vm.runInNewContext('(function(src, poster, active, refreshSource, asset = { url: src }, multiSelected = false) {' + body + '; return { videoRef, startFromCenterButton }; })', {
+    videoSource,
+    watchCanvasPlayback: () => () => {},
     useCanvasPreview: () => [{ current: null }, true], // 可视区内，未选中时也已挂载
     useCanvasMediaRelease: (ref, mounted) => effects.push(() => {
       assert.equal(mounted, true);
       assert.equal(ref.current, video);
     }),
-    useVideoRecovery: (media, ref, refresh, expiresIn) => {
-      const recovery = createVideoRecovery({ ...media, element: () => ref.current, refresh, expiresIn });
+    useVideoRecovery: (media, ref, refresh, asset) => {
+      const recovery = createVideoRecovery({ ...media, element: () => ref.current, refresh, asset });
       return { play: recovery.start, pause: recovery.cancel, retry: () => recovery.start({}, true) };
     },
     useCanvasVideoAutoplay: () => {},
@@ -71,7 +72,7 @@ test('选中不加载或播放，明确点击播放后才加载并播放', () =>
     hasBlockingDialog: () => false,
   });
   const inactiveEffects = [];
-  const inactive = createPlayer(inactiveEffects)('/original.mp4', undefined, false);
+  const inactive = createPlayer(inactiveEffects)('/original.mp4', '/poster.jpg', false);
   inactive.videoRef.current = video;
   inactiveEffects.forEach(effect => effect());
 
@@ -79,7 +80,7 @@ test('选中不加载或播放，明确点击播放后才加载并播放', () =>
   assert.equal(loads, 0);
   assert.equal(plays, 0);
   const activeEffects = [];
-  const active = createPlayer(activeEffects)('/original.mp4', undefined, true);
+  const active = createPlayer(activeEffects)('/original.mp4', '/poster.jpg', true);
   active.videoRef.current = video;
   activeEffects.forEach(effect => effect());
 

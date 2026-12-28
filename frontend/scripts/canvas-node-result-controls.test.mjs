@@ -59,6 +59,7 @@ const shellDependencies = Object.fromEntries([
   './CanvasNodeToolbar', './CanvasNodeResultControls',
 ].map(name => [name, { default: name.split('/').at(-1) }]));
 const Shell = await load('CanvasNodeShell.jsx', { ...shellDependencies,
+  './CanvasNodeToolbar': { CanvasNodeToolbarAnchor: 'CanvasNodeToolbarAnchor' },
   '../../hooks/useAvailableModels': { useAvailableModels: () => ({ models: [], loading: false }) },
   './CanvasTextModels': { getCanvasTextModels: () => [] },
   './UseCanvasMediaControls': { useCanvasMediaControls: () => ({ options: [], loading: false }) },
@@ -362,15 +363,15 @@ test('壳层接入控件，生成仅隐藏旧内容和上传槽，提示词参�
   assert.equal(ui.class('canvas-node__local-upload-slot').props.hidden, true);
   assert.equal(ui.find('CanvasLocalUpload').length, 1);
   assert.equal(ui.find('CanvasGenerationLoading').length, 1);
-  assert.equal(ui.find('fieldset')[0].props.disabled, true);
+  assert.equal(ui.find('CanvasNodeToolbarAnchor')[0].props.locked, true);
   assert.equal(ui.find('CanvasCreationPanel')[0].props.generating, true);
   assert.equal(ui.class('canvas-creation-scale').props.inert, undefined);
   node.generating = false; ui.render();
   assert.equal(ui.class('canvas-node__result-body').props['aria-hidden'], false);
-  assert.equal(ui.find('fieldset')[0].props.disabled, false);
+  assert.equal(ui.find('CanvasNodeToolbarAnchor')[0].props.locked, false);
 });
 
-test('提交锁定拦截当前节点输入，工具栏原回调及样式类保持', () => {
+test('提交锁定拦截当前节点输入，工具栏原回调及样式类保持', async () => {
   const action = () => {};
   const node = { submissionLocked: true, onToolbarAction: action };
   const ui = host(Shell, { nodeType: 'text', data: node });
@@ -381,8 +382,17 @@ test('提交锁定拦截当前节点输入，工具栏原回调及样式类保�
     root.props[name]({ preventDefault: () => prevented++, stopPropagation: () => stopped++ });
   }
   assert.equal(prevented, 4); assert.equal(stopped, 4);
-  assert.equal(ui.find('CanvasNodeToolbar')[0].props.onAction, action);
-  assert.ok(ui.class('canvas-node__toolbar-scale'));
+  assert.equal(ui.find('CanvasNodeToolbarAnchor')[0].props.data.onToolbarAction, action);
+  assert.equal(ui.find('CanvasNodeToolbarAnchor')[0].props.locked, true);
+  const source = await read('CanvasNodeToolbar.jsx');
+  const anchor = source.slice(source.indexOf('export function CanvasNodeToolbarAnchor'), source.indexOf('export default function CanvasNodeToolbar('));
+  const { code } = await transformWithOxc(anchor.replace('export function', 'function'), 'Toolbar.jsx', { jsx: { runtime: 'classic', pragma: 'createElement' } });
+  const createElement = (type, props, ...children) => element(type, { ...props, children });
+  const Anchor = new Function('createElement', 'CanvasNodeToolbar', 'CanvasCreationPresence', 'CanvasToolbarPresence', code + ';return CanvasNodeToolbarAnchor;')(createElement, 'Toolbar', 'Presence', 'Presence');
+  const toolbar = host(Anchor, ui.find('CanvasNodeToolbarAnchor')[0].props);
+  assert.ok(toolbar.class('canvas-node__toolbar-scale'));
+  assert.equal(toolbar.find('fieldset')[0].props.disabled, true);
+  assert.equal(toolbar.find('Toolbar')[0].props.onAction, action);
 });
 
 test('多图生成提示挂在入口右侧，查看即上报并在浮层打开后隐藏', () => {
@@ -431,7 +441,7 @@ for (const nodeType of ['image', 'video']) test(nodeType + ' 二次编辑使用�
   assert.equal(ui.find('CanvasGenerationLoading')[0].key, 'edit-task');
   assert.equal(ui.find('CanvasGenerationLoading')[0].props.message, undefined);
   assert.equal(ui.find('CanvasCreationPanel')[0].props.generating, true);
-  assert.equal(ui.find('fieldset')[0].props.disabled, true);
+  assert.equal(ui.find('CanvasNodeToolbarAnchor')[0].props.locked, true);
   delete node.canvasEditOperation;
   delete node.editing;
   ui.render();

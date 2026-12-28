@@ -23,8 +23,6 @@ export const K = {
   modelsAvailable: (category) => `models:mio-v1-video-modes-v2:${category || 'all'}:available`,
   defaultModels: () => 'models:defaults',
   visualStyles: () => 'visual-styles',
-  voiceLibrary: (params = {}) => `voices-library:mio-v2:${stable(params)}`,
-  voiceLibraryPrefix: () => 'voices-library:',
   voices: (params = {}) => `voices:mio-v2:${stable(params)}`,
   officialVoices: (params = {}) => `voices-official:mio-v2:${stable(params)}`,
   officialVoicesPrefix: () => 'voices-official:',

@@ -276,18 +276,29 @@ export function serializeCanvasDocument(nodes, edges = [], viewport = { x: 0, y:
   }
   const businessBindings = [];
   // 连线编号只在当前文档内要求唯一；端点独立保存，避免拼入引号、方括号或超长节点编号。
-  const ids = new Set(nodes.map((node) => node.id));
+  const types = new Map(nodes.map(node => [node.id, node.type]));
+  const incoming = new Map();
+  for (const edge of edges) {
+    if (edge.type === 'clipSource') continue;
+    if (!incoming.has(edge.target)) incoming.set(edge.target, []);
+    incoming.get(edge.target).push(edge);
+  }
+  const seen = new Map();
   const add = (source, target, order = 0) => {
-    if (!ids.has(source) || source === target || businessBindings.some((item) => item.fromId === source && item.toId === target)) return;
-    const type = nodes.find((node) => node.id === source)?.type;
+    if (!types.has(source) || source === target) return;
+    if (!seen.has(target)) seen.set(target, new Set());
+    const sources = seen.get(target);
+    if (sources.has(source)) return;
+    sources.add(source);
+    const type = types.get(source);
     businessBindings.push({ id: `binding-${businessBindings.length + 1}`, fromId: source, toId: target,
       role: type === 'text' ? 'prompt' : 'reference', order, enabled: true });
   };
   for (const record of records) {
-    if (record.props.clipSourceId && (record.props.nodeType !== 'video' || !nodes.some(n => n.type === 'clip' && n.id === record.props.clipSourceId))) delete record.props.clipSourceId;
+    if (record.props.clipSourceId && (record.props.nodeType !== 'video' || types.get(record.props.clipSourceId) !== 'clip')) delete record.props.clipSourceId;
     SOURCE_FIELDS.forEach((field) => (record.props[field] || []).forEach((source, index) => add(field === 'referenceInputs' ? source.sourceId : source, record.id, index)));
     if (!SOURCE_FIELDS.some((field) => Object.hasOwn(record.props, field))) {
-      edges.filter((edge) => edge.target === record.id && edge.type !== 'clipSource').forEach((edge, index) => add(edge.source, edge.target, index));
+      incoming.get(record.id)?.forEach((edge, index) => add(edge.source, edge.target, index));
     }
   }
   return {

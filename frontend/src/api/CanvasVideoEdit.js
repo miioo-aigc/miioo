@@ -3,7 +3,7 @@ import { ensureMediaInputs } from './CanvasMediaExecution.js';
 import { getAuthSessionGeneration } from './request.js';
 import { editParameters } from './CreationMediaEdit.js';
 
-export async function executeCanvasVideoEdit(bridge, source, options, requestId, checkSource) {
+export async function executeCanvasVideoEdit(bridge, source, options, requestId, checkSource, onAccepted) {
   const { canvasId } = bridge;
   const session = getAuthSessionGeneration();
   const check = () => {
@@ -32,8 +32,9 @@ export async function executeCanvasVideoEdit(bridge, source, options, requestId,
     });
   });
   check();
+  if (background && (!run.executionId || (run.targetNodeId && run.targetNodeId !== targetNodeId))) throw new Error('任务信息不匹配，请刷新画布查看');
+  if (run.executionId || run.status === 'succeeded') onAccepted?.(run, frame ? 'image' : 'video');
   if (background) {
-    if (!run.executionId || (run.targetNodeId && run.targetNodeId !== targetNodeId)) throw new Error('任务信息不匹配，请刷新画布查看');
     return { job: { ...run, targetNodeId } };
   }
   for (let i = 0; ['queued','running','pending','processing'].includes(run.status); i++) {

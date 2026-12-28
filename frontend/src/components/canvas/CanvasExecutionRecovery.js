@@ -69,17 +69,21 @@ export function syncRecoveredMedia(nodes, jobs) {
     if (!pending.has(target)) pending.set(target, []);
     pending.get(target).push(job.executionId);
   }
-  return nodes.map(node => {
-    if (!['image', 'video', 'audio'].includes(node.type)) return node;
+  let result = nodes;
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    if (!['image', 'video', 'audio'].includes(node.type)) continue;
     const data = node.data;
     const owned = isRecoveredMedia(node);
-    if (!owned && (data.generating || data.submissionLocked || data.generationPending || data.editing)) return node;
+    if (!owned && (data.generating || data.submissionLocked || data.generationPending || data.editing)) continue;
     const ids = pending.get(node.id);
-    if (!ids && !owned) return node;
-    if (owned && ids && ids.length === data.generationTaskIds?.length && ids.every((id,i) => data.generationTaskIds[i] === id)) return node;
-    return { ...node, data: { ...data, generating: Boolean(ids), generationTaskIds: ids,
+    if (!ids && !owned) continue;
+    if (owned && ids && ids.length === data.generationTaskIds?.length && ids.every((id,i) => data.generationTaskIds[i] === id)) continue;
+    if (result === nodes) result = nodes.slice();
+    result[index] = { ...node, data: { ...data, generating: Boolean(ids), generationTaskIds: ids,
       generationRequestId: ids ? 'recovered:' + ids[0] : undefined } };
-  });
+  }
+  return result;
 }
 
 export function isRecoveredMedia(node) {

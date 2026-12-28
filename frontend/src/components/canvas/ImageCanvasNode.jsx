@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useStore } from '@xyflow/react';
-import { ReducedCanvasEffects } from './CanvasFlow';
+import { ReducedCanvasEffects } from './CanvasEffectsContext';
 import { enqueueRecovery } from './CanvasRecoveryQueue';
 import AsyncImagePreview from '../AsyncImagePreview';
 import CanvasNodeShell from './CanvasNodeShell';

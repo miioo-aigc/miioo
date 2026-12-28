@@ -1,3 +1,4 @@
+import { notifyMediaEditAccepted } from '../stores/mediaEditNotice.js';
 import { assetImageTurn, imagePreview } from '../components/assets/AssetImageTurn.js';
 import { creationConversationTransport } from '../api/CreationConversationHttp.js';
 
@@ -15,7 +16,7 @@ export default function useHistoryMediaEdits({ enabled, item, api, ownerId }) {
     const configured = api?.conversationEdits || api?.history?.conversationEdits;
     const createAction = () => { const ticket = capture(); const isCurrent = () => ticket.isCurrent() && generation === getAuthSessionGeneration();
       const transport = configured || assetImageTurn(creationConversationTransport, item, isCurrent, undefined, ownerId);
-      const accept = createAssetConversationEditAction({ ownerId, transport, isCurrent, onAccepted: () => {} });
+      const accept = createAssetConversationEditAction({ ownerId, transport, isCurrent, onAccepted: notifyMediaEditAccepted });
       return async (source, options) => {
         const receipt = await accept(source, options);
         return transport.usesTurns ? imagePreview(creationConversationTransport, receipt, isCurrent) : receipt;

@@ -1,4 +1,23 @@
 // 请求幂等与版本串行由 CanvasSaveSession 负责。
+// 只缓存变更检测所需的内容，不给实际提交复用旧文档。
+export function createCanvasChangeKey(serialize) {
+  let previous;
+  return (nodes, edges, viewport) => {
+    if (!previous || previous.nodes !== nodes || previous.edges.length !== edges.length ||
+      !edges.every(({ source, target, type }, index) => {
+        const edge = previous.edges[index];
+        return edge.source === source && edge.target === target && edge.type === type;
+      })) {
+      const content = JSON.stringify(serialize(nodes, edges, null));
+      // 与保存回执的整份文档字符串保持逐字一致。
+      if (!content.endsWith(',"viewport":null}')) return JSON.stringify(serialize(nodes, edges, viewport));
+      previous = { nodes, edges: edges.map(({ source, target, type }) => ({ source, target, type })),
+        prefix: content.slice(0, -5) };
+    }
+    return previous.prefix + JSON.stringify(viewport ?? { x: 0, y: 0, zoom: 1 }) + '}';
+  };
+}
+
 export function createCanvasAutosave({ schedule = setTimeout, cancel = clearTimeout, onError, onState = () => {} }) {
   let current;
   let saved;

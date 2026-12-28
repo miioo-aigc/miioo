@@ -55,7 +55,7 @@ export async function waitForImageEditTask(taskId, { signal, timeout = 1800000, 
         if (error.name === 'AbortError' || [401, 403, 404].includes(error.status) || ++failures >= 5) throw error;
       }
       if (['failed', 'cancelled', 'canceled'].includes(task?.status)) {
-        throw Object.assign(new Error(task.error_message || task.params?.error_message || `${mediaLabel}编辑任务失败或已取消`), { terminal: true });
+        throw Object.assign(new Error(task.errorMessage?.trim() || task.error_message || task.params?.error_message || `${mediaLabel}编辑任务失败或已取消`), { terminal: true });
       }
       if (['completed', 'done', 'success', 'partial'].includes(task?.status)) return task;
       await new Promise((resolve) => {

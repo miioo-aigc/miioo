@@ -43,7 +43,7 @@ export async function apiSubmitImageEdit(source, options = {}) {
       ...(options.canvas_id ? { canvas_id: options.canvas_id } : {}),
     });
   }
-  if (mode === 'erase' || mode === 'inpaint') {
+  if (mode === 'inpaint') {
     if (!options.mask?.startsWith('data:image/png;base64,')) throw new Error('缺少有效的 PNG 编辑蒙版');
     if (mode === 'inpaint' && !options.prompt?.trim()) throw new Error('请输入重绘提示词');
     return request(`${path}/erase`, {

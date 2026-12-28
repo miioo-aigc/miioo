@@ -40,6 +40,8 @@ import { mergeSubjectImageEdits } from './SubjectImageEditMerge';
 import useLocalImageEdits from '../../hooks/useLocalImageEdits';
 import { downloadLocalImage } from '../../stores/LocalImageEdits';
 import { showGlobalToast } from '../../stores/toastStore';
+import { runSubjectErase } from '../../api/StoryboardMediaEdit';
+import { notifyMediaEditAccepted } from '../../stores/mediaEditNotice';
 import { IconButton, FileUploadButton, Tooltip } from '../ui';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
@@ -207,7 +209,21 @@ export default function SubjectImageList({
   onSettledChange: settleOriginal,
 }) {
   const edits = useLocalImageEdits(`subject:${projectId}:${subject?.id}`);
-  const generatedImages = mergeSubjectImageEdits(originalImages, edits.images);
+  const [edited, setEdited] = useState({ scope: null, images: [] });
+  const added = edited.scope === edits.scope ? edited.images.filter(item => !originalImages.some(image => image.id === item.id)) : [];
+  const generatedImages = mergeSubjectImageEdits([...originalImages, ...added], edits.images);
+  async function eraseCandidate(card, mask) {
+    const candidate = generatedImages.find(image => image.id === card.id);
+    if (!edits.scope || !candidate) throw new Error('请重新打开主体候选图片');
+    const result = await runSubjectErase({ projectId, subjectId: subject?.id, candidate: {
+      id: candidate.subjectImageId || candidate.id, assetId: candidate.subjectAssetId || candidate.assetId || candidate.asset_id,
+    } }, mask, receipt => notifyMediaEditAccepted(receipt, 'image'));
+    setEdited(previous => ({ scope: edits.scope, images: [
+      ...(previous.scope === edits.scope ? previous.images.filter(item => item.id !== result.id) : []), result,
+    ] }));
+    showGlobalToast('编辑图片已保存到当前主体', 'success');
+    return { ...result, remoteUrl: result.originalUrl, creationAssetId: result.assetId };
+  }
   const [selectedDetailIndex, setSelectedDetailIndex] = useState(null);
   const detailIndex = selectedDetailIndex ?? mediaDetailActiveIdx;
   const detailImages = generatedImages.filter(image => image.url);
@@ -266,7 +282,7 @@ export default function SubjectImageList({
             const target = generatedImages.find((item) => String(item.id) === String(image?.id));
             if (target) onSettledChange?.(target, generatedImages.indexOf(target), nextValue);
           }}
-          onCreateImage={edits.save}
+          onCreateImage={Object.assign(edits.save, { eraseCandidate })}
         />
       )}
       <ImageItemUpload

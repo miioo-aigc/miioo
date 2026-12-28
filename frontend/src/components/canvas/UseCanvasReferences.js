@@ -6,6 +6,7 @@ import { canLinkClip, linkClip } from './ClipProject';
 import { CANVAS_CARD_PULSE_DURATION, getCanvasPulseTiming } from './CanvasPulseMotion';
 import { showGlobalToast } from '../../stores/toastStore';
 import { getCanvasReferenceEdges, removeCanvasReference } from './CanvasReferences';
+import { createEdgeGraph, createEdgeDisplay } from './CanvasEdgeDisplay';
 import { getActiveAdjacentEdgeIds } from './CanvasEdgeHighlight';
 import { getCanvasPromptReferences } from './CanvasPromptReferences';
 import { connectTextToAudio, disconnectTextAudio, getTextAudioEdges, isTextAudioConnection } from './CanvasTextAudio';
@@ -92,31 +93,34 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
     setNodes((current) => getCanvasReferenceEdges(current).reduce((next, edge) => removed.has(edge.id) ? removeCanvasReference(next, edge.target, edge.source) : next, current));
     setNodes((current) => getTextAudioEdges(current).reduce((next, edge) => removed.has(edge.id) ? disconnectTextAudio(next, edge.target, edge.source) : next, current));
   }, [setNodes]);
-  const graphEdges = useMemo(() => [
-    ...getCanvasReferenceEdges(nodes).filter((edge) => {
-      const target = nodes.find((node) => node.id === edge.target);
-      return target?.type !== 'video' && !(target?.data.imageSourceIds || []).includes(edge.source);
-    }),
-    ...getTextAudioEdges(nodes), ...getCanvasTextEdges(nodes), ...getCanvasImageEdges(nodes), ...getCanvasVideoEdges(nodes),
-  ], [nodes]);
-
+  const selectGraph = useMemo(() => createEdgeGraph(items => {
+    const targets = new Map(items.map(node => [node.id, node]));
+    return [
+      ...getCanvasReferenceEdges(items).filter(edge => {
+        const target = targets.get(edge.target);
+        return target?.type !== 'video' && !target?.data.imageSourceIds?.includes(edge.source);
+      }),
+      ...getTextAudioEdges(items), ...getCanvasTextEdges(items), ...getCanvasImageEdges(items), ...getCanvasVideoEdges(items),
+    ];
+  }), []);
+  const graphEdges = useMemo(() => selectGraph(nodes), [selectGraph, nodes]);
   const activeAdjacentEdgeIds = useMemo(() => getActiveAdjacentEdgeIds(nodes, graphEdges), [nodes, graphEdges]);
-  const edges = useMemo(() => graphEdges.map((edge) => ({ ...edge, type: 'canvasConnection', data: {
-    ...edge.data,
-    pulses: pulses.filter((pulse) => pulse.source === edge.source && pulse.target === edge.target),
-    onPulseMeasure,
-    highlighted: hoveredEdgeId === edge.id || activeAdjacentEdgeIds.has(edge.id),
-    onHover: setHoveredEdgeId,
-    onDelete: (edgeId) => removeEdges([edgeId]),
-  } })), [graphEdges, pulses, onPulseMeasure, hoveredEdgeId, activeAdjacentEdgeIds, removeEdges]);
+  const display = useMemo(() => createEdgeDisplay(onPulseMeasure, setHoveredEdgeId, id => removeEdges([id])), [onPulseMeasure, removeEdges]);
+  const edges = useMemo(() => display(graphEdges, activeAdjacentEdgeIds, hoveredEdgeId, pulses),
+    [display, graphEdges, activeAdjacentEdgeIds, hoveredEdgeId, pulses]);
   return {
-    nodes: nodes.map((node) => ({ ...node, data: { ...node.data, onPulseMeasure, connectionPulses: pulses.filter((pulse) => pulse.target === node.id && graphEdges.some((edge) => edge.source === pulse.source && edge.target === pulse.target)), references: getCanvasPromptReferences(nodes, node.id), onAddReference: addReference, onRemoveReference: removeReference } })),
+    nodes: useMemo(() => nodes.map((node) => ({ ...node, data: {
+      ...node.data, onPulseMeasure,
+      connectionPulses: pulses.filter((pulse) => pulse.target === node.id && graphEdges.some((edge) => edge.source === pulse.source && edge.target === pulse.target)),
+      references: getCanvasPromptReferences(nodes, node.id),
+      onAddReference: addReference, onRemoveReference: removeReference,
+    } })), [nodes, onPulseMeasure, pulses, graphEdges, addReference, removeReference]),
     edges,
     isValidConnection: isConnectionValid,
     connectNodes,
-    onConnect: (connection, addedNode = null) => {
+    onConnect: (connection, addedNode = null, parentId) => {
       if (addedNode) pendingNewConnections.current.push(connection);
-      const candidates = addedNode ? appendCanvasNode(nodes, addedNode) : nodes;
+      const candidates = addedNode ? appendCanvasNode(nodes, addedNode, parentId) : nodes;
       const exists = graphEdges.some((edge) => edge.source === connection.source && edge.target === connection.target);
       if (!exists && (isConnectionValid(connection, candidates) || (addedNode && (
         isCanvasImageConnection(candidates, connection) || isCanvasVideoConnection(candidates, connection)
@@ -124,7 +128,7 @@ export function useCanvasReferences(nodes, setNodes, openPicker, uploadFilesRef)
         const pulse = { id: crypto.randomUUID(), source: connection.source, target: connection.target, createdAt: performance.now(), startedAt: null, edgeDuration: null };
         setPulses((current) => [...current.slice(-2), pulse]);
       }
-      setNodes((current) => connectNodes(addedNode ? appendCanvasNode(current, addedNode) : current, connection, { retainInvalid: Boolean(addedNode) }));
+      setNodes((current) => connectNodes(addedNode ? appendCanvasNode(current, addedNode, parentId) : current, connection, { retainInvalid: Boolean(addedNode) }));
     },
     onEdgesChange: (changes) => {
       removeEdges(changes.filter((change) => change.type === 'remove').map((change) => change.id));

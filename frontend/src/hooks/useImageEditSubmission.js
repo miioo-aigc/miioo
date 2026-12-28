@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { buildImageEditRequest } from '../utils/MediaEditRequest';
 import { showGlobalToast } from '../stores/toastStore';
+import { notifyMediaEditAccepted } from '../stores/mediaEditNotice.js';
 import { apiPrepareEditSource, apiSubmitImageEdit } from '../api/ImageEdit';
 import { prepareImageEditDestination, uploadImageEditFile } from '../api/ImageEditSave';
 import { imageEditSessionCheck } from '../api/ImageEditSession';
@@ -26,6 +27,13 @@ export default function useImageEditSubmission({ card, onSave, onComplete, keepO
     try {
       sessionCheck.current();
       // Conversation host owns submission and result persistence; never enter the legacy destination path.
+      if (options?.mode === 'erase' && onSave?.eraseCandidate) {
+        const result = await onSave.eraseCandidate(keepOpen ? originalCard.current : card, options.mask);
+        sessionCheck.current();
+        setComparison({ active: true, result, error: '', retrySave: false });
+        if (!keepOpen) onComplete?.();
+        return result;
+      }
       if (onSave?.submitEdit) {
         const result = await onSave.submitEdit({ card: keepOpen ? originalCard.current : card, options });
         sessionCheck.current();
@@ -68,6 +76,8 @@ export default function useImageEditSubmission({ card, onSave, onComplete, keepO
           });
         } else {
           work.accepted = await apiSubmitImageEdit(work.source, { ...work.request, business_context: work.destination });
+          sessionCheck.current();
+          notifyMediaEditAccepted(work.accepted);
         }
         if (work.image && work.outputSize) {
           const hasSize = [work.image.width, work.image.height].every((value) => Number.isFinite(Number(value)) && Number(value) > 0);
@@ -85,6 +95,7 @@ export default function useImageEditSubmission({ card, onSave, onComplete, keepO
         destination: work.destination, sourceId: work.source.id });
       sessionCheck.current();
       if (!result) throw new Error('原任务已保留，尚未完成保存，请继续处理原任务');
+      if (work.request.file) notifyMediaEditAccepted(result);
       await finishImageEditSubmission(work.journal);
       pending.current = null;
       setComparison({ active: true, result, error: '', retrySave: false });

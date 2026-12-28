@@ -6,7 +6,6 @@ import { K } from '../src/utils/cacheKeys.js';
 const official = (fields) => ({ libraryTab: 'official', ...fields });
 
 test('音色缓存使用新版键，保留失效前缀', () => {
-  assert.ok(K.voiceLibrary().startsWith(`${K.voiceLibraryPrefix()}mio-v2:`));
   assert.ok(K.officialVoices().startsWith(`${K.officialVoicesPrefix()}mio-v2:`));
   assert.ok(K.voices().startsWith('voices:mio-v2:'));
 });

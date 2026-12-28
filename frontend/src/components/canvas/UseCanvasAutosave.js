@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { awaitingCanvasSubmission, createCanvasAutosave } from './CanvasAutosave';
+import { awaitingCanvasSubmission, createCanvasAutosave, createCanvasChangeKey } from './CanvasAutosave';
 import { serializeCanvasDocument } from './CanvasDocument';
 
 export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, paused, acknowledgeRef, canvasId, onSaveError }) {
   const controller = useRef(null);
+  const changeKey = useRef(null);
   const risk = useRef(false);
   const [confirmation, setConfirmation] = useState(null);
   const pending = useRef(null);
@@ -14,6 +15,7 @@ export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, pa
       onError: (error) => onSaveError?.(error),
     });
     controller.current = instance;
+    changeKey.current = createCanvasChangeKey(serializeCanvasDocument);
     acknowledgeRef.current = (document) => instance.acknowledge(JSON.stringify(document));
     acknowledgeRef.current.start = () => instance.start();
     acknowledgeRef.current.fail = () => instance.fail();
@@ -44,7 +46,7 @@ export function useCanvasAutosave({ enabled, nodes, edges, viewport, persist, pa
     const instance = controller.current;
     let canSave = !paused && !risk.current;
     let key;
-    try { key = JSON.stringify(serializeCanvasDocument(nodes, edges, viewport)); }
+    try { key = changeKey.current(nodes, edges, viewport); }
     catch {
       canSave = false;
       // 无法序列化的临时素材只标记为脏，不再尝试序列化原始节点。

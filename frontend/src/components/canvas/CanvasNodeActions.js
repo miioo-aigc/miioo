@@ -22,6 +22,9 @@ function copyData(node) {
   const data = stripCanvasNodeRuntimeData(node.data);
   delete data.nodeResults;
   if (nodeResults !== undefined) Object.assign(data, projectCanvasCurrentResult(nodeResults));
+  if (node.type === 'audio' && data.asset && data.asset.asset_id === node.data.asset?.asset_id && node.data.asset.source) {
+    data.asset = { ...data.asset, source: node.data.asset.source };
+  }
   const copied = structuredClone(Object.fromEntries(Object.entries(data)
     .filter(([, value]) => typeof value !== 'function')));
   if (nodeResults !== undefined) copied.nodeResults = nodeResults;
@@ -212,6 +215,7 @@ export function getCanvasStackPresentation(nodes, edges) {
     })),
     edges: edges.map((edge) => {
       const source = owners.get(edge.source), target = owners.get(edge.target);
+      if (!source && !target && edge.type === 'canvasConnection' && !edge.hidden) return edge;
       return { ...edge, source: source || edge.source, target: target || edge.target,
         sourceHandle: source ? 'stack-output' : edge.sourceHandle,
         targetHandle: target ? 'stack-input' : edge.targetHandle,

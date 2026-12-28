@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { savePendingImage } from '../../stores/LocalImageEdits';
 import { useCreationStore } from '../../stores/creationStore';
+import { notifyMediaEditAccepted } from '../../stores/mediaEditNotice.js';
 import { accountImageEditScope } from '../../utils/CreationEditScope';
 import { prepareCanvasMediaAsset } from './CanvasMediaSize';
 import { appendCanvasImageEdit, beginCanvasMediaEdit, finishCanvasMediaEdit, canvasImageEditCard } from './CanvasImageEdits';
@@ -168,6 +169,8 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
             return apiSubmitCanvasExecution(canvasId, { requestId: operation, nodeId, baseRevision: bridge.revision(),
               expectedOutputVersion: source.data.outputVersion ?? 0, ...input });
           });
+          check();
+          if (accepted.executionId || accepted.status === 'succeeded') notifyMediaEditAccepted(accepted);
           const output = await waitForCanvasImageEdit(accepted, id => apiGetCanvasRun(canvasId, id, { nodeId }), check);
           const { items } = await apiResolveCanvasAssetViews(canvasId, [output.assetId]);
           check();
@@ -203,6 +206,7 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
             });
             checkContext();
             if (run.status !== 'succeeded' || run.outputs[0]?.assetId !== asset.asset_id) throw new Error('图片编辑结果尚未确认');
+            notifyMediaEditAccepted(run);
             await bridge.acceptMediaResult(nodeId, asset, { operation: submissionOperation });
           });
           checkContext();

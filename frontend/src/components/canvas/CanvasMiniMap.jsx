@@ -7,23 +7,17 @@ import { Panel, useStore, useStoreApi } from '@xyflow/react';
 import { XYMinimap } from '@xyflow/system';
 import { shallow } from 'zustand/shallow';
 import { measureCanvasSnapFrames } from './CanvasSnapMeasurements';
-import { getMiniMapRects, getMiniMapView } from './CanvasMiniMapGeometry';
+import { createGeometrySelector, getMiniMapRects, getMiniMapBounds, fitMiniMapBounds } from './CanvasMiniMapGeometry';
 import './CanvasMiniMap.css';
 
-const selectNodes = (state) => Array.from(state.nodeLookup.values(), (node) => ({
-  id: node.id, type: node.type, hidden: node.hidden,
-  ...node.internals.positionAbsolute,
-  width: node.measured?.width ?? node.width,
-  height: node.measured?.height ?? node.height,
-}));
-const equalNodes = (a, b) => a.length === b.length && a.every((node, i) => shallow(node, b[i]));
 const selectView = (state) => ({ transform: state.transform, width: state.width,
   height: state.height, domNode: state.domNode, panZoom: state.panZoom,
   translateExtent: state.translateExtent });
 
 export default function CanvasMiniMap() {
   const store = useStoreApi();
-  const nodes = useStore(selectNodes, equalNodes);
+  const [selectNodes] = useState(createGeometrySelector);
+  const nodes = useStore(selectNodes);
   const { transform, width, height, domNode, panZoom, translateExtent } = useStore(selectView, shallow);
   const [frames, setFrames] = useState(new Map());
   const svg = useRef(null);
@@ -64,7 +58,8 @@ export default function CanvasMiniMap() {
   const rects = useMemo(() => getMiniMapRects(nodes, frames), [nodes, frames]);
   const shapes = useMemo(() => rects.map(rect => <rect key={rect.id} x={rect.x} y={rect.y}
     width={rect.width} height={rect.height} rx={5} ry={5} fill="var(--color-white-20)" />), [rects]);
-  const view = getMiniMapView(rects, viewport);
+  const bounds = useMemo(() => getMiniMapBounds(rects), [rects]);
+  const view = fitMiniMapBounds(bounds, viewport);
   useLayoutEffect(() => { scaleRef.current = view.scale; }, [view.scale]);
   useEffect(() => {
     if (!svg.current || !panZoom) return;

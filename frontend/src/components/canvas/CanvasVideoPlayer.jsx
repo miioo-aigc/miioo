@@ -6,22 +6,29 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '@xyflow/react';
 import { LoaderCircle, Play, RotateCw } from 'lucide-react';
 import { useVideoRecovery } from './UseVideoRecovery';
+import { videoSource } from './CanvasVideoRecovery';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import AsyncImagePreview from '../AsyncImagePreview';
 import VideoCircleBadge from '../ui/VideoCircleBadge';
-import { hasMultipleCanvasNodesSelected, shouldPauseCanvasVideo } from './CanvasVideoInteraction';
+import { hasMultipleCanvasNodesSelected, watchCanvasPlayback } from './CanvasVideoInteraction';
 import { useCanvasVideoAutoplay } from './UseCanvasVideoAutoplay';
 import { hasBlockingDialog } from './CanvasModalGuard';
 import { useCanvasPreview, useCanvasMediaRelease } from './UseCanvasPreview';
 
-export default function CanvasVideoPlayer({ src, poster, refreshSource, expiresIn, active: requestedActive = false }) {
+export default function CanvasVideoPlayer({ src, poster, refreshSource, asset, active: requestedActive = false }) {
   const multiSelected = useStore(hasMultipleCanvasNodesSelected);
   const active = requestedActive && !multiSelected;
   const videoRef = useRef(null);
   const [containerRef, mounted] = useCanvasPreview(active, videoRef);
-  const media = useMediaPlayback(videoRef, mounted ? src : undefined, { deferred: Boolean(poster) });
+  const media = useMediaPlayback(videoRef, mounted ? src : undefined, { deferred: true });
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!mounted || poster || !video || video.hasAttribute('src')) return;
+    const url = videoSource(asset);
+    if (url) video.src = url;
+  }, [mounted, poster, asset]);
   useCanvasMediaRelease(videoRef, mounted);
-  const { pause, play, retry } = useVideoRecovery(media, videoRef, refreshSource, expiresIn);
+  const { pause, play, retry } = useVideoRecovery(media, videoRef, refreshSource, asset);
   const playing = media.status === 'playing';
   const loading = media.status === 'loading';
   const failed = media.status === 'error';
@@ -30,33 +37,31 @@ export default function CanvasVideoPlayer({ src, poster, refreshSource, expiresI
   useEffect(() => {
     if (multiSelected) pause();
   }, [multiSelected, pause]);
+  const manualWatch = useRef(null);
   useEffect(() => {
-    const stopPlayback = (event) => {
-      if (!shouldPauseCanvasVideo(active, containerRef.current, event?.target)) return;
-      pause();
-    };
-    document.addEventListener('pointerdown', stopPlayback, true);
-    document.addEventListener('canvas-media-preview-open', stopPlayback);
-    window.addEventListener('blur', stopPlayback);
+    const dispose = active ? watchCanvasPlayback(true, containerRef, pause) : null;
     return () => {
-      document.removeEventListener('pointerdown', stopPlayback, true);
-      document.removeEventListener('canvas-media-preview-open', stopPlayback);
-      window.removeEventListener('blur', stopPlayback);
+      dispose?.();
+      manualWatch.current?.();
+      manualWatch.current = null;
     };
-  }, [active, containerRef, pause]);
+  }, [active, containerRef, pause, mounted, src]);
   // 中央按钮沿用真实点击手势发起播放（不受自动播放策略限制），点击继续冒泡让卡片进入激活态。
   const startFromCenterButton = () => {
     if (hasBlockingDialog()) return;
+    if (!active && videoRef.current) {
+      manualWatch.current?.();
+      manualWatch.current = loading ? null : watchCanvasPlayback(false, containerRef, pause);
+    }
     if (failed) { retry(); return; }
     if (loading) { pause(); return; }
     const video = videoRef.current;
     if (!video) return;
-    if (!video.getAttribute('src')) { video.src = src; video.load(); }
     video.muted = false;
     void play();
   };
   return <div ref={containerRef} className="canvas-video">
-    {mounted && <video ref={videoRef} className="canvas-node__media nodrag nopan nowheel" src={poster ? undefined : src} poster={poster} controls={active} playsInline preload={poster ? 'none' : 'metadata'} onPlay={multiSelected ? pause : undefined} />}
+    {mounted && <video ref={videoRef} className="canvas-node__media nodrag nopan nowheel" poster={poster} controls={active} playsInline preload={poster ? 'none' : 'metadata'} onPlay={multiSelected ? pause : undefined} />}
     {mounted && poster && media.status === 'idle' && <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><AsyncImagePreview plain decorative src={poster} /></div>}
     <div className="canvas-video__drag-surface" data-controls={active ? 'true' : undefined} aria-hidden="true" />
     {!playing && <button type="button" disabled={multiSelected} className="canvas-video__play nodrag nopan" onClick={startFromCenterButton} aria-label={centerActionLabel} title={centerActionLabel}>

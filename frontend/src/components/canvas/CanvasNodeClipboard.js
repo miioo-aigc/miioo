@@ -9,9 +9,10 @@ export function createCanvasNodeClipboard() {
       if (session !== snapshot.session) snapshot = { projectId: null, session, nodes: empty };
       return projectId && projectId === snapshot.projectId ? snapshot.nodes : empty;
     },
-    write(projectId, session, nodes) {
+    sourceCanvas(nodes) { return nodes === snapshot.nodes ? snapshot.canvasId : undefined; },
+    write(projectId, session, nodes, canvasId) {
       if (!projectId || !nodes.length) return;
-      snapshot = { projectId, session, nodes: structuredClone(nodes) };
+      snapshot = { projectId, session, canvasId, nodes: structuredClone(nodes) };
       listeners.forEach(listener => listener());
     },
   };

@@ -4,6 +4,8 @@ import { certificationLabel, certificationMessage, certificationUrl } from '../.
 import { createPortal } from 'react-dom';
 import LoadingAnimation from '../LoadingAnimation';
 import { useToastStore } from '../../stores/toastStore';
+import { viewMediaEdit } from '../../stores/mediaEditNotice';
+import { useCreationStore } from '../../stores/creationStore';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const DOWNLOAD_ANIMATION_HEIGHT = 24;
@@ -71,17 +73,39 @@ function CertificationToast({ id }) {
   </div>;
 }
 
+function MediaEditNotice({ item }) {
+  const ownerId = useCreationStore(state => state.ownerId);
+  const initialOwner = useRef(ownerId);
+  const dismiss = useToastStore(state => state.dismissEditNotice);
+  const [seconds, setSeconds] = useState(10);
+  useEffect(() => {
+    if (ownerId !== initialOwner.current) { dismiss(item.id); return; }
+    const tick = () => setSeconds(Math.max(1, Math.ceil((item.expiresAt - Date.now()) / 1000)));
+    const interval = setInterval(tick, 1000);
+    const timeout = setTimeout(() => dismiss(item.id), Math.max(0, item.expiresAt - Date.now()));
+    return () => { clearInterval(interval); clearTimeout(timeout); };
+  }, [dismiss, item.id, item.expiresAt, ownerId]);
+  return <div className="pointer-events-auto flex items-center gap-[8px] px-[16px] py-[8px] rounded-medium bg-toast-bg backdrop-blur-[20px] text-text-primary text-font-size-16" style={{ fontFamily: FONT }}>
+    <span role="status">本次结果可以在创作会话中<button type="button" className="cursor-pointer underline underline-offset-3" style={{ color: 'var(--color-text-accent)' }}
+      onClick={() => { dismiss(item.id); viewMediaEdit(item, ownerId); }}>查看</button>。</span>
+    <span aria-hidden="true" className="whitespace-nowrap tabular-nums text-white-60">{seconds}秒</span>
+    <button type="button" aria-label="关闭提醒" className="cursor-pointer p-1" onClick={() => dismiss(item.id)}><X size={16} /></button>
+  </div>;
+}
+
 export default function GlobalToast() {
+  const editNotices = useToastStore(state => state.editNotices);
   const toast = useToastStore((state) => state.toast);
   const downloadToasts = useToastStore((state) => state.downloadToasts);
   const visibleToasts = [
     ...downloadToasts.map((item) => ({ ...item, kind: 'download' })),
     ...(toast ? [{ ...toast, kind: 'status' }] : []),
   ];
-  if (visibleToasts.length === 0) return null;
+  if (!visibleToasts.length && !editNotices.length) return null;
 
   return createPortal(
     <div style={{ position: 'fixed', top: '80px', left: '50%', transform: 'translateX(-50%)', zIndex: 99999, maxWidth: '92vw', pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+      {editNotices.map(item => <MediaEditNotice key={item.id} item={item} />)}
       {visibleToasts.map((item) => {
         if (item.certification) return <CertificationToast key={item.id} id={item.id} />;
         const message = item.kind === 'download' && item.progress !== null

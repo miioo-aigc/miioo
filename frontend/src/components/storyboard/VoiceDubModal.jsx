@@ -21,7 +21,26 @@ import { Button } from '../ui/Button';
 import { Select } from '../ui';
 import TextField from '../ui/TextField';
 import { getVoicePreviewState, subscribeVoicePreviewState, toggleVoicePreview, stopVoicePreview, retryVoicePreview } from '../../utils/voicePreviewPlayer';
-import { PlayingWaveIcon } from '../subject/SubjectVoiceSelectModal';
+function PlayingWaveIcon({ color = '#2DC3E1', size = 16 }) {
+  return (
+    <div style={{ width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px', flexShrink: 0 }} aria-hidden="true">
+      {[
+        { anim: 'voice-bar-1 0.8s ease-in-out infinite', h: 4 },
+        { anim: 'voice-bar-2 0.8s ease-in-out infinite 0.15s', h: 8 },
+        { anim: 'voice-bar-3 0.8s ease-in-out infinite 0.3s', h: 5 },
+        { anim: 'voice-bar-4 0.8s ease-in-out infinite 0.45s', h: 10 },
+      ].map((bar, index) => (
+        <div
+          key={index}
+          style={{
+            width: '2px', height: `${bar.h}px`, borderRadius: '1px',
+            backgroundColor: color, animation: bar.anim,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba PuHuiTi 2.0',system-ui,sans-serif";
 const FONT_MEDIUM = "'AlibabaPuHuiTi_2_65_Medium','Alibaba PuHuiTi 2.0',system-ui,sans-serif";

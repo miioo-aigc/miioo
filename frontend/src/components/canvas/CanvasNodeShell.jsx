@@ -1,7 +1,7 @@
 /**
  * @file CanvasNodeShell.jsx
  * @structure-index
- * CanvasNodeShell L43：节点标题、卡片、端口、顶部工具栏和创作面板组合；模型加载及卸载保护。2026-10-10 能力加载完成后再回填连线校验能力。
+ * CanvasNodeShell L43：媒体请求受理后开放下一次创作，结果区仍保留生成状态。
  * 2026-10-10：标题接收视口缩放保持固定尺寸；工具栏与输入框共用激活条件及显隐动画。
  * 2026-10-10：激活节点显示固定屏幕尺寸的顶部工具栏；下方创作面板按视口缩放反向补偿。
  * 2026-10-09：图片与视频主体采用等面积尺寸，最长边限制为480px。
@@ -58,6 +58,8 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
   } = data || {};
   const submissionLocked = Boolean(data?.submissionLocked);
   const generating = Boolean(data?.generating || data?.canvasEditOperation);
+  const composerBusy = generating && !(['image', 'video'].includes(nodeType) && data?.generationTaskIds?.length
+    && !submissionLocked && !data.canvasEditOperation && !data.generationRequestId?.startsWith('recovered:'));
   useEffect(() => {
     if (!mediaControls.loading && nodeType === 'image' && Number.isInteger(mediaControls.imageReferenceLimit)) {
       onImageReferenceLimitChange?.(nodeId, mediaControls.imageReferenceLimit);
@@ -66,12 +68,12 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
   useEffect(() => {
     if (mediaControls.loading || nodeType !== 'video' || !mediaControls.videoCapabilities) return;
     // 生成期间节点被锁定，暂停能力回填；任务结束后再同步，避免无效发布形成更新循环。
-    if (generating || submissionLocked) return;
+    if (composerBusy || submissionLocked) return;
     if (videoCapabilities !== mediaControls.videoCapabilities) {
       onVideoCapabilitiesChange?.(nodeId, mediaControls.videoCapabilities);
     }
     if (!generationMode && mediaControls.refMode) onGenerationModeChange?.(nodeId, mediaControls.refMode);
-  }, [generationMode, generating, mediaControls.refMode, mediaControls.videoCapabilities, mediaControls.loading, nodeId, nodeType, onGenerationModeChange, onVideoCapabilitiesChange, submissionLocked, videoCapabilities]);
+  }, [generationMode, composerBusy, mediaControls.refMode, mediaControls.videoCapabilities, mediaControls.loading, nodeId, nodeType, onGenerationModeChange, onVideoCapabilitiesChange, submissionLocked, videoCapabilities]);
   const creationOpen = Boolean(selected && data?.creationPanelOpen);
   const generationKey = data?.canvasEditOperation || data?.generationRequestId;
   const guardSubmission = event => {
@@ -110,7 +112,7 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
       imageReferenceLimit={data?.imageReferenceLimit}
       model={data?.model}
       modelState={modelState}
-      generating={generating}
+      generating={composerBusy}
       generationError={data?.generationError}
       generationBlockedReason={data?.liveMaterialGenerationReason}
       mediaControls={{ ...mediaControls, imageReferenceLimit: data?.imageReferenceLimit }}

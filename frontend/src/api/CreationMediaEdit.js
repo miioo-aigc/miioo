@@ -17,7 +17,7 @@ export async function editParameters(operation, options, upload) {
     case 'image.upscale':
       return { size: options.target_resolution };
     case 'image.outpaint':
-      return { geometry: options.geometry, prompt };
+      return { geometry: options.geometry, prompt: prompt?.trim() ?? '' };
     case 'video.upscale':
       return { resolution: options.resolution.toLowerCase() };
     case 'video.subtitle_remove':

@@ -23,6 +23,11 @@ export const useToastStore = create((set, get) => ({
   toast: null,
   timer: null,
   downloadToasts: [],
+  editNotices: [],
+  showEditNotice: (target) => set(state => ({ editNotices: [...state.editNotices, {
+    ...target, id: ++nextToastId, expiresAt: Date.now() + 10000,
+  }] })),
+  dismissEditNotice: id => set(state => ({ editNotices: state.editNotices.filter(item => item.id !== id) })),
   showToast: (first, second, options = {}) => {
     const { type, message, duration: defaultDuration } = normalizeToastArgs(first, second);
     const certification = type === 'error' && needsVideoCertification(message);

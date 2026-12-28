@@ -144,7 +144,8 @@ export async function generateCanvasMedia(bridge, canvasId, plan, type, options)
   const check = () => {
     signal?.throwIfAborted();
     if (!bridge?.ready || bridge.canvasId !== canvasId || session !== getAuthSessionGeneration() || !bridge.current()
-      || !bridge.getNodes().some(n => n.id === plan.nodeId && n.data.generationRequestId === plan.requestId)) {
+      || !bridge.getNodes().some(n => n.id === plan.nodeId && (n.data.generationRequestId === plan.requestId
+        || (plan.media === n.type && plan.group && plan.taskIds?.length)))) {
       throw new Error('画布或节点已变化，请重新确认');
     }
   };
@@ -157,7 +158,7 @@ export async function generateCanvasMedia(bridge, canvasId, plan, type, options)
     const state = await apiCanvasNodeResults(canvasId,plan.nodeId,{signal});
     check();
     const localVersion = bridge.getNodes().find(n => n.id === plan.nodeId)?.data.outputVersion;
-    if (Number.isInteger(localVersion) && localVersion !== state.outputVersion) throw new Error('节点结果已更新，请刷新后重试');
+    if (Number.isInteger(localVersion) && localVersion !== state.outputVersion && !plan.concurrent) throw new Error('节点结果已更新，请刷新后重试');
     await ensureTextInputs(bridge, canvasId, plan, signal, check);
     check();
     await ensureMediaInputs(bridge, canvasId, plan, signal, check);
@@ -175,6 +176,9 @@ export async function generateCanvasMedia(bridge, canvasId, plan, type, options)
   const { accepted, state } = await (bridge.enqueueSubmission ? bridge.enqueueSubmission(submit) : submit());
   check();
   let run = accepted;
+  if (!run.executionId || !['queued','running','pending','processing','succeeded'].includes(run.status)) {
+    throw Object.assign(new Error(run.errorCode || '创作请求未受理'), { errorMessage: run.errorMessage });
+  }
   onTaskCreated?.({taskIds:[run.executionId],taskId:run.executionId});
   for (let i=0; ['queued','running','pending','processing'].includes(run.status); i++) {
     if (i >= 1200) throw new Error('生成仍在进行，请稍后查看任务');
@@ -208,14 +212,33 @@ export async function generateCanvasMedia(bridge, canvasId, plan, type, options)
     originals[index] = media.original_url;
   }
   if (!urls.some(Boolean)) throw new Error('生成已完成，预览暂不可用');
-  const committed = await apiCanvasNodeResults(canvasId,plan.nodeId,{signal});
+  let committed = await apiCanvasNodeResults(canvasId,plan.nodeId,{signal});
   check();
   const saved = new Map(committed.batches.flatMap(batch => batch.outputs).map(o => [o.resultId,o.assetId]));
   if (!Number.isInteger(committed.outputVersion) || committed.outputVersion <= state.outputVersion
     || outputs.some(o => saved.get(o.resultId) !== o.assetId)) throw new Error('节点生成结果尚未确认，请刷新后核对');
-  if (!outputs.some(o => o.resultId === committed.currentResultId)) throw new Error('节点已选择其他结果，已保留服务端选择，请刷新查看');
-  const selected = outputs.find(output => output.resultId === committed.currentResultId);
+  const current = outputs.find(output => output.resultId === committed.currentResultId);
+  const group = plan.group;
+  if (!current && !(group?.order.length > 1)) throw new Error('节点已选择其他结果，已保留服务端选择，请刷新查看');
+  const selected = current || outputs.find(output => urls[output.index]);
   if (!urls[selected.index]) throw new Error('已选生成结果暂时无法预览，请刷新后核对');
+  if (group) {
+    const index = group.order.indexOf(plan.requestId);
+    for (const output of outputs) group.outputs.add(output.resultId);
+    if (group.latest == null || index > group.latest) {
+      group.latest = index;
+      group.preferred = selected.resultId;
+    }
+    // 仅纠正本组任务乱序完成造成的选择变化，保留其他操作的结果。
+    const local = bridge.getNodes().find(n => n.id === plan.nodeId)?.data;
+    if (group.order.length > 1 && group.outputs.has(committed.currentResultId)
+      && committed.currentResultId !== group.preferred && saved.has(group.preferred)
+      && (local?.generating || local?.nodeResults?.currentResultId === group.preferred)) {
+      committed = await apiCanvasNodeResults(canvasId, plan.nodeId, { signal, resultId: group.preferred,
+        requestId: crypto.randomUUID(), expectedOutputVersion: committed.outputVersion });
+      check();
+    }
+  }
   plan.selectedOutputId = selected.resultId;
   plan.outputVersion = committed.outputVersion;
   plan.outputIds = identities;

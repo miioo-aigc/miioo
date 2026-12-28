@@ -225,7 +225,7 @@ function OpenCanvasNodeResultsPopover({
 
 function ResultItem(props) {
   // 换源即开启新会话，旧地址的加载状态不能污染新地址。
-  const key = [props.media?.status, props.media?.src, props.media?.revision, props.retryState?.attempt]
+  const key = [props.media?.status, props.media?.src, props.media?.poster, props.media?.videoFallback, props.media?.revision, props.retryState?.attempt]
     .filter(Boolean).join(':');
   return <ResultPreview key={key} {...props} />;
 }
@@ -252,7 +252,10 @@ function ResultPreview({
   const message = retryFailed ? retryState?.message || '素材加载失败'
     : retrying ? '正在重新获取素材…'
       : failed ? media?.message || '素材加载失败' : media?.status === 'loading' ? '素材解析中…' : '素材不可用';
-  const showMedia = available && !retryFailed && (previewStatus !== 'error' || retrying);
+  const video = result.type === 'video';
+  const usePoster = video && media?.poster && media.poster !== media.src && fallbackIndex === 0;
+  // 解析期间不要让视频重新请求已失败的地址。
+  const showMedia = available && !retryFailed && (video ? !retrying && previewStatus !== 'error' : previewStatus !== 'error' || retrying);
   const showLoading = available && !retryFailed && (retrying || previewStatus === 'loading');
   const retry = () => {
     if (retrying) return;
@@ -261,6 +264,11 @@ function ResultPreview({
     else setAttempt(value => value + 1);
   };
   const handleMediaError = () => {
+    if (video && media?.videoFallback && fallbackIndex < 2 && !(media.expiresAt <= Date.now() + 5000)) {
+      setFallbackIndex(2);
+      setPreviewStatus('loading');
+      return;
+    }
     if (result.type === 'image' && fallbackIndex + 1 < imageSources.length) {
       setFallbackIndex(fallbackIndex + 1);
       setPreviewStatus('loading');
@@ -280,13 +288,16 @@ function ResultPreview({
     }}>
     {text ? <div className="canvas-results-popover__text" tabIndex={0} aria-label={label + '正文'}>{result.content}</div>
       : <div className={'canvas-results-popover__media canvas-results-popover__media--' + result.type}>
-        {showMedia && (result.type === 'image'
+        {showMedia && (usePoster
+          ? <img src={media.poster} alt={label} draggable={false} loading="lazy"
+            onLoad={() => setPreviewStatus('ready')} onError={() => setFallbackIndex(1)} />
+          : result.type === 'image'
           ? <img key={[attempt, previewSrc].join(':')} src={previewSrc} alt={label} draggable={false} loading="lazy"
             onLoad={() => setPreviewStatus('ready')} onError={handleMediaError} />
           : result.type === 'audio' ? <CanvasAudioPlayer key={attempt} url={media.src} name={label}
             transcript={media.transcript} compact timeMode="duration" onReady={() => setPreviewStatus('ready')}
             onError={handleMediaError} />
-          : <video key={attempt} src={media.src} poster={media.poster} playsInline preload="metadata" aria-label={label + '预览'}
+          : <video key={attempt} src={fallbackIndex === 2 ? media.videoFallback : media.src} playsInline preload="metadata" aria-label={label + '预览'}
             onLoadedData={() => setPreviewStatus('ready')} onError={handleMediaError} />)}
         {showLoading && result.type !== 'audio' && <div className={result.type === 'video' ? 'canvas-results-popover__video-loading' : undefined}>
           <MediaLoadStatus status="loading" visual />

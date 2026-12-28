@@ -3,6 +3,7 @@
  * 2026-11-09：参考图上限区分「能力未加载」与「真实 0」；未知期间不标红、不拦截，回填后按真实值判定。
  */
 import { setCanvasSelection } from './CanvasGroups.js';
+import { mediaSubmissionBlocked } from './CanvasConcurrentMedia.js';
 import { migrateLegacyCanvasResults } from './CanvasResultCompatibility.js';
 import { commitCanvasNodeOutput, selectCanvasNodeOutput } from './CanvasResultMutations.js';
 import { assertCanvasLiveMaterialsGeneratable } from './CanvasLiveMaterialAvailability.js';
@@ -95,8 +96,16 @@ export function disconnectCanvasImage(nodes, target, source) {
 }
 
 export function getCanvasImageEdges(nodes) {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const limits = new Map();
+  function exceeded(target, source) {
+    if (!limits.has(target.id)) {
+      limits.set(target.id, new Set(getCanvasImageReferenceStatus(nodes, target.id).overflowSourceIds));
+    }
+    return limits.get(target.id).has(source.id);
+  }
   return nodes.filter((target) => target.type === 'image').flatMap((target) => [...new Set(target.data.imageSourceIds || [])]
-    .map((sourceId) => ({ source: findNode(nodes, sourceId), target }))
+    .map((sourceId) => ({ source: byId.get(sourceId), target }))
     .filter(({ source }) => ['text', 'image'].includes(source?.type))
     .map(({ source, target }) => ({
       id: `image-material:${source.id}:${target.id}`,
@@ -104,9 +113,9 @@ export function getCanvasImageEdges(nodes) {
       target: target.id,
       sourceHandle: `${source.type}-output`,
       targetHandle: 'image-input',
-      data: { overflow: getCanvasImageReferenceStatus(nodes, target.id).overflowSourceIds.includes(source.id) },
-      className: getCanvasImageReferenceStatus(nodes, target.id).overflowSourceIds.includes(source.id) ? 'canvas-edge--overflow' : undefined,
-      style: { stroke: getCanvasImageReferenceStatus(nodes, target.id).overflowSourceIds.includes(source.id) ? 'var(--color-text-danger)' : 'var(--color-stroke-accent)', strokeWidth: 2 },
+      data: { overflow: exceeded(target, source) },
+      className: exceeded(target, source) ? 'canvas-edge--overflow' : undefined,
+      style: { stroke: exceeded(target, source) ? 'var(--color-text-danger)' : 'var(--color-stroke-accent)', strokeWidth: 2 },
     })));
 }
 
@@ -114,7 +123,7 @@ export function planCanvasImageGeneration(nodes, nodeId, prompt, model, params =
   if (nodes.find(node => node.id === nodeId)?.data.pendingCanvasUpload?.asset?.uploadStatus === 'uploading') throw new Error('素材正在替换上传，请稍后再试');
   const target = findNode(nodes, nodeId);
   if (!target || target.type !== 'image') throw new Error('图片节点已不存在');
-  if (target.data.generating || target.data.submissionLocked || target.data.editing || target.data.upstreamProtected) throw new Error('该节点正在创作或受到任务保护，请稍后再试');
+  if (mediaSubmissionBlocked(target.data) || target.data.editing || target.data.upstreamProtected) throw new Error('该节点正在创作或受到任务保护，请稍后再试');
   if (!model) throw new Error('请选择可用的图片模型');
   // 在发送前检查旧结果可迁移性；只有成功提交新结果才实际建立历史。
   migrateLegacyCanvasResults(target, { batchId: 'legacy-' + target.id, resultId: 'legacy-result-' + target.id });
@@ -150,11 +159,11 @@ export function beginCanvasImageGeneration(nodes, plan) {
   const target = findNode(nodes, plan.nodeId);
   const protectedAsUpstream = nodes.some((node) => node.id !== plan.nodeId && node.data?.submissionLocked
     && (node.data.executionSourceIds || []).includes(plan.nodeId));
-  if (!target || target.data.generating || target.data.submissionLocked || protectedAsUpstream) {
+  if (!target || mediaSubmissionBlocked(target.data) || protectedAsUpstream) {
     throw new Error('操作可能导致下游丢失参考素材，请稍后再试');
   }
   return nodes.map((node) => node.id === plan.nodeId ? { ...node, data: { ...node.data,
-    creationPanelOpen: false, generating: true, submissionLocked: true,
+    generating: true, submissionLocked: true,
     executionSourceIds: plan.sources.map((source) => source.id), generationTaskIds: [],
     generationError: '', generationRequestId: plan.requestId,
   } } : node);

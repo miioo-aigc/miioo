@@ -2,7 +2,7 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { getCanvasProgressMessage } from './CanvasGenerationProgress';
 import CanvasEffectBoundary from './CanvasEffectBoundary';
-import { ReducedCanvasEffects } from './CanvasFlow';
+import { CanvasSampling, ReducedCanvasEffects } from './CanvasEffectsContext';
 import { enqueueRecovery } from './CanvasRecoveryQueue';
 import './CanvasGenerationLoading.css';
 
@@ -94,6 +94,8 @@ export function CanvasGenerationFallback({ message }) {
 
 export default function CanvasGenerationLoading({ message }) {
   const overloaded = useContext(ReducedCanvasEffects);
+  const sampling = useContext(CanvasSampling);
+  useEffect(() => sampling?.retain(), [sampling]);
   const [reducedMotion, setReducedMotion] = useState(() => getReducedMotionQuery()?.matches ?? false);
   useEffect(() => {
     const query = getReducedMotionQuery();

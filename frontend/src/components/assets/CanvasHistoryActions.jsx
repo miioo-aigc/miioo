@@ -53,7 +53,7 @@ export default function CanvasHistoryActions({ item, onDownload, onDelete }) {
       <button type="button" className={action} aria-label="下载" title="下载" onClick={onDownload}><Download size={16} /></button>
       <button type="button" className={action} aria-label="删除" title="删除" disabled={!item.id} onClick={onDelete}><Trash2 size={16} /></button>
     </div>
-    {open && createPortal(<div className="fixed inset-0 z-[2200]" onClick={event => event.stopPropagation()}>
+    {open && createPortal(<div onClick={event => event.stopPropagation()}>
       <AssetFolderPickerDialog title="保存到我的资产" busy={busy} api={api} onCancel={() => !busy && setOpen(false)} onConfirm={save} />
     </div>, document.body)}
   </>;

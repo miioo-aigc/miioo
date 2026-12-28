@@ -1,0 +1,20 @@
+import { useToastStore } from './toastStore.js';
+import { enterAcceptedAssetConversation } from '../components/creation/CreationConversationEntry.js';
+
+export function notifyMediaEditAccepted(receipt, genType = 'image') {
+  if (!receipt || !['image', 'video'].includes(genType) || window.location.pathname === '/workspace/create') return;
+  if (['failed', 'rejected', 'cancelled', 'canceled'].includes(receipt.status || receipt.state)) return;
+  const sessionId = receipt.session?.id || receipt.creationSessionId || receipt.turn?.sessionId || receipt.sessionId;
+  useToastStore.getState().showEditNotice({ sessionId, genType });
+}
+
+export function viewMediaEdit({ sessionId, genType }, ownerId) {
+  if (sessionId && ownerId) {
+    try {
+      enterAcceptedAssetConversation(ownerId, { session: { id: sessionId } }, { storage: window.localStorage, genType });
+      return;
+    } catch { /* 存储不可用时仍可进入创作查看会话列表。 */ }
+  }
+  window.history.pushState({}, '', '/workspace/create?view=conversation-live');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}

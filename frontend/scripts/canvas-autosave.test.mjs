@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { awaitingCanvasSubmission, createCanvasAutosave } from '../src/components/canvas/CanvasAutosave.js';
+import { awaitingCanvasSubmission, createCanvasAutosave, createCanvasChangeKey } from '../src/components/canvas/CanvasAutosave.js';
 
 test('仅提交中任务需要离开保护，已受理任务可后台执行', () => {
   for (const type of ['image', 'video', 'audio', 'text']) {
@@ -42,7 +42,7 @@ test('实际Hook接线：刷新保护、页面离开先保存、后退取消及�
   const use = runInNewContext(source + ';useCanvasAutosave', {
     useState: initial => [initial, value => { if (initial === null) dialog = value; }],
     useLayoutEffect: (fn) => effects.push(fn), useRef: current => { const ref = { current }; refs.push(ref); return ref; },
-    createCanvasAutosave, awaitingCanvasSubmission,
+    createCanvasAutosave, awaitingCanvasSubmission, createCanvasChangeKey,
     serializeCanvasDocument: (nodes) => ({ nodes }),
     window: { location: { href: '/canvas/a' }, confirm: () => false, history: { pushState: (_, __, url) => { restored = url; } },
       addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name) },

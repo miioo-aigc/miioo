@@ -3,6 +3,9 @@ import { arrangeCanvasNodes } from './CanvasArrangement';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getAuthSessionGeneration } from '../../api/request';
 import { createCanvasNodeClipboard } from './CanvasNodeClipboard';
+import { canvasExportOriginal } from '../../api/canvas';
+import { uploadCanvasAsset } from '../../api/canvasAssets';
+import { prepareAudioPaste } from './CanvasAudioPaste.js';
 import { groupCanvasNodes, setCanvasSelection, ungroupCanvasNodes } from './CanvasGroups';
 import { copyCanvasNodes, pasteCanvasNodes, duplicateCanvasNodes, deleteCanvasNodes, hasCanvasDeletionTasks, moveCanvasNodesOut, setCanvasGroupsStacked } from './CanvasNodeActions';
 import { getCanvasGroupFocus } from './CanvasGroupFocus';
@@ -24,7 +27,13 @@ export function getCanvasDownloadTargets(nodes, selectedIds) {
     }).filter(Boolean);
 }
 
-export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken, enabled, cancelPendingClicks, flowInstance, containerRef, dialog, setDialog, beforeDelete, projectId }) {
+export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken, enabled, cancelPendingClicks, flowInstance, containerRef, dialog, setDialog, beforeDelete, projectId, canvasId }) {
+  const pasteScope = useRef(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    pasteScope.current = controller.signal;
+    return () => controller.abort();
+  }, [canvasId, projectId, enabled]);
   const [menu, setMenu] = useState(null);
   const clipboard = useSyncExternalStore(nodeClipboard.subscribe, () => nodeClipboard.read(projectId, getAuthSessionGeneration()));
   const pasteCount = useRef(0);
@@ -109,7 +118,7 @@ export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken
       const accepted = setNodes((current) => arrangeCanvasNodes(current, targetId));
       if (accepted === false) showGlobalToast('当前节点暂不可移动，请稍后再试', 'warning');
     }
-    if (action === 'copy') { nodeClipboard.write(projectId, getAuthSessionGeneration(), copyCanvasNodes(nodes)); pasteCount.current = 0; }
+    if (action === 'copy') { nodeClipboard.write(projectId, getAuthSessionGeneration(), copyCanvasNodes(nodes), canvasId); pasteCount.current = 0; }
     if (action === 'download') {
       const downloadIds = canvasDescendantIds(nodes, ids);
       const texts = nodes.filter((node) => downloadIds.has(node.id) && node.type === 'text' && node.data?.content?.trim());
@@ -131,7 +140,20 @@ export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken
           : { x: Math.min(...roots.map((node) => node.position.x)) + offset, y: Math.min(...roots.map((node) => node.position.y)) + offset };
         const pastePosition = action === 'paste' && !menu
           ? { x: position.x + offset, y: position.y + offset } : position;
-        setNodes((current) => pasteCanvasNodes(current, contents, pastePosition));
+        const signal = pasteScope.current;
+        const session = getAuthSessionGeneration();
+        const active = () => !signal.aborted && session === getAuthSessionGeneration();
+        const paste = (ready) => {
+          if (active()) setNodes((current) => pasteCanvasNodes(current, ready, pastePosition));
+        };
+        const transfer = prepareAudioPaste(contents, {
+          sourceId: nodeClipboard.sourceCanvas(contents), projectId, canvasId, signal, active,
+          original: canvasExportOriginal, upload: uploadCanvasAsset,
+        });
+        if (!transfer) paste(contents);
+        else transfer.then(paste).catch(() => {
+          if (active()) showGlobalToast('音频复制失败，本次未粘贴，请重试', 'error');
+        });
       }
     }
     if (action === 'group') setNodes((current) => groupCanvasNodes(current, `canvas-group-${crypto.randomUUID()}`));
@@ -160,7 +182,7 @@ export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken
       else deleteNodes(ids);
     }
     setMenu(null);
-  }, [enabled, dialog, undo, redo, cancelPendingClicks, nodes, projectId, containerRef, menu, flowInstance, setNodes, setDialog, deleteNodes]);
+  }, [enabled, dialog, undo, redo, cancelPendingClicks, nodes, projectId, canvasId, containerRef, menu, flowInstance, setNodes, setDialog, deleteNodes]);
 
   useEffect(() => {
     const onKeyDown = (event) => {

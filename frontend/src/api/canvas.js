@@ -154,8 +154,8 @@ export async function apiCreateCanvasDocument({ title = '未命名画布', proje
   return canvasSummary(result);
 }
 
-export async function apiGetCanvasDocument(canvasId) {
-  const item = await v1(docPath(canvasId));
+export async function apiGetCanvasDocument(canvasId, { signal } = {}) {
+  const item = await v1(docPath(canvasId), { signal });
   if (item.id !== canvasId || !item.document) throw new Error('画布详情不匹配');
   return canvasSummary(item);
 }

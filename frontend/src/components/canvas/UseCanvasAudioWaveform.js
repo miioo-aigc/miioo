@@ -1,6 +1,7 @@
 /** 分析与原生播放独立：跨域或解码失败不影响声音；仅播放期间刷新柱条。 */
 import { useEffect, useRef } from 'react';
 import { buildAudioLevels, getAudioBars } from './CanvasAudioWaveform';
+import { acquireWaveform } from './CanvasWaveformCache';
 
 const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_DURATION = 600;
@@ -10,7 +11,6 @@ export function useCanvasAudioWaveform({ url, playing, audioRef, centered = fals
   const analysisRef = useRef(null);
 
   useEffect(() => {
-    const controller = new AbortController();
     const audio = audioRef.current;
     let pending = null;
     let disposed = false;
@@ -18,12 +18,15 @@ export function useCanvasAudioWaveform({ url, playing, audioRef, centered = fals
     let lastPaint = 0;
     analysisRef.current = null;
 
-    async function loadAnalysis() {
+    async function loadAnalysis(signal) {
       try {
         const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        if (!OfflineContext || !url || audio.duration > MAX_DURATION) return;
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok || Number(response.headers.get('content-length')) > MAX_BYTES) return;
+        if (!OfflineContext || signal.aborted) return;
+        const response = await fetch(url, { signal });
+        if (!response.ok || Number(response.headers.get('content-length')) > MAX_BYTES) {
+          await response.body?.cancel();
+          return;
+        }
         if (!response.body) return;
         const reader = response.body.getReader();
         const chunks = [];
@@ -32,16 +35,17 @@ export function useCanvasAudioWaveform({ url, playing, audioRef, centered = fals
           const { value, done } = await reader.read();
           if (done) break;
           size += value.byteLength;
-          if (disposed || size > MAX_BYTES) { await reader.cancel(); return; }
+          if (signal.aborted || size > MAX_BYTES) { await reader.cancel(); return; }
           chunks.push(value);
         }
         const bytes = new Uint8Array(size);
         let offset = 0;
         for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-        if (disposed || bytes.byteLength > MAX_BYTES) return;
+        chunks.length = 0;
+        if (signal.aborted || !size) return;
         const context = new OfflineContext(1, 1, 22050);
         const buffer = await context.decodeAudioData(bytes.buffer);
-        if (!disposed && buffer.duration <= MAX_DURATION) analysisRef.current = buildAudioLevels(buffer);
+        if (!signal.aborted && buffer.duration <= MAX_DURATION) return buildAudioLevels(buffer);
       } catch {
         // 文件不允许跨域读取或不能解码时保留静态基线，不连接或劫持播放源。
       }
@@ -72,7 +76,13 @@ export function useCanvasAudioWaveform({ url, playing, audioRef, centered = fals
     }
 
     function start() {
-      if (!pending && !analysisRef.current) pending = loadAnalysis().finally(() => { pending = null; });
+      if (!pending && !analysisRef.current && url && Number.isFinite(audio.duration) && audio.duration <= MAX_DURATION) {
+        pending = acquireWaveform(url, loadAnalysis);
+        pending?.result.then(value => {
+          if (!disposed && value) analysisRef.current = value;
+          pending = null;
+        });
+      }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
     }
@@ -85,6 +95,7 @@ export function useCanvasAudioWaveform({ url, playing, audioRef, centered = fals
 
     if (!audio) return undefined;
     audio.addEventListener('play', start);
+    audio.addEventListener('playing', start);
     audio.addEventListener('pause', stop);
     audio.addEventListener('ended', finish);
     audio.addEventListener('seeked', paint);
@@ -93,10 +104,11 @@ export function useCanvasAudioWaveform({ url, playing, audioRef, centered = fals
     if (!audio.paused) start();
     return () => {
       disposed = true;
-      controller.abort();
+      pending?.release();
       stop();
       analysisRef.current = null;
       audio.removeEventListener('play', start);
+      audio.removeEventListener('playing', start);
       audio.removeEventListener('pause', stop);
       audio.removeEventListener('ended', finish);
       audio.removeEventListener('seeked', paint);

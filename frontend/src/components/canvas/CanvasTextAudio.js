@@ -31,7 +31,7 @@ export function syncCanvasAudioText(nodes) {
 export function isTextAudioConnection(nodes, connection) {
   const source = nodes.find((node) => node.id === connection.source);
   const target = nodes.find((node) => node.id === connection.target);
-  return ['text', 'audio'].includes(source?.type) && target?.type === 'audio' && source.id !== target.id
+  return source?.type === 'text' && target?.type === 'audio' && source.id !== target.id
     && (!connection.sourceHandle || connection.sourceHandle === `${source.type}-output`)
     && (!connection.targetHandle || connection.targetHandle === 'audio-input');
 }

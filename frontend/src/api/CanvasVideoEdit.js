@@ -43,6 +43,15 @@ export async function executeCanvasVideoEdit(bridge, source, options, requestId,
     run = await apiGetCanvasRun(canvasId, run.executionId, { nodeId: source.id });
     check();
   }
+  if (frame && run.status === 'failed') {
+    const message = /[\u4e00-\u9fff]/.test(run.errorMessage || '')
+      ? run.errorMessage
+      : '选帧保存失败，请稍后重试';
+    throw Object.assign(new Error(message), {
+      executionId: run.executionId ?? run.id,
+      errorCode: run.errorCode,
+    });
+  }
   if (run.status !== 'succeeded') throw new Error(run.errorMessage || run.errorCode || '视频编辑未完成');
   const output = run.outputs?.[0];
   if (run.operation !== operation || run.targetNodeId !== targetNodeId || !output?.assetId) throw new Error('编辑结果与目标节点不匹配');

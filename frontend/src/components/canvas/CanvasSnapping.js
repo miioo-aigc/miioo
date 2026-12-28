@@ -2,8 +2,8 @@
 import { getCanvasAbsolutePosition } from './CanvasGroups.js';
 import { snapToCanvasGrid } from './CanvasGrid.js';
 
-export function getSnapBox(nodes, node, frames = new Map()) {
-  const position = getCanvasAbsolutePosition(nodes, node);
+export function getSnapBox(nodes, node, frames = new Map(), byId) {
+  const position = getCanvasAbsolutePosition(nodes, node, byId);
   const group = node.type === 'canvasGroup';
   const stacked = group && node.data?.stacked;
   const frame = !group && frames.get(node.id);
@@ -30,14 +30,14 @@ export function snapCanvasNodes(nodes, movingIds, zoom = 1, previous = {}, frame
   const moving = new Set(movingIds);
   const roots = nodes.filter((node) => moving.has(node.id) && ![...ancestors(node, byId)].some((id) => moving.has(id)));
   if (!roots.length) return { nodes, guides: [], locks: {} };
-  const boxes = roots.map((node) => getSnapBox(nodes, node, frames));
+  const boxes = roots.map((node) => getSnapBox(nodes, node, frames, byId));
   const x = Math.min(...boxes.map((box) => box.x)), y = Math.min(...boxes.map((box) => box.y));
   const box = { x, y, width: Math.max(...boxes.map((item) => item.x + item.width)) - x,
     height: Math.max(...boxes.map((item) => item.y + item.height)) - y };
   const excluded = new Set(roots.flatMap((node) => [...ancestors(node, byId), node.id]));
   const targets = nodes.filter((node) => !node.hidden && !excluded.has(node.id)
     && ![...ancestors(node, byId)].some((id) => moving.has(id) || byId.get(id)?.data?.stacked))
-    .map((node) => ({ ...getSnapBox(nodes, node, frames), id: node.id }));
+    .map((node) => ({ ...getSnapBox(nodes, node, frames, byId), id: node.id }));
   const scale = Math.max(0.05, zoom);
   const guides = [], locks = {}, delta = {};
   for (const axis of ['x', 'y']) {

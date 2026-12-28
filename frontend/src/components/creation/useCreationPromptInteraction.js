@@ -363,8 +363,10 @@ export function useCreationPromptInteraction({
     const label = wrapper.querySelector('[data-emotion-label]');
     if (!label) return wrapper;
     const tone = getEmotionToneStyles(wrapper.dataset.emotionTone);
-    wrapper.style.background = tone.highlight;
-    label.style.cssText = `display:inline-flex;position:relative;overflow:visible;align-items:center;height:20px;margin-right:4px;padding:0 6px;border-radius:6px 0 0 6px;background:${tone.label};color:#FFFFFF;font-family:${FONT};font-size:14px;line-height:16px;vertical-align:middle;cursor:pointer;`;
+    wrapper.style.cssText = 'display:inline;line-height:inherit;color:#FFFFFF;';
+    label.style.cssText = `position:relative;overflow:visible;padding-inline:6px;background:${tone.label};cursor:pointer;`;
+    const textElement = wrapper.querySelector('[data-emotion-text]');
+    if (textElement) textElement.style.background = tone.highlight;
     let closeButton = wrapper.querySelector('[data-emotion-remove]');
     if (!closeButton) {
       closeButton = document.createElement('span');
@@ -402,18 +404,15 @@ export function useCreationPromptInteraction({
   }, [handleEmotionTagClick, removeEmotion]);
 
   const buildEmotionElement = useCallback((emotion, content) => {
-    const tone = getEmotionToneStyles(emotion.tone);
     const wrapper = document.createElement('span');
     wrapper.dataset.emotion = 'true';
     wrapper.dataset.emotionKey = emotion.key;
     wrapper.dataset.emotionTone = emotion.tone;
-    wrapper.style.cssText = `display:inline;line-height:inherit;background:${tone.highlight};border-radius:0 6px 6px 0;color:#FFFFFF;`;
 
     const label = document.createElement('span');
     label.dataset.emotionLabel = 'true';
     label.contentEditable = 'false';
     label.textContent = emotion.label;
-    label.style.cssText = `display:inline-flex;position:relative;overflow:visible;align-items:center;height:20px;margin-right:4px;padding:0 6px;border-radius:6px 0 0 6px;background:${tone.label};color:#FFFFFF;font-family:${FONT};font-size:14px;line-height:16px;vertical-align:middle;cursor:pointer;`;
     const textElement = document.createElement('span');
     textElement.dataset.emotionText = 'true';
     textElement.contentEditable = 'true';

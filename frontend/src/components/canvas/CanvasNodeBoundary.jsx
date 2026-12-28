@@ -16,7 +16,8 @@ export default class CanvasNodeBoundary extends Component {
     if (!this.state.failed) return this.props.children;
     return <div role="alert" className="w-60 rounded-lg border border-stroke-normal bg-surface-content-area p-4 text-center text-sm text-text-primary">
       <div>节点显示异常</div>
-      <button type="button" className="nodrag nopan mt-2" onClick={() => this.setState({ failed: false, detail: '' })}>重试显示</button>
+      <button type="button" className="nodrag nopan mt-2" onDoubleClick={event => event.stopPropagation()}
+        onClick={event => { event.stopPropagation(); this.setState({ failed: false, detail: '' }); }}>重试显示</button>
       <RenderDiagnostic detail={this.state.detail} />
     </div>;
   }

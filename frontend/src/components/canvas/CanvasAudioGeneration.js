@@ -12,7 +12,10 @@ export function planCanvasAudioGeneration(nodes, nodeId, prompt, model, params =
     || getCanvasOperationLocks(nodes).upstreamProtected.has(nodeId)) throw new Error('当前音频节点正在执行、上传或受到任务保护');
   if (!prompt?.trim()) throw new Error('请先输入台词');
   if (!model) throw new Error('请选择音频模型');
-  const sourceIds = getTextAudioEdges(nodes).filter((edge) => edge.target === nodeId).map((edge) => edge.source);
+  // 历史音频连线仍可显示和删除，但不参与生成。
+  const sourceIds = getTextAudioEdges(nodes)
+    .filter((edge) => edge.target === nodeId && edge.sourceHandle === 'text-output')
+    .map((edge) => edge.source);
   const sources = sourceIds.map((id) => nodes.find((node) => node.id === id));
   if (sources.some((source) => !source || source.data.generating || source.data.submissionLocked || source.data.editing
     || source.data.upstreamProtected || source.data.asset?.uploadStatus === 'uploading'

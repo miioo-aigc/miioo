@@ -1,15 +1,15 @@
 /** 组合几何与选中状态；坐标始终使用画布单位。 */
 const PADDING = 20;
 
-export function getCanvasAbsolutePosition(nodes, node) {
+export function getCanvasAbsolutePosition(nodes, node, byId) {
   const position = { ...node.position };
   const visited = new Set([node.id]);
-  let parent = nodes.find((item) => item.id === node.parentId);
+  let parent = byId ? byId.get(node.parentId) : nodes.find((item) => item.id === node.parentId);
   while (parent && !visited.has(parent.id)) {
     visited.add(parent.id);
     position.x += parent.position.x;
     position.y += parent.position.y;
-    parent = nodes.find((item) => item.id === parent.parentId);
+    parent = byId ? byId.get(parent.parentId) : nodes.find((item) => item.id === parent.parentId);
   }
   return position;
 }
@@ -34,10 +34,12 @@ function bounds(nodes) {
 
 export function setCanvasSelection(nodes, ids, openPanel = false) {
   const selected = new Set(ids);
-  return nodes.map((node) => ({
-    ...node, selected: selected.has(node.id),
-    data: { ...node.data, creationPanelOpen: openPanel && ids.length === 1 && selected.has(node.id) && node.type !== 'canvasGroup' },
-  }));
+  return nodes.map((node) => {
+    const active = selected.has(node.id);
+    const creationPanelOpen = openPanel && ids.length === 1 && active && node.type !== 'canvasGroup';
+    if (node.selected === active && node.data.creationPanelOpen === creationPanelOpen) return node;
+    return { ...node, selected: active, data: { ...node.data, creationPanelOpen } };
+  });
 }
 
 function removeGroup(nodes, group) {
@@ -124,6 +126,8 @@ export function fitCanvasGroups(nodes, groupIds) {
     const members = next.filter((node) => node.parentId === group.id);
     if (!members.length || members.some((node) => node.dragging)) continue;
     const box = bounds(members);
+    if (box.x === 0 && box.y === 0 && !group.data.stacked
+      && group.style?.width === box.width && group.style?.height === box.height) continue;
     next = next.map((node) => {
       if (node.id === group.id) return {
         ...node, position: { x: node.position.x + box.x, y: node.position.y + box.y },

@@ -1061,6 +1061,21 @@ body {
   color: #E8A1FF;
 }
 
+/* 标签和正文使用相同的行内字框，间距由正文高亮覆盖。 */
+.dubbing-emotion-label,
+[data-emotion-label] {
+  display: inline;
+  white-space: nowrap;
+  border-radius: 6px 0 0 6px;
+}
+
+.dubbing-emotion-text,
+[data-emotion-text] {
+  display: inline;
+  padding-left: 4px;
+  border-radius: 0 6px 6px 0;
+}
+
 .creation-prompt-emotion-remove-icon {
   position: relative;
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createCanvasHistory } from '../src/components/canvas/CanvasHistory.js';
+import { loadCanvasStage } from '../src/components/canvas/CanvasLoadGuard.js';
 
 const source = readFileSync(new URL('../src/pages/CanvasPage.jsx', import.meta.url), 'utf8');
 const match = source.match(/useEffect\(\(\) => \{\n    let cancelled = false;([\s\S]*?)\n  \}, \[([^\]]+)\]\);/);
@@ -10,7 +11,12 @@ const dependencies = match[2].split(',').map((value) => value.trim());
 const names = ['canvasId', 'apiGetCanvasDocument', 'isDevelopmentCanvas', 'apiGetCurrentUser',
   'setError', 'setCanvas', 'readCanvasDocument', 'setNodes', 'setViewport',
   'setViewportZoom', 'setCanvasRevision', 'setCurrentUser', 'setLoadedCanvasId'];
-const runEffect = new Function(...names, 'sessionGeneration = () => 1', `
+const runEffect = new Function('loadCanvasStage', ...names, 'sessionGeneration = () => 1', `
+  const example = null;
+  const noop = () => {};
+  const setPendingNames = noop, setOpening = noop, setVideoTasks = noop, setExportJobs = noop;
+  const apiGetCanvasRun = noop, apiRecoverCanvasRun = noop, apiSubmitCanvasExecution = noop;
+  const showGlobalToast = noop, createClipExports = () => ({}), createVideoTasks = () => noop;
   const saveSessionRef = { current: null };
   const createCanvasSaveSession = () => ({});
   const apiUpdateCanvasDocument = () => {};
@@ -23,13 +29,14 @@ const runEffect = new Function(...names, 'sessionGeneration = () => 1', `
   const canvasContainerRef = {current:null};
   const window = {location:{href:'https://example.test/workspace/canvas/a'}};
   const fitCanvasGroups = nodes => nodes;
-  const apiGetProject = async (id) => ({ id, name: '正式项目' });
+  const apiReadCanvasProject = async (id) => ({ id, name: '正式项目' });
   const setProject = () => {};
-  let cancelled = false;${match[1]}`);
+  let cancelled = false;${match[1].replaceAll('import.meta.env.DEV', 'false')}`).bind(null, loadCanvasStage);
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 test('初始化依赖稳定方法，节点更新及普通重渲染不会重复读取文档', async () => {
-  assert.deepEqual(dependencies, ['canvasId', 'setNodes']);
+  assert.deepEqual(dependencies, ['canvasId', 'setNodes', 'example']);
+  assert.deepEqual(dependencies.filter(name => name !== 'example'), ['canvasId', 'setNodes']);
   const history = createCanvasHistory();
   let requests = 0;
   let previous;

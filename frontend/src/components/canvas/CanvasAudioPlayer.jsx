@@ -5,6 +5,7 @@ import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import { LoaderCircle, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { IconButton } from '../ui';
 import { useCanvasAudioWaveform } from './UseCanvasAudioWaveform';
+import { useCanvasPreview, useCanvasMediaRelease } from './UseCanvasPreview';
 import CreationDubbingPromptPreview from '../creation/CreationDubbingPromptPreview';
 
 function formatTime(seconds) {
@@ -25,7 +26,10 @@ function formatDuration(seconds) {
 
 export default function CanvasAudioPlayer({ url, name, transcript, compact = false, timeMode = 'progress', onReady, onError }) {
   const audioRef = useRef(null);
-  const media = useMediaPlayback(audioRef, url, { timeoutRetries: 3 });
+  const [host, mounted] = useCanvasPreview(Boolean(onReady || onError), audioRef);
+  const source = mounted ? url : undefined;
+  const media = useMediaPlayback(audioRef, source, { timeoutRetries: 3 });
+  useCanvasMediaRelease(audioRef, Boolean(source));
   const { pause } = media;
   useEffect(() => () => releaseCanvasAudio(pause), [pause, url]);
   const playing = media.status === 'playing';
@@ -35,7 +39,7 @@ export default function CanvasAudioPlayer({ url, name, transcript, compact = fal
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(NaN);
 
-  const { waveformRef, active } = useCanvasAudioWaveform({ url, playing, audioRef });
+  const { waveformRef, active } = useCanvasAudioWaveform({ url: source, playing, audioRef });
 
   async function togglePlayback(event) {
     event.stopPropagation();
@@ -54,8 +58,8 @@ export default function CanvasAudioPlayer({ url, name, transcript, compact = fal
     void playCanvasAudio(media);
   }
 
-  return <div className={`canvas-node__audio ${transcript ? 'canvas-node__audio--transcript' : ''} ${compact ? 'canvas-node__audio--compact' : ''}`}>
-    {url && <audio ref={audioRef} src={url} preload="metadata" aria-label={name || '音频预览'}
+  return <div ref={host} className={`canvas-node__audio ${transcript ? 'canvas-node__audio--transcript' : ''} ${compact ? 'canvas-node__audio--compact' : ''}`}>
+    {source && <audio ref={audioRef} src={source} preload="metadata" aria-label={name || '音频预览'}
       onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); onReady?.(); }}
       onError={onError}
       onDurationChange={(event) => setDuration(event.currentTarget.duration)}

@@ -1,9 +1,12 @@
 /** 节点生成态：Paper Shaders 动态背景与持续循环的 mask-reveal-up 进度文案。 */
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { getCanvasProgressMessage } from './CanvasGenerationProgress';
 import CanvasEffectBoundary from './CanvasEffectBoundary';
-import CanvasGenerationShader from './CanvasGenerationShader';
+import { ReducedCanvasEffects } from './CanvasFlow';
+import { enqueueRecovery } from './CanvasRecoveryQueue';
 import './CanvasGenerationLoading.css';
+
+const CanvasGenerationShader = lazy(() => import('./CanvasGenerationShader'));
 
 function getReducedMotionQuery() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
@@ -90,6 +93,7 @@ export function CanvasGenerationFallback({ message }) {
 }
 
 export default function CanvasGenerationLoading({ message }) {
+  const overloaded = useContext(ReducedCanvasEffects);
   const [reducedMotion, setReducedMotion] = useState(() => getReducedMotionQuery()?.matches ?? false);
   useEffect(() => {
     const query = getReducedMotionQuery();
@@ -99,10 +103,20 @@ export default function CanvasGenerationLoading({ message }) {
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+  const blocked = overloaded || reducedMotion;
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (blocked) return;
+    return enqueueRecovery(() => setReady(true));
+  }, [blocked]);
+  if (blocked && ready) setReady(false);
+  if (blocked || !ready) return <CanvasGenerationFallback message={message} />;
   const text = getCanvasProgressMessage(message);
   return <div className="canvas-node__loading canvas-generation-loading" role="status" aria-label={text}>
     <CanvasEffectBoundary fallback={fallbackBackground}>
-      <CanvasGenerationShader key={String(reducedMotion)} reducedMotion={reducedMotion} />
+      <Suspense fallback={fallbackBackground}>
+        <CanvasGenerationShader reducedMotion={reducedMotion} />
+      </Suspense>
     </CanvasEffectBoundary>
     <CanvasEffectBoundary fallback={<div className="canvas-generation-loading__message"><span>{text}</span></div>}>
       <ProgressMessage message={text} reducedMotion={reducedMotion} />

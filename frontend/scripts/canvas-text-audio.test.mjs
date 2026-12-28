@@ -70,7 +70,13 @@ test('音频关闭上传入口，导入版本刷新编辑器并废弃旧文本�
   const shell = read('components/canvas/CanvasNodeShell.jsx');
   assert.match(shell, /key=\{data\?\.promptImportVersion \|\| 0\}/);
   assert.match(shell, /snapshot: undefined/);
-  assert.match(read('pages/CanvasPage.jsx'), /onConnect=\{referenceGraph.onConnect\}/);
+  const binding = read('pages/CanvasPage.jsx').match(/<CanvasFlow\b[^]*?\bonConnect=\{([^{}]+)\}/);
+  assert.ok(binding, '画布必须接入连线回调');
+  const resolve = Function('example', 'edit', 'referenceGraph', 'return (' + binding[1] + ')');
+  const edit = () => {};
+  const graph = { onConnect: () => {} };
+  assert.equal(resolve(false, edit, graph), graph.onConnect);
+  assert.equal(resolve(true, edit, graph), edit);
 });
 test('连接复制卡片正文，增加导入版本，生成真实端口连线', () => {
   const result = connectTextToAudio(nodes(), { source: 'text', target: 'audio' });

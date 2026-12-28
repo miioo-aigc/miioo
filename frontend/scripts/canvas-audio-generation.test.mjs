@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvasNode } from '../src/components/canvas/canvasNodeUtils.js';
-import { connectTextToAudio, isTextAudioConnection } from '../src/components/canvas/CanvasTextAudio.js';
+import { connectTextToAudio, getTextAudioEdges, isTextAudioConnection } from '../src/components/canvas/CanvasTextAudio.js';
 import { planCanvasAudioGeneration, beginCanvasAudioGeneration, acceptCanvasAudioSubmission, finishCanvasAudioGeneration } from '../src/components/canvas/CanvasAudioGeneration.js';
 
-test('音频只接受文本和音频，按连接顺序追加文本', () => {
+test('音频只接受文本，按连接顺序追加文本', () => {
   let nodes = ['text', 'text', 'audio', 'image', 'video'].map((type, i) => createCanvasNode(type, undefined, `${i}`));
   nodes[0].data.content = '甲'; nodes[1].data.content = '乙';
   for (const source of ['1', '0']) nodes = connectTextToAudio(nodes, { source, target: '2' });
@@ -12,13 +12,17 @@ test('音频只接受文本和音频，按连接顺序追加文本', () => {
   for (const source of ['3', '4']) assert.equal(isTextAudioConnection(nodes, { source, target: '2' }), false);
 });
 
-test('只收集直连上游，在原节点生成，失败不覆盖原节点', () => {
-  let nodes = ['a', 'b', 'c', 'd'].map((id) => createCanvasNode('audio', { x: 0, y: 0 }, id));
-  nodes = connectTextToAudio(nodes, { source: 'a', target: 'b' });
-  nodes = connectTextToAudio(nodes, { source: 'b', target: 'c' });
-  nodes = connectTextToAudio(nodes, { source: 'c', target: 'd' });
+test('禁止新增音频互连，历史音频连线保留但仅直连文本参与生成，失败不覆盖原节点', () => {
+  const nodes = ['a', 'b', 'c', 'd'].map((id) => createCanvasNode(id === 'b' ? 'text' : 'audio', { x: 0, y: 0 }, id));
+  const connection = { source: 'a', target: 'c' };
+  assert.equal(isTextAudioConnection(nodes, connection), false);
+  assert.equal(connectTextToAudio(nodes, connection), nodes);
+  nodes[1].data.content = '台词';
+  nodes[2].data.audioSourceIds = ['a', 'b'];
+  assert.ok(getTextAudioEdges(nodes).some(edge => edge.source === 'a' && edge.target === 'c'));
   nodes[2].data.asset = { url: '/c.mp3' };
   const plan = planCanvasAudioGeneration(nodes, 'c', '台词', 'model');
+  assert.deepEqual(plan.snapshot.inputs.map(input => input.nodeId), ['b']);
   assert.deepEqual(plan.sources.map((source) => source.id), ['b']);
   const pending = beginCanvasAudioGeneration(nodes, plan);
   const result = pending.find((node) => node.id === plan.resultId);

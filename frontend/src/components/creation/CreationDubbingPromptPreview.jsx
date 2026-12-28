@@ -115,9 +115,9 @@ export function renderDubbingPrompt(prompt, compact = false, keyPrefix = 'prompt
         const colors = getEmotionStyles(emotion.tone);
         const content = prompt.slice(contentStart, closingIndex);
         nodes.push(
-          <span key={`${keyPrefix}-emotion-${nodeIndex++}`} style={{ display: 'inline', lineHeight: 'inherit', background: colors.highlight, borderRadius: '0 6px 6px 0', color: '#FFFFFF' }}>
-            <span style={{ ...tagStyle, marginRight: '4px', padding: compact ? '0 4px' : '0 6px', borderRadius: '6px 0 0 6px', background: colors.label, color: '#FFFFFF' }}>{emotion.label}</span>
-            {renderDubbingPrompt(content, compact, `${keyPrefix}-emotion-${nodeIndex}`)}
+          <span key={`${keyPrefix}-emotion-${nodeIndex++}`} style={{ color: '#FFFFFF' }}>
+            <span className="dubbing-emotion-label" style={{ paddingInline: compact ? '4px' : '6px', background: colors.label }}>{emotion.label}</span>
+            <span className="dubbing-emotion-text" style={{ background: colors.highlight }}>{renderDubbingPrompt(content, compact, `${keyPrefix}-emotion-${nodeIndex}`)}</span>
           </span>,
         );
         cursor = closingIndex + `{/${emotionKey}}`.length;

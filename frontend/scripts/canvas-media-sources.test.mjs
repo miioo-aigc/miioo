@@ -5,6 +5,8 @@ import { prepareCanvasMediaAsset } from '../src/components/canvas/CanvasMediaSiz
 import { toCanvasAsset } from '../src/components/canvas/CanvasAssets.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { createVideoRecovery } from '../src/components/canvas/CanvasVideoRecovery.js';
+import { shouldPauseCanvasVideo } from '../src/components/canvas/CanvasVideoInteraction.js';
 
 test('卡片优先缩略图，兼容预览图及缺失回退，保留原文件', () => {
   const asset = { thumbnail_url: '/thumb.jpg', previewUrl: '/preview.jpg', url: '/original.jpg' };
@@ -50,7 +52,17 @@ test('选中不加载或播放，明确点击播放后才加载并播放', () =>
   let loads = 0;
   let plays = 0;
   const video = { getAttribute: () => video.src, load: () => loads++, play: async () => plays++, pause() {} };
-  const createPlayer = (effects) => vm.runInNewContext('(function(src, poster, active) {' + body + '; return { videoRef, startFromCenterButton }; })', {
+  const createPlayer = (effects) => vm.runInNewContext('(function(src, poster, active, refreshSource, expiresIn, multiSelected = false) {' + body + '; return { videoRef, startFromCenterButton }; })', {
+    shouldPauseCanvasVideo,
+    useCanvasPreview: () => [{ current: null }, true], // 可视区内，未选中时也已挂载
+    useCanvasMediaRelease: (ref, mounted) => effects.push(() => {
+      assert.equal(mounted, true);
+      assert.equal(ref.current, video);
+    }),
+    useVideoRecovery: (media, ref, refresh, expiresIn) => {
+      const recovery = createVideoRecovery({ ...media, element: () => ref.current, refresh, expiresIn });
+      return { play: recovery.start, pause: recovery.cancel, retry: () => recovery.start({}, true) };
+    },
     useCanvasVideoAutoplay: () => {},
     useRef: (current) => ({ current }), useEffect: (effect) => { effects.push(effect); },
     useMediaPlayback: ref => ({ pause: () => ref.current?.pause(), play: (options) => ref.current?.play(options) }),
@@ -61,6 +73,7 @@ test('选中不加载或播放，明确点击播放后才加载并播放', () =>
   const inactiveEffects = [];
   const inactive = createPlayer(inactiveEffects)('/original.mp4', undefined, false);
   inactive.videoRef.current = video;
+  inactiveEffects.forEach(effect => effect());
 
   assert.equal(video.src, undefined);
   assert.equal(loads, 0);
@@ -68,6 +81,7 @@ test('选中不加载或播放，明确点击播放后才加载并播放', () =>
   const activeEffects = [];
   const active = createPlayer(activeEffects)('/original.mp4', undefined, true);
   active.videoRef.current = video;
+  activeEffects.forEach(effect => effect());
 
   assert.equal(video.src, undefined);
   assert.equal(loads, 0);

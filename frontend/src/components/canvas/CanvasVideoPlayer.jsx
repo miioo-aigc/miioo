@@ -12,13 +12,15 @@ import VideoCircleBadge from '../ui/VideoCircleBadge';
 import { hasMultipleCanvasNodesSelected, shouldPauseCanvasVideo } from './CanvasVideoInteraction';
 import { useCanvasVideoAutoplay } from './UseCanvasVideoAutoplay';
 import { hasBlockingDialog } from './CanvasModalGuard';
+import { useCanvasPreview, useCanvasMediaRelease } from './UseCanvasPreview';
 
 export default function CanvasVideoPlayer({ src, poster, refreshSource, expiresIn, active: requestedActive = false }) {
   const multiSelected = useStore(hasMultipleCanvasNodesSelected);
   const active = requestedActive && !multiSelected;
   const videoRef = useRef(null);
-  const containerRef = useRef(null);
-  const media = useMediaPlayback(videoRef, src, { deferred: Boolean(poster) });
+  const [containerRef, mounted] = useCanvasPreview(active, videoRef);
+  const media = useMediaPlayback(videoRef, mounted ? src : undefined, { deferred: Boolean(poster) });
+  useCanvasMediaRelease(videoRef, mounted);
   const { pause, play, retry } = useVideoRecovery(media, videoRef, refreshSource, expiresIn);
   const playing = media.status === 'playing';
   const loading = media.status === 'loading';
@@ -41,7 +43,7 @@ export default function CanvasVideoPlayer({ src, poster, refreshSource, expiresI
       document.removeEventListener('canvas-media-preview-open', stopPlayback);
       window.removeEventListener('blur', stopPlayback);
     };
-  }, [active, pause]);
+  }, [active, containerRef, pause]);
   // 中央按钮沿用真实点击手势发起播放（不受自动播放策略限制），点击继续冒泡让卡片进入激活态。
   const startFromCenterButton = () => {
     if (hasBlockingDialog()) return;
@@ -54,8 +56,8 @@ export default function CanvasVideoPlayer({ src, poster, refreshSource, expiresI
     void play();
   };
   return <div ref={containerRef} className="canvas-video">
-    <video ref={videoRef} className="canvas-node__media nodrag nopan nowheel" src={poster ? undefined : src} poster={poster} controls={active} playsInline preload={poster ? 'none' : 'metadata'} onPlay={multiSelected ? pause : undefined} />
-    {poster && media.status === 'idle' && <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><AsyncImagePreview plain decorative src={poster} /></div>}
+    {mounted && <video ref={videoRef} className="canvas-node__media nodrag nopan nowheel" src={poster ? undefined : src} poster={poster} controls={active} playsInline preload={poster ? 'none' : 'metadata'} onPlay={multiSelected ? pause : undefined} />}
+    {mounted && poster && media.status === 'idle' && <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><AsyncImagePreview plain decorative src={poster} /></div>}
     <div className="canvas-video__drag-surface" data-controls={active ? 'true' : undefined} aria-hidden="true" />
     {!playing && <button type="button" disabled={multiSelected} className="canvas-video__play nodrag nopan" onClick={startFromCenterButton} aria-label={centerActionLabel} title={centerActionLabel}>
       <VideoCircleBadge size={32}>{loading ? <LoaderCircle size={16} className="animate-spin" /> : failed ? <RotateCw size={16} /> : <Play size={16} fill="currentColor" />}</VideoCircleBadge>

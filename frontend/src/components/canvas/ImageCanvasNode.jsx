@@ -1,8 +1,46 @@
+import { useContext, useEffect, useRef, useState } from 'react';
+import { useStore } from '@xyflow/react';
+import { ReducedCanvasEffects } from './CanvasFlow';
+import { enqueueRecovery } from './CanvasRecoveryQueue';
 import AsyncImagePreview from '../AsyncImagePreview';
 import CanvasNodeShell from './CanvasNodeShell';
 import { getCanvasImagePreview, getCanvasOriginalImage } from './CanvasMediaSources';
 import FileUploadButton from '../ui/FileUploadButton';
 import { downloadUrlWithFeedback } from '../../utils/downloadFeedback';
+
+const overview = state => state.transform[2] < 0.5;
+
+function NodeImage({ asset, selected }) {
+  const slot = useRef(null);
+  const compact = useStore(overview);
+  const overloaded = useContext(ReducedCanvasEffects);
+  const [mounted, setMounted] = useState(false);
+  // 只延迟首次挂载。缩放、降级和恢复均不切换已挂载图片的地址。
+  useEffect(() => {
+    if (mounted || selected) return;
+    let cancel;
+    let active = true;
+    const update = visible => {
+      if (!active) return;
+      if (!visible) {
+        cancel?.();
+        cancel = undefined;
+      } else if (!cancel) {
+        cancel = enqueueRecovery(() => { if (active) setMounted(true); });
+      }
+    };
+    const observer = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(entries => update(entries.at(-1)?.isIntersecting), {
+        rootMargin: compact || overloaded ? '0px' : '240px',
+      }) : null;
+    if (observer) observer.observe(slot.current);
+    else update(true);
+    return () => { active = false; observer?.disconnect(); cancel?.(); };
+  }, [compact, overloaded, selected, mounted]);
+  if (selected && !mounted) setMounted(true);
+  if (!mounted) return <div ref={slot} style={{ width: '100%', height: '100%' }} />;
+  return <AsyncImagePreview plain imageClassName="canvas-node__media" src={getCanvasImagePreview(asset)} fallbackSrc={getCanvasOriginalImage(asset)} imageStyle={{ objectFit: 'contain' }} alt={asset.name || '画布图片'} />;
+}
 
 export default function ImageCanvasNode({ id, data, selected }) {
   const asset = data?.asset;
@@ -15,6 +53,6 @@ export default function ImageCanvasNode({ id, data, selected }) {
     data?.onImageEdit?.(id, action);
   };
   return <CanvasNodeShell nodeType="image" title={data?.label || '图片'} selected={selected} data={{ ...data, nodeId: id, onToolbarAction: handleToolbarAction, onPreview: data?.onPreview }} onPromptChange={data?.onPromptChange} onAddReference={data?.onAddReference} onGenerate={data?.onGenerate}>
-    {asset?.url ? <AsyncImagePreview plain imageClassName="canvas-node__media" src={getCanvasImagePreview(asset)} fallbackSrc={getCanvasOriginalImage(asset)} imageStyle={{ objectFit: 'contain' }} alt={asset.name || '画布图片'} /> : <div className="canvas-node__empty-state">{asset?.liveMaterialAssetId ? <span>真人素材暂不可预览，节点与引用已保留</span> : <FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'image')}>从资产中选择</FileUploadButton>}</div>}
+    {asset?.url ? <NodeImage key={JSON.stringify([asset.asset_id, asset.url, getCanvasImagePreview(asset), getCanvasOriginalImage(asset)])} asset={asset} selected={selected} /> : <div className="canvas-node__empty-state">{asset?.liveMaterialAssetId ? <span>真人素材暂不可预览，节点与引用已保留</span> : <FileUploadButton className="nodrag nopan" onClick={() => data?.onSelectAsset?.(id, 'image')}>从资产中选择</FileUploadButton>}</div>}
   </CanvasNodeShell>;
 }

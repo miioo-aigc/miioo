@@ -28,7 +28,7 @@ import CertificationDialog from '../components/ConfirmDialog';
  *
  *   2026-11-04：双名称分别编辑，画布管理迁入顶部，底部移除列表入口。
  * ─── 页面编排 ─────────────────────────────────────────────────────
- *   CanvasPage L205；任务恢复 L473；保存 L900；提交 L974；上传 L976；React Flow L1404。
+ *   CanvasPage L292；首次加载与保存保护 L608；任务恢复 L711；保存 L1224；上传 L1420；画布 L1818。
  *   2026-11-24：保存接受虚拟认证素材身份；恢复失败保留节点并提示。页面保持既有会话编排，本轮不拆分。
  *   2026-11-06：媒体替换独立单素材分支，上传与素材库均复核目标会话/节点，普通导入和参考流程保持原语义。
  *   2026-11-06：统一结果切换、节点级任务操作保护、文本结果历史、直接上游更新标识及复制/导入历史预览恢复。
@@ -88,6 +88,8 @@ import { followCanvasExecutions, syncRecoveredMedia, isRecoveredMedia } from '..
 import { createVideoTasks } from '../components/canvas/CanvasVideoTasks.js';
 import { apiGetCanvasRun, apiGetCanvasRuns, apiSubmitCanvasExecution, apiRecoverCanvasRun } from '../api/canvas.js';
 import { ClipOutput, ClipSourceEdge } from '../components/canvas/ClipOutput.jsx';
+import { guardNode } from '../components/canvas/GuardCanvasNode';
+import { loadCanvasStage } from '../components/canvas/CanvasLoadGuard';
 import { mergeClipJob, presentClipJobs } from '../components/canvas/ClipExports';
 import { createClipExports } from '../components/canvas/ClipExports.js';
 import { saveCanvasSelection } from '../components/canvas/CanvasSelectionPersistence.js';
@@ -106,7 +108,9 @@ import CanvasGridBackground from '../components/canvas/CanvasGridBackground';
 import { useCanvasSnapping } from '../components/canvas/UseCanvasSnapping';
 import CanvasSnapGuides from '../components/canvas/CanvasSnapGuides';
 import { getCanvasAssetNodeSize, prepareCanvasMediaAsset } from '../components/canvas/CanvasMediaSize';
-import { applyNodeChanges, getBezierPath, PanOnScrollMode, ReactFlow, ViewportPortal, useNodesInitialized, useReactFlow, useStore as useFlowStore } from '@xyflow/react';
+import { applyNodeChanges, getBezierPath, PanOnScrollMode, ViewportPortal, useNodesInitialized, useReactFlow, useStore as useFlowStore } from '@xyflow/react';
+import CanvasFlow from '../components/canvas/CanvasFlow';
+import { indexCanvasJobs } from '../components/canvas/CanvasPerformance';
 import { finishExampleNotice } from '../components/home/ExampleNotice';
 import './CanvasOpening.css';
 import CanvasMiniMap from '../components/canvas/CanvasMiniMap';
@@ -181,12 +185,12 @@ import { filterCanvasGenerationSources, getCanvasGenerationImportAsset } from '.
 // 浏览器 click 先于 dblclick 触发；保留极短窗口，避免双击时先展开创作框。
 const CANVAS_SINGLE_CLICK_DELAY = 200;
 const CANVAS_EDGE_TYPES = { canvasConnection: CanvasConnectionEdge, clipSource: ClipSourceEdge };
-const DISPLAY_NODE_TYPES = {...canvasNodeTypes, clipOutput:ClipOutput};
+const DISPLAY_NODE_TYPES = {...canvasNodeTypes, clipOutput:guardNode(ClipOutput)};
 const CANVAS_DOWNSTREAM_TYPES = {
   text: ['text', 'image', 'video', 'audio', 'clip'],
   image: ['image', 'video', 'clip'],
   video: ['video', 'clip'],
-  audio: ['video', 'audio', 'clip'],
+  audio: ['video', 'clip'],
 };
 
 function ExampleInitialView({ onFit }) {
@@ -549,12 +553,14 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const { upstreamUpdatedIds, upstreamUpdateKeys } = getCanvasUpstreamUpdates(nodes, referenceGraph.edges);
   const stack = getCanvasStackPresentation(referenceGraph.nodes, referenceGraph.edges);
   const jobs = exportJobs.filter(j => j.canvasId === canvasId);
+  const { exportsByTarget, tasksByNode } = indexCanvasJobs(jobs, videoTasks, canvasId);
+  const clipIds = new Set(stack.nodes.filter(n => n.type === 'clip').map(n => n.id));
   const presentation = {nodes:presentClipJobs(stack.nodes,jobs),edges:[...stack.edges]};
   for (const video of presentation.nodes) {
     if (!['video','clipOutput'].includes(video.type)) continue;
-    const job = video.data.exportJob || jobs.find(j => j.targetNodeId === video.id && j.phase !== 'failed');
+    const job = video.data.exportJob || exportsByTarget.get(video.id);
     const source = video.data.clipSourceId || (!job?.detached && job?.nodeId);
-    if (!source || !presentation.nodes.some(n => n.id === source && n.type === 'clip')) continue;
+    if (!source || !clipIds.has(source)) continue;
     presentation.edges.push({id:`clip-source:${video.id}`,type:'clipSource',source,sourceHandle:'clip-output',target:video.id,selectable:false,deletable:false,data:{disconnect:example ? null : () => {
       if (job) {
         saveSessionRef.current.detached?.add(job.targetNodeId);
@@ -607,11 +613,17 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     apiGetCurrentUser().then(user => {
       if (isCurrent()) setCurrentUser(user || {});
     }).catch(() => {});
-    Promise.allSettled([apiGetCanvasDocument(canvasId)]).then(async ([documentResult]) => {
+    const failLoad = message => {
+      saveSessionRef.current = null;
+      controller.abort();
+      setError(message);
+    };
+    const documentRead = loadCanvasStage(controller, 30000, '画布读取', signal => apiGetCanvasDocument(canvasId, { signal }));
+    Promise.allSettled([documentRead]).then(async ([documentResult]) => {
       if (!isCurrent()) return;
       mark('文档返回');
       if (documentResult.status === 'rejected') {
-        setError(documentResult.reason?.message || '画布加载失败，请返回重试');
+        failLoad(documentResult.reason?.message || '画布加载失败，请返回重试');
       } else {
         try {
           const document = readCanvasDocument(documentResult.value);
@@ -629,13 +641,13 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           }
           const readProject = async () => {
             const details = projectId ? await apiReadCanvasProject(projectId, { signal: controller.signal }) : null;
-            if (isCurrent()) setPendingNames({ canvasId, title, projectName: details?.name || documentResult.value.project_name || documentResult.value.projectName });
+            if (isCurrent() && !controller.signal.aborted) setPendingNames({ canvasId, title, projectName: details?.name || documentResult.value.project_name || documentResult.value.projectName });
             mark('项目信息');
             return details;
           };
           const readMedia = async () => {
             const recovered = await restoreCanvasOutputs(canvasId, document.nodes, documentResult.value.nodeStates, controller.signal, isCurrent);
-            if (!isCurrent()) return;
+            if (!isCurrent() || controller.signal.aborted) return;
             mark('生成结果');
             const resolved = await resolveCanvasDocumentAssets(
               canvasId, recovered, apiResolveCanvasAssetViews, { signal: controller.signal, normalizeMediaUrl: normalizeImageUrl },
@@ -643,7 +655,8 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
             mark('素材地址');
             return resolved;
           };
-          const [projectDetails, resolved] = await Promise.all([readProject(), readMedia()]);
+          const [projectDetails, resolved] = await loadCanvasStage(controller, 120000, '画布资源恢复',
+            () => Promise.all([readProject(), readMedia()]));
           if (!isCurrent()) return;
           let restoredNodes = resolved;
           setError('');
@@ -804,7 +817,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           }).catch(report);
         } catch (loadError) {
           if (!isCurrent()) return;
-          setError(loadError.message || '画布素材恢复失败，请返回重试');
+          failLoad(loadError?.message || '画布素材恢复失败，请返回重试');
         }
       }
       if (!isCurrent()) return;
@@ -1784,12 +1797,11 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     </Suspense>}
     <div ref={canvasContainerRef} inert={Boolean(clipSession)} className="absolute inset-0 bg-[#121212]">
       <ClipContext.Provider value={{ nodes, open: id => example ? edit() : setClipSession({ id }) }}>
-      <ReactFlow viewport={viewport} minZoom={example ? 0.001 : 0.2} maxZoom={3}
+      <CanvasFlow viewport={viewport} onCommit={setViewport} onZoom={setViewportZoom} suspended={Boolean(clipSession)} minZoom={example ? 0.001 : 0.2} maxZoom={3}
         data-fitting-example={fittingExample || undefined}
-        onlyRenderVisibleElements={presentation.nodes.length >= 50 && !jobs.some(job=>job.phase!=='done')}
+        onlyRenderVisibleElements={presentation.nodes.length >= 50}
         onDragOver={handleCanvasDragOver} onDrop={handleCanvasDrop}
         onWheelCapture={handleCanvasWheelCapture}
-        onMove={(_, nextViewport) => { setViewport(nextViewport); setViewportZoom(nextViewport.zoom); }}
         nodes={presentation.nodes.map((node) => ({ ...node, data: { ...node.data, moreOpen: nodeActions.menu?.id === node.id, upstreamProtected: operationLocks.upstreamProtected.has(node.id), upstreamUpdated: upstreamUpdatedIds.has(node.id), upstreamUpdateKey: upstreamUpdateKeys.get(node.id), resultHintCount: resultHintCounts[node.id], onAcknowledgeResultHint: acknowledgeResultHint, onSelectResult, onRetryMedia: retryResultMedia, resultMediaRevisions: resultMediaRevisions[node.id] || {}, onPromptChange: (nodeId, prompt, promptSnapshot) => setNodes((current) => current.map((item) => item.id === nodeId ? { ...item, data: { ...item.data, prompt, promptSnapshot } } : item)), onModelChange: handleNodeModelChange, onAssetChange: handleNodeAssetChange, onSelectAsset: handleNodeSelectAsset, viewportZoom, onRenameStart: cancelPendingClicks, onRename: (label) => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, data: { ...item.data, label } } : item)), connectionTarget: node.id === connectionTargetId, connectionTargetStatus: node.id === connectionTargetId ? connectionTargetStatus : '', connectingType: node.id === connectingNodeId ? connectingHandleType : (node.id === upstreamConnection?.nodeId ? 'target' : ''), onUpstreamConnectStart: handleUpstreamConnectStart, onImageReferenceLimitChange: handleImageReferenceLimitChange, onVideoCapabilitiesChange: handleVideoCapabilitiesChange, onGenerationModeChange: handleGenerationModeChange, ...(node.type === 'text' ? { onGenerate: generateText, onCancelText: () => textTasks.cancel([node.id]).catch((failure) => showGlobalToast(failure.message, "error")),
           onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
           onEditContent: (id) => { clearPendingConnection(); setNodeMenu(null); nodeActions.closeMenu(); textEditor.open(id); },
@@ -1797,7 +1809,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           onCancelPendingClick: cancelPendingNodeClick, onEnterEditing: grouping.enterNode } : node.type === 'image' ? { onGenerate: generateImage, onImageEdit: imageEdits.open, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: generateVideo, onVideoEdit: videoEdits.open, refreshVideoSource, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: generateAudio, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); } } : node.type === 'clip' ? {
             onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
           } : {}),
-          ...(node.type === 'video' && !example && { videoTasks: videoTasks.filter(task => task.canvasId === canvasId && task.nodeId === node.id) }),
+          ...(node.type === 'video' && !example && { videoTasks: tasksByNode.get(node.id) || [] }),
           ...(example && { onGuestLogin: edit, creationPanelOpen: node.selected && !node.data.editing,
             onGenerate: edit, onImageEdit: edit, onVideoEdit: edit, onAssetChange: edit, onSelectAsset: edit,
             onContentChange: (id, content) => setNodes(current => current.map(item => item.id === id ? { ...item, data: { ...item.data, content } } : item)),
@@ -1888,7 +1900,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
         <CanvasSelectionToolbar nodes={nodes} onAction={example ? edit : nodeActions.execute} />
         <CanvasSelectionInteraction enabled={activeTool !== 'hand'} setNodes={setNodes} cancelPendingClicks={cancelPendingClicks} />
         {showMiniMap && <CanvasMiniMap />}
-      </ReactFlow>
+      </CanvasFlow>
       </ClipContext.Provider>
       <CanvasSnapGuides guides={snapGuides} viewport={viewport} />
       {upstreamConnection && <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full" aria-hidden="true"><line x1={upstreamConnection.start?.x ?? upstreamConnection.end.x} y1={upstreamConnection.start?.y ?? upstreamConnection.end.y} x2={upstreamConnection.end.x} y2={upstreamConnection.end.y} stroke="var(--color-brand-main)" strokeWidth="2" /></svg>}

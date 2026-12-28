@@ -5,21 +5,31 @@ import { readCanvasResultDocument } from './CanvasResultDocument.js';
 const HISTORY_LIMIT = 50;
 const transient = new Set(['selected', 'measured', 'dragging', 'resizing', 'creationPanelOpen', 'editing',
   'generating', 'generationPending', 'generationError', 'generationRequestId']);
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const equal = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const clean = (value) => Object.fromEntries(Object.entries(value).filter(([key]) => !transient.has(key)));
 const resultFields = new Set(['nodeResults', 'content', 'asset']);
 const hasResults = (node) => Object.hasOwn(node.data, 'nodeResults');
-const snapshot = (nodes) => nodes.map((node) => {
+const snapshot = (nodes, shared) => nodes.map((node) => {
+  if (shared?.has(node)) return shared.get(node);
   const nodeResults = readCanvasResultDocument(node.type, node.data);
-  return { ...clean(stripCanvasNodeRuntimeData(node)), data: { ...clean(stripCanvasNodeRuntimeData(node.data)),
+  const copy = { ...clean(stripCanvasNodeRuntimeData(node)), data: { ...clean(stripCanvasNodeRuntimeData(node.data)),
     ...(nodeResults !== undefined ? { nodeResults } : {}) } };
+  shared?.set(node, copy);
+  return copy;
 });
+
+// 只在同一次同步比较中复用，不能跨编辑保留可变的结果投影。
+function snapshotPair(before, after) {
+  const shared = new Map();
+  return [snapshot(before, shared), snapshot(after, shared)];
+}
 
 function changes(before, after) {
   const old = new Map(before.map((node) => [node.id, node]));
   const next = new Map(after.map((node) => [node.id, node]));
   return [...new Set([...old.keys(), ...next.keys()])].flatMap((id) => {
     const a = old.get(id), b = next.get(id);
+    if (a === b) return [];
     if (!a || !b) return [{ id, before: a, after: b }];
     const fields = [];
     for (const scope of ['node', 'data']) {
@@ -83,7 +93,7 @@ export function createCanvasHistory(initial = []) {
       if (typeof value.url === 'string') retained.add(value.url);
       Object.values(value).forEach(collect);
     };
-    collect([nodes, past, future, transaction]);
+    if (previewUrls.size) collect([nodes, past, future, transaction]);
     for (const url of previewUrls) {
       if (!retained.has(url)) { URL.revokeObjectURL(url); previewUrls.delete(url); }
     }
@@ -134,13 +144,15 @@ export function createCanvasHistory(initial = []) {
       const next = syncCanvasAudioText(typeof update === 'function' ? update(nodes) : update);
       if (next === nodes || (next.length === nodes.length
         && next.every((node, index) => node === nodes[index]))) return;
-      next.forEach((node) => readCanvasResultDocument(node.type, node.data));
+      const pair = (options.record !== false && !transaction) || (transaction && options.record === false)
+        ? snapshotPair(nodes, next) : null;
+      if (!pair) next.forEach((node) => readCanvasResultDocument(node.type, node.data));
       for (const node of next) {
         if (node.data.asset?.url?.startsWith('blob:')) previewUrls.add(node.data.asset.url);
       }
-      if (options.record !== false && !transaction) record(snapshot(nodes), snapshot(next));
+      if (options.record !== false && !transaction) record(...pair);
       if (transaction && options.record === false) {
-        transaction = snapshot(apply(transaction, changes(snapshot(nodes), snapshot(next)), 'after'));
+        transaction = snapshot(apply(transaction, changes(...pair), 'after'));
       }
       nodes = next;
       publish();

@@ -56,6 +56,7 @@ import { apiAddVoiceFavorite, apiDeleteCustomVoice, apiGetCustomVoices, apiGetOf
 import { useCustomVoiceStore } from '../../stores/customVoiceStore';
 import Checkbox from '../Checkbox';
 import newVoiceIcon from '../../assets/new-voice.svg';
+import { searchOfficialVoices } from './officialVoiceSearch.js';
 import CreationNewVoiceModal from './CreationNewVoiceModal';
 import { stopVoicePreview } from "../../utils/voicePreviewPlayer";
 import { Button } from "../ui/Button";
@@ -202,7 +203,6 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
   const isSearchActive = searchHovered || searchFocused;
   const tabs = [
     { id: "official", label: "官方音色库" },
-    { id: "custom", label: "我的音色" },
   ];
 
   const normalizedSearchValue = searchValue.trim().toLocaleLowerCase("zh-CN");
@@ -211,11 +211,8 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
     return { ...(job.voice ? normalizeOfficialVoice(job.voice) : {}), ...serverVoice, id: job.voice?.voice_id || job.id, name: job.name, tags: job.tags, description: job.notes, mood: '', libraryTab: 'custom', unavailable: job.submitting || Boolean(job.error) || (serverVoice?.unavailable ?? (job.voice?.clone_status !== 'ready')), generationError: job.error, uncertain: job.uncertain, submitting: job.submitting };
   });
   const tabVoices = [...(activeTab === 'custom' ? customJobs : []), ...officialVoices.filter((voice) => voice.libraryTab === activeTab && !customJobs.some((job) => job.id === voice.id))];
-  const filteredOfficialVoices = tabVoices.filter((voice) => {
-    const matchesSearch = !normalizedSearchValue || (activeTab === 'custom' ? [voice.name] : [voice.name, voice.mood, ...voice.tags, voice.description])
-      .join(" ")
-      .toLocaleLowerCase("zh-CN")
-      .includes(normalizedSearchValue);
+  const candidates = tabVoices.filter((voice) => {
+    if (activeTab === 'custom') return !normalizedSearchValue || voice.name.toLocaleLowerCase('zh-CN').includes(normalizedSearchValue);
     const matchesLanguage = voiceFilters.language === "不限"
       || getLanguageDisplayName(voice.language) === getLanguageDisplayName(voiceFilters.language)
       || voice.tags.some((tag) => getLanguageDisplayName(tag) === getLanguageDisplayName(voiceFilters.language));
@@ -224,8 +221,9 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
       && (voiceFilters.gender === "不限" || voice.gender === voiceFilters.gender)
       && (voiceFilters.ageGroup === "不限" || voice.ageGroup === voiceFilters.ageGroup);
 
-    return matchesSearch && (activeTab === 'custom' || matchesFilters);
+    return matchesFilters;
   });
+  const filteredOfficialVoices = activeTab === 'custom' ? candidates : searchOfficialVoices(candidates, officialVoices, normalizedSearchValue);
   const visibleVoices = onlyStarred ? filteredOfficialVoices.filter((voice) => officialFavoriteIds.has(voice.id)) : filteredOfficialVoices;
   const voicesForLanguageOptions = voiceFilters.accent === "不限"
     ? officialVoices
@@ -409,13 +407,26 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
           <div style={{ minHeight: 0, flex: 1 }}>
             {officialLoading && visibleVoices.length === 0 && <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}><ListLoading /></div>}
             {!officialLoading && officialError && visibleVoices.length === 0 && <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}><span style={{ color: "#FFFFFF66", fontFamily: FONT, fontSize: "14px", lineHeight: "18px", textAlign: "center" }}>{officialError}</span></div>}
-            {!officialLoading && !officialError && visibleVoices.length === 0 && <div style={{ display: "flex", flexDirection: 'column', gap: '24px', alignItems: "center", justifyContent: "center", height: "100%" }}>
-              {activeTab === 'custom' && !searchValue.trim() && tabVoices.length === 0 ? <>
-                <img src={newVoiceIcon} alt="" width={32} height={32} />
-                <Button variant="primary" onClick={() => setNewVoiceOpen(true)}>＋ 新建音色</Button>
-              </> : <VoiceListEmptyState message={searchValue.trim() ? "没有匹配的音色" : onlyStarred ? "暂无星标音色" : "暂无音色"} />}
+            {!officialLoading && !officialError && visibleVoices.length === 0 && <div style={{ display: "flex", flexDirection: 'column', gap: '16px', alignItems: "center", justifyContent: "center", height: "100%" }}>
+              {activeTab === 'custom' && !searchValue.trim() && !onlyStarred && tabVoices.length === 0 ? <>
+                <img src={newVoiceIcon} alt="" width={32} height={32} className="brightness-0 invert opacity-20" />
+                <Button variant="accent" onClick={() => setNewVoiceOpen(true)}>＋ 新建音色</Button>
+              </> : <VoiceListEmptyState message={searchValue.trim() || (activeTab === 'custom' && onlyStarred) ? "没有匹配的音色" : onlyStarred ? "暂无星标音色" : "暂无音色"} />}
             </div>}
-            {visibleVoices.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", gap: "12px", minHeight: 0, height: "100%", overflowY: "auto", overflowX: "hidden", paddingRight: "4px" }}>{visibleVoices.map((voice) => <DubbingVoiceCard key={voice.id} voice={voice} selected={selectedVoiceId === voice.id} favorited={officialFavoriteIds.has(voice.id)} favoriteLoading={favoriteUpdatingId === voice.id} onSelect={handleVoiceSelect} onFavoriteToggle={handleFavoriteToggle} onDelete={activeTab === 'custom' ? setDeleteTarget : undefined} deleting={deletingId === voice.id} />)}</div>}
+            {visibleVoices.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", alignContent: "start", gap: "12px", minHeight: 0, height: "100%", overflowY: "auto", overflowX: "hidden", paddingRight: "4px" }}>
+              {activeTab === 'custom' && (
+                <button
+                  type="button"
+                  onClick={() => setNewVoiceOpen(true)}
+                  className="flex h-[36px] w-full shrink-0 items-center justify-center gap-[4px] rounded-medium bg-[#FFFFFF0D] px-[16px] text-[#FFFFFF99] transition-colors hover:bg-btn-primary-bg-hover active:bg-btn-primary-bg-active"
+                  style={{ border: '1px dashed #FFFFFF1F', fontFamily: FONT }}
+                >
+                  <span aria-hidden="true" className="text-base/4">＋</span>
+                  <span className="text-xs/4">创建音色</span>
+                </button>
+              )}
+              {visibleVoices.map((voice) => <DubbingVoiceCard key={voice.id} voice={voice} selected={selectedVoiceId === voice.id} favorited={officialFavoriteIds.has(voice.id)} favoriteLoading={favoriteUpdatingId === voice.id} onSelect={handleVoiceSelect} onFavoriteToggle={handleFavoriteToggle} onDelete={activeTab === 'custom' ? setDeleteTarget : undefined} deleting={deletingId === voice.id} />)}
+            </div>}
           </div>
         </main>
         <footer style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "16px", padding: "10px 24px 16px", flexShrink: 0, background: "#161616" }}>
@@ -423,7 +434,6 @@ export default function DubbingVoiceModal({ open, onClose, onConfirm, showToast,
             <Checkbox checked={onlyStarred} onChange={() => setOnlyStarred((value) => !value)} aria-label="仅显示星标" />
             <span onClick={() => setOnlyStarred((value) => !value)} style={{ cursor: 'pointer' }}>仅显示星标</span>
           </div>
-          {activeTab === 'custom' && <Button variant="primary" onClick={() => setNewVoiceOpen(true)}>＋ 创建音色</Button>}
           <Button variant="secondary" onClick={onClose}>取消</Button><Button variant="primary" onClick={handleConfirm}>确认</Button>
         </footer>
       </div>

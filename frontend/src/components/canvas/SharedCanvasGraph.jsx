@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ReactFlow, PanOnScrollMode, useViewport } from '@xyflow/react';
 import CanvasGridBackground from './CanvasGridBackground';
 import SharedCanvasNode from './SharedCanvasNode';
+import { guardNode } from './GuardCanvasNode';
 import CanvasGroupNode from './CanvasGroupNode';
 import { getSharedCanvasPresentation } from './SharedCanvasGroups';
 
@@ -9,7 +10,7 @@ function SharedGroupNode(props) {
   const { zoom } = useViewport();
   return <CanvasGroupNode {...props} data={{ ...props.data, viewportZoom: zoom, readOnly: true }} />;
 }
-const nodeTypes = { shared: SharedCanvasNode, canvasGroup: SharedGroupNode };
+const nodeTypes = { shared: guardNode(SharedCanvasNode), canvasGroup: guardNode(SharedGroupNode) };
 
 export default function SharedCanvasGraph({ graph }) {
   const [browsing, setBrowsing] = useState({ graph, toggled: [] });

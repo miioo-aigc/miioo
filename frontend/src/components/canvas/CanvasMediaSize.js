@@ -3,11 +3,35 @@ import { getCanvasImagePreview, getCanvasOriginalImage, getCanvasVideoPoster } f
 const AREA = 240 * 240;
 const MAX_EDGE = 480;
 const imageDimensions = new Map();
+const pendingProbes = [];
+let activeProbes = 0;
+
+// 图片与视频共用额度。排队时间也计入原来的 8 秒预算，避免批量导入逐轮等待。
+function scheduleProbe(start) {
+  const deadline = Date.now() + 8000;
+  return new Promise(resolve => {
+    pendingProbes.push({ start, deadline, resolve });
+    drainProbes();
+  });
+}
+
+function drainProbes() {
+  while (activeProbes < 4 && pendingProbes.length) {
+    const { start, deadline, resolve } = pendingProbes.shift();
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) { resolve(null); continue; }
+    activeProbes++;
+    new Promise(done => start(done, remaining)).then(resolve, () => resolve(null)).finally(() => {
+      activeProbes--;
+      drainProbes();
+    });
+  }
+}
 
 // 生成记录的宽高可能是请求尺寸；以原文件解码后的尺寸统一所有入口。
 function readImageDimensions(url) {
   if (imageDimensions.has(url)) return imageDimensions.get(url);
-  const task = new Promise((resolve) => {
+  const task = scheduleProbe((resolve, remaining) => {
     const image = new Image();
     const finish = () => {
       clearTimeout(timer);
@@ -15,7 +39,7 @@ function readImageDimensions(url) {
       resolve(image.naturalWidth > 0 && image.naturalHeight > 0
         ? { width: image.naturalWidth, height: image.naturalHeight } : null);
     };
-    const timer = setTimeout(finish, 8000);
+    const timer = setTimeout(() => { finish(); image.removeAttribute?.('src'); }, remaining);
     image.onload = image.onerror = finish;
     image.src = url;
   });
@@ -55,7 +79,7 @@ export function prepareCanvasMediaAsset(asset) {
     return readImageDimensions(url).then((size) => size ? { ...asset, ...size } : asset);
   }
   if (getCanvasMediaSize(asset) || !['image', 'video'].includes(asset?.asset_type) || !asset.url) return Promise.resolve(asset);
-  return new Promise((resolve) => {
+  return scheduleProbe((resolve, remaining) => {
     const poster = asset.asset_type === 'video' ? getCanvasVideoPoster(asset) : undefined;
     const video = asset.asset_type === 'video' && !poster;
     const media = video ? document.createElement('video') : new Image();
@@ -65,13 +89,14 @@ export function prepareCanvasMediaAsset(asset) {
       const width = video ? media.videoWidth : media.naturalWidth;
       const height = video ? media.videoHeight : media.naturalHeight;
       media.onload = media.onloadedmetadata = media.onerror = null;
-      if (video) { media.removeAttribute('src'); media.load(); }
       resolve(width && height ? { ...asset, width, height } : asset);
+      media.removeAttribute?.('src');
+      if (video) media.load();
     };
     media.onerror = finish;
     if (video) { media.preload = 'metadata'; media.onloadedmetadata = finish; }
     else media.onload = finish;
-    timer = setTimeout(finish, 8000);
+    timer = setTimeout(finish, remaining);
     media.src = poster || (video ? asset.url : getCanvasImagePreview(asset));
-  });
+  }).then(result => result || asset);
 }

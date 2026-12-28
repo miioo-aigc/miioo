@@ -19,9 +19,9 @@ const GENDER_ALIAS_MAP = new Map([
 ]);
 
 const AGE_ALIAS_MAP = new Map([
-  ['child', '幼年'],
-  ['kid', '幼年'],
-  ['children', '幼年'],
+  ['child', '儿童'],
+  ['kid', '儿童'],
+  ['children', '儿童'],
   ['teen', '青少年'],
   ['teenager', '青少年'],
   ['adolescent', '青少年'],

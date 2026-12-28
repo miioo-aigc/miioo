@@ -2,7 +2,7 @@
  * @file CanvasMiniMap.jsx
  * @description 正文边界预览地图；组合保留外框，复用 XYMinimap 的拖动与缩放。
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel, useStore, useStoreApi } from '@xyflow/react';
 import { XYMinimap } from '@xyflow/system';
 import { shallow } from 'zustand/shallow';
@@ -49,7 +49,10 @@ export default function CanvasMiniMap() {
       container.querySelectorAll('.canvas-node__frame').forEach((frame) => resize.observe(frame));
       schedule();
     };
-    const mutations = new MutationObserver(observeFrames);
+    const mutations = new MutationObserver(records => {
+      const containsFrame = node => node.nodeType === 1 && (node.matches('.canvas-node__frame') || node.querySelector('.canvas-node__frame'));
+      if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(containsFrame))) observeFrames();
+    });
     mutations.observe(container, { childList: true, subtree: true });
     observeFrames();
     measure();
@@ -58,7 +61,9 @@ export default function CanvasMiniMap() {
 
   const viewport = { x: -transform[0] / transform[2], y: -transform[1] / transform[2],
     width: width / transform[2], height: height / transform[2] };
-  const rects = getMiniMapRects(nodes, frames);
+  const rects = useMemo(() => getMiniMapRects(nodes, frames), [nodes, frames]);
+  const shapes = useMemo(() => rects.map(rect => <rect key={rect.id} x={rect.x} y={rect.y}
+    width={rect.width} height={rect.height} rx={5} ry={5} fill="var(--color-white-20)" />), [rects]);
   const view = getMiniMapView(rects, viewport);
   useLayoutEffect(() => { scaleRef.current = view.scale; }, [view.scale]);
   useEffect(() => {
@@ -79,8 +84,7 @@ export default function CanvasMiniMap() {
       <svg ref={svg} width={174} height={124} className="react-flow__minimap-svg"
         viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="img" aria-label="画布预览地图">
         <rect {...viewport} fill={rects.length ? 'var(--color-black-50)' : 'none'} pointerEvents="none" />
-        {rects.map((rect) => <rect key={rect.id} x={rect.x} y={rect.y}
-          width={rect.width} height={rect.height} rx={5} ry={5} fill="var(--color-white-20)" />)}
+        {shapes}
         <rect {...viewport} fill="none" pointerEvents="none"
           stroke={rects.length ? 'var(--color-white-30)' : 'transparent'}
           strokeWidth={view.scale} />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { executeCanvasVideoEdit } from '../../api/CanvasVideoEdit';
+import { videoEditError } from './CanvasVideoTasks.js';
 import { projectRemoteOutputs } from './CanvasOutputRecovery';
 import { showGlobalToast } from '../../stores/toastStore';
 import { appendCanvasMediaEdit, beginCanvasMediaEdit, finishCanvasMediaEdit } from './CanvasImageEdits';
@@ -47,7 +48,13 @@ export function useCanvasVideoEdits({ nodes, setNodes, canvasId, cancelPendingCl
         if (currentCanvas.current !== canvasId || node?.data.canvasEditOperation !== operation ||
           getCanvasPermanentAssetId(node.data.asset) !== getCanvasPermanentAssetId(asset)) throw new Error('源节点已变化，请刷新画布');
       };
-      const { result, targetNodeId, state } = await executeCanvasVideoEdit(bridge, source, options, operation, checkSource);
+      const { result, targetNodeId, state, job } = await executeCanvasVideoEdit(bridge, source, options, operation, checkSource);
+      if (job) {
+        setNodes(items => finishCanvasMediaEdit(items, nodeId, operation), { origin: 'system', record: false });
+        bridge.trackVideoEdit(job);
+        setEditor(current => current?.submit === submit ? null : current);
+        return;
+      }
       const type = options.mode === 'frame_extract' ? 'image' : 'video';
       const url = type === 'image' ? result.original_url || result.image_url : result.video_url;
       const prepared = await prepareCanvasMediaAsset({ ...result, asset_type: type, url, originalUrl: url, name: result.name || (type === 'image' ? '视频选帧' : '编辑视频') });
@@ -71,6 +78,9 @@ export function useCanvasVideoEdits({ nodes, setNodes, canvasId, cancelPendingCl
         showGlobalToast(type === 'image' ? '选帧图片已保存' : '编辑视频已保存', 'success');
       }
       return result;
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        throw new Error(videoEditError(error), { cause: error });
       } finally {
         if (currentCanvas.current === canvasId) setNodes((current) => finishCanvasMediaEdit(current, nodeId, operation), { origin: 'system', record: false });
       }

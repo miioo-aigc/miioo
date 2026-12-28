@@ -1,4 +1,5 @@
 import AsyncImagePreview from '../AsyncImagePreview';
+import { RotateCcw } from 'lucide-react';
 import CanvasNodeShell from './CanvasNodeShell';
 import { getCanvasImagePreview, getCanvasOriginalImage, getCanvasVideoPoster } from './CanvasMediaSources';
 import FileUploadButton from '../ui/FileUploadButton';
@@ -18,7 +19,15 @@ export default function VideoCanvasNode({ id, data, selected }) {
     }
     data?.onVideoEdit?.(id, action);
   };
-  return <CanvasNodeShell nodeType="video" title={data?.label || '视频'} selected={selected} data={{ ...data, nodeId: id, onToolbarAction: handleToolbarAction, onPreview: data?.onPreview }} onPromptChange={data?.onPromptChange} onAddReference={data?.onAddReference} onGenerate={data?.onGenerate}>
+  const busy = data.videoTasks?.some(task => task.phase === 'busy');
+  return <CanvasNodeShell nodeType="video" title={data?.label || '视频'} selected={selected} data={{ ...data, generationMessage: busy ? '视频处理中…' : data.generationMessage, nodeId: id, onToolbarAction: handleToolbarAction, onPreview: data?.onPreview }} onPromptChange={data?.onPromptChange} onAddReference={data?.onAddReference} onGenerate={data?.onGenerate}>
+    {!playbackBlocked && data.videoTasks?.some(task => task.retry) && <div className="nodrag nopan absolute top-2 left-2 z-10 flex flex-col gap-1">
+      {data.videoTasks.filter(task => task.retry).map(task => <button type="button" key={task.executionId}
+        className="flex items-center gap-1 rounded-md bg-black/80 px-3 py-2 text-xs text-white hover:bg-black"
+        onClick={event => { event.stopPropagation(); void task.retry(); }}>
+        <RotateCcw size={14}/>恢复{task.operation === 'video.upscale' ? '智能超清' : '去字幕'}任务
+      </button>)}
+    </div>}
     {asset?.url ? asset.asset_type === 'image'
       ? <AsyncImagePreview plain imageClassName="canvas-node__media" src={getCanvasImagePreview(asset)} fallbackSrc={getCanvasOriginalImage(asset)} imageStyle={{ objectFit: 'contain' }} alt={asset.name || '参考图片'} draggable={false} />
       : asset.asset_type === 'audio'

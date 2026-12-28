@@ -394,68 +394,6 @@ function inferVoiceGender(voice) {
   return null;
 }
 
-function inferVoiceAge(voice) {
-  const hint = buildVoiceInferenceText(voice);
-  if (!hint) return null;
-  if (
-    hint.includes('child')
-    || hint.includes('kid')
-    || hint.includes('children')
-    || hint.includes('幼年')
-    || hint.includes('儿童')
-    || hint.includes('童声')
-  ) {
-    return '幼年';
-  }
-  if (
-    hint.includes('teen')
-    || hint.includes('teenager')
-    || hint.includes('adolescent')
-    || hint.includes('青少年')
-    || hint.includes('少女')
-    || hint.includes('少年')
-  ) {
-    return '青少年';
-  }
-  if (
-    hint.includes('young adult')
-    || hint.includes('young')
-    || hint.includes('youth')
-    || hint.includes('青年')
-    || hint.includes('-qn-')
-    || hint.endsWith('-qn')
-  ) {
-    return '青年';
-  }
-  if (
-    hint.includes('middle aged')
-    || hint.includes('middle-aged')
-    || hint.includes('middleage')
-    || hint.includes('midlife')
-    || hint.includes('adult')
-    || hint.includes('中年')
-    || hint.includes('阿姨')
-    || hint.includes('大叔')
-    || hint.includes('御姐')
-  ) {
-    return '中年';
-  }
-  if (
-    hint.includes('elderly')
-    || hint.includes('elder')
-    || hint.includes('senior')
-    || hint.includes('old')
-    || hint.includes('老年')
-    || hint.includes('奶奶')
-    || hint.includes('爷爷')
-    || hint.includes('老人')
-    || hint.includes('老者')
-  ) {
-    return '老年';
-  }
-  return null;
-}
-
 function inferChineseFromVoice(voice) {
   const voiceId = normalizeText(voice?.voice_id).toLowerCase();
   const providerVoiceId = normalizeText(voice?.provider_voice_id).toLowerCase();
@@ -532,7 +470,7 @@ function buildFriendlyVoiceFallbackName(voice) {
 
   const style = normalizeText(voice?.style);
   const gender = normalizeVoiceGender(voice?.gender) || inferVoiceGender(voice);
-  const ageGroup = normalizeVoiceAge(voice?.age_group) || inferVoiceAge(voice);
+  const ageGroup = normalizeVoiceAge(voice?.age ?? voice?.age_group);
   const language = normalizeVoiceLanguage(voice?.language, voice);
 
   if (style && style !== '官方系统音色' && style !== '官方私有音色') {
@@ -570,7 +508,7 @@ export function getVoiceDisplayName(voice) {
 function normalizeVoiceItem(voice) {
   if (!voice || typeof voice !== 'object') return voice;
   const gender = normalizeVoiceGender(voice.gender) || inferVoiceGender(voice);
-  const ageGroup = normalizeVoiceAge(voice.age_group) || inferVoiceAge(voice);
+  const ageGroup = normalizeVoiceAge(voice.age ?? voice.age_group);
   const previewUrl = normalizeImageUrl(
     voice.preview_url
     || voice.previewUrl

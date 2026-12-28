@@ -85,6 +85,7 @@ import CertificationDialog from '../components/ConfirmDialog';
  */
 import { apiListModels } from '../api/config';
 import { followCanvasExecutions, syncRecoveredMedia, isRecoveredMedia } from '../components/canvas/CanvasExecutionRecovery.js';
+import { createVideoTasks } from '../components/canvas/CanvasVideoTasks.js';
 import { apiGetCanvasRun, apiGetCanvasRuns, apiSubmitCanvasExecution, apiRecoverCanvasRun } from '../api/canvas.js';
 import { ClipOutput, ClipSourceEdge } from '../components/canvas/ClipOutput.jsx';
 import { mergeClipJob, presentClipJobs } from '../components/canvas/ClipExports';
@@ -349,6 +350,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   const restorePreviewRef = useRef(new Map());
   const [clipSession, setClipSession] = useState(null);
   const [exportJobs,setExportJobs] = useState([]);
+  const [videoTasks, setVideoTasks] = useState([]);
   const history = useCanvasHistory(cancelPendingClicks, !clipSession &&
     !assetPickerOpen && !profileOpen && !actionDialog && !searchOpen);
   const { nodes, setNodes } = history;
@@ -746,15 +748,33 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
               return ready && history.getCurrentNodes().some(n=>n.id===target && n.data.asset?.asset_id);
             }});
           const report = failure => { if (isCurrent() && !signal.aborted) console.warn('画布任务查询未完成', failure?.code || failure?.name); };
-          if (states.length || restoredNodes.some(n=>n.type==='clip')) void followCanvasExecutions({
+          const wait = (stop,ms) => new Promise(resolve => {
+            const timer = setTimeout(done,ms);
+            function done() { clearTimeout(timer); stop.removeEventListener('abort',done); resolve(); }
+            stop.addEventListener('abort',done,{once:true});
+          });
+          let otherPending = [], videoPending = [];
+          const syncPending = () => setNodes(items => syncRecoveredMedia(items, [...otherPending, ...videoPending]), {record:false, origin:'system'});
+          setVideoTasks([]);
+          owner.trackVideoEdit = createVideoTasks({canvasId, signal, current:isCurrent, wait,
+            get:apiGetCanvasRun, recover:apiRecoverCanvasRun, toast:showGlobalToast,
+            update: tasks => {
+              setVideoTasks(tasks);
+              videoPending = tasks.filter(task => task.phase === 'busy').map(task => ({...task,targetNodeId:task.nodeId}));
+              syncPending();
+            },
+            sync: async target => {
+              const revision = await owner.session.refresh(canvasId,()=>syncRef.current.local());
+              if (!isCurrent() || owner !== saveSessionRef.current || !Number.isInteger(revision)) return false;
+              owner.savedRevision = revision;
+              setCanvasRevision(revision);
+              return history.getCurrentNodes().some(n=>n.id===target && n.type==='video' && n.data.asset?.asset_id);
+            }});
+          if (states.length || restoredNodes.some(n=>n.type==='clip' || n.type==='video')) void followCanvasExecutions({
+            onVideoEdit: job => { if (recoveryBase.has(job.nodeId)) void owner.trackVideoEdit(job,true); },
             onVideoFailure: result => { if (needsCanvasVideoCertification(result)) showCertification(); }, canvasId, states, signal, current:isCurrent,
             list:apiGetCanvasRuns, get:apiGetCanvasRun, report, onClip:owner.exports.resume,
-            onPending: jobs => setNodes(items => syncRecoveredMedia(items, jobs), {record:false, origin:'system'}),
-            wait: (stop,ms) => new Promise(resolve => {
-              const timer = setTimeout(done,ms);
-              function done() { clearTimeout(timer); stop.removeEventListener('abort',done); resolve(); }
-              stop.addEventListener('abort',done,{once:true});
-            }),
+            onPending: jobs => { otherPending = jobs; syncPending(); }, wait,
             apply: async (versions, onlyId) => {
               const fresh = await apiGetCanvasDocument(canvasId);
               if (!isCurrent()) return;
@@ -1300,6 +1320,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
   useLayoutEffect(() => {
     const activeOwner = saveSessionRef.current;
     textBridgeRef.current = { canvasId, current: () => activeOwner === saveSessionRef.current,
+      trackVideoEdit: job => activeOwner.trackVideoEdit(job),
       revision: () => activeOwner?.savedRevision, ready: loadedCanvasId === canvasId && !error, getNodes: history.getCurrentNodes,
       acceptTextResult: (id, state) => setNodes(items => items.map(node =>
         node.id === id ? projectRemoteOutputs(node, state) : node), { record: false, origin: 'system' }),
@@ -1776,6 +1797,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           onCancelPendingClick: cancelPendingNodeClick, onEnterEditing: grouping.enterNode } : node.type === 'image' ? { onGenerate: generateImage, onImageEdit: imageEdits.open, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: generateVideo, onVideoEdit: videoEdits.open, refreshVideoSource, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); }, onPreview: (asset) => setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: generateAudio, onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); } } : node.type === 'clip' ? {
             onMore: (rect) => { clearPendingConnection(); nodeActions.onMore(node.id, rect); },
           } : {}),
+          ...(node.type === 'video' && !example && { videoTasks: videoTasks.filter(task => task.canvasId === canvasId && task.nodeId === node.id) }),
           ...(example && { onGuestLogin: edit, creationPanelOpen: node.selected && !node.data.editing,
             onGenerate: edit, onImageEdit: edit, onVideoEdit: edit, onAssetChange: edit, onSelectAsset: edit,
             onContentChange: (id, content) => setNodes(current => current.map(item => item.id === id ? { ...item, data: { ...item.data, content } } : item)),

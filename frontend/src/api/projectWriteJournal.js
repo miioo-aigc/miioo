@@ -10,7 +10,7 @@ export function readProjectWrite(scope) {
   try { record = JSON.parse(sessionStorage.getItem(key)) || record; } catch { /* 存储不可用保留内存结果 */ }
   return record ? structuredClone(record) : null;
 }
-export function runProjectWrite(scope, input, execute) {
+export function runProjectWrite(scope, input, execute, { keepOnError } = {}) {
   const owner = getAuthSessionUserId();
   if (!owner) return Promise.reject(new Error('请登录后再操作'));
   const key = 'mio:project-write:' + encodeURIComponent(owner) + ':' + scope;
@@ -43,9 +43,10 @@ export function runProjectWrite(scope, input, execute) {
       remove();
       return result;
     } catch (error) {
-      // 明确未受理的业务拒绝允许修正；网络、超时和服务错误保留原请求。
+      // 明确拒绝时由调用方决定是否保留进度。网络、超时和服务错误仍保留原请求。
       if (generation === getAuthSessionGeneration() && error.status >= 400 && error.status < 500
-        && ![408, 429].includes(error.status) && (!record.operation || error.operationTerminal)) remove();
+        && ![408, 429].includes(error.status) && (!record.operation || error.operationTerminal)
+        && !keepOnError?.(record, error)) remove();
       throw error;
     }
   }).finally(() => running.delete(activeKey));

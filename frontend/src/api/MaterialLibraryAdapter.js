@@ -50,6 +50,13 @@ export async function listAssets(groupId, { refresh = false, signal } = {}) {
 export async function createAigcGroup({ name }) { return groupView(await createMaterialGroup(name)); }
 export async function updateGroup(id, { name }) { return groupView(await renameMaterialGroup(id, name)); }
 export async function getAsset(id, options) { return materialView(await readMaterial(id, options), options); }
+
+const INVALID_MATERIAL_UPLOAD_CODES = new Set([
+  'ASSET_NOT_FOUND', 'ASSET_NOT_READY', 'ASSET_EXPIRED', 'ASSET_SOURCE_CHANGED',
+  'ASSET_SIZE_MISMATCH', 'ASSET_INPUT_INVALID', 'MATERIAL_IMAGE_INVALID',
+  'MATERIAL_VIDEO_INVALID', 'MATERIAL_NOT_FOUND', 'BODY_INVALID',
+]);
+
 export async function uploadAsset(groupId, file, _type, name, sourceAssetId) {
   // 已有资产直接用原编号登记，刷新后仍能按 sourceAssetId 禁选。
   if (sourceAssetId) {
@@ -68,6 +75,10 @@ export async function uploadAsset(groupId, file, _type, name, sourceAssetId) {
       save();
     }
     return materialView(await readMaterial(record.materialId));
+  }, {
+    // 登记被拒绝后，仅复用已上传且仍可用于登记的原件。
+    keepOnError: (record, error) => Boolean(record.assetId && !record.materialId)
+      && !INVALID_MATERIAL_UPLOAD_CODES.has(error.code),
   });
 }
 async function deleteResource(kind, id) {

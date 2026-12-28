@@ -57,8 +57,8 @@ import { readSubjectGenerationTask, recoverSubjectSubmission } from '../api/Subj
  *     ├─ [函数] 批量生成、添加、下载、删除                         L1665 起
  *     ├─ [副作用] 缓存订阅、资产删除和滚动加载                     主页面内
  *     └─ [渲染] SubjectWorkspace 和弹窗组合                       L2372
- *
  * ─── 更新记录 ──────────────────────────────────────────────────────
+ *   2026-12-26  角色定稿认证 L1371 保留操作指引，素材占用显示中文提示。
  *   2026-12-21  每次打开角色编辑面板默认选中多视图，不回填历史生成方式
  *   2026-12-11  单次生成任务查询切换 v1；主体删除解除持有，不清理个人历史。
  *   2026-12-07  历史事件仅刷新候选，不回填编辑字段、不写封面；独立 primary_image 保留定稿。任务/缓存/保存编排暂集中；后续按任务恢复边界拆分。
@@ -143,8 +143,8 @@ import BatchGenerateModal from '../components/BatchGenerateModal';
 import { SubjectGenerationAction, SubjectPanelHeader, SubjectEmptyIcons, SubjectExtractionLoading, SubjectDataLoading, SubjectExtractionError, SubjectEditorSlot, SubjectWorkspace, SubjectEditForm, buildSubjectGenerationParams, createSubjectImageActionHandlers, createSubjectImageItem, extractSubjectImageResult, getSubjectGenerationErrorMessage, isSubjectTaskTerminal, getSubjectTaskResults, getSubjectTaskResult, mapReferenceImageIdsForModal, mergeSubjectImages, filterSubjectImagesByReferences, getSubjectCandidateImagesFromResponse, buildSubjectCertificationMap, getCurrentSubjectCertification } from '../components/subject';
 import { DubbingVoiceModal } from '../components/creation';
 import { showGlobalToast } from '../stores/toastStore';
+import { resolvePublicErrorMessage } from '../utils/ProviderModelMessages.js';
 import { apiDeleteSubjectImage, apiCreateSubject, apiUpdateSubject, apiDeleteSubject, apiGenerateSubjectImage, apiGetSubjects, apiBatchGenerateStream, apiGetSubjectDetail, apiGetSubjectImages, apiDownloadSubjectImage } from '../api/subject';
-
 
 // 模型能力直接从后端 capabilities 获取
 import { useAvailableModels } from '../hooks/useAvailableModels';
@@ -1405,7 +1405,7 @@ export default function SubjectPage({ projectId, ownerId, projectName = '', onBa
         },
       }));
       if (error.certificationPending) startCertificationPolling();
-      else showGlobalToast(error?.message || '真人认证提交失败，请重试', 'error');
+      else showGlobalToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '真人认证提交失败，请重试' }), 'error');
     }
   }, [projectId, refreshCertificationBindings, startCertificationPolling]);
 

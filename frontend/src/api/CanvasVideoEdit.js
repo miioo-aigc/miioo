@@ -11,10 +11,11 @@ export async function executeCanvasVideoEdit(bridge, source, options, requestId,
     checkSource();
   };
   const frame = options.mode === 'frame_extract';
-  if (!frame && options.mode !== 'trim') throw new Error('画布暂不支持该视频编辑操作');
+  const background = ['subtitle_remove', 'upscale'].includes(options.mode);
+  if (!background && !frame && options.mode !== 'trim') throw new Error('画布暂不支持该视频编辑操作');
   const fields = await editParameters('video.' + options.mode, options);
   const targetNodeId = crypto.randomUUID();
-  const operation = frame ? 'video.extract_frame' : 'video.trim';
+  const operation = frame ? 'video.extract_frame' : 'video.' + options.mode;
   let run = await bridge.enqueueSubmission(async () => {
     check();
     if (!await bridge.persist()) throw new Error('画布尚未保存，请稍后重试');
@@ -31,6 +32,10 @@ export async function executeCanvasVideoEdit(bridge, source, options, requestId,
     });
   });
   check();
+  if (background) {
+    if (!run.executionId || (run.targetNodeId && run.targetNodeId !== targetNodeId)) throw new Error('任务信息不匹配，请刷新画布查看');
+    return { job: { ...run, targetNodeId } };
+  }
   for (let i = 0; ['queued','running','pending','processing'].includes(run.status); i++) {
     if (i >= 1200) throw new Error('编辑仍在进行，请稍后刷新查看结果');
     await new Promise(resolve => setTimeout(resolve, 1500));

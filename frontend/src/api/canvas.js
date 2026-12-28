@@ -279,8 +279,9 @@ export function apiResolveCanvasAssetViews(canvasId, assetIds, { signal, liveMat
     function view(item) {
       const media = item.mediaType || item.contentType?.split('/')[0];
       if (item.available !== true || item.previewUnavailable) return { availability: 'missing' };
-      const playback = ['video', 'audio'].includes(media) ? item.playbackUrl : undefined;
-      const preview = playback || item.previewUrl || item.originalUrl || item.downloadUrl;
+      const nativeHls = media === 'video' && item.hlsUrl && typeof document !== 'undefined' && document.createElement('video').canPlayType('application/vnd.apple.mpegurl');
+      const playback = nativeHls ? item.hlsUrl : ['video', 'audio'].includes(media) ? item.playbackUrl : undefined;
+      const preview = playback || item.previewUrl || item.originalUrl || item.downloadUrl || (media === 'video' && item.hlsUrl);
       const expiresIn = typeof item.expiresIn === 'number'
         ? item.expiresIn
         : typeof item.expiresIn === 'string' && item.expiresIn.trim() !== ''

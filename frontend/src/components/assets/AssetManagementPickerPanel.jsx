@@ -33,6 +33,13 @@ function normalize(item, source) {
   };
 }
 
+import { renderDubbingPrompt } from '../creation/CreationDubbingPromptPreview';
+
+function PickerAudioCaption({ item }) {
+  const text = item.transcript || item.media?.transcript || item.prompt || item.media?.prompt;
+  return <span className="block pl-[18px]">{typeof text === 'string' && text ? renderDubbingPrompt(text, true) : item.name}</span>;
+}
+
 function PickerVideoPreview({ item }) {
   const [hovered, setHovered] = useState(false);
   return (
@@ -144,7 +151,7 @@ export default function AssetManagementPickerPanel({ source, accept, search, sel
                 playbackKey={`picker-${item.id}`}
                 status="done"
                 audioUrl={item.fullUrl || item.url}
-                assetCaption={<span className="block pl-[18px]">{item.transcript || item.media?.transcript || item.prompt || item.media?.prompt || item.name}</span>}
+                assetCaption={<PickerAudioCaption item={item} />}
                 height="100%"
                 showSelection={false}
                 showSaveToAsset={false}

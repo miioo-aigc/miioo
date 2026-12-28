@@ -1,7 +1,7 @@
 /**
  * @file SeedanceAssetLibraryPanel.jsx
  * @structure-index
- *   2026-11-06：folderReadVersion L176；handleOpenFolder L271 / handleBackToFolders L697 隔离读取、批量上传与轮询；两种来源共用三个并发名额，逐项失败汇总。
+ *   folderReadVersion L177、handleOpenFolder L272、handleBackToFolders L720 隔离读取、批量上传与轮询。上传结果汇总 L549。
  * ─── 页面区块 ───────────────────────────────────────
  *   SeedanceAssetLibraryPanel：Seedance素材库子 Tab 和文件夹网格
  *   真人素材组：从真人素材接口读取，空数据时仅展示录入入口
@@ -9,10 +9,11 @@
  *   AddVirtualGroupCard：虚拟人像素材库的新建素材组入口
  *   ConfirmDialog / AssetsProjectRenameModal：删除确认与素材库重命名
  *   CreationLiveMaterialModal：复用创作模块的真人素材录入流程
- *
+ *   上传与审核轮询共享文件夹生命周期，在本面板汇总结果。核对失败提示、重选和部分成功。
  *   2026-10-29 新建入口复用 CreateCard，尺寸与业务行为不变。
  *   批量认证：当前素材组失效素材，三个并发，逐项结果汇总后统一刷新。
  * ─── 更新记录 ───────────────────────────────────────
+ *   2026-12-26  上传和重新认证失败展示中文原因，仅有上传成功项时提示已提交审核。
  *   2026-12-07  认证尝试、上传和素材组读取隔离账号／面板／文件夹迟到结果；停止本地等待不撤销后台任务。
  *   2026-11-03  真人/虚拟人像素材组列表读取期间使用品牌青色 DotsLoading，并保持内容区居中。
  *   2026-07-24  按 Paper 设计稿新增真人人像素材库 UI，抽离文件夹卡片
@@ -37,7 +38,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAssetAsyncScope } from '../../hooks/useAssetAsyncScope';
-
+import { resolvePublicErrorMessage } from '../../utils/ProviderModelMessages.js';
 
 import { publishAssetChange } from '../../utils/assetManagementEvents';
 import Tabs from '../ui/Tabs';
@@ -454,7 +455,7 @@ export default function SeedanceAssetLibraryPanel({
     } catch (error) {
       if (!isCurrent()) return;
       console.warn('[SeedanceAssetLibraryPanel] 上传素材失败', error);
-      return { error: error.message || '上传失败，请重试' };
+      return { error: resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '上传失败，请重试' }) };
     } finally {
       if (isCurrent()) setFolderAssets((current) => current.filter((item) => item.id !== placeholderId));
     }
@@ -551,7 +552,8 @@ export default function SeedanceAssetLibraryPanel({
       if (failed.length) {
         const details = results.flatMap((result, index) => result?.error
           ? [`${items[index].name || `素材${index + 1}`}：${result.error}`] : []);
-        setNotice({ title: '批量上传结果', message: `上传成功 ${succeeded} 个，失败 ${failed.length} 个。成功素材已提交认证审核。${details.join('；')}` });
+        const submitted = succeeded > 0 ? '成功素材已提交认证审核。' : '';
+        setNotice({ title: '批量上传结果', message: `上传成功 ${succeeded} 个，失败 ${failed.length} 个。${submitted}${details.join('；')}` });
       } else {
         showToast(`已上传 ${succeeded} 个素材，已提交认证审核`, 'success');
       }
@@ -746,11 +748,14 @@ export default function SeedanceAssetLibraryPanel({
       return { success: true };
     } catch (error) {
       if (!isCurrent()) return;
+      const message = resolvePublicErrorMessage({
+        code: error?.code, message: error?.message, fallback: batch ? '重新认证失败' : '重新认证失败，请重试',
+      });
       if (!batch) {
-        showToast(error?.message || '重新认证失败，请重试');
+        showToast(message);
         void handleOpenFolder(folder);
       }
-      return { error: error?.message || '重新认证失败' };
+      return { error: message };
     } finally {
       if (authenticationAttempts.current.get(asset.id) === ticket) authenticationAttempts.current.delete(asset.id);
       ticket.release();

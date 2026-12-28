@@ -103,6 +103,7 @@ const PROVIDER_MESSAGES = new Map([
   ['VOICE_UNAVAILABLE', '此音色暂不可用，请重新选择'],
   ['ASSET_NOT_FOUND', '参考素材已不可用，请移除或替换'],
   ['MATERIAL_NOT_FOUND', '参考素材已不可用，请移除或替换'],
+  ['MATERIAL_BUSY', '素材正在处理中，请稍后重试'],
   ['MATERIAL_NOT_ACTIVE', '认证素材尚不可用，请检查审核状态或更换素材'],
   ['MATERIAL_VERIFICATION_UNAVAILABLE', '暂时无法核验认证素材，请稍后重试'],
   ['UPSTREAM_REJECTED', '服务商拒绝了本次操作，请检查账号配置和素材'],

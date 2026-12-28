@@ -3,20 +3,21 @@
  * @structure-index
  *
  * ─── 组件职责 ─────────────────────────────────────────────────────
- *   CreationLiveMaterialModal 真人素材组、素材选择、扫码授权和上传审核状态展示 L336
- *   GroupCard / AssetCard 模态框内部展示与交互卡片 L67 / L199
+ *   CreationLiveMaterialModal 真人素材组、素材选择、扫码授权和上传审核状态展示 L332
+ *   GroupCard / AssetCard 模态框内部展示与交互卡片 L66 / L195
  *
  * ─── 数据流与副作用 ─────────────────────────────────────────────
  *   open / initialSelected → 加载素材组并恢复已选素材
  *   onConfirm → 向 InputCard 返回可用于生成请求的真人素材元数据
  *   qrOnly / onCreated → 为资产库复用仅扫码录入流程，不展示素材库管理页
- *   API、认证轮询、上传审核轮询和删除操作均封装在本业务域组件内；认证错误状态 L345，创建与关闭提示 L396 / L438，确认弹窗 L591
- *
+ *   认证错误状态 L351，创建与关闭提示 L408 / L478，图片上传 L565，确认弹窗 L662
+ *   扫码回调和上传共用弹窗关闭时的清理逻辑，保留在此管理。核对上传报错和关闭后回调。
  * ─── 引用边界 ─────────────────────────────────────────────────────
  *   通过显式 props 接入页面；不读取 CreationPage 闭包
  *   不负责生成请求、任务轮询、Creation Store 或页面 Toast
  *
  * ─── 更新记录 ─────────────────────────────────────────────────────
+ *   2026-12-26  上传失败保留操作指引，素材占用显示中文提示。
  *   2026-12-14  上传复用素材校验，图片20MiB及尺寸边界；布局不变。
  *   2026-12-07  关闭和新尝试撤销旧扫码回调，上传／审核轮询按弹窗代次隔离，轮询禁止重叠。
  *   2026-07-16  从 CreationPage.jsx 抽离真人素材入口及弹窗组合
@@ -39,6 +40,7 @@ import { DeleteIcon } from '../ui';
 import DotsLoading from '../DotsLoading';
 import { normalizeImageUrl } from '../../utils/imageUrl';
 import { showGlobalToast } from '../../stores/toastStore';
+import { resolvePublicErrorMessage } from '../../utils/ProviderModelMessages.js';
 import { liveMaterialsApi as defaultLiveMaterialsApi } from '../../api/liveMaterials';
 
 const FONT = "'AlibabaPuHuiTi_2_55_Regular','Alibaba_PuHuiTi_2.0',system-ui,sans-serif";
@@ -576,8 +578,10 @@ export default function CreationLiveMaterialModal({
       if (!ticket.isCurrent()) return;
       setAssetsMap(prev => ({ ...prev, [activeGroup.id]: [asset, ...(prev[activeGroup.id] || [])] }));
       startAssetStatusPolling(activeGroup.id);
-    } catch {
-      if (ticket.isCurrent()) showGlobalToast('上传失败，请重试', 'error');
+    } catch (error) {
+      if (ticket.isCurrent()) showGlobalToast(resolvePublicErrorMessage({
+        code: error?.code, message: error?.message, fallback: '上传失败，请重试',
+      }), 'error');
     } finally {
       if (ticket.isCurrent()) setUploading(false);
       ticket.release();

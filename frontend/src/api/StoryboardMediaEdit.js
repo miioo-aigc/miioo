@@ -76,6 +76,11 @@ export async function runStoryboardMediaEdit({ projectId, shotId, candidate }, o
   return runCandidateEdit({ projectId, itemId: shotId, candidate }, options, { signal, onAccepted });
 }
 
+export async function runSubjectInpaint({ projectId, subjectId, candidate }, { mask, prompt }) {
+  if (!projectId || !subjectId || !candidate?.id) throw new Error('缺少主体候选图身份，请重新打开详情');
+  return runCandidateEdit({ projectId, itemId: subjectId, candidate, subject: true }, { mode: 'inpaint', mask, prompt }, {});
+}
+
 export async function runSubjectErase({ projectId, subjectId, candidate }, mask, onAccepted) {
   if (!projectId || !subjectId || !candidate?.id) throw new Error('缺少主体候选图身份，请重新打开详情');
   return runCandidateEdit({ projectId, itemId: subjectId, candidate, subject: true }, { mode: 'erase', mask }, { onAccepted });
@@ -86,7 +91,8 @@ async function runCandidateEdit({ projectId, itemId, candidate, subject = false 
   const endpoint = subject ? '/api/v1/drama-subjects/' + enc(itemId) : root(itemId);
   const generation = getAuthSessionGeneration();
   const check = () => { signal?.throwIfAborted(); assertAuthSessionGeneration(generation); };
-  const scope = (subject ? 'subject-erase:' : 'shot-edit:') + projectId + ':' + itemId + ':' + candidate.id + ':' + options.mode;
+  const prefix = subject ? (options.mode === 'inpaint' ? 'subject-inpaint:' : 'subject-erase:') : 'shot-edit:';
+  const scope = prefix + projectId + ':' + itemId + ':' + candidate.id + ':' + options.mode;
   const previous = options.resume ? readProjectWrite(scope) : null;
   if (options.resume && !previous?.accepted) return null;
   const fingerprint = previous ? JSON.parse(previous.fingerprint) : { candidateId: candidate.id, mode: options.mode, timestamp: options.timestamp,

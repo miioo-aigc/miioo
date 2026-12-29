@@ -7,7 +7,7 @@ import { connectCanvasVideo, disconnectCanvasVideo, getCanvasVideoEdges, planCan
 import { createCanvasNode } from '../src/components/canvas/canvasNodeUtils.js';
 import { connectCanvasText, disconnectCanvasText, getCanvasTextEdges, planCanvasTextGeneration } from '../src/components/canvas/CanvasTextGeneration.js';
 
-test('引用候选合并已添加与已连线素材，排除未关联和空素材', () => {
+test('引用候选合并已添加与已连线素材，排除未关联素材，空素材保留不可用原因', () => {
   const nodes = [
     { id: 'target', data: { imageSourceIds: ['a', 'b', 'text', 'empty'], referenceInputs: [{ sourceId: 'a', slot: 0 }] } },
     { id: 'a', type: 'image', data: { label: '图片1', asset: { url: '/a', asset_type: 'image' } } },
@@ -16,7 +16,11 @@ test('引用候选合并已添加与已连线素材，排除未关联和空素�
     { id: 'empty', type: 'image', data: {} },
     { id: 'other', type: 'image', data: { asset: { url: '/other' } } },
   ];
-  assert.deepEqual(getCanvasPromptReferences(nodes, 'target').map((item) => item.id), ['a', 'b']);
+  const references = getCanvasPromptReferences(nodes, 'target');
+  assert.deepEqual(references.map((item) => item.id), ['a', 'b', 'empty']);
+  assert.deepEqual(references.filter((item) => !item.reason).map((item) => item.id), ['a', 'b']);
+  assert.equal(references[2].pending, false);
+  assert.equal(references[2].asset.url, undefined);
   assert.equal(getCanvasPromptReferences(nodes, 'missing').length, 0);
 });
 

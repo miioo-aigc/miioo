@@ -12,6 +12,14 @@
   font-variant-numeric: tabular-nums;
 }
 .canvas-file-progress::backdrop { background: #0008; }
+.canvas-file-progress button.canvas-import-option { width: 100%; text-align: left; padding: 12px 16px; margin-top: 12px; }
+.canvas-file-progress p { margin-top: 14px; line-height: 1.6; }
+.canvas-file-progress footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.canvas-file-progress footer button { margin: 0; }
+.canvas-file-progress footer .canvas-import-primary { color: #101113; background: var(--color-brand-main, #2DC3E1); }
+.canvas-file-progress small.canvas-file-large { color: #facc50; line-height: 1.6; margin-top: 12px; }
+.canvas-file-progress button { display: block; margin: 18px auto 0; padding: 7px 16px; border: 1px solid #ffffff30; border-radius: 8px; cursor: pointer; }
+.canvas-file-progress button:hover { background: #ffffff12; }
 .canvas-file-progress header { display: flex; justify-content: space-between; font-size: 16px; color: white; }
 .canvas-file-progress small { display: block; min-height: 18px; margin-top: 6px; color: #aaaab1; font-size: 12px; }
 .canvas-file-track {

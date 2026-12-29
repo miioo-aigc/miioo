@@ -62,10 +62,11 @@ test('旧音频拆分不自动转为源末尾，视频分离原声不擅自改�
   initSegment(legacy); store.setState({ cursor: 1 }); store.getState().splitSelected();
   assert.ok(store.getState().segments.every(item => !item.useSourceEnd));
   initSegment({ id:'video', assetId:'same', type:'video', track:'V1', start:0, offset:1, duration:2,
-    sourceDuration:6.08, speed:2, hasAudio:true });
+    sourceDuration:6.08, speed:2, hasAudio:true, sourceId:'video-node' });
   store.getState().detachAudio('video');
   const [video, audio] = store.getState().segments;
   assert.equal(video.hasAudio, false); assert.equal(audio.assetId, video.assetId);
+  assert.equal(audio.sourceId, 'video-node');
   assert.equal(audio.offset, 1); assert.equal(audio.duration, 2); assert.equal(audio.speed, 2);
   assert.equal(audio.useSourceEnd, undefined);
 });

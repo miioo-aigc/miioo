@@ -70,12 +70,13 @@ export function normalizeReferenceMedia(item, type = REFERENCE_MEDIA_TYPES.IMAGE
   const id = getReferenceMediaId(item) || url;
   if (!id && !url) return null;
 
+  const assetId = item?.assetId || item?.asset_id || null;
+  // 分镜主体栏也收普通图片，不能把资产编号当成项目主体编号。
   const subjectId = item?.subjectId
     || item?.subject_id
-    || (type === REFERENCE_MEDIA_TYPES.SUBJECT || ['char', 'scene', 'prop'].includes(item?.type)
+    || ((type === REFERENCE_MEDIA_TYPES.SUBJECT && !assetId) || ['char', 'scene', 'prop'].includes(item?.type)
       ? item?.id
       : null);
-  const assetId = item?.assetId || item?.asset_id || null;
   return {
     ...item,
     id,

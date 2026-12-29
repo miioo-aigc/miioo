@@ -287,10 +287,15 @@ export function apiResolveCanvasAssetViews(canvasId, assetIds, { signal, liveMat
         : typeof item.expiresIn === 'string' && item.expiresIn.trim() !== ''
           ? Number(item.expiresIn)
           : NaN;
+      const durationMs = [item.durationMs, item.duration_ms, Number(item.durationSeconds) * 1000, Number(item.duration_seconds) * 1000]
+        .map(Number).find(value => Number.isFinite(value) && value >= 1);
       return { availability: preview ? 'ready' : 'missing', media_type: media,
+        ...(preview && durationMs && ['video', 'audio'].includes(media) ? { duration_ms: durationMs } : {}),
         preview_url: preview, playback_url: playback, original_url: item.originalUrl || item.downloadUrl,
         thumbnail_url: item.thumbnailUrl, poster_url: item.posterUrl,
         width: item.width, height: item.height, title: item.filename,
+        ...(preview && media === 'audio' && typeof item.transcript === 'string' && item.transcript.trim()
+          ? { transcript: item.transcript.trim() } : {}),
         ...(Number.isFinite(expiresIn) && expiresIn >= 0 ? { expires_in: expiresIn } : {}) };
     }
     const assets = new Map(data.assets.map(item => [item.assetId, item]));

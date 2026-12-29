@@ -57,7 +57,7 @@ for (const type of ['Video']) test(type + '实际提交入口起始竞态失败�
   assert.equal(calls, 0);
   assert.equal(requests.size, 0);
   assert.equal(controller.signal.aborted, true);
-  assert.match(toasts[0], /正在提交或生成/);
+  assert.match(toasts[0], /当前视频节点正在提交，已取消本次创作/);
   assert.equal(latest[0].data.generationRequestId, 'other-request');
 });
 

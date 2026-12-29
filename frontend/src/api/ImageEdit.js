@@ -43,16 +43,6 @@ export async function apiSubmitImageEdit(source, options = {}) {
       ...(options.canvas_id ? { canvas_id: options.canvas_id } : {}),
     });
   }
-  if (mode === 'inpaint') {
-    if (!options.mask?.startsWith('data:image/png;base64,')) throw new Error('缺少有效的 PNG 编辑蒙版');
-    if (mode === 'inpaint' && !options.prompt?.trim()) throw new Error('请输入重绘提示词');
-    return request(`${path}/erase`, {
-      mask_data_url: options.mask,
-      model: 'gpt-image-2',
-      ...(mode === 'inpaint' ? { prompt: options.prompt.trim() } : {}),
-      ...(options.canvas_id ? { canvas_id: options.canvas_id } : {}),
-    });
-  }
   if (mode === 'upscale') {
     if (!['2K', '3K', '4K'].includes(options.target_resolution)) throw new Error('请选择有效的超清画质');
     return request(`${path}/upscale`, {

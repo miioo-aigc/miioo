@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import { usesFirstFrameRatio } from '../src/utils/videoModelCapabilities.js';
 const source = readFileSync(new URL('../src/api/CanvasMediaExecution.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replaceAll('export function','function').replaceAll('export async function','async function');
 function exercise({saved=true,switched=false}={}) {
   const calls=[];
@@ -60,6 +61,7 @@ test('视频提示词留空时先登记手写正文，第二次复用结果并�
     acceptTextResult:(_,state)=>Object.assign(text.data,{outputVersion:state.outputVersion,nodeResults:state})};
   const calls=[];
   const run=runInNewContext(source+'\ngenerateCanvasMedia',{
+    usesFirstFrameRatio,
     crypto,getAuthSessionGeneration:()=>1,apiCanvasNodeResults:async()=>({outputVersion:0,batches:[]}),
     apiAppendCanvasTextBatch:async(_,id,body)=>{calls.push([id,body.expected_version,body.results[0].content]);return {outputVersion:1,currentResultId:'a',batch:{outputs:[{resultId:'a',text:'雨后街道'}]}};},
     apiListModels:async()=>[{modelRef:'m'}],requestJson:async()=>({capabilitiesVersion:1}),

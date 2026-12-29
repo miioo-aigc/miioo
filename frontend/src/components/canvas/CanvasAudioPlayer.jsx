@@ -1,5 +1,6 @@
 /** 音频卡片展示：原生音频播放，柱条由当前播放片段的真实采样驱动。 */
 import { useEffect, useRef, useState } from 'react';
+import { canRefresh, needsRefresh } from './CanvasPreviewRefresh';
 import { playCanvasAudio, releaseCanvasAudio } from './CanvasAudioPlayback';
 import { useMediaPlayback } from '../../hooks/useMediaPlayback';
 import { LoaderCircle, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
@@ -24,17 +25,34 @@ function formatDuration(seconds) {
   return String(minutes).padStart(2, '0') + ':' + String(rest).padStart(2, '0');
 }
 
-export default function CanvasAudioPlayer({ url, name, transcript, compact = false, timeMode = 'progress', onReady, onError }) {
+export default function CanvasAudioPlayer({ url, name, transcript, compact = false, timeMode = 'progress', onReady, onError, asset, refresh }) {
   const audioRef = useRef(null);
   const [host, mounted] = useCanvasPreview(Boolean(onReady || onError), audioRef);
-  const source = mounted ? url : undefined;
+  const renewable = canRefresh(asset, refresh) && !/^(blob|data):/.test(url);
+  const [renewed, setRenewed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [renewFailed, setRenewFailed] = useState(false);
+  const current = renewed?.url || url;
+  const expired = renewable && needsRefresh(renewed || asset, current);
+  const pending = mounted && renewable && (attempt > 0 || (!renewed && expired));
+  useEffect(() => {
+    if (!pending || renewFailed) return;
+    let active = true;
+    Promise.resolve().then(() => refresh(asset, 'audio')).catch(() => null).then(view => {
+      if (!active) return;
+      if (!view?.url || needsRefresh(view, view.url)) setRenewFailed(true);
+      else { setRenewed(view); setAttempt(0); }
+    });
+    return () => { active = false; };
+  }, [pending, renewFailed, asset, refresh, attempt]);
+  const source = mounted && !pending ? current : undefined;
   const media = useMediaPlayback(audioRef, source, { timeoutRetries: 3 });
   useCanvasMediaRelease(audioRef, Boolean(source));
   const { pause } = media;
   useEffect(() => () => releaseCanvasAudio(pause), [pause, url]);
   const playing = media.status === 'playing';
   const loading = media.status === 'loading';
-  const failed = media.status === 'error';
+  const failed = renewFailed || media.status === 'error';
   const actionLabel = failed ? '重新加载音频' : loading ? '正在加载，点击取消等待' : playing ? '暂停' : '播放';
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(NaN);
@@ -43,7 +61,8 @@ export default function CanvasAudioPlayer({ url, name, transcript, compact = fal
 
   async function togglePlayback(event) {
     event.stopPropagation();
-    if (failed) media.retry();
+    if (renewable && (failed || (!playing && expired))) { setRenewFailed(false); setAttempt(1); }
+    else if (failed) media.retry();
     else if (playing || loading) media.pause();
     else void playCanvasAudio(media);
   }
@@ -61,7 +80,7 @@ export default function CanvasAudioPlayer({ url, name, transcript, compact = fal
   return <div ref={host} className={`canvas-node__audio ${transcript ? 'canvas-node__audio--transcript' : ''} ${compact ? 'canvas-node__audio--compact' : ''}`}>
     {source && <audio ref={audioRef} src={source} preload="metadata" aria-label={name || '音频预览'}
       onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); onReady?.(); }}
-      onError={onError}
+      onError={renewable && !renewed ? () => setAttempt(1) : onError}
       onDurationChange={(event) => setDuration(event.currentTarget.duration)}
       onTimeUpdate={(event) => { if (timeMode !== 'duration') setCurrentTime(event.currentTarget.currentTime); }}
  />}

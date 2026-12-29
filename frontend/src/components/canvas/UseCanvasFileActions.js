@@ -1,6 +1,6 @@
 /** 文件选择、下载与异步保护；页面只提供真实草稿及历史写入回调。 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CANVAS_FILE_LIMIT, canvasImportPosition } from './CanvasFile';
+import { canvasImportPosition } from './CanvasFile';
 import { appendPortableHistory, exportPortableCanvas, preparePortableCanvas } from './CanvasPortableFile';
 import { uploadCanvasAsset } from '../../api/canvasAssets';
 import { getAuthSessionGeneration } from '../../api/request';
@@ -11,9 +11,12 @@ import { normalizeImageUrl } from '../../utils/imageUrl';
 import { apiEnableCanvasShare, apiResolveCanvasAssetViews, canvasExportOriginal, appendImportedCanvasResult, apiCanvasNodeResults, apiGetCanvasDocument } from '../../api/canvas';
 import { copyCanvasShareLink, enableAndCopyCanvasShare } from './CanvasShareLink';
 import { isLiveMaterialOnlySaveFailure } from './CanvasLiveMaterialAvailability';
+import { canvasDropSource, chooseCanvasFolder } from './CanvasFileDrop';
 
 export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowInstance, canvasId }) {
   const inputRef = useRef(null);
+  const pickerRef = useRef(null);
+  const manifestHandle = useRef(null);
   const busy = useRef(false);
   const scope = useRef(null);
   const latestExport = useRef(null);
@@ -58,11 +61,43 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
     progress,
     reportSaveError,
     inputRef,
-    open: () => { if (!busy.current) inputRef.current?.click(); },
+    pickerRef,
+    open: async () => {
+      if (busy.current) return;
+      const token = scope.current;
+      if (!window.showOpenFilePicker || !window.showDirectoryPicker) return inputRef.current?.click();
+      try {
+        const [handle] = await window.showOpenFilePicker({ types: [{ description: '画布文件', accept: {
+          'application/zip': ['.zip'], 'application/json': ['.json', '.miioo'],
+        } }] });
+        if (token === scope.current) return actions.load(() => handle.getFile(), handle);
+      } catch (error) {
+        if (error.name !== 'AbortError' && token === scope.current) inputRef.current?.click();
+      }
+    },
+    chooseFolder: fallback => {
+      const handle = manifestHandle.current;
+      pickerRef.current.close();
+      if (!handle) return fallback.click();
+      return actions.load(() => chooseCanvasFolder(handle));
+    },
+    drop: (event, restricted) => {
+      const source = canvasDropSource(event.dataTransfer);
+      if (!source) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      if (restricted) restricted();
+      else actions.load(source);
+      return true;
+    },
     importFile: (event) => {
+      const folder = event.target.hasAttribute('webkitdirectory') ? Array.from(event.target.files) : null;
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;
+      return actions.load(() => folder ?? file);
+    },
+    load: (source, handle) => {
       return run(async (active) => {
         const token = scope.current;
         let stage = '读取画布文件';
@@ -74,23 +109,46 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
           report(stage, 0);
           await importCanvas();
         } catch (error) {
-          if (active()) showGlobalToast('error', `${stage}失败：${getCanvasFailureReason(error)}`);
+          if (active() && error.name !== 'AbortError') showGlobalToast('error', `${stage}失败：${getCanvasFailureReason(error)}`);
         } finally {
           if (scope.current === token) setProgress(null);
         }
 
         async function importCanvas() {
-        if (file.size > CANVAS_FILE_LIMIT) throw new Error('画布文件不能超过100MB');
         const { signal } = scope.current;
         const bridge = bridgeRef.current;
         if (!bridge?.ready || !bridge.current()) throw new Error('请等待画布加载完成');
-        const text = await file.text();
+        const file = await source();
         if (!active()) return;
+        const text = Array.isArray(file) || /\.zip$/i.test(file.name) ? file : await file.text();
+        if (!active()) return;
+        if (typeof text === 'string' && /^canvas\.json$/i.test(file.name)) {
+          let data;
+          try { data = JSON.parse(text); } catch { throw new Error('画布文件格式无效'); }
+          if (data?.format === 'miioo-canvas' && data.version === 3) {
+            manifestHandle.current = handle;
+            pickerRef.current.showModal();
+            return;
+          }
+        }
         report('解析画布文件', 0);
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
         if (!active() || !bridge.current()) return;
-        const { nodes: restored, queues } = await preparePortableCanvas(text, bridge.getNodes(), uploadCanvasAsset, signal,
-          (done, total) => report('上传素材', 5 + Math.floor(65 * done / total), `${done}/${total}`));
+        const prepared = await preparePortableCanvas(text, bridge.getNodes(), uploadCanvasAsset, signal,
+          (done, total) => report('上传素材', 5 + Math.floor(65 * done / total), `${done}/${total}`),
+          missing => new Promise(resolve => {
+            if (!active() || signal.aborted || !bridge.current()) return resolve(false);
+            const abort = () => resolve(false);
+            signal.addEventListener('abort', abort, { once: true });
+            setProgress({ missing, decide: proceed => {
+              signal.removeEventListener('abort', abort);
+              const accepted = proceed && active() && bridge.current();
+              if (accepted) report('准备导入画布', 5);
+              resolve(accepted);
+            } });
+          }));
+        if (!prepared) return;
+        const { nodes: restored, queues } = prepared;
         if (!active() || !bridge.current()) return;
         report('保存画布节点', 70);
         const accepted = setNodes((current) => {
@@ -162,9 +220,25 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
       });
       if (action !== 'export-canvas') return;
       return run(async (active) => {
+        const token = scope.current;
+        const task = new AbortController();
+        const cancel = () => task.abort();
+        token.signal.addEventListener('abort', cancel);
+        let large = false;
+        const onProgress = (label, percent, count = '') => {
+          if (active() && !task.signal.aborted) setProgress({ exporting: true, label, percent, count, cancel, large });
+        };
+        try {
+        onProgress('准备画布数据', 0);
         const urls = new Map();
-        const text = await exportPortableCanvas(nodes, name, {
-          signal: scope.current.signal, viewport: flowInstance?.getViewport(),
+        let omitted = 0;
+        const archive = await exportPortableCanvas(nodes, name, {
+          signal: task.signal, viewport: flowInstance?.getViewport(), archive: true, onProgress,
+          onLarge: () => {
+            large = true;
+            if (active() && !task.signal.aborted) setProgress(current => current && { ...current, large });
+          },
+          onOmitted: () => { omitted++; },
           canExportAsset: async (id, signal) => {
             const original = await canvasExportOriginal(canvasId, id, signal);
             urls.set(id, original);
@@ -176,16 +250,24 @@ export function useCanvasFileActions({ nodes, setNodes, bridgeRef, name, flowIns
             return first || canvasExportOriginal(canvasId, id, signal);
           },
         });
-        if (!active()) return;
-        const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        if (!active() || task.signal.aborted) return;
+        const url = URL.createObjectURL(archive);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${name.replace(/[<>:"/\\|?*]/g, '_')}.miioo.json`;
+        link.download = `${name.replace(/[<>:"/\\|?*]/g, '_')}.miioo.zip`;
         document.body.append(link);
         link.click();
         link.remove();
-        if (urls.size) showGlobalToast(`有${urls.size}项素材无权导出原件，已保留节点位置`, 'warning');
+        onProgress('已发起下载', 100);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        await new Promise(resolve => setTimeout(resolve, 550));
+        if (active() && omitted) showGlobalToast(`有${omitted}项素材无权导出原件，已保留节点位置`, 'warning');
+        } catch (error) {
+          if (!task.signal.aborted) throw error;
+        } finally {
+          token.signal.removeEventListener('abort', cancel);
+          if (scope.current === token) setProgress(null);
+        }
       }, '画布导出失败：');
     },
   };

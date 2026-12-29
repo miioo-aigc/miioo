@@ -1047,6 +1047,7 @@ export const useCompositionEditorStore = create((rawSet, get) => {
     }
     const audioSegment = {
       id: randomId(),
+      ...(seg.sourceId != null ? { sourceId: seg.sourceId } : {}),
       assetId: seg.assetId,
       type: 'audio',
       name: `${seg.name || '视频片段'}·音频`,

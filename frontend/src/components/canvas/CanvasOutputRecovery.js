@@ -2,7 +2,21 @@ import { apiCanvasNodeResults } from '../../api/canvas.js';
 import { restoreDubbing } from '../../utils/dubbingAnnotations.js';
 import { normalizeCanvasResultBatch, validateCanvasNodeResults, projectCanvasCurrentResult } from './CanvasNodeResults.js';
 
-export function projectRemoteOutputs(node, state) {
+function audioLine(output, state, summary) {
+  const line = typeof output.transcript === 'string' && output.transcript.trim();
+  if (line) return restoreDubbing([output.assetId], line);
+  if (output.resultId !== state.currentResultId) return;
+  for (const source of [state, summary]) {
+    if (source?.outputVersion !== state.outputVersion || source.currentResultId !== output.resultId) continue;
+    const current = source.currentResult;
+    if (current?.assetId !== output.assetId || (current.resultId && current.resultId !== output.resultId)) continue;
+    if (typeof current.transcript === 'string' && current.transcript.trim()) {
+      return restoreDubbing([output.assetId], current.transcript.trim());
+    }
+  }
+}
+
+export function projectRemoteOutputs(node, state, summary) {
   if (state.nodeId !== node.id || !Number.isInteger(state.outputVersion)) throw new Error('节点历史版本不匹配');
   const copiedLines = new Map();
   if (node.type === 'audio' && node.data.pendingMediaCopy) {
@@ -17,7 +31,7 @@ export function projectRemoteOutputs(node, state) {
     const results = batch.outputs.map(o => {
       if (node.type === 'text' && typeof o.text === 'string') return {id:o.resultId,index:o.index,type:'text',content:o.text};
       if (node.type !== 'text' && o.assetId) {
-        const transcript = (node.type === 'audio' && typeof o.transcript === 'string' && restoreDubbing([o.assetId], o.transcript))
+        const transcript = (node.type === 'audio' && audioLine(o, state, summary))
           || copiedLines.get(o.assetId)
           || (node.type === 'audio' && node.data.pendingMediaCopy ? node.data.resultAssetViews?.[o.assetId]?.transcript : undefined);
         return {id:o.resultId,index:o.index,type:node.type,assetId:o.assetId,...(transcript && { transcript })};
@@ -55,7 +69,7 @@ export async function restoreCanvasOutputs(canvasId,nodes,states,signal,current,
       const history = await read(canvasId,node.id,{signal});
       if (!current()) return;
       if (history.outputVersion < state.outputVersion) throw new Error('画布节点结果版本落后，请重新加载');
-      restored[i]=projectRemoteOutputs(node,{...history, usedInputs:history.usedInputs ?? state.usedInputs});
+      restored[i]=projectRemoteOutputs(node,{...history, usedInputs:history.usedInputs ?? state.usedInputs},state);
     }
   }
   await Promise.all(Array.from({length: Math.min(4,nodes.length)},worker));

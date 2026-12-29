@@ -87,7 +87,11 @@ export function createCanvasAutosave({ schedule = setTimeout, cancel = clearTime
       const completed = requests > 0;
       requests = Math.max(0, requests - 1);
       if (requests) publish('saving');
-      else if (current !== undefined && current !== saved) publish('pending');
+      else if (current !== undefined && current !== saved) {
+        publish('pending');
+        // 撤销回到上次保存状态时定时器已取消，迟到的删除回执会让画布再次变脏。
+        update(current, writable, persist);
+      }
       else if (completed) {
         publish('success');
         statusTimer = schedule(() => { if (state === 'success') publish('idle'); }, 1000);

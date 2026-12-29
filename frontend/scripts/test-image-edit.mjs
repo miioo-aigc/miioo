@@ -29,23 +29,12 @@ await module.link((name) => name === './request' ? request : name === './ImageEd
 await module.evaluate();
 const api = module.namespace;
 const image = { id: 'result', original_url: 'https://example.com/result.png' };
-await assert.rejects(api.apiSubmitImageEdit({ id: 'source' }, { mode: 'inpaint' }), /蒙版/);
+for (const mode of ['inpaint', 'erase']) {
+  await assert.rejects(api.apiSubmitImageEdit({ id: 'source' }, { mode, mask: 'data:image/png;base64,test', prompt: '戴帽子' }), /未提交生成/);
+}
 assert.equal(calls.length, 0);
 const source = { id: 'source', url: 'https://example.com/source.png' };
 const canvasId = 'canvas-1';
-responses = [{ data: image }];
-await api.apiSubmitImageEdit(source, { mode: 'erase', mask: 'data:image/png;base64,test', prompt: '不得发送' });
-assert.equal(calls.at(-1).body.prompt, undefined);
-assert.equal(calls.at(-1).body.model, 'gpt-image-2');
-assert.equal(calls.at(-1).body.mask_data_url, 'data:image/png;base64,test');
-assert.equal(Object.hasOwn(calls.at(-1).body, 'canvas_id'), false);
-responses = [{ data: image }];
-await api.apiSubmitImageEdit(source, { mode: 'erase', mask: 'data:image/png;base64,test', canvas_id: canvasId });
-assert.equal(calls.at(-1).body.canvas_id, canvasId);
-responses = [{ data: image }];
-await api.apiSubmitImageEdit(source, { mode: 'inpaint', mask: 'data:image/png;base64,test', prompt: ' 戴帽子 ', canvas_id: canvasId });
-assert.equal(calls.at(-1).body.prompt, '戴帽子');
-assert.equal(calls.at(-1).body.canvas_id, canvasId);
 for (const quality of ['2K', '3K', '4K']) {
   responses = [{ data: { task_id: 'upscale' } }];
   await api.apiSubmitImageEdit(source, { mode: 'upscale', target_resolution: quality, canvas_id: canvasId });

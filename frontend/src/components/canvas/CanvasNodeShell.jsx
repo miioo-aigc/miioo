@@ -72,7 +72,10 @@ export default function CanvasNodeShell({ nodeType, title, selected = false, dat
     if (videoCapabilities !== mediaControls.videoCapabilities) {
       onVideoCapabilitiesChange?.(nodeId, mediaControls.videoCapabilities);
     }
-    if (!generationMode && mediaControls.refMode) onGenerationModeChange?.(nodeId, mediaControls.refMode);
+    // 重进画布后，连线校验也要跟随面板实际生效的模式。
+    if (mediaControls.refMode && generationMode !== mediaControls.refMode) {
+      onGenerationModeChange?.(nodeId, mediaControls.refMode);
+    }
   }, [generationMode, composerBusy, mediaControls.refMode, mediaControls.videoCapabilities, mediaControls.loading, nodeId, nodeType, onGenerationModeChange, onVideoCapabilitiesChange, submissionLocked, videoCapabilities]);
   const creationOpen = Boolean(selected && data?.creationPanelOpen);
   const generationKey = data?.canvasEditOperation || data?.generationRequestId;

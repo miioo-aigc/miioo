@@ -23,15 +23,20 @@ function fixture() {
   assert.equal(node.data.onAssetChange, undefined);
   assert.equal(node.data.onSelectAsset, undefined);
   // 验证实际 React Flow 公共数据接线，而不是仅验证回调定义存在。
-  const renderSource = source.split('nodes={presentation.nodes.map')[1];
-  assert.ok(renderSource, '所有渲染节点应统一补齐素材动作');
+  assert.match(source, /nodes=\{pageNodes\}/);
+  const block = source.split('const pageNodes = usePageNodes(presentation.nodes,')[1];
+  assert.ok(block, '所有渲染节点应统一补齐素材动作');
+  const [inputs, renderSource] = block.split('...(example &&')[0].split('(node, handlers) =>');
   const binding = ['onAssetChange', 'onSelectAsset'].map((key) => {
-    const match = renderSource.match(new RegExp(`\\b${key}:\\s*(handleNode\\w+)\\b`));
+    const match = renderSource.match(new RegExp(`\\b${key}:\\s*(\\(\\.\\.\\.args\\) => handlers\\.current\\.(handleNode\\w+)\\(\\.\\.\\.args\\))`));
     assert.ok(match, `恢复节点应接入 ${key}`);
+    assert.match(inputs, new RegExp(`\\b${match[2]}\\b`));
     return `${key}: ${match[1]}`;
   }).join(', ');
-  const data = new Function('node', 'handleNodeAssetChange', 'handleNodeSelectAsset',
-    'return { ...node.data, ' + binding + ' };')(node, actions.handleNodeAssetChange, actions.handleNodeSelectAsset);
+  const handlers = { current: null };
+  const data = new Function('node', 'handlers',
+    'return { ...node.data, ' + binding + ' };')(node, handlers);
+  handlers.current = actions;
   return { node, data, calls };
 }
 

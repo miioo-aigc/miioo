@@ -148,6 +148,7 @@ import { mediaSeconds } from '../components/canvas/ClipProject';
 import { lazy, Suspense } from 'react';
 import { startClipDownload } from '../api/canvas';
 const ClipWorkspace = lazy(() => import('../components/canvas/ClipWorkspace'));
+const clipLoadingView = <div role="status" className="fixed inset-0 z-[100] grid place-items-center bg-[#121212] text-[14px] text-text-hint">正在加载剪辑…</div>;
 import ProfileModal from '../components/ProfileModal';
 import { applyCanvasAsset, commitCanvasMediaOutput, finishCanvasPendingUpload, getCanvasPermanentAssetId, planCanvasAssetImport, toCanvasAsset } from '../components/canvas/CanvasAssets';
 import { beginCanvasReplacement, createCanvasReplacementPending, createCanvasReplacementSnapshot, isCanvasReplacementTargetCurrent, validateCanvasAssetReplacement } from '../components/canvas/CanvasAssetReplace.js';
@@ -173,7 +174,7 @@ import CanvasNodeActionOverlays from '../components/canvas/CanvasNodeActionOverl
 import CanvasSelectionToolbar from '../components/canvas/CanvasSelectionToolbar';
 import CanvasSelectionInteraction from '../components/canvas/CanvasSelectionInteraction';
 import CanvasMediaPreview from '../components/canvas/CanvasMediaPreview';
-import LocalImageEditor from '../components/image-edit/LocalImageEditor';
+import CanvasImageEditor from '../components/canvas/CanvasImageEditor';
 import { useCanvasImageEdits } from '../components/canvas/UseCanvasImageEdits';
 import { useCanvasVideoEdits } from '../components/canvas/UseCanvasVideoEdits';
 import CanvasVideoEditor from '../components/canvas/CanvasVideoEditor';
@@ -425,18 +426,22 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     }) : item));
     return true;
   }, [history, setNodes]);
-  const refreshVideoSource = useCallback((asset) => {
-    const { asset_id, liveMaterialAssetId } = asset;
+  const refreshMediaSource = useCallback((asset, type = 'video') => {
+    const { asset_id = asset.assetId, liveMaterialAssetId } = asset;
     if (example || (!asset_id && !liveMaterialAssetId)) return undefined;
-    const key = JSON.stringify([getAuthSessionGeneration(), canvasId, asset_id, liveMaterialAssetId]);
+    const auth = getAuthSessionGeneration();
+    const owner = saveSessionRef.current;
+    const key = JSON.stringify([auth, canvasId, type, asset_id, liveMaterialAssetId]);
     return resolveVideoOnce(key, async () => {
       const [resolved] = await resolveCanvasDocumentAssets(canvasId,
-        [{ type: 'video', data: { asset: { asset_id, liveMaterialAssetId, asset_type: 'video' } } }],
+        [{ type, data: { asset: { asset_id, liveMaterialAssetId, asset_type: type } } }],
         apiResolveCanvasAssetViews, { normalizeMediaUrl: normalizeImageUrl, signal: AbortSignal.timeout(15000) });
       const value = resolved.data.asset;
-      return value?.asset_type === 'video' ? value : undefined;
+      if (owner !== saveSessionRef.current || auth !== getAuthSessionGeneration()) return undefined;
+      return value?.asset_type === type && value.url ? value : undefined;
     });
   }, [canvasId, example]);
+  const refreshVideoSource = refreshMediaSource;
   const resolvePreviewAssets = useCallback(async (targetNodes, ids) => {
     const unique = [...new Set(ids)];
     if (!unique.length) return;
@@ -830,6 +835,24 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
 
   const notifyUnsupported = useCallback(() => { setNotice(true); window.setTimeout(() => setNotice(false), 2400); }, []);
   const loading = loadedCanvasId !== canvasId;
+  const requestedClipId = !example && !error ? new URLSearchParams(window.location.search).get('clip') : null;
+  const restoringClip = requestedClipId && (loading || clipSession?.id !== requestedClipId);
+  const changeClip = useCallback((id) => {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('clip', id);
+    else url.searchParams.delete('clip');
+    window.history.replaceState(window.history.state, '', url);
+    setClipSession(id ? { id } : null);
+  }, []);
+  useEffect(() => {
+    if (loading || error || example) return;
+    const id = requestedClipId;
+    if (id && !nodes.some(n => n.id === id && n.type === 'clip' && n.data.clip)) {
+      changeClip(null);
+    } else if (id !== (clipSession?.id ?? null)) {
+      setClipSession(id ? { id } : null);
+    }
+  }, [canvasId, loading, error, example, nodes, clipSession, changeClip, requestedClipId]);
   const names = pendingNames?.canvasId === canvasId ? pendingNames : null;
   const headerProject = loading ? example?.title || names?.projectName : error ? '—' : projectName;
   const headerTitle = loading ? example?.data.canvases.find(item => item.id === canvasId)?.title || names?.title : error ? '—' : canvas?.title || '未命名画布';
@@ -1772,6 +1795,8 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
           onCancelPendingClick: (...args) => handlers.current.cancelPendingNodeClick(...args), onEnterEditing: (...args) => handlers.current.enterNode(...args) } : node.type === 'image' ? { onGenerate: (...args) => handlers.current.generateImage(...args), onImageEdit: (...args) => handlers.current.openImage(...args), onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); }, onPreview: (asset) => handlers.current.setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'video' ? { onGenerate: (...args) => handlers.current.generateVideo(...args), onVideoEdit: (...args) => handlers.current.openVideo(...args), refreshVideoSource, onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); }, onPreview: (asset) => handlers.current.setMediaPreview({ asset, nodeType: node.type }) } : node.type === 'audio' ? { onGenerate: (...args) => handlers.current.generateAudio(...args), onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); } } : node.type === 'clip' ? {
             onMore: (rect) => { handlers.current.clearPendingConnection(); handlers.current.more(node.id, rect); },
           } : {}),
+          downloadCanvasId: example ? null : canvasId,
+          refreshMediaSource: example ? undefined : refreshMediaSource,
           ...(node.type === 'video' && !example && { videoTasks: tasksByNode.get(node.id) || [] }),
           ...(example && { onGuestLogin: (...args) => handlers.current.edit(...args), creationPanelOpen: node.selected && !node.data.editing,
             onGenerate: (...args) => handlers.current.edit(...args), onImageEdit: (...args) => handlers.current.edit(...args), onVideoEdit: (...args) => handlers.current.edit(...args), onAssetChange: (...args) => handlers.current.edit(...args), onSelectAsset: (...args) => handlers.current.edit(...args),
@@ -1781,9 +1806,9 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     {autosave.confirmation && <CertificationDialog manageFocus title="确定离开画布吗？"
       description="未保存的修改、未完成的上传或尚未提交的任务可能会丢失。已提交的生成任务将在后台继续执行。"
       confirmText="仍然离开" {...autosave.confirmation} />}
-    {imageEdits.editor && <LocalImageEditor key={`${imageEdits.editor.card.imageUrl}:${imageEdits.editor.mode}`} {...imageEdits.editor} onClose={imageEdits.close} />}
+    {imageEdits.editor && <CanvasImageEditor key={`${imageEdits.editor.card.imageUrl}:${imageEdits.editor.mode}`} editor={imageEdits.editor} refresh={refreshMediaSource} onClose={imageEdits.close} />}
     {videoEdits.editor && <CanvasVideoEditor key={`${videoEdits.editor.videoUrl}:${videoEdits.editor.mode}`} editor={videoEdits.editor} onClose={videoEdits.close} />}
-    <CanvasFileInput inputRef={canvasFiles.inputRef} onChange={canvasFiles.importFile} progress={canvasFiles.progress} />
+    <CanvasFileInput pickerRef={canvasFiles.pickerRef} chooseFolder={canvasFiles.chooseFolder} inputRef={canvasFiles.inputRef} onChange={canvasFiles.importFile} progress={canvasFiles.progress} />
     <CanvasProjectHeader saveStatus={autosave.status} projectName={headerProject} canvasName={headerTitle} onBackHome={() => leaveCanvas(onBackHome)} onBackProjects={() => leaveCanvas(onBackProjects)} onImport={example ? edit : canvasFiles.open} onRename={example ? edit : renameProject}
       canvases={canvasList.items}
       activeCanvasId={canvasId}
@@ -1794,8 +1819,9 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     {example ? <div className="absolute right-[24px] top-[18px] z-50"><LoginButton onClick={edit} /></div>
       : <CanvasUserMenu currentUser={currentUser} onLogout={() => leaveCanvas(handleLogout)} onOpenProfile={() => setProfileOpen(true)}
         storageUsage={storageUsage} storageError={storageError} onRefreshStorage={onRefreshStorage} onGoToAssets={() => leaveCanvas(onGoToAssets)} />}
-    {clipSession && nodes.some(n => n.id === clipSession.id) && <Suspense fallback={<div className="fixed inset-0 z-[100] bg-surface-base">正在加载剪辑…</div>}>
-      <ClipWorkspace key={clipSession.id} session={clipSession} nodes={nodes} setNodes={setNodes} persist={persistCanvas} canvasId={canvasId} projectId={canvas?.project_id} close={() => setClipSession(null)}
+    {restoringClip ? clipLoadingView : !loading && !error && !example && clipSession && nodes.some(n => n.id === clipSession.id && n.type === 'clip' && n.data.clip) && <Suspense fallback={clipLoadingView}>
+      <ClipWorkspace key={clipSession.id} session={clipSession} nodes={nodes} setNodes={setNodes} persist={persistCanvas} canvasId={canvasId} projectId={canvas?.project_id} refreshVideoSource={refreshVideoSource} close={() => changeClip(null)}
+        retryDuration={id => probes.retry(id, setNodes)}
         projectName={headerProject} canvasName={headerTitle} saveStatus={autosave.status} notify={showGlobalToast}
         onBackHome={() => leaveCanvas(onBackHome)}
         exportClip={async (id, project, destination) => {
@@ -1809,11 +1835,19 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
         }} />
     </Suspense>}
     <div ref={canvasContainerRef} inert={Boolean(clipSession)} className="absolute inset-0 bg-[#121212]">
-      <ClipContext.Provider value={{ nodes, open: id => example ? edit() : setClipSession({ id }) }}>
+      <ClipContext.Provider value={{ nodes, open: id => example ? edit() : changeClip(id) }}>
       <CanvasFlow viewport={viewport} onCommit={setViewport} onZoom={setViewportZoom} suspended={Boolean(clipSession)} minZoom={example ? 0.001 : 0.2} maxZoom={3}
         data-fitting-example={fittingExample || undefined}
         onlyRenderVisibleElements={presentation.nodes.length >= 50}
-        onDragOver={handleCanvasDragOver} onDrop={handleCanvasDrop}
+        onDragOver={event => {
+          handleCanvasDragOver(event);
+          if (event.dataTransfer.types.includes('Files') && !event.defaultPrevented) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }} onDrop={event => {
+          if (!canvasFiles.drop(event, example ? edit : null)) handleCanvasDrop(event);
+        }}
         onWheelCapture={handleCanvasWheelCapture}
         nodes={pageNodes} edges={presentation.edges} edgeTypes={CANVAS_EDGE_TYPES} onEdgesChange={example ? undefined : referenceGraph.onEdgesChange}
         deleteKeyCode={null}
@@ -1971,7 +2005,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
       includeSeedanceLibrary
     />
     <ProfileModal open={profileOpen} currentUser={currentUser} onClose={() => setProfileOpen(false)} onLogout={() => leaveCanvas(handleLogout)} onProfileUpdated={(updated) => setCurrentUser((previous) => ({ ...previous, ...updated }))} />
-    {mediaPreview && <CanvasMediaPreview asset={mediaPreview.asset} nodeType={mediaPreview.nodeType} playback={mediaPreview.playback} onClose={() => setMediaPreview(null)} />}
+    {mediaPreview && <CanvasMediaPreview refresh={example ? undefined : refreshMediaSource} asset={mediaPreview.asset} nodeType={mediaPreview.nodeType} playback={mediaPreview.playback} onClose={() => setMediaPreview(null)} />}
     {textEditor.session && <CanvasTextEditor key={textEditor.session.id} {...textEditor.session} onCancel={textEditor.close} onSave={textEditor.save} />}
     <CanvasNodeActionOverlays menu={nodeActions.menu} dialog={nodeActions.dialog} nodes={nodes}
       canUndo={history.canUndo} canRedo={history.canRedo} onAddNode={addNode} canPaste={nodeActions.clipboard.length > 0} onAction={example ? edit : nodeActions.execute} onCloseMenu={nodeActions.closeMenu}

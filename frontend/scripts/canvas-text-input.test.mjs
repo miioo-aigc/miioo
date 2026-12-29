@@ -6,7 +6,10 @@ import { commitCanvasNodeOutput } from '../src/components/canvas/CanvasResultMut
 
 test('页面正文提交允许删除最后一个字，并保留可回选的旧结果', () => {
   const page = readFileSync(new URL('../src/pages/CanvasPage.jsx', import.meta.url), 'utf8');
-  const callback = page.slice(page.indexOf('  const commitUserText ='), page.indexOf('  const resolvePreviewAssets ='));
+  const start = page.indexOf('  const commitUserText =');
+  const end = page.indexOf('\n  const ', start + 1);
+  assert.ok(start >= 0 && end > start, '应只提取正文提交回调');
+  const callback = page.slice(start, end);
   let nodes = [{ id: 'text-1', type: 'text', data: { content: '今' } }];
   const context = vm.createContext({
     useCallback: fn => fn, history: { getCurrentNodes: () => nodes },

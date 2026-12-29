@@ -49,6 +49,16 @@ export function readCanvasShareDocument(payload) {
     }
     ids.add(record.id);
     const props = record.props;
+    if (props.nodeType === 'clip') {
+      const size = getCanvasMediaSize({ asset_type: 'video', width: props.width, height: props.height })
+        || getCanvasMediaSize({ asset_type: 'video', width: 16, height: 9 });
+      return {
+        id: record.id, type: 'shared', position: restoredNode.position,
+        ...(restoredNode.parentId ? { parentId: restoredNode.parentId } : {}),
+        data: { nodeType: 'clip', label: '剪辑', readOnly: true, mediaSize: size },
+        style: { width: size.width },
+      };
+    }
     const asset = assets.get(props.assetId);
     const mediaType = asset?.media_type || props.assetType || props.nodeType;
     const size = getCanvasMediaSize({ ...asset, asset_type: mediaType }) || { width: 240, height: 240 };

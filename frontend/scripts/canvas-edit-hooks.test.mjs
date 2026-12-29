@@ -52,7 +52,8 @@ test('画布图片保存使用账号范围，业务目标保留源资产，裁�
       },
     });
     hook.result.open('source', mode);
-    assert.equal(hook.editor.onSave.scope, `creation:owner:account-a:${oldId}`);
+    assert.equal(hook.editor.onSave.scope, 'canvas:owner:account-a:canvas');
+    assert.equal(scopes.creationEditOwner(hook.editor.onSave.scope), null);
     assert.equal(hook.editor.onSave.destinationScope, 'canvas:canvas');
     assert.equal(hook.editor.onSave.canvasId, 'canvas');
     const pending = { image: { asset_id: newId } };
@@ -106,7 +107,7 @@ test('画布四种远程图片编辑通过节点任务提交，蒙版仅作为�
   const mask = new Blob(['mask'], { type: 'image/png' });
   const geometry = { left: 20, right: 20, top: 0, bottom: 0 };
   for (const [label, options, operation, expected] of [
-    ['消除笔', { mode: 'erase', mask }, 'image.edit', { maskAssetId: 'mask' }],
+    ['消除笔', { mode: 'erase', mask }, 'image.erase', { maskAssetId: 'mask' }],
     ['局部重绘', { mode: 'inpaint', mask, prompt: '换色' }, 'image.edit', { maskAssetId: 'mask', prompt: '换色' }],
     ['智能超清', { mode: 'upscale', target_resolution: '2K' }, 'image.smart_upscale', { size: '2K' }],
     ['扩图', { mode: 'outpaint', geometry, prompt: '天空' }, 'image.outpaint', { geometry, prompt: '天空' }],
@@ -127,7 +128,8 @@ test('画布四种远程图片编辑通过节点任务提交，蒙版仅作为�
         assert.equal(input.operation, operation);
         assert.equal(input.baseRevision, 7);
         assert.equal(input.parameters.imageAssetId, oldId);
-        assert.ok(input.parameters.prompt);
+        if (operation === 'image.erase') assert.equal(Object.hasOwn(input.parameters, 'prompt'), false);
+        else assert.ok(input.parameters.prompt);
         assert.equal(input.parameters.mask, undefined);
         for (const [key, value] of Object.entries(expected)) assert.deepEqual(input.parameters[key], value);
         return { executionId: 'task', status: 'queued' };
@@ -165,6 +167,18 @@ function mount(file, initial, overrides = {}) {
     .replace(/^import .*;$/mg, '').replace(/export /g, '');
   const name = file === 'UseCanvasImageEdits' ? 'useCanvasImageEdits' : 'useCanvasVideoEdits';
   const api = runInNewContext(source + ';' + name, {
+    // 这里只验证编辑提交与写回保护，接口错误翻译和远端结果投影由各自专项覆盖。
+    videoEditError: error => error.message,
+    projectRemoteOutputs: (item, state) => ({ ...item, data: { ...item.data, nodeResults: state } }),
+    async executeCanvasVideoEdit(bridge, sourceNode, options, operation, checkSource) {
+      checkSource();
+      assert.equal(bridge.getNodes().find(item => item.id === sourceNode.id).data.canvasEditOperation, operation);
+      const result = await overrides.runVideoEdit(bridge, options);
+      const targetNodeId = options.mode === 'frame_extract' ? 'frame' : 'trimmed';
+      const output = { resultId: 'edited', assetId: result.asset_id };
+      return { result, targetNodeId, state: { outputVersion: 1, currentResultId: output.resultId,
+        batches: [{ batchId: 'edit', outputs: [output] }] } };
+    },
     ...assets, ...edits, ...remoteEdits, ...scopes, crypto, DOMException, getCanvasOperationLocks, useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn),
     useCreationStore: Object.assign((select) => select({ ownerId: 'account-a' }), { getState: () => ({ ownerId: 'account-a' }) }),
     useRef: (current) => { const ref = { current }; refs.push(ref); return ref; }, useState: () => [null, (value) => { editor = value; }],
@@ -172,7 +186,8 @@ function mount(file, initial, overrides = {}) {
     showGlobalToast: (...args) => toasts.push(args),
     dispatchCanvasAssetsChanged: (...args) => assetsChanged.push(...args), ...overrides,
   });
-  const result = api({ nodes, bridgeRef: overrides.bridgeRef, canvasId: 'canvas', cancelPendingClicks: () => {},
+  const bridgeRef = overrides.bridgeRef ?? { current: { canvasId: 'canvas', getNodes: () => nodes } };
+  const result = api({ nodes, bridgeRef, canvasId: 'canvas', cancelPendingClicks: () => {},
     setNodes: (update, options = {}) => {
       writes.push(options);
       const next = typeof update === 'function' ? update(nodes) : update;
@@ -224,7 +239,7 @@ test('图片保存晚到时拒绝覆盖新资产', async () => {
   assert.deepEqual(hook.assetsChanged, []);
 });
 
-test('视频编辑回原节点，选帧独立新增且不污染视频历史，删除后不复活', async () => {
+test('裁剪和选帧独立新增且不污染源视频历史，删除后不复活', async () => {
   for (const mode of ['trim', 'frame_extract']) {
     const calls = [];
     const hook = mount('UseCanvasVideoEdits', [node('video')], {
@@ -237,15 +252,17 @@ test('视频编辑回原节点，选帧独立新增且不污染视频历史，�
     assert.equal(hook.editor.sourceAsset.canvas_id, 'canvas');
     assert.equal(hook.editor.sourceAsset.canvasEditScope, 'canvas:source');
     await hook.editor.submit(hook.editor.sourceAsset, { mode });
-    assert.equal(calls[0][0].canvas_id, 'canvas');
+    assert.equal(calls[0][0].canvasId, hook.editor.sourceAsset.canvas_id);
     assert.equal(Object.hasOwn(calls[0][1], 'canvasEditScope'), false);
-    assert.equal(hook.nodes.length, mode === 'trim' ? 1 : 2);
-    assert.equal(hook.nodes[0].data.asset.asset_id, mode === 'trim' ? newId : oldId);
-    if (mode === 'frame_extract') {
-      assert.equal(hook.nodes[0].data.nodeResults, undefined);
-      assert.equal(hook.nodes[1].type, 'image');
-      assert.equal(hook.nodes[1].data.asset.asset_id, newId);
-    }
+    assert.equal(hook.nodes.length, 2);
+    const source = hook.nodes.find(item => item.id === 'source');
+    const target = hook.nodes.find(item => item.id === (mode === 'trim' ? 'trimmed' : 'frame'));
+    assert.equal(source.data.asset.asset_id, oldId);
+    assert.equal(source.data.nodeResults, undefined);
+    assert.equal(target.type, mode === 'trim' ? 'video' : 'image');
+    assert.equal(target.data.asset.asset_id, newId);
+    assert.equal(target.data.nodeResults.currentResultId, 'edited');
+    assert.equal(target.data.resultAssetViews[newId].asset_id, newId);
     assert.equal(hook.toasts.some((toast) => toast[1] === 'success'), true);
     assert.deepEqual(hook.assetsChanged, ['canvas']);
   }
@@ -301,7 +318,9 @@ test('仅打开关闭编辑器不设置任务状态，保存期间设置并在�
       else await saving;
       assert.equal(hook.nodes[0].data.editing, undefined);
       assert.equal(hook.nodes[0].data.canvasEditOperation, undefined);
-      assert.ok(hook.writes.every((options) => options.origin === 'system'));
+      if (file === 'UseCanvasVideoEdits' && !fail) {
+        assert.deepEqual(hook.writes.map(options => options.origin), ['system', 'user-add', 'system']);
+      } else assert.ok(hook.writes.every((options) => options.origin === 'system'));
       if (fail) assert.deepEqual(hook.assetsChanged, []);
     }
   }

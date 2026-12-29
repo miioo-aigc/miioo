@@ -41,8 +41,8 @@ test('节点生成时隐藏内部内容但保留布局与端口，发送按钮�
   assert.match(loadingCss, /mix-blend-mode: color-dodge/);
   assert.doesNotMatch(loadingCss, /canvas-generation-(?:aurora|grid|sweep)/);
   const panel = read('canvas/CanvasCreationPanel.jsx');
-  assert.match(panel, /<CreationSendButton[^\n]*disabled=\{generating \|\| submitting \|\| !modelAvailable\}/);
-  assert.match(panel, /if \(generating \|\| submitting \|\| composingRef.current \|\| !modelAvailable\) return/);
+  assert.match(panel, /<CreationSendButton[^\n]*disabled=\{!onGuestLogin && \(Boolean\(blocked\) \|\| generating \|\| submitting \|\| !modelAvailable\)\}/);
+  assert.ok(panel.includes('if (blocked || generating || submitting || composingRef.current || !modelAvailable) return;'));
 });
 
 test('剧本复用公共扫光，效果不拦截鼠标且支持减少动态效果', () => {

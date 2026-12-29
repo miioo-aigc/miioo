@@ -218,6 +218,7 @@ test('同节点多候选序列化重读完整保留历史和当前投影', async
   assert.equal(restored.data.asset.asset_id, assetId(1)); assert.deepEqual(restored.position, target.position);
 });
 
+import { settleMedia } from '../src/components/canvas/CanvasConcurrentMedia.js';
 test('真实图片Hook登记任务编号并解锁，启用部分成功并提示数量', async () => {
   const source = readFileSync(new URL('../src/components/canvas/UseCanvasImageGeneration.js', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('export function useCanvasImageGeneration')).replace('export function', 'function');
@@ -247,6 +248,7 @@ test('真实图片Hook登记任务编号并解锁，启用部分成功并提示�
     return latestNodes !== current;
   };
   const dependencies = {
+    settleMedia,
     getCanvasGenerationErrorMessage,
     recoverCanvasImageGenerationFailure,
     useCallback: (fn) => fn, useEffect: () => {}, useState: (init) => [init()],
@@ -296,7 +298,10 @@ test('真实图片Hook登记任务编号并解锁，启用部分成功并提示�
   assert.equal(nodes[0].data.asset.asset_id, assetId(2));
   assert.equal(nodes[0].data.generating, false);
   assert.deepEqual(nodes[0].data.nodeResults.batches[1].taskIds, ['real-a', 'real-b']);
-  assert.deepEqual(toasts, [['本次成功生成 1 / 2 张图片', 'warning']]);
+  assert.deepEqual(toasts, [
+    ['创作请求已提交', 'success'],
+    ['本次成功生成 1 / 2 张图片', 'warning'],
+  ]);
   assert.ok(writeOptions.length > 0 && writeOptions.every((options) => options?.origin === 'system'));
   assert.deepEqual(hints, []);
   assert.deepEqual(assetsChanged, ['canvas']);

@@ -7,6 +7,8 @@ import { readStoryboardVersion, readShotCandidates, copyDramaShotWithCandidates 
 const root = id => '/api/v1/drama-shots/' + encodeURIComponent(id);
 const episodeRoot = id => '/api/v1/drama-episodes/' + encodeURIComponent(id);
 const records = new Map();
+const mainImageRole = '分镜主体参考图';
+const isMainImage = item => item.mediaType === 'image' && item.role === mainImageRole;
 const lanes = new Map();
 const key = id => getAuthSessionGeneration() + ':' + id;
 const own = (object, name) => Object.hasOwn(object, name);
@@ -70,7 +72,13 @@ export function storyboardFields(data, previous = {}) {
   if (form || own(data, 'video_frame_prompt') || own(data, 'reference_images')) {
     const previousForm = previous.creationForm || {};
     const refs = form ? [...(form.image?.refImages || []), ...(form.video?.refImages || []), ...(form.video?.refVideos || []), ...(form.video?.refAudios || [])] : data.reference_images;
-    const references = refs ? refs.filter(item => !item.subjectId && !item.subject_id && !['char','character','scene','prop'].includes(item.type)).map(reference) : previousForm.references || [];
+    const ordinaryAsset = item => item && !item.uploading && !item.subjectId && !item.subject_id
+      && !['char','character','scene','prop','object'].includes(item.type);
+    // 正式主体只写 subjectIds。普通主体图按资产保存，空数组表示主动清空。
+    const mainImages = Array.isArray(form?.video?.refSubjects)
+      ? form.video.refSubjects.filter(ordinaryAsset).map(item => ({ ...reference(item), role: mainImageRole }))
+      : form ? (previousForm.references || []).filter(isMainImage) : [];
+    const references = refs ? [...mainImages, ...refs.filter(ordinaryAsset).map(reference)] : previousForm.references || [];
     result.creationForm = { ...previousForm,
       videoFramePrompt: data.video_frame_prompt ?? previousForm.videoFramePrompt ?? null,
       firstFrameAssetId: form?.video ? frameId(form.video, 'firstFrame') : previousForm.firstFrameAssetId || null,
@@ -88,7 +96,8 @@ async function shotView(projectId, shot, media) {
   const form = shot.creationForm || {};
   if (shot.finalImageCandidateId && shot.finalVideoCandidateId) throw new Error('分镜存在图片视频双定稿，需后端处理冲突');
   const refView = item => ({ ...item, asset_id: item.assetId, url: media.get(item.assetId)?.originalUrl, type: item.mediaType, name: '参考素材' });
-  const refs = (form.references || []).map(refView);
+  const mainImages = (form.references || []).filter(isMainImage).map(refView);
+  const refs = (form.references || []).filter(item => !isMainImage(item)).map(refView);
   const frame = id => id ? { assetId: id, asset_id: id, url: media.get(id)?.originalUrl, type: 'image' } : null;
   return { ...shot, _v1: true, episode_id: shot.episodeId, project_id: projectId, shot_number: shot.shotNumber, content: shot.description,
     shot_type: shot.framing, camera: shot.cameraMotion, camera_angle: shot.angle, duration: shot.durationSeconds, ambient_sound: shot.ambientSound,
@@ -98,7 +107,7 @@ async function shotView(projectId, shot, media) {
     subject_references: (shot.subjectIds || []).map(id => ({ subject_id: id })),
     gen_params: { creation_form: {
       image: { prompt: form.imagePromptOverride ?? shot.imagePrompt, refImages: refs.filter(item => item.mediaType === 'image') },
-      video: { prompt: form.videoPromptOverride ?? shot.videoPrompt, frame_prompt: form.videoFramePrompt, refFirstFrame: frame(form.firstFrameAssetId), refLastFrame: frame(form.lastFrameAssetId), refImages: refs.filter(item => item.mediaType === 'image'), refVideos: refs.filter(item => item.mediaType === 'video'), refAudios: refs.filter(item => item.mediaType === 'audio'), duration: `${shot.durationSeconds}s` },
+      video: { prompt: form.videoPromptOverride ?? shot.videoPrompt, frame_prompt: form.videoFramePrompt, refFirstFrame: frame(form.firstFrameAssetId), refLastFrame: frame(form.lastFrameAssetId), refSubjects: mainImages, refImages: refs.filter(item => item.mediaType === 'image'), refVideos: refs.filter(item => item.mediaType === 'video'), refAudios: refs.filter(item => item.mediaType === 'audio'), duration: `${shot.durationSeconds}s` },
     } },
   };
 }

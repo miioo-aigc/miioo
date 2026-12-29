@@ -1,4 +1,57 @@
 const IMAGE_READY = 'miioo-image-preview-ready';
+const previewEvents = new WeakMap();
+
+// 同一窗口共享事件入口；只向使用该主图或回退图的会话分发成功通知。
+function subscribePreview(network, session) {
+  let hub = previewEvents.get(network);
+  if (!hub) {
+    const sessions = new Set();
+    const automatic = new Set();
+    const byUrl = new Map();
+    const offline = () => sessions.forEach(item => item.offline());
+    const online = () => sessions.forEach(item => item.online());
+    const focused = () => automatic.forEach(item => item.focused());
+    const visible = () => automatic.forEach(item => item.visible());
+    const ready = event => byUrl.get(event.imageUrl)?.forEach(item => item.wake(event.imageUrl));
+    hub = { sessions, automatic, byUrl, offline, online, focused, visible, ready };
+    previewEvents.set(network, hub);
+    network.addEventListener('offline', offline);
+    network.addEventListener('online', online);
+  }
+  hub.sessions.add(session);
+  if (session.automaticRecovery) {
+    if (!hub.automatic.size) {
+      network.addEventListener('focus', hub.focused);
+      network.addEventListener(IMAGE_READY, hub.ready);
+      network.document?.addEventListener('visibilitychange', hub.visible);
+    }
+    hub.automatic.add(session);
+    for (const url of session.urls) {
+      if (!hub.byUrl.has(url)) hub.byUrl.set(url, new Set());
+      hub.byUrl.get(url).add(session);
+    }
+  }
+  return () => {
+    if (!hub.sessions.delete(session)) return;
+    if (hub.automatic.delete(session)) {
+      for (const url of session.urls) {
+        const listeners = hub.byUrl.get(url);
+        listeners.delete(session);
+        if (!listeners.size) hub.byUrl.delete(url);
+      }
+      if (!hub.automatic.size) {
+        network.removeEventListener('focus', hub.focused);
+        network.removeEventListener(IMAGE_READY, hub.ready);
+        network.document?.removeEventListener('visibilitychange', hub.visible);
+      }
+    }
+    if (!hub.sessions.size) {
+      network.removeEventListener('offline', hub.offline);
+      network.removeEventListener('online', hub.online);
+      previewEvents.delete(network);
+    }
+  };
+}
 
 /** 页面内成功通知，不缓存资源地址或跨账号持久化。 */
 export function reportImagePreviewReady(url, network = window) {
@@ -118,18 +171,12 @@ export function createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange,
     recoveryPending = true;
     recover();
   }
-  network.addEventListener('offline', offline);
-  network.addEventListener('online', online);
   function visible() { if (document?.visibilityState === 'visible') wake(); }
   function focused() { if (document?.visibilityState !== 'hidden') wake(); }
-  function ready(event) {
-    if (event.imageUrl === src || event.imageUrl === fallbackSrc) wake(event.imageUrl);
-  }
-  if (automaticRecovery) {
-    network.addEventListener('focus', focused);
-    network.addEventListener(IMAGE_READY, ready);
-    document?.addEventListener('visibilitychange', visible);
-  }
+  const unsubscribe = subscribePreview(network, {
+    offline, online, focused, visible, wake, automaticRecovery,
+    urls: fallbackSrc && fallbackSrc !== src ? [src, fallbackSrc] : [src],
+  });
   return {
     start,
     retry() { if (status === 'error') start(); },
@@ -137,11 +184,7 @@ export function createImagePreviewLoad({ src, fallbackSrc, resolveSrc, onChange,
       stopped = true;
       release();
       clearTimeout(recoveryTimer);
-      network.removeEventListener('offline', offline);
-      network.removeEventListener('online', online);
-      network.removeEventListener('focus', focused);
-      network.removeEventListener(IMAGE_READY, ready);
-      document?.removeEventListener('visibilitychange', visible);
+      unsubscribe();
     },
   };
 }

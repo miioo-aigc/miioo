@@ -181,3 +181,19 @@ test('折叠预览识别公开图片素材，不使用不安全或不可用地�
   data.assets[0].availability = 'missing';
   assert.equal(member().asset, null);
 });
+test('分享剪辑节点仅展示只读卡片，保留位置和公开连线，不依赖工程数据', () => {
+  const graph = readCanvasShareDocument({ document: { schemaVersion: 1, engine: 'xyflow',
+    records: [
+      { id: 'item-1', type: 'free-canvas-node', x: 0, y: 0, props: { nodeType: 'image' } },
+      { id: 'item-2', type: 'free-canvas-node', x: 320, y: 20, props: { nodeType: 'clip' } },
+    ], businessBindings: [{ fromId: 'item-1', toId: 'item-2', enabled: true }] } });
+  const card = graph.nodes[1];
+  assert.equal(card.type, 'shared');
+  assert.deepEqual(card.position, { x: 320, y: 20 });
+  assert.equal(card.data.nodeType, 'clip');
+  assert.equal(card.data.readOnly, true);
+  assert.equal(card.data.clip, undefined);
+  assert.ok(card.style.width > 0);
+  assert.equal(graph.edges[0].target, card.id);
+});
+

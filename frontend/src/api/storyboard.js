@@ -130,7 +130,7 @@ export async function apiUpdateStoryboardCreationForm(projectId, storyboardId, {
     ? buildStoryboardSubjectFields(mainRefs)
     : {};
   const persistedSubjectRefs = hasMainRefs
-    ? mainRefs.map(serializeStoryboardReferenceItem).filter(Boolean)
+    ? mainRefs.filter(item => !item?.uploading).map(serializeStoryboardReferenceItem).filter(Boolean)
     : null;
   const persistedVideoState = hasMainRefs
     ? { ...videoState, refSubjects: persistedSubjectRefs }

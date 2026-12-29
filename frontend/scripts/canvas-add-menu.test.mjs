@@ -25,7 +25,7 @@ test('底部工具栏新建菜单复用空白双击菜单的上传与资产库�
   assert.match(toolbar, /onSelectAssets=\{onSelectAssets\}/);
 });
 
-test('共用添加节点菜单保留完整面板和四种节点回调', async () => {
+test('共用添加节点菜单保留完整面板和五种节点回调', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom' });
   try {
     const { default: CanvasNodeAddMenu } = await server.ssrLoadModule('/src/components/canvas/CanvasNodeAddMenu.jsx');
@@ -33,7 +33,7 @@ test('共用添加节点菜单保留完整面板和四种节点回调', async ()
     const menu = CanvasNodeAddMenu({ onAddNode: (type) => selected.push(type) });
     assert.equal(menu.props.role, 'menu');
     for (const item of menu.props.children.flat().filter(Boolean)) item.props.onClick();
-    assert.deepEqual(selected, ['text', 'image', 'video', 'audio']);
+    assert.deepEqual(selected, ['text', 'image', 'video', 'audio', 'clip']);
 
     const standalone = CanvasNodeAddMenu({});
     assert.equal(standalone.props.className, 'canvas-node-add-menu');
@@ -77,12 +77,18 @@ test('空白右键与展开组右键的新建节点二级菜单复用上传与�
       onSelectAssets: (target) => paneCalls.push(['assets', target]) }));
     const paneCreate = paneItems[0];
     assert.equal(paneCreate.key, 'create');
-    assert.deepEqual(paneCreate.items.slice(0, 4).map((entry) => entry.key), ['text', 'image', 'video', 'audio']);
-    assert.equal(paneCreate.items[4].type, 'separator');
-    assert.equal(paneCreate.items[5].label, '本地上传');
-    assert.equal(paneCreate.items[6].label, '从资产中选择');
-    paneCreate.items[5].onClick();
-    paneCreate.items[6].onClick();
+    const nodeKeys = ['text', 'image', 'video', 'audio', 'clip'];
+    function checkCreateMenu({ items }) {
+      assert.deepEqual(items.slice(0, nodeKeys.length).map((entry) => entry.key), nodeKeys);
+      const [separator, upload, assets] = items.slice(nodeKeys.length);
+      assert.equal(items.length, nodeKeys.length + 3);
+      assert.equal(separator.type, 'separator');
+      assert.equal(upload.label, '本地上传');
+      assert.equal(assets.label, '从资产中选择');
+      upload.onClick();
+      assets.onClick();
+    }
+    checkCreateMenu(paneCreate);
     assert.deepEqual(paneCalls, [
       ['upload', { flowPosition: { x: 100, y: 200 }, parentId: undefined }],
       ['assets', { flowPosition: { x: 100, y: 200 }, parentId: undefined }],
@@ -94,10 +100,7 @@ test('空白右键与展开组右键的新建节点二级菜单复用上传与�
     const groupCreate = menuItemsOf(CanvasNodeActionOverlays({ ...base, nodes: [group], menu: groupMenu,
       onUpload: (target) => groupCalls.push(['upload', target]),
       onSelectAssets: (target) => groupCalls.push(['assets', target]) }))[0];
-    assert.deepEqual(groupCreate.items.slice(0, 4).map((entry) => entry.key), ['text', 'image', 'video', 'audio']);
-    assert.deepEqual(groupCreate.items.slice(5).map((entry) => entry.label), ['本地上传', '从资产中选择']);
-    groupCreate.items[5].onClick();
-    groupCreate.items[6].onClick();
+    checkCreateMenu(groupCreate);
     assert.deepEqual(groupCalls, [
       ['upload', { flowPosition: { x: 40, y: 50 }, parentId: 'g' }],
       ['assets', { flowPosition: { x: 40, y: 50 }, parentId: 'g' }],
@@ -105,7 +108,7 @@ test('空白右键与展开组右键的新建节点二级菜单复用上传与�
 
     const plainItems = menuItemsOf(CanvasNodeActionOverlays({ ...base,
       menu: { kind: 'pane', x: 12, y: 16, flowPosition: { x: 100, y: 200 } } }));
-    assert.deepEqual(plainItems[0].items.map((entry) => entry.key), ['text', 'image', 'video', 'audio']);
+    assert.deepEqual(plainItems[0].items.map((entry) => entry.key), nodeKeys);
   } finally {
     delete globalThis.document;
     delete globalThis.window;

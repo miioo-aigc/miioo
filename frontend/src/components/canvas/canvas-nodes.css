@@ -1,3 +1,11 @@
+.react-flow:is([data-canvas-tool='hand'], [data-canvas-tool='pan']) .react-flow__edge,
+.react-flow:is([data-canvas-tool='hand'], [data-canvas-tool='pan']) .react-flow__edge * {
+  pointer-events: none !important;
+}
+.react-flow:is([data-canvas-tool='hand'], [data-canvas-tool='pan']) .canvas-edge-action {
+  display: none;
+}
+
 /* 移动工具使用箭头；抓手及实际平移保持抓取反馈。 */
 .react-flow[data-canvas-tool='select'] .react-flow__pane:not(.dragging),
 .react-flow[data-canvas-tool='select'] .react-flow__node:not(.dragging),

@@ -35,7 +35,9 @@ test('自动播放通过手势识别隔离拖动，保留手动播放', () => {
   assert.match(player, /void play\(\)/);
   // 悬停自动播放/暂停已移除，播放进度只由用户在控制条上决定。
   assert.doesNotMatch(player, /onPointerEnter|onPointerLeave|mutedFallback|setTimeout/);
-  assert.match(player, /shouldPauseCanvasVideo\(active, containerRef\.current, event\?\.target\)/);
+  assert.match(player, /active \? watchCanvasPlayback\(true, containerRef, pause\) : null/);
+  const interaction = read('../src/components/canvas/CanvasVideoInteraction.js');
+  assert.match(interaction, /shouldPauseCanvasVideo\(active, containerRef\.current, event\.target\)/);
 });
 
 test('原生控制条只在卡片激活态出现', () => {

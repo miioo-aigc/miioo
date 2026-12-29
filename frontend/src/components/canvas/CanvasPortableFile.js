@@ -1,5 +1,6 @@
 import { readCanvasDocument, serializeCanvasDocument } from './CanvasDocument.js';
-import { parseCanvasFile, mergeCanvasFile, CANVAS_FILE_LIMIT } from './CanvasFile.js';
+import { parseCanvasFile, mergeCanvasFile } from './CanvasFile.js';
+import { createCanvasArchive, readCanvasArchive, readCanvasFolder } from './CanvasArchive.js';
 const MAX_RECORDS = 2400;
 function getCanvasMediaIdentity(value) {
   const materialId = value.materialId || value.liveMaterialAssetId;
@@ -59,7 +60,8 @@ function validateFile(file, graph) {
   const byId = new Map(graph.nodes.map((node) => [node.id, node.type]));
   const media = new Map();
   for (const [key, data] of Object.entries(file.media)) {
-    const type = mediaType(data);
+    const type = file.version === 3 && /^(image|video|audio)\/[a-z\d.+-]+$/.test(data?.contentType)
+      ? data.contentType.split('/')[0] : mediaType(data);
     if (!type || data.contentType === 'image/svg+xml') fail();
     media.set(key, type);
   }
@@ -100,14 +102,14 @@ function validateFile(file, graph) {
   }
 }
 
-function parsePortable(text) {
-  if (new Blob([text]).size > CANVAS_FILE_LIMIT) throw new Error('画布文件超过100MB');
+function parsePortable(text, archived = false) {
   let file;
   try { file = JSON.parse(text); } catch { fail(); }
   if (file?.format !== 'miioo-canvas') fail();
+  if (!archived && file.version === 3) throw new Error('请选择“导入文件夹”，导入包含 canvas.json 的完整文件夹');
   checkTree(file);
-  if (file.version === 1) return { legacyNodes: parseCanvasFile(text) };
-  if (file.version !== 2 || !Array.isArray(file.document?.records) || file.document.records.length > MAX_RECORDS
+  if (!archived && file.version === 1) return { legacyNodes: parseCanvasFile(text) };
+  if (file.version !== (archived ? 3 : 2) || !Array.isArray(file.document?.records) || file.document.records.length > MAX_RECORDS
     || !Array.isArray(file.results) || !Array.isArray(file.inputs) || !file.media || Array.isArray(file.media)
     || typeof file.media !== 'object') fail();
   const graph = readCanvasDocument(file);
@@ -133,8 +135,10 @@ function resultSnapshot(node) {
   return { batches, currentResultId: state?.currentResultId };
 }
 export async function exportPortableCanvas(nodes, name, { viewport, fetchMedia = fetch, encode = dataUrl, signal,
-  signAsset, canExportAsset, onOmitted = () => {},
+  signAsset, canExportAsset, onOmitted = () => {}, archive = false, onProgress = () => {}, onLarge,
 } = {}) {
+  const zip = archive && createCanvasArchive(signal, onLarge);
+  signal?.throwIfAborted();
   const positions = [];
   const document = separateDocument(serializeCanvasDocument(nodes, [], viewport), (nodeId, path, identity) => positions.push({ nodeId, path, identity }));
   const runtime = new Map();
@@ -148,19 +152,16 @@ export async function exportPortableCanvas(nodes, name, { viewport, fetchMedia =
 
   const media = {};
   const keys = new Map();
-  let size = 0;
-  async function transferable(value) {
-    const identity = getCanvasMediaIdentity(value);
-    const { assetId, materialId } = identity;
-    if (materialId) return { materialId };
-    if (!assetId) return null;
-    if (keys.has(assetId)) {
-      const mediaKey = keys.get(assetId);
-      return mediaKey ? { mediaKey } : null;
-    }
+  const snapshots = nodes.filter(node => node.type !== 'canvasGroup').map(node => [node, resultSnapshot(node)]);
+  const ids = new Set(positions.map(item => item.identity.assetId).filter(Boolean));
+  for (const [, snapshot] of snapshots) for (const batch of snapshot.batches) for (const output of batch.outputs) {
+    if (output.assetId && typeof output.text !== 'string') ids.add(output.assetId);
+  }
+  const report = () => onProgress('处理素材', 5 + Math.floor(85 * keys.size / ids.size), `${keys.size}/${ids.size}`);
+  if (ids.size) report();
+  async function download(assetId, signal) {
+    signal.throwIfAborted();
     if (canExportAsset && !await canExportAsset(assetId, signal)) {
-      keys.set(assetId, null);
-      onOmitted(assetId);
       return null;
     }
     let url = runtime.get(assetId);
@@ -172,35 +173,72 @@ export async function exportPortableCanvas(nodes, name, { viewport, fetchMedia =
       if (refreshed) response = await fetchMedia(refreshed, { credentials: 'omit', signal });
     }
     if (!response.ok) throw new Error('媒体读取失败，请重新签发预览后重试');
-    const blob = await response.blob();
-    if (blob.size > CANVAS_FILE_LIMIT) throw new Error('画布文件超过100MB');
-    const encoded = await encode(blob);
-    if (!mediaType(encoded)) throw new Error('媒体文件格式无法导出');
-    size += encoded.bytesBase64.length;
-    if (size > CANVAS_FILE_LIMIT) throw new Error('画布文件超过100MB');
+    return response.blob();
+  }
+  async function store(assetId, blob) {
+    if (!blob) {
+      keys.set(assetId, null);
+      onOmitted(assetId);
+      report();
+      return;
+    }
     const mediaKey = `media-${keys.size + 1}`;
+    const encoded = zip ? { contentType: blob.type } : await encode(blob);
+    if (zip) {
+      if (!/^(image|video|audio)\/[a-z\d.+-]+$/.test(blob.type)) throw new Error('媒体文件格式无法导出');
+      await zip.addMedia(mediaKey, blob);
+    } else if (!mediaType(encoded)) throw new Error('媒体文件格式无法导出');
     keys.set(assetId, mediaKey);
     media[mediaKey] = encoded;
-    return { mediaKey };
+    report();
+  }
+
+  // 限制同时下载和等待写入的原件数量，压缩包始终按清单顺序写入。
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const pending = [];
+  async function writeNext() {
+    const { id, blob, error } = await pending.shift();
+    if (error) throw error;
+    controller.signal.throwIfAborted();
+    await store(id, blob);
+  }
+  try {
+    for (const id of ids) {
+      controller.signal.throwIfAborted();
+      pending.push(download(id, controller.signal).then(blob => ({ id, blob }), error => ({ error })));
+      if (pending.length === 4) await writeNext();
+    }
+    while (pending.length) await writeNext();
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    controller.abort();
+  }
+
+  function transferable(value) {
+    const { assetId, materialId } = getCanvasMediaIdentity(value);
+    if (materialId) return { materialId };
+    const mediaKey = keys.get(assetId);
+    return mediaKey ? { mediaKey } : null;
   }
 
   const inputs = [];
   for (const { nodeId, path, identity } of positions) {
     signal?.throwIfAborted();
-    const selection = await transferable(identity);
+    const selection = transferable(identity);
     if (selection) inputs.push({ nodeId, path, ...selection });
   }
   const results = [];
-  for (const node of nodes) {
+  for (const [node, snapshot] of snapshots) {
     signal?.throwIfAborted();
-    if (node.type === 'canvasGroup') continue;
-    const snapshot = resultSnapshot(node);
     const batches = [];
     let current = null;
     for (const source of snapshot.batches) {
       const outputs = [];
       for (const output of source.outputs) {
-        const value = typeof output.text === 'string' ? { text: output.text } : await transferable(output);
+        const value = typeof output.text === 'string' ? { text: output.text } : transferable(output);
         if (!value) continue;
         if (output.resultId === snapshot.currentResultId) current = [batches.length, outputs.length];
         outputs.push({ index: output.index, ...value });
@@ -209,11 +247,13 @@ export async function exportPortableCanvas(nodes, name, { viewport, fetchMedia =
     }
     if (batches.length) results.push({ nodeId: node.id, current, batches });
   }
-  const file = { format: 'miioo-canvas', version: 2, name, document, results, inputs, media };
+  signal?.throwIfAborted();
+  onProgress('生成画布文件', 92);
+  const file = { format: 'miioo-canvas', version: archive ? 3 : 2, name, document, results, inputs, media };
   const json = JSON.stringify(file);
-  if (new Blob([json]).size > CANVAS_FILE_LIMIT) throw new Error('画布文件超过100MB');
-  parsePortable(json);
-  return json;
+  onProgress('校验画布数据', 96);
+  parsePortable(json, archive);
+  return zip ? zip.finish(json) : json;
 }
 
 const CANVAS_IMPORT_UPLOAD_CONCURRENCY = 3;
@@ -255,8 +295,10 @@ export async function uploadCanvasFileMedia(keys, upload, {
 
 
 // 旧文件只有编号时由服务端校验本人是否仍持有；不读取文件内的远程地址。
-export async function preparePortableCanvas(text, current, upload, signal, onUpload) {
-  const file = parsePortable(text);
+export async function preparePortableCanvas(text, current, upload, signal, onUpload, confirmMissing) {
+  const archive = Array.isArray(text) ? await readCanvasFolder(text)
+    : typeof text !== 'string' && await readCanvasArchive(text, signal);
+  const file = parsePortable(archive ? archive.text : text, !!archive);
   const { legacyNodes } = file;
   const source = legacyNodes || readCanvasDocument(file.document).nodes;
   if (!source.length || source.length + current.length > MAX_RECORDS) throw new Error('画布为空或合并后超过2400个节点');
@@ -264,10 +306,32 @@ export async function preparePortableCanvas(text, current, upload, signal, onUpl
   if (!legacyNodes) {
     const keys = [...new Set([...file.inputs, ...file.results.flatMap(row => row.batches.flatMap(batch => batch.outputs))]
       .map(item => item.mediaKey).filter(Boolean))];
-    const files = decodeCanvasFileMedia(file.media, keys);
-    const onProgress = () => onUpload?.(uploadedByKey.size, keys.length);
-    if (keys.length) onProgress();
-    await uploadCanvasFileMedia(keys, upload, { files, signal, uploadedByKey, failedByKey, onProgress });
+    const files = archive ? new Map(keys.map(key => [key, archive.media(key, file.media[key].contentType)]))
+      : decodeCanvasFileMedia(file.media, keys);
+    const available = keys.filter(key => files.get(key));
+    const missing = keys.length - available.length;
+    if (missing) {
+      signal?.throwIfAborted();
+      if (!confirmMissing || !await confirmMissing(missing)) return null;
+      signal?.throwIfAborted();
+      const keep = entry => !entry.mediaKey || files.get(entry.mediaKey);
+      file.inputs = file.inputs.filter(keep);
+      for (const row of file.results) {
+        const selected = row.current && row.batches[row.current[0]].outputs[row.current[1]];
+        row.current = null;
+        row.batches = row.batches.filter(batch => {
+          batch.outputs = batch.outputs.filter(keep);
+          return batch.outputs.length;
+        });
+        row.batches.forEach((batch, i) => {
+          const j = batch.outputs.indexOf(selected);
+          if (j >= 0) row.current = [i, j];
+        });
+      }
+    }
+    const onProgress = () => onUpload?.(uploadedByKey.size, available.length);
+    if (available.length) onProgress();
+    await uploadCanvasFileMedia(available, upload, { files, signal, uploadedByKey, failedByKey, onProgress });
     if (failedByKey.size) throw failedByKey.values().next().value;
   }
   signal?.throwIfAborted();

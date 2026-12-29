@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { unzipSync } from 'fflate';
 import assert from 'node:assert/strict';
 import { exportPortableCanvas, preparePortableCanvas } from '../src/components/canvas/CanvasPortableFile.js';
 import { serializeCanvasDocument, readCanvasDocument } from '../src/components/canvas/CanvasDocument.js';
@@ -11,6 +12,69 @@ const options = {
   encode: async blob => ({ contentType: blob.type, bytesBase64: btoa(await blob.text()) }),
 };
 const nodes = ['image','video'].map((type,i) => ({id: type, type, position:{x:i*300,y:10},data:{label:type,asset:{asset_id:ids[i*2],asset_type:type}}}));
+test('画布按原件去重，最多同时下载四个素材', async () => {
+  const assets = Array.from({length: 6}, () => crypto.randomUUID());
+  const images = [...assets, assets[0]].map((asset_id, i) => ({ ...nodes[0], id:`image-${i}`,
+    data:{label:'图片',asset:{asset_id,asset_type:'image'}} }));
+  let active = 0, peak = 0;
+  const calls = [];
+  const archive = await exportPortableCanvas(images, '并发测试', { ...options, archive:true,
+    async fetchMedia(id) {
+      calls.push(id);
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      active--;
+      return new Response(id, {headers:{'Content-Type':'image/png'}});
+    },
+  });
+  assert.equal(peak, 4);
+  assert.deepEqual(calls, assets);
+  const result = await preparePortableCanvas(archive, [], async file => ({asset_id:await file.text(),asset_type:'image'}));
+  assert.deepEqual(result.nodes.map(node => node.data.asset.asset_id), [...assets, assets[0]]);
+});
+test('文件夹导入：完整恢复、缺失取消、保留空节点和拒绝无关目录', async () => {
+  const zip = await exportPortableCanvas(nodes, '测试', {...options, archive:true});
+  const files = Object.entries(unzipSync(new Uint8Array(await zip.arrayBuffer()))).map(([path, bytes]) =>
+    Object.assign(new File([bytes],path.split('/').pop()), {webkitRelativePath:`改名后/${path}`}));
+  let uploads = 0;
+  const upload = async (_,type) => { uploads++; return {asset_id:crypto.randomUUID(),asset_type:type}; };
+  const complete = await preparePortableCanvas(files, [], upload);
+  assert.equal(complete.nodes.length, 2);
+  assert.equal(uploads, 2);
+  const partial = files.filter(file => !file.name.endsWith('.png'));
+  assert.equal(await preparePortableCanvas(partial, [], upload, null, null, () => false), null);
+  assert.equal(uploads, 2);
+  const restored = await preparePortableCanvas(partial, [], upload, null, null, count => count === 1);
+  assert.equal(uploads, 3);
+  assert.equal(restored.nodes.length, 2);
+  assert.ok(!restored.nodes[0].data.asset);
+  assert.ok(restored.nodes[1].data.asset.asset_id);
+  await assert.rejects(preparePortableCanvas(files.filter(file => file.name !== 'canvas.json'), [], upload), /未识别/);
+});
+test('超过100MB的压缩包可往返，取消导出不会生成文件', async () => {
+  const size = 101 * 1024 * 1024;
+  const progress = [];
+  const warnings = [];
+  const archive = await exportPortableCanvas([nodes[1]], '测试', {
+    onLarge: () => warnings.push(progress.at(-1)),
+    ...options, archive: true, onProgress: (_, percent) => progress.push(percent),
+    fetchMedia: async () => ({ ok: true, blob: () => new Blob([new Uint8Array(size)], {type:'video/mp4'}) }),
+  });
+  assert.ok(archive.size > size && archive.size < size + 10000);
+  assert.deepEqual(progress, [5,90,92,96]);
+  assert.deepEqual(warnings, [5]);
+  await exportPortableCanvas(nodes, '小画布', { ...options, archive: true, onLarge: () => assert.fail('小文件不应提醒') });
+  let uploaded;
+  await preparePortableCanvas(archive, [], async file => {
+    uploaded = file;
+    return {asset_id:ids[2], asset_type:'video'};
+  });
+  assert.equal(uploaded.size, size);
+  assert.equal(uploaded.type, 'video/mp4');
+  const task = new AbortController();
+  await assert.rejects(exportPortableCanvas(nodes, '测试', {...options, archive:true, signal:task.signal,
+    onProgress: () => task.abort()}), {name:'AbortError'});
+});
 test('媒体原件只导出一次，重新上传后节点和历史使用新编号，保留选中版本',async () => {
   const state = commitCanvasResultBatch(createCanvasNodeResults(), {id:'batch', source:'generation', requestedCount:2,submittedAt:1,completedAt:2,taskIds:[],snapshot:{},results:ids.slice(0,2).map((assetId,index)=>({assetId,index,type:'image',id:`result-${index}`}))});
   const image = { ...nodes[0], data:{label:'图片',nodeResults:state,...projectCanvasCurrentResult(state)} };

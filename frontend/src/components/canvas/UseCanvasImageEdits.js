@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { savePendingImage } from '../../stores/LocalImageEdits';
 import { useCreationStore } from '../../stores/creationStore';
-import { notifyMediaEditAccepted } from '../../stores/mediaEditNotice.js';
 import { accountImageEditScope } from '../../utils/CreationEditScope';
 import { prepareCanvasMediaAsset } from './CanvasMediaSize';
 import { appendCanvasImageEdit, beginCanvasMediaEdit, finishCanvasMediaEdit, canvasImageEditCard } from './CanvasImageEdits';
@@ -65,7 +64,7 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
     const source = nodes.find((node) => node.id === nodeId);
     if (source?.type !== 'image' || !source.data?.asset?.url || !getCanvasPermanentAssetId(source.data.asset)
       || isCanvasOutputProtected(source) || getCanvasOperationLocks(nodes).upstreamProtected.has(nodeId)) return;
-    const scope = accountImageEditScope(`creation:${getCanvasPermanentAssetId(source.data.asset)}`, ownerId);
+    const scope = canvasId && accountImageEditScope(`canvas:${canvasId}`, ownerId);
     if (!scope) {
       showGlobalToast('账号信息尚未就绪，请稍后重新打开图片编辑', 'error');
       return;
@@ -98,7 +97,7 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
         }
       };
     };
-    // 账号隔离继续沿用源资产；结果归属由当前画布节点与 canvas_id 负责。
+    // 同一素材可出现在多个画布，按发起画布隔离待保存记录。
     const onSave = Object.assign(() => {}, {
       scope,
       canvasId,
@@ -170,7 +169,6 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
               expectedOutputVersion: source.data.outputVersion ?? 0, ...input });
           });
           check();
-          if (accepted.executionId || accepted.status === 'succeeded') notifyMediaEditAccepted(accepted);
           const output = await waitForCanvasImageEdit(accepted, id => apiGetCanvasRun(canvasId, id, { nodeId }), check);
           const { items } = await apiResolveCanvasAssetViews(canvasId, [output.assetId]);
           check();
@@ -206,7 +204,6 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
             });
             checkContext();
             if (run.status !== 'succeeded' || run.outputs[0]?.assetId !== asset.asset_id) throw new Error('图片编辑结果尚未确认');
-            notifyMediaEditAccepted(run);
             await bridge.acceptMediaResult(nodeId, asset, { operation: submissionOperation });
           });
           checkContext();
@@ -217,6 +214,7 @@ export function useCanvasImageEdits({ nodes, setNodes, canvasId, cancelPendingCl
     }
     setEditor({ canvasId, ownerId, session, mode, card, onSave });
   }, [nodes, setNodes, canvasId, cancelPendingClicks, ownerId, bridgeRef]);
+  const close = useCallback(() => setEditor(null), []);
   return { editor: editor?.canvasId === canvasId && editor.ownerId === ownerId
-    && editor.session === getAuthSessionGeneration() ? editor : null, open, close: () => setEditor(null) };
+    && editor.session === getAuthSessionGeneration() ? editor : null, open, close };
 }

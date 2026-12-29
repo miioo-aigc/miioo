@@ -1,11 +1,25 @@
 import { getCanvasStackPresentation } from './CanvasNodeActions.js';
 import { safeCanvasMediaUrl } from './CanvasShareDocument.js';
 
+// 受控画布重建展示节点时必须带回实测尺寸，否则未发生缩放的节点不会再次触发测量。
+export function updateSharedMeasurements(previous, changes) {
+  let next = previous;
+  for (const { type, id, dimensions } of changes) {
+    if (type !== 'dimensions' || !(dimensions?.width > 0 && dimensions.height > 0)) continue;
+    const old = next.get(id);
+    if (old?.width === dimensions.width && old.height === dimensions.height) continue;
+    if (next === previous) next = new Map(previous);
+    next.set(id, dimensions);
+  }
+  return next;
+}
+
 /** 临时切换折叠不修改公开文档；折叠预览只使用公开接口提供的安全素材。 */
-export function getSharedCanvasPresentation(graph, toggledIds = []) {
+export function getSharedCanvasPresentation(graph, toggledIds = [], measurements) {
   const toggled = new Set(toggledIds);
   const nodes = graph.nodes.map((node) => node.type === 'canvasGroup' && toggled.has(node.id)
-    ? { ...node, data: { ...node.data, stacked: !node.data.stacked } } : node);
+    ? { ...node, data: { ...node.data, stacked: !node.data.stacked } } : node)
+    .map(node => measurements?.has(node.id) ? { ...node, measured: measurements.get(node.id) } : node);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const presentation = getCanvasStackPresentation(nodes, graph.edges);
   return { ...presentation, nodes: presentation.nodes.map((node) => node.type !== 'canvasGroup' ? {

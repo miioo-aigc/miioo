@@ -31,6 +31,31 @@ function setup() {
   return { saver, timers, errors, tick };
 }
 
+test('删除请求未返回时撤销，迟到回执后自动补存恢复的节点', async () => {
+  const { saver, tick, errors } = setup();
+  const writes = [];
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const edit = key => saver.update(key, true, async () => {
+    saver.start();
+    writes.push(key);
+    if (key === '删除') await pending;
+    saver.acknowledge(key);
+    return true;
+  });
+  edit('有图');
+  edit('删除');
+  await tick();
+  edit('有图');
+  finish();
+  await tick();
+  await tick();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(writes, ['删除', '有图']);
+  assert.equal(saver.dirty(), false);
+  saver.dispose();
+});
+
 test('实际Hook接线：刷新保护、页面离开先保存、后退取消及清理', async () => {
   const source = readFileSync(new URL('../src/components/canvas/UseCanvasAutosave.js', import.meta.url), 'utf8')
     .replace(/^import .*;$/gm, '').replace('export function', 'function');

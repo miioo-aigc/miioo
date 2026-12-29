@@ -4,7 +4,9 @@ import { enterAcceptedAssetConversation } from '../components/creation/CreationC
 export function notifyMediaEditAccepted(receipt, genType = 'image') {
   if (!receipt || !['image', 'video'].includes(genType) || window.location.pathname === '/workspace/create') return;
   if (['failed', 'rejected', 'cancelled', 'canceled'].includes(receipt.status || receipt.state)) return;
-  const sessionId = receipt.session?.id || receipt.creationSessionId || receipt.turn?.sessionId || receipt.sessionId;
+  const sessionId = receipt.session?.id;
+  if (!sessionId || receipt.turn?.sessionId !== sessionId || !receipt.turn.id) return;
+  if (['failed', 'rejected', 'cancelled', 'canceled'].includes(receipt.turn.status)) return;
   useToastStore.getState().showEditNotice({ sessionId, genType });
 }
 

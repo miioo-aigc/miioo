@@ -72,8 +72,17 @@ export function finishCanvasPendingUpload(nodes, nodeId, pending, uploaded, erro
       ...(node.type === 'audio' ? { transcript: getCanvasAudioTranscript(resultAsset) } : {}) } };
   });
 }
-export function getCanvasAudioTranscript(asset, nodeResults) {
-  return getCanvasResultAudioTranscript(nodeResults, asset);
+export function getCanvasAudioTranscript(asset, nodeResults, nodeTranscript) {
+  const line = getCanvasResultAudioTranscript(nodeResults, asset);
+  if (line || typeof nodeTranscript !== 'string' || asset?.source === 'local-preview') return line;
+  // 导入的音频原件可能没有台词。仅在能唯一对应当前音频时使用节点保存的台词。
+  const batches = nodeResults?.batches;
+  if (batches?.length) {
+    const result = batches[0].results[0];
+    if (batches.length !== 1 || batches[0].results.length !== 1 || !result
+      || result.id !== nodeResults.currentResultId || result.assetId !== asset?.asset_id) return line;
+  }
+  return nodeTranscript.trim();
 }
 
 export function toCanvasAsset(asset, nodeType) {

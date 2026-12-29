@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { usesFirstFrameRatio } from '../src/utils/videoModelCapabilities.js';
 const source = readFileSync(new URL('../src/api/CanvasMediaExecution.js', import.meta.url), 'utf8');
-const build = new Function('apiListModels','requestJson', source.slice(source.indexOf('const pick'),source.indexOf('function wait(')).replaceAll('export ', '') + ';return {resolveCanvasRoute,executionInput}');
+const build = new Function('usesFirstFrameRatio','apiListModels','requestJson', source.slice(source.indexOf('const pick'),source.indexOf('function wait(')).replaceAll('export ', '') + ';return {resolveCanvasRoute,executionInput}').bind(null, usesFirstFrameRatio);
 const modelRef = 'onelink:model:11111111-1111-4111-8111-111111111111';
 for (const mode of ['text_to_video','first_frame','start_end','full','audio']) {
   test('画布提交：' + mode, async () => {

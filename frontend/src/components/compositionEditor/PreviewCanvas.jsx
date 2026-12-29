@@ -19,7 +19,7 @@ function preventPlaybackEnter(event) {
   if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); }
 }
 
-export default function PreviewCanvas() {
+export default function PreviewCanvas({ refreshVideoSource }) {
   const [quality, setQuality] = useState('smooth');
   const [previewVolume, setPreviewVolume] = useState(1);
   const [previewMuted, setPreviewMuted] = useState(false);
@@ -30,7 +30,7 @@ export default function PreviewCanvas() {
   const segments = useCompositionEditorStore((s) => s.segments);
   const projectId = useCompositionEditorStore(state => state.projectId);
   const guest = useCompositionEditorStore(state => state.guestPreview);
-  const originals = useOriginalVideoSources(segments, !guest && quality === 'original', projectId);
+  const originals = useOriginalVideoSources(segments, !guest && quality === 'original', projectId, refreshVideoSource);
   const playing = useCompositionEditorStore((s) => s.playing);
   const cursor = useCompositionEditorStore((s) => s.cursor);
   const play = useCompositionEditorStore((s) => s.play);
@@ -206,7 +206,7 @@ export default function PreviewCanvas() {
         <div aria-label={`成片画布 ${aspectRatio}`} onClick={handleCanvasClick} className="absolute overflow-visible bg-black" style={{ left: view.left, top: view.top, width: canvasWidth * view.scale, height: canvasHeight * view.scale }}>
         <div className="absolute inset-0" style={{ clipPath: editing && selectedRect ? `inset(${Math.min(0, selectedRect.y)}px ${Math.min(0, canvasWidth * view.scale - selectedRect.x - selectedRect.width)}px ${Math.min(0, canvasHeight * view.scale - selectedRect.y - selectedRect.height)}px ${Math.min(0, selectedRect.x)}px)` : 'inset(0)' }}>
           {!activeWindows.length ? (
-            <span className="text-text-hint text-font-size-14" style={{ fontFamily: FONT, visibility: segments.length ? 'hidden' : 'visible' }}>
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-center text-text-hint text-font-size-14" style={{ fontFamily: FONT, visibility: segments.length ? 'hidden' : 'visible' }}>
               从左侧添加素材开始剪辑
             </span>
           ) : null}

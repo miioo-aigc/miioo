@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createCanvasHistory as createUndoHistory } from '../src/components/canvas/CanvasHistory.js';
+import { deleteCanvasNodes as removeNodes } from '../src/components/canvas/CanvasNodeActions.js';
 import {
   getCanvasUnavailableAssetIds,
   removeUnavailableCanvasReferences,
@@ -24,6 +26,29 @@ function fixture(type = 'image', count = 2) {
   return node;
 }
 const save = (node) => serializeCanvasDocument([node]);
+test('拖动中生成完成后删除，撤销和重做保留当前图片及所有批次', () => {
+  const image = fixture();
+  image.data.nodeResults = selectCanvasNodeResult(image.data.nodeResults, 'result-0');
+  Object.assign(image.data, projectCanvasCurrentResult(image.data.nodeResults));
+  const initial = createCanvasNode('image', undefined, image.id);
+  const history = createUndoHistory([initial]);
+  history.begin();
+  const position = { x: 100, y: 200 };
+  history.setNodes([{ ...initial, position }]);
+  history.setNodes([{ ...image, position }], { record: false });
+  history.setNodes(nodes => removeNodes(nodes, [image.id]));
+  history.end();
+  for (let i = 0; i < 2; i++) {
+    assert.equal(history.getSnapshot().nodes.length, 0);
+    history.undo();
+    const restored = history.getSnapshot().nodes[0];
+    assert.deepEqual(restored.data.nodeResults, image.data.nodeResults);
+    assert.deepEqual(restored.data.asset, image.data.asset);
+    assert.deepEqual(restored.position, initial.position);
+    assert.deepEqual(save(restored), save(image));
+    history.redo();
+  }
+});
 const restore = (document) => readCanvasDocument(document).nodes[0];
 const ready = (ids) => ({ items: ids.map((id) => ({ asset_id: id, availability: 'ready', original_url: `/assets/${id}` })) });
 

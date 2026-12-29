@@ -34,7 +34,7 @@ test('画布参数摘要显示智能和秒单位，已有单位不重复', () =>
   assert.doesNotMatch(renderCanvas('last_frame', '10s'), /10ss/);
 });
 
-test('Seedance 编辑菜单摘要显示智能和 -1，分辨率保持且模式显示视频编辑', () => {
+test('Seedance 编辑菜单摘要显示智能和自适应，分辨率保持且模式显示视频编辑', () => {
   const model = 'doubao-seedance-2.0';
   const base = videoModels.getCanvasVideoParams({
     supported_aspect_ratios: ['16:9', '9:16'], supported_durations: ['5', '8'],
@@ -47,7 +47,8 @@ test('Seedance 编辑菜单摘要显示智能和 -1，分辨率保持且模式�
     });
     const markup = renderToStaticMarkup(createElement(CanvasMediaControls, { nodeType: 'video', controls }));
     assert.ok(markup.includes('>智能</span>'));
-    assert.ok(markup.includes('>-1</span>'));
+    assert.ok(markup.includes('>自适应</span>'));
+    assert.ok(!markup.includes('>-1</span>'));
     assert.ok(markup.includes('>1080P</span>'));
     assert.ok(markup.includes('视频编辑'));
     assert.doesNotMatch(markup, /-1s/);

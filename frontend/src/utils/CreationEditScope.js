@@ -14,13 +14,13 @@ export function creationEditOwner(scope) {
 }
 
 export function imageEditOwner(scope) {
-  const match = /^(creation|subject|storyboard):owner:([^:]+):.+/.exec(scope || '');
+  const match = /^(creation|subject|storyboard|canvas):owner:([^:]+):.+/.exec(scope || '');
   if (!match) return null;
   try { return decodeURIComponent(match[2]); } catch { return null; }
 }
 
 export function accountImageEditScope(scope, ownerId) {
-  if (!/^(creation|subject|storyboard):/.test(scope || '') || ownerId == null || ownerId === '') return null;
+  if (!/^(creation|subject|storyboard|canvas):/.test(scope || '') || ownerId == null || ownerId === '') return null;
   const [kind, ...parts] = scope.split(':');
   if (parts[0] === 'owner') return imageEditOwner(scope) === String(ownerId) ? scope : null;
   return `${kind}:owner:${encodeURIComponent(String(ownerId))}:${parts.join(':')}`;

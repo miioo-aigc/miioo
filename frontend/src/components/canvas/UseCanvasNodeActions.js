@@ -13,7 +13,7 @@ import { canMoveCanvasNodesInto, canvasTransferRoots, moveCanvasNodesInto, canva
 import { showGlobalToast } from '../../stores/toastStore';
 import { canvasDescendantIds } from './CanvasNodeActions';
 import { downloadCanvasText } from './CanvasTextDownload';
-import { downloadUrlWithFeedback } from '../../utils/downloadFeedback';
+import { downloadCanvasMedia } from './CanvasMediaDownload';
 
 const nodeClipboard = createCanvasNodeClipboard();
 
@@ -22,9 +22,8 @@ export function getCanvasDownloadTargets(nodes, selectedIds) {
   return nodes.filter((node) => ids.has(node.id) && node.type !== 'canvasGroup' && node.type !== 'text' && node.data?.asset?.url)
     .map((node) => {
       const asset = node.data.asset;
-      const url = asset.originalUrl || asset.original_url || asset.download_url || asset.downloadUrl || asset.url;
-      return url ? { url, filename: asset.name || `${node.data.label || '素材'}.${node.type === 'image' ? 'png' : node.type === 'video' ? 'mp4' : 'mp3'}` } : null;
-    }).filter(Boolean);
+      return { asset, filename: asset.name || `${node.data.label || '素材'}.${node.type === 'image' ? 'png' : node.type === 'video' ? 'mp4' : 'mp3'}` };
+    });
 }
 
 export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken, enabled, cancelPendingClicks, flowInstance, containerRef, dialog, setDialog, beforeDelete, projectId, canvasId }) {
@@ -124,7 +123,7 @@ export function useCanvasNodeActions({ nodes, setNodes, undo, redo, getUndoToken
       const texts = nodes.filter((node) => downloadIds.has(node.id) && node.type === 'text' && node.data?.content?.trim());
       texts.forEach((node) => downloadCanvasText(node.data));
       const targets = getCanvasDownloadTargets(nodes, ids);
-      targets.forEach(({ url, filename }) => { void downloadUrlWithFeedback(url, filename); });
+      targets.forEach(({ asset, filename }) => { void downloadCanvasMedia(canvasId, asset, filename); });
       if (!targets.length && !texts.length) showGlobalToast('所选节点没有可下载的素材', 'error');
     }
     if (action === 'duplicate') setNodes(duplicateCanvasNodes);

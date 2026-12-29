@@ -155,8 +155,19 @@ function AddSlotDropdown({ anchor, onUpload, onAssetPicker, onClose }) {
 function ReferenceThumbnail({ image, onResolvePreview }) {
   const latest = useRef(image);
   useEffect(() => { latest.current = image; }, [image]);
-  const resolveSource = useCallback((url, options) => onResolvePreview ? onResolvePreview(latest.current, options) : url, [onResolvePreview]);
-  return <StoryboardMediaPreview media={image} resolveSrc={resolveSource} recoverOnce />;
+  const resolveSource = useCallback(async (url, options) => {
+    const ref = latest.current;
+    if (!onResolvePreview) return url;
+    try {
+      return await onResolvePreview(ref, options);
+    } catch (error) {
+      // 新增资产可能尚未随分镜保存，先沿用本次上传或选图返回的预览地址。
+      if (ref.freshPreview && !options?.signal?.aborted && error?.name !== 'AbortError'
+        && ![401, 403].includes(error?.status) && ref.url) return ref.url;
+      throw error;
+    }
+  }, [onResolvePreview]);
+  return <StoryboardMediaPreview media={image} resolveSrc={image.uploading ? undefined : resolveSource} recoverOnce retryOnError showErrorLabel />;
 }
 
 function MainRefCol({ shot, onChange, projectId, onUploadFile, onAssetConfirm, onResolvePreview }) {
@@ -224,10 +235,9 @@ function MainRefCol({ shot, onChange, projectId, onUploadFile, onAssetConfirm, o
     event.target.value = '';
 
     try {
-      await onUploadFile?.({ file, tempRef, nextRefs });
-    } catch (error) {
-      console.error('上传失败', error);
-      onChange({ ...shot, mainRefs: nextRefs.filter((ref) => ref.id !== localUrl) });
+      await onUploadFile({ file, tempRef, nextRefs });
+    } finally {
+      URL.revokeObjectURL(localUrl);
     }
   }
 

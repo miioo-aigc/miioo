@@ -62,7 +62,8 @@ test('分组筛选保留匹配的祖先关系，搜索可以同时约束名称�
   assert.equal(result.count, 1);
   assert.equal(result.groups[0].id, 'group');
   assert.equal(result.groups[0].childGroups[0].id, 'nested');
-  assert.equal(result.groups[0].childGroups[0].childNodes.length, 0);
+  assert.equal(result.groups[0].childNodes.length, 0);
+  assert.deepEqual(result.groups[0].childGroups[0].childNodes.map(({ node }) => node.id), ['image']);
   assert.equal(result.groups[0].childGroups[0].childGroups.length, 0);
   assert.equal(getCanvasNodeNavigator(nodes, '不存在的节点', 'all').count, 0);
 });

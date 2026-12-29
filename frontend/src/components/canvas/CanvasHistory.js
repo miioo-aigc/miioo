@@ -147,6 +147,21 @@ export function createCanvasHistory(initial = []) {
       const pair = (options.record !== false && !transaction) || (transaction && options.record === false)
         ? snapshotPair(nodes, next) : null;
       if (!pair) next.forEach((node) => readCanvasResultDocument(node.type, node.data));
+      if (transaction && options.record !== false && next.length < nodes.length) {
+        // 拖动期间异步返回的结果不参与字段撤销，但删除整节点必须保留删除前的结果。
+        const remaining = new Set(next.map(node => node.id));
+        const removed = new Map(nodes.filter(node => !remaining.has(node.id)).map(node => [node.id, node]));
+        transaction = transaction.map(base => {
+          const current = removed.get(base.id);
+          if (!current || (!hasResults(current) && !hasResults(base))) return base;
+          const data = { ...base.data };
+          for (const key of resultFields) {
+            if (Object.hasOwn(current.data, key)) data[key] = current.data[key];
+            else delete data[key];
+          }
+          return snapshot([{ ...base, data }])[0];
+        });
+      }
       for (const node of next) {
         if (node.data.asset?.url?.startsWith('blob:')) previewUrls.add(node.data.asset.url);
       }

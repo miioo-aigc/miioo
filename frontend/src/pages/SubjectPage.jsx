@@ -277,6 +277,36 @@ function EditSubjectPanel({ projectId, ownerId, isGenerationPageCurrent, char, t
   const primaryOperationRef = useRef({ pending: false, version: 0 });
   const [mediaDetailOpen, setMediaDetailOpen] = useState(false);
   const [mediaDetailActiveIdx, setMediaDetailActiveIdx] = useState(0);
+
+  // 临时生成结果可能只有地址。按候选编号补齐历史快照，不用当前编辑参数覆盖旧图。
+  useEffect(() => {
+    if (!mediaDetailOpen || !projectId || !char?.id) return;
+    const needsSnapshot = image => image.id != null && (image.rawUrl || image.url)
+      && !image.generation && !image.isReference && !image.panelUpload
+      && !['local-upload', 'asset-library'].includes(image.detailSource);
+    if (!generatedImages.some(needsSnapshot)) return;
+    let active = true;
+    const session = getAuthSessionGeneration();
+    apiGetSubjectDetail(projectId, char.id, { fresh: true }).then(detail => {
+      if (!active || session !== getAuthSessionGeneration()) return;
+      const snapshots = new Map(getSubjectCandidateImagesFromResponse(detail)
+        .filter(item => item.id != null && item.generation)
+        .map(item => [String(item.id), mapSubjectImageResponse(item)]));
+      setGeneratedImages(previous => {
+        let changed = false;
+        const next = previous.map(image => {
+          const candidate = snapshots.get(String(image.id));
+          if (!candidate || !needsSnapshot(image) || (image.assetId && image.assetId !== candidate.assetId)) return image;
+          changed = true;
+          return { ...image, ...candidate, settled: image.settled, rawUrl: image.rawUrl, url: image.url };
+        });
+        return changed ? next : previous;
+      });
+    }).catch(error => {
+      if (active && session === getAuthSessionGeneration()) console.warn('补充主体图片生成详情失败', error);
+    });
+    return () => { active = false; };
+  }, [mediaDetailOpen, projectId, char?.id, generatedImages]);
   const isMountedRef = useRef(true); // 跟踪组件是否已挂载，关闭弹窗后仍让请求跑完
   const deletedAssetIdsRef = useRef(new Set());
   const historyRefreshVersionRef = useRef(0);

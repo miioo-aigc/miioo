@@ -21,7 +21,7 @@ test('顶栏承接画布管理，底部仅保留编辑工具与分享', () => {
   assert.ok(!toolbar.includes('<CanvasListMenu') && !toolbar.includes("key: 'canvases'"));
   assert.ok(Number(header.match(/top-0 z-(\d+)/)?.[1]) > Number(navigator.match(/z-index:\s*(\d+)/)?.[1]));
   for (const label of ['新增画布', '导入画布文件', '重命名', '复制', '删除']) assert.ok(menu.includes(label));
-  assert.ok(page.includes('onRename={renameProject}'));
+  assert.ok(page.includes('onRename={example ? edit : renameProject}'));
   assert.ok(page.includes('onShare={canvasFiles.share}'));
 });
 

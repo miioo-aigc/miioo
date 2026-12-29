@@ -75,19 +75,34 @@ for (const purge of [true, false]) test(`当前画布${purge ? '彻删' : '归�
   assert.deepEqual(calls, [...before, ['current', 'one'], ['current', 'one'], 'next']);
 });
 
-test('两个分页读之间归档的画布仅出现在归档区', async () => {
+test('画布目录仅请求活动列表，切换后迟到的旧响应不能重新插入已归档画布', async () => {
   const states = [[], false, false, [], 0];
-  let i = 0, loaded;
-  const done = new Promise(resolve => { loaded = resolve; });
-  const canvas = { id: 'old', project_id: 'p' };
+  const requests = [];
+  let index = 0, cleanup;
   const hook = await withHook({
-    useEffect: load => load(), useRef: current => ({ current }),
-    useState: () => { const j = i++; return [states[j], value => { states[j] = value; if (j === 1) loaded(); }]; },
-    apiListCanvasDocuments: async ({ status }) => ({ items: status === 'active' ? [canvas, { id: 'new' }] : [canvas] }),
+    useEffect: load => { cleanup = load(); }, useRef: current => ({ current }),
+    useState: () => {
+      const slot = index++;
+      return [states[slot], value => { states[slot] = value; }];
+    },
+    apiListCanvasDocuments: params => new Promise(resolve => requests.push({ params, resolve })),
     showGlobalToast: () => assert.fail('列表读取失败'),
   });
-  hook({ canvas });
-  await done;
-  assert.deepEqual(states[0], [{ id: 'new' }]);
-  assert.deepEqual(states[3], [canvas]);
+  const previous = { id: 'old', project_id: 'p' };
+  const current = { id: 'new', project_id: 'p' };
+  hook({ canvas: previous });
+  cleanup();
+  index = 0;
+  hook({ canvas: current });
+  const query = { projectId: 'p', status: 'active', pageSize: Number.MAX_SAFE_INTEGER };
+  assert.deepEqual(requests.map(({ params }) => params), [query, query]);
+  requests[1].resolve({ items: [current] });
+  await Promise.resolve();
+  assert.equal(states[1], true);
+  assert.deepEqual(states[0], [current]);
+  requests[0].resolve({ items: [previous, current] });
+  await Promise.resolve();
+  assert.deepEqual(states[0], [current]);
+  assert.deepEqual(states[3], []);
+  cleanup();
 });

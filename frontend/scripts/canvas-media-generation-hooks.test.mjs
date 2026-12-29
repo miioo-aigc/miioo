@@ -16,6 +16,9 @@ import {
   recoverCanvasVideoGenerationFailure,
 } from '../src/components/canvas/CanvasVideoGeneration.js';
 import { createCanvasTextRequests } from '../src/components/canvas/CanvasTextRequests.js';
+import { needsCanvasVideoCertification } from '../src/components/canvas/CanvasVideoCertification.js';
+import { settleMedia } from '../src/components/canvas/CanvasConcurrentMedia.js';
+import { rememberDubbing } from '../src/utils/dubbingAnnotations.js';
 
 const VIDEO_HOOK_SOURCE = readFileSync(
   new URL('../src/components/canvas/UseCanvasVideoGeneration.js', import.meta.url),
@@ -50,6 +53,10 @@ function loadHook(source, exportName, generation, overrides = {}) {
   };
   const dependencies = {
     useCallback: (fn) => fn,
+    needsCanvasVideoCertification,
+    settleMedia,
+    getAuthSessionUserId: () => 'test-user',
+    rememberDubbing,
     useEffect: () => {},
     useState: (initial) => [initial()],
     createCanvasTextRequests: requestFactory,

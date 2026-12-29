@@ -22,8 +22,10 @@ test('图片场景不传模型，像素扩边及超清档位严格映射', async
 });
 test('蒙版上传为PNG资产，去字幕保持区域，视频分辨率转契约小写', async () => {
   const mask=await body({mode:'inpaint',prompt:'重绘',mask:'data:image/png;base64,AA=='},async file=>{assert.equal(file.type,'image/png');return 'mask';});
-  assert.equal(mask.parameters.maskAssetId,'mask');
-  assert.equal(mask.instruction,'重绘');
+  assert.deepEqual(mask,{mode:'model',instruction:'重绘',parameters:{maskAssetId:'mask'}});
+  const erase=await body({mode:'erase',prompt:'禁止发送',mask:'data:image/png;base64,AA=='},async()=> 'mask');
+  assert.deepEqual(erase,{mode:'model',operation:'erase',parameters:{maskAssetId:'mask'}});
+  await assert.rejects(body({mode:'inpaint',prompt:'  '},assert.fail),/重绘提示词/);
   assert.deepEqual(await body({mode:'upscale',resolution:'4K'}),{mode:'upscale',resolution:'4k'});
 });
 test('宿主绕过旧创作接口，选帧不二次登记候选，导出按完整分集', () => {

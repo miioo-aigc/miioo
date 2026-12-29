@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { runStoryboardMediaEdit } from '../api/StoryboardMediaEdit';
 import { getAuthSessionGeneration } from '../api/request';
 import { showGlobalToast } from '../stores/toastStore';
-import { notifyMediaEditAccepted } from '../stores/mediaEditNotice.js';
 
 /** 复用图片/视频编辑弹窗宿主协议，结果由镜头领域追加，不进入旧创作接口。 */
 export default function useStoryboardMediaEdit({ projectId, shotId, candidate, onResult }) {
@@ -32,7 +31,6 @@ export default function useStoryboardMediaEdit({ projectId, shotId, candidate, o
         const result = await runStoryboardMediaEdit({ projectId, shotId, candidate }, options, {
           onAccepted: accepted => {
             if (generation !== getAuthSessionGeneration()) return;
-            notifyMediaEditAccepted(accepted, mode === 'frame_extract' ? 'image' : candidate.mediaType);
             publish(mode, { busy: true, active: true, error: '', pending: { accepted } });
             onStarted?.();
           },

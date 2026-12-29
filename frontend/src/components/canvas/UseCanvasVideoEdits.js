@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { executeCanvasVideoEdit } from '../../api/CanvasVideoEdit';
-import { notifyMediaEditAccepted } from '../../stores/mediaEditNotice.js';
 import { videoEditError } from './CanvasVideoTasks.js';
 import { projectRemoteOutputs } from './CanvasOutputRecovery';
 import { showGlobalToast } from '../../stores/toastStore';
@@ -49,7 +48,7 @@ export function useCanvasVideoEdits({ nodes, setNodes, canvasId, cancelPendingCl
         if (currentCanvas.current !== canvasId || node?.data.canvasEditOperation !== operation ||
           getCanvasPermanentAssetId(node.data.asset) !== getCanvasPermanentAssetId(asset)) throw new Error('源节点已变化，请刷新画布');
       };
-      const { result, targetNodeId, state, job } = await executeCanvasVideoEdit(bridge, source, options, operation, checkSource, notifyMediaEditAccepted);
+      const { result, targetNodeId, state, job } = await executeCanvasVideoEdit(bridge, source, options, operation, checkSource);
       if (job) {
         setNodes(items => finishCanvasMediaEdit(items, nodeId, operation), { origin: 'system', record: false });
         bridge.trackVideoEdit(job);

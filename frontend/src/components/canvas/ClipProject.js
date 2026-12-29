@@ -66,7 +66,7 @@ export function linkClip(nodes, connection, manual = false) {
 
 export function mediaSeconds(asset) {
   for (const data of [asset, asset?.metadata]) {
-    for (const value of [Number(data?.duration_ms)/1000, Number(data?.durationMs)/1000, Number(data?.duration_seconds), Number(data?.duration)]) {
+    for (const value of [Number(data?.duration_ms)/1000, Number(data?.durationMs)/1000, Number(data?.durationSeconds), Number(data?.duration_seconds), Number(data?.duration)]) {
       if (Number.isFinite(value) && value >= 0.001) return value;
     }
   }

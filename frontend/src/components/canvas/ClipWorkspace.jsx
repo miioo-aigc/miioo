@@ -45,7 +45,7 @@ function cuesFor(text) {
   return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line,i) => ({ text: line, start: i*3, duration: 3 }));
 }
 
-export default function ClipWorkspace({ session, nodes, setNodes, canvasId, projectId, persist, exportClip, close, onBackHome, projectName, canvasName, saveStatus, notify }) {
+export default function ClipWorkspace({ session, nodes, setNodes, retryDuration, canvasId, projectId, refreshVideoSource, persist, exportClip, close, onBackHome, projectName, canvasName, saveStatus, notify }) {
   const node = nodes.find(n => n.id === session.id);
   const project = node.data.clip;
   const sources = clipSources(nodes,node);
@@ -109,7 +109,11 @@ export default function ClipWorkspace({ session, nodes, setNodes, canvasId, proj
   }
   function place(source) {
     if (!source?.key) return;
-    if (source.type !== 'subtitle' && !source.duration) return notify('尚未获取素材时长，请稍后再试','warning');
+    if (source.type !== 'subtitle' && !source.duration) {
+      const status = retryDuration(source.sourceId);
+      if (status === 'missing') return notify('素材地址不可用，请刷新画布后重试','warning');
+      return notify(status === 'retry' ? '上次读取时长失败，正在重试，时长显示后请再次添加' : '正在读取素材时长，时长显示后请再次添加','info');
+    }
     try {
       const state = store.getState();
       const added = source.type === 'subtitle' ? allocateSubtitles(state.segments,cuesFor(source.text),state.mainTracks.S || 'S1').map(c => ({ ...c,id:crypto.randomUUID(),sourceId:source.sourceId,type:'subtitle',name:c.text,offset:0,style:{...DEFAULT_SUBTITLE_STYLE,...c.style} })) : [hydrate(clipSegment(source,state),sources)];
@@ -142,7 +146,7 @@ export default function ClipWorkspace({ session, nodes, setNodes, canvasId, proj
     </div>);
   const assets = <AssetLibraryPanel projectId={projectId} canvas={{ place, drag, subtitles, add:items => run(() => add(items)) }}
     onRemoveAsset={asset => remove(asset.source)} albumState={{ assets:sources.filter(s => s.type !== 'subtitle').map(s => ({
-      ...s.asset, source:s, id:s.key, asset_type:s.type, fileUrl:s.asset?.url, name:s.key ? s.name : `${s.name}（未就绪）`,
+      ...s.asset, duration:s.duration, source:s, id:s.key, asset_type:s.type, fileUrl:s.asset?.url, name:s.key ? s.name : `${s.name}（未就绪）`,
     })) }} />;
   return <section data-clip-workspace aria-busy={busy} aria-label="剪辑模式" className="fixed inset-0 z-[100] flex flex-col bg-surface-base text-text-primary" onDragOver={e => e.preventDefault()} onDrop={e => e.preventDefault()}>
     <header className="relative h-[60px] shrink-0">
@@ -164,7 +168,7 @@ export default function ClipWorkspace({ session, nodes, setNodes, canvasId, proj
         </> }} />
     </header>
     <div inert={busy} className="min-h-0 flex-1 flex flex-col">
-      {ready && <ResizableWorkspace assets={assets} preview={<PreviewCanvas/>} properties={<PropsPanel canvasClip/>}
+      {ready && <ResizableWorkspace assets={assets} preview={<PreviewCanvas refreshVideoSource={refreshVideoSource}/>} properties={<PropsPanel canvasClip/>}
         timeline={
           <div className="flex size-full min-w-0 min-h-0 flex-1" onDrop={e => place(sources.find(s => s.sourceId === e.dataTransfer.getData('application/x-clip-source')))}>
             <TimelineBar canvasId={canvasId} showToast={notify} onSave={manualSave}/>

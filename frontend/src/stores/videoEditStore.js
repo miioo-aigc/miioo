@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { resolveVideoEdit, submitVideoEdit, videoEditPayload } from '../api/VideoEdit';
-import { notifyMediaEditAccepted } from './mediaEditNotice.js';
 import { validateSourceAsset } from '../utils/MediaEditRequest';
 import { showGlobalToast } from '../stores/toastStore';
 import { invalidate } from '../utils/cache';
@@ -110,7 +109,6 @@ export async function runVideoEdit(source, options, onStarted) {
         work.uncertain = false;
         remember(storageKey, work);
         if (work.options.persistToCreation !== false && work.ownerId === useVideoEditStore.getState().ownerId) {
-          notifyMediaEditAccepted(work.accepted, work.options.mode === 'frame_extract' ? 'image' : 'video');
         }
       }
       let result;

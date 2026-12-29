@@ -60,7 +60,8 @@ test('文本参考栏只有上游卡片及移除按钮，不展示媒体上传�
   assert.match(markup, /aria-label="移除参考文本"/);
   assert.doesNotMatch(markup, /添加参考素材/);
   const source = readFileSync(new URL('../src/components/canvas/CanvasReferenceBar.jsx', import.meta.url), 'utf8');
-  assert.match(source, /<Tooltip[^>]*label=\{reference.id \? reference.label \|\| label : label\}/);
+  assert.ok(source.includes('const hint = reference.reason ? `${reference.label || label}：${reference.reason}` : reference.label || label;'));
+  assert.match(source, /<Tooltip[^>]*label=\{hint\}/);
 });
 
 test('图片仅允许图片引用，视频保留各类素材和源节点身份', () => {

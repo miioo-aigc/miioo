@@ -808,7 +808,8 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
         return { content: '', hasOutline: Boolean(data?.structure || activeTaskId || hasStoryboardFile) };
       })
       .catch((err) => {
-        console.error('[ScriptPage] 加载剧本失败:', err);
+      if (recoveryController.signal.aborted) return;
+      console.error('[ScriptPage] 加载剧本失败:', err);
         if (active && readVersion === workspaceReadVersionRef.current) setWorkspaceError('剧本读取失败，当前内容已保留，请重试');
       })
       // 新的对话工作流在用户点击“确认初稿，进入剧本编排”后才确认结构。

@@ -63,7 +63,7 @@ test('首帧决定比例，不覆盖原比例、时长和分辨率', () => {
 test('只将 Seedance 的视频参考改名为视频编辑，保留模式原值', () => {
   assert.deepEqual(getCanvasVideoParams(editCapabilities, 'doubao-seedance-2.0').refModes[1], { value: 'video_ref', label: '视频编辑' });
   assert.deepEqual(getCanvasVideoParams(editCapabilities, 'other-video').refModes[1], { value: 'video_ref', label: '视频参考' });
-  assert.equal(videoModels.formatCanvasVideoDuration('-1'), '-1');
+  assert.equal(videoModels.formatCanvasVideoDuration('-1'), '自适应');
 });
 
 test('画布视频模型逐条展示后端模型和 supported_generation_modes', () => {

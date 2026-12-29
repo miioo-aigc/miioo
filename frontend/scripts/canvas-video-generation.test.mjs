@@ -47,7 +47,7 @@ test('视频起始基于最新状态拒绝并发及受保护上游，解除提�
   const plan = planCanvasVideoGeneration(nodes, 'target', '生成', 'model', { capabilities, generationMode: 'text_to_video' });
   for (const flag of ['generating', 'submissionLocked']) {
     const current = [{ ...nodes[0], data: { ...nodes[0].data, [flag]: true } }];
-    assert.throws(() => beginCanvasVideoGeneration(current, plan), /正在提交或生成/);
+    assert.throws(() => beginCanvasVideoGeneration(current, plan), /当前视频节点正在提交，已取消本次创作/);
   }
   const locked = { id: 'other', data: { submissionLocked: true, executionSourceIds: ['target'] } };
   assert.throws(() => beginCanvasVideoGeneration([...nodes, locked], plan), /上游保护/);

@@ -34,7 +34,8 @@ test('标题随画布缩放，宽度匹配卡片并保留省略', async () => {
 });
 
 test('节点调整尺寸时隐藏工具栏与输入框，展开提示词时输入框保持可见', () => {
-  assert.match(shell, /canvas-node__toolbar-scale[^>]*inert=\{!creationOpen \|\| data\?\.resizeHidden\}[^>]*visibility: data\?\.resizeHidden \? 'hidden'/);
+  assert.match(shell, /<CanvasNodeToolbarAnchor open=\{creationOpen\}[^>]*data=\{data\}/);
+  assert.match(toolbar, /canvas-node__toolbar-scale[^>]*inert=\{!open \|\| data\?\.resizeHidden\}[^>]*visibility: data\?\.resizeHidden \? 'hidden'/);
   assert.match(shell, /<CanvasCreationPresence open=\{creationOpen \|\| promptExpanded\}>[\s\S]*?canvas-creation-scale[^>]*visibility: data\?\.resizeHidden \? 'hidden'/);
   assert.match(styles, /\.canvas-node__toolbar-button:disabled \{ color: var\(--color-white-40\); opacity: 1;/);
   assert.match(styles, /\.canvas-node__toolbar-button:hover:not\(:disabled\) \{[^}]*color: var\(--color-text-primary\)/);
@@ -68,7 +69,8 @@ test('图标按住时使用白色60%，覆盖悬停色且不影响禁用态', ()
 
 test('节点外壳不插入节点编号，动作名称直接传至文本节点', () => {
   assert.match(toolbar, /onClick=\{\(\) => onAction\?\.\(key\)\}/);
-  assert.match(shell, /<CanvasNodeToolbar[^>]*onAction=\{data\?\.onToolbarAction\}/);
+  assert.match(toolbar, /function CanvasNodeToolbarAnchor\([^)]*onAction = data\?\.onToolbarAction/);
+  assert.match(toolbar, /<CanvasNodeToolbar [^>]*onAction=\{onAction\}/);
   assert.match(textNode, /onToolbarAction: handleToolbarAction/);
   assert.match(textNode, /const handleToolbarAction = \(action\) =>/);
   for (const action of ['edit', 'copy', 'download']) {

@@ -2686,19 +2686,31 @@ function hasStoryboardMediaHint(shot = {}) {
               isActive={activeShotId === shot.id}
               onSelect={() => selectActiveShot(shot.id)}
               onToggleSelect={() => toggleShotSelection(shot.id)}
-              onUploadMainRef={async ({ file, tempRef, nextRefs }) => {
-                const result = await apiUploadCreationImage({ file, category: 'reference', project_id: projectId });
-                const uploadedUrl = normalizeImageUrl(getUploadedImageUrl(result));
-                if (!uploadedUrl) throw new Error('上传成功但未返回可用的图片地址');
-                const updatedRefs = nextRefs.map((ref) => (
-                  ref.id === tempRef.id
-                    ? { id: getUploadedImageId(result, uploadedUrl), url: uploadedUrl, name: file.name, type: file.type, uploaded: true }
-                    : ref
-                ));
-                updateShot(shot.id, { ...shot, mainRefs: updatedRefs });
+              onUploadMainRef={async ({ file, tempRef }) => {
+                const isCurrent = captureGenerationScope();
+                let uploaded;
+                try {
+                  const result = await apiUploadCreationImage({ file, category: 'reference', project_id: projectId });
+                  const assetId = getUploadedImageId(result);
+                  if (!assetId) throw new Error('上传结果缺少图片资产编号');
+                  const url = normalizeImageUrl(result.originalUrl || getUploadedImageUrl(result))
+                    || await resolveReferencePreview({ assetId });
+                  uploaded = { id: assetId, assetId, url, name: file.name, type: 'image', uploaded: true, freshPreview: true };
+                } catch (error) {
+                  if (isCurrent()) showToast(error?.message || '主体参考图上传失败，请重试', 'error');
+                }
+                if (!isCurrent()) return;
+                const current = shotsRef.current.find(item => item.id === shot.id);
+                if (!current?.mainRefs.some(ref => ref.id === tempRef.id)) return;
+                const mainRefs = current.mainRefs.flatMap(ref => ref.id !== tempRef.id ? [ref] : uploaded ? [uploaded] : []);
+                updateShot(current.id, { ...current, mainRefs });
               }}
               onConfirmMainRefAssets={(assets) => {
-                const newRefs = assets.map(buildStoryboardRefFromAsset);
+                const newRefs = assets.map(asset => ({ ...buildStoryboardRefFromAsset(asset), freshPreview: true }));
+                if (newRefs.some(ref => !ref.url || (!ref.subjectId && !ref.assetId))) {
+                  showToast('所选图片缺少预览地址或资产编号，请重新选择', 'error');
+                  return;
+                }
                 updateShot(shot.id, { ...shot, mainRefs: [...shot.mainRefs, ...newRefs] });
               }}
             />

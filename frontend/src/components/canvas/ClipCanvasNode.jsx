@@ -6,21 +6,9 @@ import { getCanvasMediaSize } from './CanvasMediaSize';
 import { getCanvasImagePreview, getCanvasVideoPoster } from './CanvasMediaSources';
 import { useContext, createContext, useRef, useState } from 'react';
 import { useCanvasPreview, useCanvasMediaRelease } from './UseCanvasPreview';
-import { transformRect } from '../../utils/CompositionTransform';
+import { coverStyle } from '../../utils/CompositionTransform';
 
 export const ClipContext = createContext(null);
-
-function coverStyle(transform) {
-  if (transform?.mode === 'manual') {
-    // 手动构图已按工程画面归一化，直接映射到卡片内框。
-    const rect = transformRect(transform, 1, 100, 100);
-    if (rect) return {
-      position: 'absolute', left: `${rect.x}%`, top: `${rect.y}%`,
-      width: `${rect.width}%`, height: `${rect.height}%`, maxWidth: 'none', objectFit: 'fill',
-    };
-  }
-  return { width: '100%', height: '100%', objectFit: transform?.mode === 'cover' ? 'cover' : 'contain' };
-}
 
 export default function ClipCanvasNode({ id, data, selected }) {
   const context = useContext(ClipContext);

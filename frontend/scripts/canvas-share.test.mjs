@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildCanvasShareLink, parseCanvasShareRoute, enableAndCopyCanvasShare } from '../src/components/canvas/CanvasShareLink.js';
 import { readCanvasShareDocument, safeCanvasMediaUrl, prepareCanvasShareMedia } from '../src/components/canvas/CanvasShareDocument.js';
 import { getSharedCanvasPresentation } from '../src/components/canvas/SharedCanvasGroups.js';
+import { coverStyle } from '../src/utils/CompositionTransform.js';
 
 const record = (id, props = {}) => ({ id, type: 'free-canvas-node', x: 0, y: 10, props: { nodeType: 'text', ...props } });
 const payload = (records, businessBindings = []) => ({ document: { schemaVersion: 1, engine: 'xyflow', records, businessBindings }, assets: [] });
@@ -195,5 +196,49 @@ test('分享剪辑节点仅展示只读卡片，保留位置和公开连线，�
   assert.equal(card.data.clip, undefined);
   assert.ok(card.style.width > 0);
   assert.equal(graph.edges[0].target, card.id);
+});
+
+test('分享剪辑节点按工程尺寸锁定封面，透传安全封面资产和合法构图', async () => {
+  const coverAssetId = '00000000-0000-4000-8000-000000000001';
+  const data = payload([record('clip', {
+    nodeType: 'clip', width: 9, height: 16, coverAssetId,
+    coverTransform: { mode: 'manual', center_x: 0.5, center_y: 0.5, width: 0.75, height: 1.25, ignored: true },
+  })]);
+  data.assets = [{ asset_id: coverAssetId, media_type: 'image', availability: 'ready',
+    thumbnail_url: 'https://a/cover-thumb', preview_url: 'https://a/cover-preview', original_url: 'https://a/cover-original',
+    width: 1600, height: 900 }];
+  const graph = await prepareCanvasShareMedia(readCanvasShareDocument(data));
+  const clip = graph.nodes[0];
+  assert.deepEqual(clip.data.mediaSize, { width: 182, height: 322 });
+  assert.equal(clip.style.width, 182);
+  assert.equal(clip.data.mediaType, 'image');
+  assert.equal(clip.data.coverUrl, 'https://a/cover-thumb');
+  assert.equal(clip.data.coverOriginalUrl, 'https://a/cover-original');
+  assert.deepEqual(clip.data.coverTransform, { mode: 'manual', center_x: 0.5, center_y: 0.5, width: 0.75, height: 1.25 });
+  assert.equal(clip.data.asset, undefined);
+  assert.deepEqual(clip.data.coverAsset, data.assets[0]);
+});
+
+test('分享剪辑节点拒绝不可用或不安全封面，非法构图回到默认包含模式', () => {
+  const coverAssetId = '00000000-0000-4000-8000-000000000002';
+  const data = payload([record('clip', {
+    nodeType: 'clip', coverAssetId,
+    coverTransform: { mode: 'manual', center_x: 0.5, center_y: 0.5, width: 0, height: 'bad' },
+  })]);
+  data.assets = [{ asset_id: coverAssetId, media_type: 'image', availability: 'ready', original_url: 'javascript:bad()' }];
+  const clip = readCanvasShareDocument(data).nodes[0];
+  assert.equal(clip.data.coverAssetId, coverAssetId);
+  assert.equal(clip.data.coverUrl, undefined);
+  assert.equal(clip.data.mediaType, undefined);
+  assert.equal(clip.data.coverTransform, undefined);
+  assert.equal(clip.data.coverAsset.original_url, undefined);
+  assert.deepEqual(coverStyle({ mode: 'cover' }), { width: '100%', height: '100%', objectFit: 'cover' });
+  assert.deepEqual(coverStyle({ mode: 'legacy_contain' }), { width: '100%', height: '100%', objectFit: 'contain' });
+  assert.deepEqual(coverStyle({ mode: 'manual', center_x: 0.5, center_y: 0.5, width: 0.5, height: 0.25 }), {
+    position: 'absolute', left: '25%', top: '37.5%', width: '50%', height: '25%', maxWidth: 'none', objectFit: 'fill',
+  });
+  assert.deepEqual(coverStyle({ mode: 'manual', center_x: 0.5, center_y: 0.5, width: 0, height: 0.25 }), {
+    width: '100%', height: '100%', objectFit: 'contain',
+  });
 });
 

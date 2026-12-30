@@ -349,10 +349,14 @@ export async function apiGetSharedCanvas(token, { signal } = {}) {
     const props = { ...record.props };
     const output = selected.get(record.id);
     if (typeof output?.text === 'string') props.content = output.text;
+    const isClip = props.nodeType === 'clip';
     const id = output?.assetId || props.assetId;
     if (id && UUID.test(id)) {
-      props.assetId = id;
+      if (!isClip) props.assetId = id;
       ids.set(id, props.nodeType);
+    }
+    if (isClip && typeof props.coverAssetId === 'string' && UUID.test(props.coverAssetId)) {
+      ids.set(props.coverAssetId, 'image');
     }
     return { ...record, props };
   });

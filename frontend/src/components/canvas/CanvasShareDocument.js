@@ -1,6 +1,9 @@
 import { getCanvasMediaSize, prepareCanvasMediaAsset } from './CanvasMediaSize.js';
 import { readCanvasDocument } from './CanvasDocument.js';
 import { assertCanvasSharePrivacy } from './CanvasSharePrivacy.js';
+import { normalizeCanvasClipCoverTransform } from '../../utils/CompositionTransform.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function safeCanvasMediaUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return undefined;
@@ -52,10 +55,28 @@ export function readCanvasShareDocument(payload) {
     if (props.nodeType === 'clip') {
       const size = getCanvasMediaSize({ asset_type: 'video', width: props.width, height: props.height })
         || getCanvasMediaSize({ asset_type: 'video', width: 16, height: 9 });
+      const coverAssetId = typeof props.coverAssetId === 'string' && UUID.test(props.coverAssetId)
+        ? props.coverAssetId : undefined;
+      const sourceCoverAsset = coverAssetId ? assets.get(coverAssetId) : undefined;
+      const coverAsset = sourceCoverAsset ? {
+        ...sourceCoverAsset,
+        thumbnail_url: safeCanvasMediaUrl(sourceCoverAsset.thumbnail_url),
+        preview_url: safeCanvasMediaUrl(sourceCoverAsset.preview_url),
+        original_url: safeCanvasMediaUrl(sourceCoverAsset.original_url),
+      } : undefined;
+      const coverUrl = coverAsset?.availability === 'ready' && coverAsset.media_type === 'image'
+        ? coverAsset.thumbnail_url || coverAsset.preview_url || coverAsset.original_url : undefined;
+      const coverTransform = normalizeCanvasClipCoverTransform(props.coverTransform);
       return {
         id: record.id, type: 'shared', position: restoredNode.position,
         ...(restoredNode.parentId ? { parentId: restoredNode.parentId } : {}),
-        data: { nodeType: 'clip', label: '剪辑', readOnly: true, mediaSize: size },
+        data: {
+          nodeType: 'clip', label: '剪辑', readOnly: true, mediaSize: size,
+          ...(coverAssetId ? { coverAssetId } : {}),
+          ...(coverAsset ? { coverAsset } : {}),
+          ...(coverUrl ? { coverUrl, coverOriginalUrl: coverAsset.original_url || coverUrl, mediaType: 'image' } : {}),
+          ...(coverTransform ? { coverTransform } : {}),
+        },
         style: { width: size.width },
       };
     }

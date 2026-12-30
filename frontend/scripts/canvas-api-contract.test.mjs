@@ -66,6 +66,18 @@ for(const kind of ['canvasCopy','shareImport'])test(kind+'按操作编号查回�
 test('匿名分享文档及媒体均不带凭证',async()=>{
  const {api,calls}=setup({document:{records:[{id:'n',type:'free-canvas-node',props:{assetId:id,nodeType:'image'}}]}},{assetId:id,url:'https://example.test/a'});const res=await api.apiGetSharedCanvas('token');assert.equal(res.assets.length,1);assert.ok(calls.every(c=>c.kind==='public'&&c.opts.credentials==='omit'));
 });
+test('匿名分享为合法剪辑封面签发图片资产且不覆盖节点资产编号',async()=>{
+ const cover='33333333-3333-4333-8333-333333333333';
+ const result='44444444-4444-4444-8444-444444444444';
+ const {api,calls}=setup({document:{records:[{id:'clip',type:'free-canvas-node',props:{nodeType:'clip',assetId:id,coverAssetId:cover}}]},nodeStates:[{nodeId:'clip',currentResultId:'r',outputs:[{resultId:'r',assetId:result}]}]},
+   {assetId:result,url:'https://example.test/old'}, {assetId:cover,url:'https://example.test/cover'});
+ const res=await api.apiGetSharedCanvas('token');
+ assert.equal(res.document.records[0].props.nodeType,'clip');
+ assert.equal(res.document.records[0].props.assetId,id);
+ assert.equal(res.document.records[0].props.coverAssetId,cover);
+ assert.deepEqual(calls.slice(1).map(call=>call.path),['/api/v1/canvas-shares/token/assets/'+result,'/api/v1/canvas-shares/token/assets/'+cover]);
+ assert.equal(res.assets.find(item=>item.asset_id===cover).media_type,'image');
+});
 test('冲突不覆盖当前版本，账号变化丢弃回执',async()=>{
  const {api}=setup({httpStatus:409,error:{code:'REVISION_CONFLICT',message:'冲突'}});await assert.rejects(api.apiUpdateCanvasDocument(id,{baseRevision:1,title:'a'}),e=>e.status===409||e.code==='REVISION_CONFLICT');const late=setup(()=>{late.switchUser();return doc;});await assert.rejects(late.api.apiGetCanvasDocument(id),/登录账号/);
 });

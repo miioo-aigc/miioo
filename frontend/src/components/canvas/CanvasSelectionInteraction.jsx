@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'react';
 import { useStore, useStoreApi } from '@xyflow/react';
 import { changeCanvasSelection, canvasSelectionMode } from './CanvasSelection';
 
-export default function CanvasSelectionInteraction({ enabled, setNodes, cancelPendingClicks }) {
+export default function CanvasSelectionInteraction({ enabled, setNodes, cancelPendingClicks, onPreviewChange }) {
   const store = useStoreApi();
   const root = useStore((state) => state.domNode);
   useLayoutEffect(() => {
@@ -40,6 +40,11 @@ export default function CanvasSelectionInteraction({ enabled, setNodes, cancelPe
       event.preventDefault();
       cancelPendingClicks();
       const mode = canvasSelectionMode(event);
+      const node = store.getState().nodeLookup.get(id);
+      if (node?.type === 'clipOutput' && id.startsWith('clip-preview:')) {
+        if (node.selectable) onPreviewChange?.([{ type:'select', id, selected:mode === 'add' }]);
+        return;
+      }
       setNodes((nodes) => changeCanvasSelection(nodes, id, mode), { record: false });
     };
     for (const name of ['pointerdown', 'mousedown', 'click', 'dblclick']) root.addEventListener(name, capture, true);
@@ -55,6 +60,6 @@ export default function CanvasSelectionInteraction({ enabled, setNodes, cancelPe
       window.removeEventListener('keyup', updateModifier);
       window.removeEventListener('blur', clearModifier);
     };
-  }, [store, root, enabled, setNodes, cancelPendingClicks]);
+  }, [store, root, enabled, setNodes, cancelPendingClicks, onPreviewChange]);
   return null;
 }

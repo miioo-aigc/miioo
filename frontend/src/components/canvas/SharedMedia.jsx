@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { paintShareFrame } from './ShareMediaQueue';
 import { LoaderCircle, Play, RotateCw } from 'lucide-react';
 import VideoCircleBadge from '../ui/VideoCircleBadge';
+import { coverStyle } from '../../utils/CompositionTransform';
 
 export default function SharedMedia({ data, src, original, poster }) {
   const { queue, measure, mediaType, asset } = data;
-  const video = mediaType === 'video';
+  const clip = data.nodeType === 'clip';
+  const video = !clip && mediaType === 'video';
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState('waiting');
   const [playback, setPlayback] = useState('idle');
@@ -36,7 +38,7 @@ export default function SharedMedia({ data, src, original, poster }) {
   }
   function loaded(event) {
     const image = event.currentTarget;
-    measure(image.naturalWidth, image.naturalHeight);
+    if (!clip) measure(image.naturalWidth, image.naturalHeight);
     finish('ready');
   }
   function dimensions(event) {
@@ -66,7 +68,8 @@ export default function SharedMedia({ data, src, original, poster }) {
   const show = phase !== 'waiting' && !failed;
   return <div className="canvas-video relative flex size-full items-center justify-center">
     {show && (!video || cover) && <img className="canvas-node__media" draggable={false} hidden={playback === 'playing'}
-      alt={video ? '视频封面' : asset.title || '画布图片'} src={cover || url} onLoad={loaded}
+      style={clip ? coverStyle(data.coverTransform) : undefined}
+      alt={clip ? '剪辑封面' : video ? '视频封面' : asset.title || '画布图片'} src={cover || url} onLoad={loaded}
       onError={() => video && url ? setNoPoster(true) : finish('error')} />}
     {show && video && !cover && <canvas ref={frame} className="canvas-node__media" hidden={playback === 'playing'} />}
     {show && video && !cover && !ready && <video hidden muted playsInline src={url} preload="auto"

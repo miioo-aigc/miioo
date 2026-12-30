@@ -40,6 +40,17 @@ export function transformRect(transform, ratio, cw, ch) {
   const height = (transform?.mode === 'cover' ? Math.max : Math.min)(ch, cw / ratio);
   return { x: (cw - height * ratio) / 2, y: (ch - height) / 2, width: height * ratio, height };
 }
+export function coverStyle(transform) {
+  if (transform?.mode === 'manual') {
+    const rect = transformRect(transform, 1, 100, 100);
+    if (rect && Object.values(rect).every(Number.isFinite)) return {
+      position: 'absolute', left: `${rect.x}%`, top: `${rect.y}%`,
+      width: `${rect.width}%`, height: `${rect.height}%`, maxWidth: 'none', objectFit: 'fill', borderRadius: 0,
+    };
+  }
+  return { width: '100%', height: '100%', objectFit: transform?.mode === 'cover' ? 'cover' : 'contain' };
+}
+
 export function rectTransform(rect, width, height) {
   return { version: 1, mode: 'manual', center_x: (rect.x + rect.width / 2) / width,
     center_y: (rect.y + rect.height / 2) / height, width: rect.width / width, height: rect.height / height };

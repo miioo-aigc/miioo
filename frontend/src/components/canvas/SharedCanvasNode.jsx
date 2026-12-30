@@ -28,7 +28,8 @@ export default function SharedCanvasNode({ data }) {
   const missing = <div className="canvas-node__empty-state"><span className="text-[13px] text-text-hint">{data.assetId ? '素材暂不可用' : '暂无内容'}</span></div>;
   let content;
   if (nodeType === 'clip') {
-    content = <div className="canvas-video flex self-stretch items-center justify-center"><Scissors size={28} /></div>;
+    content = image ? <SharedMedia key={image} data={data} src={image} original={safeCanvasMediaUrl(asset.original_url)} />
+      : <div className="canvas-video flex self-stretch items-center justify-center"><Scissors size={28} /></div>;
   } else if (!isMedia) {
     content = <div ref={textRef} data-text-preview="true" className="canvas-node__text-content nodrag nopan" style={{ pointerEvents: 'auto', overscrollBehavior: 'contain' }} aria-label="文本内容">{text(data.content) ? <CanvasTextResult content={data.content} /> : <span className="canvas-node__text-placeholder">暂无内容</span>}</div>;
   } else if (unavailable) content = missing;

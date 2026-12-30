@@ -5,7 +5,9 @@ import Button from '../ui/Button';
 import DropdownMenu from '../ui/DropdownMenu';
 import { ChevronDown } from 'lucide-react';
 import AssetLibraryPanel from '../compositionEditor/AssetLibraryPanel';
-import { useCompositionEditorStore as store } from '../../stores/compositionEditorStore';
+import { computeTotalDuration, useCompositionEditorStore as store } from '../../stores/compositionEditorStore';
+import { ExportDialog } from '../compositionEditor/ExportModal';
+import { attachClipDownload, clipDownloadKey, runClipDownload } from './ClipDownload';
 import PreviewCanvas from '../compositionEditor/PreviewCanvas';
 import TimelineBar from '../compositionEditor/TimelineBar';
 import PropsPanel from '../compositionEditor/PropsPanel';
@@ -51,8 +53,31 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
   const sources = clipSources(nodes,node);
   const [exportOpen,setExportOpen] = useState(false);
   const [busy,setBusy] = useState(false);
+  const [download,setDownload] = useState(null);
+  const [dialogOpen,setDialogOpen] = useState(false);
+  const wasDownloading = useRef(false);
+  const downloading = download?.status === 'exporting' || download?.downloading;
+  useLayoutEffect(() => {
+    if (wasDownloading.current && !downloading && !dialogOpen && download) {
+      const error = download.error || download.downloadError;
+      notify(error || '已启动下载，请在浏览器下载列表中查看', error ? 'error' : 'success');
+    }
+    wasDownloading.current = downloading;
+  }, [download, downloading, dialogOpen, notify]);
+  const downloadKey = clipDownloadKey(canvasId, node.id);
+  useLayoutEffect(() => {
+    setDownload(null);
+    setDialogOpen(false);
+    return attachClipDownload(downloadKey, setDownload);
+  }, [downloadKey]);
+  function downloadClip(previous) {
+    setDialogOpen(true);
+    void runClipDownload({ canvasId, nodeId:node.id, name:node.data.label, total:computeTotalDuration(project.segments) },
+      () => exportClip(node.id, project, 'download'), setDownload, previous);
+  }
   function chooseExport(destination) {
     setExportOpen(false);
+    if (destination === 'download') return downloadClip();
     run(() => exportClip(node.id, project, destination));
   }
   const [ready,setReady] = useState(false);
@@ -157,8 +182,8 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
             <Button variant="secondary" disabled={busy} onClick={()=>run(restoreLengths)}>恢复原始时长</Button>}
           <Button variant="secondary" disabled={busy} onClick={exit}>退出</Button>
           <div className="relative" onKeyDown={e => { if (e.key === 'Escape') setExportOpen(false); }}>
-            <Button variant="accent" disabled={busy || !project.segments.length} aria-expanded={exportOpen}
-              data-clip-export="trigger" onClick={() => setExportOpen(open => !open)}>导出成片<ChevronDown size={16}/></Button>
+            <Button variant="accent" disabled={!downloading && (busy || !project.segments.length)} aria-expanded={exportOpen}
+              data-clip-export="trigger" onClick={() => downloading ? setDialogOpen(true) : setExportOpen(open => !open)}>{downloading ? '成片导出中' : '导出成片'}<ChevronDown size={16}/></Button>
             {exportOpen && <DropdownMenu triggerSelector="[data-clip-export]" onClose={() => setExportOpen(false)}
               style={{top:'100%',right:0,left:'auto',bottom:'auto',marginTop:6}} width="max-content" items={[
                 {key:'canvas',label:'导出到画布',onClick:() => chooseExport('canvas')},
@@ -167,7 +192,9 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
           </div>
         </> }} />
     </header>
-    <div inert={busy} className="min-h-0 flex-1 flex flex-col">
+    {dialogOpen && download && <ExportDialog exportState={download} name={download.name} total={download.total}
+      closeExport={() => setDialogOpen(false)} retryExport={() => downloadClip(download)} downloadExport={() => downloadClip(download)} />}
+    <div inert={busy || dialogOpen} className="min-h-0 flex-1 flex flex-col">
       {ready && <ResizableWorkspace assets={assets} preview={<PreviewCanvas refreshVideoSource={refreshVideoSource}/>} properties={<PropsPanel canvasClip/>}
         timeline={
           <div className="flex size-full min-w-0 min-h-0 flex-1" onDrop={e => place(sources.find(s => s.sourceId === e.dataTransfer.getData('application/x-clip-source')))}>

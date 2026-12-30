@@ -4,7 +4,8 @@ export function mergeClipJob(list, entry) {
   const index = list.findIndex(j => j.canvasId === entry.canvasId && j.executionId === entry.executionId);
   if (index < 0) return [...list, entry];
   const next = list.slice();
-  next[index] = {...entry,position:list[index].position ?? entry.position};
+  next[index] = {...entry,position:list[index].position ?? entry.position,
+    preview:entry.phase === 'busy' ? list[index].preview : undefined};
   return next;
 }
 
@@ -25,11 +26,65 @@ export function presentClipJobs(nodes, jobs) {
       while (taken.some(p=>Math.abs(p.x-position.x)<350 && Math.abs(p.y-position.y)<260)) position.y+=300;
     }
     if (!replace) taken.push(position);
-    const card = {id:replace ? target.id : `clip-preview:${job.executionId}`,position,type:'clipOutput',data:{exportJob:job},selectable:false,draggable:false,deletable:false,connectable:false};
+    const movable = job.phase === 'busy';
+    const card = {id:replace ? target.id : `clip-preview:${job.executionId}`,position,type:'clipOutput',data:{exportJob:job},
+      ...(movable && (replace ? {selected:target.selected,measured:target.measured} : job.preview)),
+      selectable:movable,draggable:movable ? undefined : false,deletable:false,connectable:false};
     if (replace) result[index] = {...card,parentId:target.parentId};
     else result.push(card);
   }
   return result;
+}
+
+// 临时卡片不进入画布文档，避免抢占服务端结算时才创建的目标编号。
+export function changeClipPreviews(jobs, changes) {
+  return jobs.map(job => {
+    if (job.phase !== 'busy') return job;
+    const id = `clip-preview:${job.executionId}`;
+    let next = job;
+    for (const change of changes) {
+      if (change.id !== id) continue;
+      const preview = {...next.preview};
+      if (change.type === 'select') preview.selected = change.selected;
+      else if (change.type === 'dimensions') preview.measured = change.dimensions;
+      else if (change.type === 'position') preview.dragging = change.dragging;
+      else continue;
+      next = {...next,preview,position:change.position ?? next.position};
+    }
+    return next;
+  });
+}
+
+export function createClipPositions(canvasId, storage = () => localStorage) {
+  const moved = new Map();
+  const key = id => `clip-position:${canvasId}:${id}`;
+  const valid = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+  return {
+    read(id) {
+      if (moved.has(id)) return moved.get(id);
+      try {
+        const p = JSON.parse(storage().getItem(key(id)));
+        if (valid(p)) moved.set(id,p);
+      } catch { /* 本地存储不可用 */ }
+      return moved.get(id);
+    },
+    move(id, position, dragging) {
+      if (valid(position)) moved.set(id,position);
+      if (dragging || !moved.has(id)) return;
+      try { storage().setItem(key(id), JSON.stringify(moved.get(id))); }
+      catch { /* 当前会话仍可使用内存坐标 */ }
+    },
+    clear(id) {
+      moved.delete(id);
+      try { storage().removeItem(key(id)); } catch { /* 本地存储不可用 */ }
+    },
+    saved(records) {
+      if (!moved.size) return;
+      for (const record of records) {
+        if (moved.has(record.id) && record.props.nodeType === 'video') this.clear(record.id);
+      }
+    },
+  };
 }
 
 function delay(signal, ms) {

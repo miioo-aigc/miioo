@@ -1,4 +1,4 @@
-import { Handle, Position } from '@xyflow/react';
+import { Handle, Position, useNodeConnections } from '@xyflow/react';
 import { CanvasNodeToolbarAnchor } from './CanvasNodeToolbar';
 import { Scissors } from 'lucide-react';
 import CanvasNodeHeader from './CanvasNodeHeader';
@@ -6,20 +6,19 @@ import { getCanvasMediaSize } from './CanvasMediaSize';
 import { getCanvasImagePreview, getCanvasVideoPoster } from './CanvasMediaSources';
 import { useContext, createContext, useRef, useState } from 'react';
 import { useCanvasPreview, useCanvasMediaRelease } from './UseCanvasPreview';
-import { transformRect } from '../../utils/CompositionTransform';
+import { coverStyle } from '../../utils/CompositionTransform';
 
 export const ClipContext = createContext(null);
 
-function coverStyle(transform) {
-  if (transform?.mode === 'manual') {
-    // 手动构图已按工程画面归一化，直接映射到卡片内框。
-    const rect = transformRect(transform, 1, 100, 100);
-    if (rect) return {
-      position: 'absolute', left: `${rect.x}%`, top: `${rect.y}%`,
-      width: `${rect.width}%`, height: `${rect.height}%`, maxWidth: 'none', objectFit: 'fill',
-    };
-  }
-  return { width: '100%', height: '100%', objectFit: transform?.mode === 'cover' ? 'cover' : 'contain' };
+function ClipPlaceholder() {
+  const inputs = useNodeConnections({ handleType: 'target' });
+  if (inputs.length) return <Scissors size={28} />;
+  return (
+    <div className="pointer-events-none flex flex-col items-center gap-3 px-2 text-center">
+      <Scissors size={28} className="text-white/60" />
+      <span className="text-[14px] text-white/50">连接素材开始剪辑</span>
+    </div>
+  );
 }
 
 export default function ClipCanvasNode({ id, data, selected }) {
@@ -45,7 +44,7 @@ export default function ClipCanvasNode({ id, data, selected }) {
       <Handle type="target" position={Position.Left} id="clip-input" onPointerDown={e => data.onUpstreamConnectStart?.(id,e)} />
       <div ref={host} className="canvas-video flex self-stretch items-center justify-center">
         {!visible ? null : showCover ? <img loading="lazy" decoding="async" style={style} src={cover} alt="剪辑封面" onError={() => setFailedCover(cover)}/>
-          : !media?.url ? <Scissors size={28}/> : first?.type === 'image'
+          : !media?.url ? <ClipPlaceholder /> : first?.type === 'image'
             ? <img loading="lazy" decoding="async" style={style} src={media.url} alt="剪辑封面"/>
             : <video ref={videoRef} muted playsInline preload="metadata" style={style} src={media.url}/>}
         {seconds > 0 && <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-black/70 px-2 py-1 text-xs text-white">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</span>}

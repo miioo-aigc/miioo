@@ -75,49 +75,22 @@ async function v1(path, {method = 'GET', body, signal} = {}) {
 }
 const docPath = id => 'canvases/' + encodeURIComponent(id);
 
-const pendingDownloads = new Set();
-export async function startClipDownload(canvasId, nodeId, baseRevision, notify) {
-  const session = getAuthSessionGeneration();
-  const key = JSON.stringify([session, canvasId, nodeId, baseRevision]);
-  if (pendingDownloads.has(key)) return notify('当前版本正在合成，请稍候');
+export async function startClipDownload(canvasId, nodeId, baseRevision) {
   const path = docPath(canvasId) + '/clip-downloads';
-  pendingDownloads.add(key);
   try {
     const job = await v1(path, {method:'POST', body:{requestId:writeId(), nodeId, baseRevision}});
     if (!job?.jobId) throw new Error('未收到下载任务编号');
-    notify('正在合成，完成后将自动下载，您可以继续剪辑');
-    async function watch() {
-      let result = job;
-      const signal = AbortSignal.timeout(30 * 60 * 1000);
-      while (['queued','processing'].includes(result.status)) {
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        if (session !== getAuthSessionGeneration()) return;
-        signal.throwIfAborted();
-        result = await v1(`${path}/${encodeURIComponent(job.jobId)}`, {signal});
-        if (result.jobId !== job.jobId) throw new Error('下载任务不匹配');
-      }
-      if (result.status !== 'succeeded' || !result.downloadUrl) throw new Error('成片合成失败，未开始下载');
-      const url = new URL(result.downloadUrl, window.location.origin);
-      if (url.protocol !== 'https:' && url.origin !== window.location.origin) throw new Error('下载地址无效');
-      const link = document.createElement('a');
-      link.href = url.href;
-      link.download = '成片.mp4';
-      link.rel = 'noreferrer';
-      link.click();
-      notify('已请求下载，请查看浏览器下载列表');
-    }
-    watch().catch(error => {
-      if (session === getAuthSessionGeneration()) notify(signalMessage(error), 'warning');
-    }).finally(() => pendingDownloads.delete(key));
+    return job;
   } catch (error) {
-    pendingDownloads.delete(key);
     if (error.status === 404) throw new Error('当前服务暂不支持本地下载');
     throw error;
   }
 }
 
-function signalMessage(error) {
-  return error.name === 'TimeoutError' ? '下载任务查询超时，请勿重复提交' : error.message || '下载任务查询失败';
+export async function readClipDownload(canvasId, jobId, signal) {
+  const result = await v1(`${docPath(canvasId)}/clip-downloads/${encodeURIComponent(jobId)}`, {signal});
+  if (result.jobId !== jobId) throw new Error('下载任务不匹配');
+  return result;
 }
 function writeId(value) {
   if (!value) return crypto.randomUUID();
@@ -347,6 +320,11 @@ export async function apiGetSharedCanvas(token, { signal } = {}) {
   const records = snapshot.document.records.map(record => {
     if (record.type !== 'free-canvas-node') return record;
     const props = { ...record.props };
+    if (props.nodeType === 'clip') {
+      const coverId = props.coverAssetId ?? props.clip?.coverAssetId;
+      if (typeof coverId === 'string' && UUID.test(coverId)) ids.set(coverId, 'image');
+      return record;
+    }
     const output = selected.get(record.id);
     if (typeof output?.text === 'string') props.content = output.text;
     const id = output?.assetId || props.assetId;

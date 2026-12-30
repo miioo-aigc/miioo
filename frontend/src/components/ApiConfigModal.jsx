@@ -74,7 +74,9 @@ const PRIMARY_BUTTON_GRADIENT =
 const CARD_ACCENT_BUTTON_GRADIENT =
   'linear-gradient(in oklab 108.35000000000002deg, oklab(63.1% 0.005 -0.180 / 40%) 24.34%, oklab(84.6% -0.114 0.031 / 0%) 86.04%)';
 const MODEL_DESCRIPTION = 'GPT-5.2 是 GPT-5 系列最新一代旗舰级智能模型，在架构设计、推理能力和应用性能上实现重大突破。相比 GPT-5.1…';
-const MODEL_TABS = ['对话模型', '图片模型', '视频模型', '配音模型', '音乐模型'];
+const ALL_MODEL_TABS = ['对话模型', '图片模型', '视频模型', '配音模型', '音乐模型'];
+// 暂时隐藏音乐模型入口，数据初始化仍保留全部分类。
+const MODEL_TABS = ALL_MODEL_TABS.filter((tab) => tab !== '音乐模型');
 // 跨弹窗会话保留在途锁，避免关闭重开后并发写同一服务商。
 const providerTestPending = new Set();
 const otherModelPending = new Map();
@@ -180,7 +182,7 @@ function projectProviderDirectory(directory) {
 }
 
 function createEmptyModelsByTab() {
-  return Object.fromEntries(MODEL_TABS.map((tab) => [tab, []]));
+  return Object.fromEntries(ALL_MODEL_TABS.map((tab) => [tab, []]));
 }
 
 function createDefaultState() {

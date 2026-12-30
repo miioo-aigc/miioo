@@ -24,10 +24,11 @@ export default function ExportModal() {
   const downloadExport = useCompositionEditorStore((s) => s.downloadExport);
 
   const total = computeTotalDuration(segments);
+  return <ExportDialog exportState={exportState} name={name} total={total} closeExport={hideExport} retryExport={retryExport} downloadExport={downloadExport} />;
+}
+
+export function ExportDialog({ exportState, name, total, closeExport, retryExport, downloadExport }) {
   const { status, error } = exportState;
-  const closeExport = () => {
-    hideExport();
-  };
 
   const renderBody = () => {
     if (status === 'exporting') {

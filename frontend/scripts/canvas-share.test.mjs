@@ -181,6 +181,15 @@ test('折叠预览识别公开图片素材，不使用不安全或不可用地�
   data.assets[0].availability = 'missing';
   assert.equal(member().asset, null);
 });
+test('公开画布按节点保留作者名称，未命名剪辑使用默认名称', () => {
+  const labels = ['场景-公寓', '场景-公寓', '场景-公寓门口', '公寓剪辑'];
+  const records = ['text', 'image', 'image', 'clip', 'clip'].map((nodeType, i) => ({
+    id: `item-${i}`, type: 'free-canvas-node', x: 0, y: 0, props: { nodeType, label: labels[i] },
+  }));
+  const { nodes } = readCanvasShareDocument({ document: { engine: 'xyflow', schemaVersion: 1, records, businessBindings: [] } });
+  assert.deepEqual(nodes.map(node => node.data.label), [...labels, '剪辑']);
+});
+
 test('分享剪辑节点仅展示只读卡片，保留位置和公开连线，不依赖工程数据', () => {
   const graph = readCanvasShareDocument({ document: { schemaVersion: 1, engine: 'xyflow',
     records: [

@@ -1,10 +1,10 @@
-import { Copy, Download, LockKeyhole, RefreshCw } from 'lucide-react';
+import { Copy, LockKeyhole, RefreshCw } from 'lucide-react';
 import Button from '../ui/Button';
 import HomeLogo from '../home/HomeLogo';
 import SharedCanvasGraph from './SharedCanvasGraph';
 import '@xyflow/react/dist/style.css';
 
-export default function SharedCanvasView({ title, graph, loading, error, onRetry, onCopy, copying, onDownload, downloading, canDownload }) {
+export default function SharedCanvasView({ title, graph, loading, error, onRetry, onCopy, copying }) {
   return (
     <main className="relative h-dvh min-h-[320px] bg-[#121212] text-text-primary [font-synthesis:none] antialiased">
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-[16px] px-[24px] py-[16px]">
@@ -13,7 +13,6 @@ export default function SharedCanvasView({ title, graph, loading, error, onRetry
         <h1 className="min-w-0 flex-1 translate-y-[4px] truncate text-[14px]" title={title}>{title || '分享画布'}</h1>
         <span className="flex items-center gap-[4px] text-[12px] text-text-secondary"><LockKeyhole size={14} />只读</span>
         <Button className="pointer-events-auto" variant="secondary" icon={<Copy size={14} />} loading={copying} onClick={onCopy}>复制链接</Button>
-        <Button className="pointer-events-auto" variant="secondary" icon={<Download size={14} />} loading={downloading} disabled={loading || Boolean(error) || !canDownload} onClick={onDownload}>下载画布</Button>
       </header>
       <section className="h-full" aria-label="公开画布">
         {loading || error || !graph?.nodes.length ? (

@@ -25,18 +25,29 @@ test('异常编号、归属、分类和状态被拒绝；规范实体可采用',
 });
 test('主配置等读取成功才打开，失败与失效不打开', async () => {
   const body = source.slice(source.indexOf('  const openOneLinkConfig ='), source.indexOf('  const openOtherProviderConfig ='));
-  for (const mode of ['success', 'failure', 'closed']) {
+  for (const mode of ['success', 'failure', 'hintFailure', 'closed']) {
     let current = true, state = { childView: null }, resolve, reject;
     const messages = [];
     const bindings = { readStatus: 'ready', primaryReadRequest: { current: null }, getPrimaryPending: () => null,
       modelScope: { current: 0 }, captureModelScope: () => () => current, pendingOtherModels: () => [],
       loadModelsFromBackend: () => new Promise((yes, no) => { resolve = yes; reject = no; }),
+      apiGetProviderWithKeyHint: async () => {
+        if (mode === 'hintFailure') throw new Error();
+        return { id: 'p', masked: 'abcd********wxyz', revision: 7 };
+      },
       setState: fn => { state = fn(state); }, showToast: (...args) => messages.push(args) };
     const open = new Function(...Object.keys(bindings), body + '; return openOneLinkConfig;')(...Object.values(bindings));
     const task = open(); await tick(); assert.equal(state.childView, null);
     if (mode === 'closed') current = false;
     if (mode === 'failure') reject(new Error()); else resolve(true);
     await task; assert.equal(state.childView, mode === 'success' ? 'onelink-config' : null);
-    assert.equal(messages.length, mode === 'failure' ? 1 : 0);
+    assert.equal(messages.length, mode === 'failure' || mode === 'hintFailure' ? 1 : 0);
+    if (mode === 'success') {
+      assert.equal(state.onelinkKeyHint, 'abcd********wxyz');
+      assert.equal(state.onelinkApiKeyActual, '');
+      assert.equal(state.onelinkRevision, 7);
+    } else {
+      assert.equal(state.onelinkKeyHint, undefined);
+    }
   }
 });

@@ -65,7 +65,7 @@ export function createCanvasSaveSession(update, createId = () => crypto.randomUU
         const remote = fingerprint(fresh.document);
         if (remote === fingerprint(recovery.project(body.document))) {
           // 另一端已保存同一份内容，无需再写入，后续保存沿用确认后的版本。
-          baseline = { id: canvasId, key: remote };
+          baseline = { id: canvasId, key: remote, revision: fresh.revision };
           return { id: canvasId, revision: fresh.revision };
         }
         if (remote !== baseline.key) {
@@ -86,7 +86,7 @@ export function createCanvasSaveSession(update, createId = () => crypto.randomUU
         result = await update(canvasId, body);
       }
       if (recovery.read && Number.isInteger(result?.revision)) {
-        baseline = { id: canvasId, key: fingerprint(recovery.project(body.document)) };
+        baseline = { id: canvasId, key: fingerprint(recovery.project(body.document)), revision: result.revision };
       }
       return result;
     } catch (error) {
@@ -95,7 +95,7 @@ export function createCanvasSaveSession(update, createId = () => crypto.randomUU
     }
   };
   return {
-    remember(id, document) { baseline = { id, key: fingerprint(document) }; },
+    remember(id, document, savedRevision) { baseline = { id, key: fingerprint(document), revision: savedRevision }; },
     refresh(id, local) {
       const operation = tail.then(async () => {
         if (pending || baseline?.id !== id || !recovery.current()) return;
@@ -107,7 +107,7 @@ export function createCanvasSaveSession(update, createId = () => crypto.randomUU
         const merged = remote === baseline.key ? current : mergeCanvasDocuments(JSON.parse(baseline.key),current,fresh.document,fingerprint);
         await recovery.reconcile(merged,fresh);
         if (!recovery.current()) return;
-        baseline = {id,key:remote};
+        baseline = { id, key: remote, revision: fresh.revision };
         revision = fresh.revision;
         return revision;
       });
@@ -136,7 +136,7 @@ export function createCanvasSaveSession(update, createId = () => crypto.randomUU
       tail = operation.catch(() => {});
       return operation;
     },
-    save(canvasId, baseRevision, document) {
+    save(canvasId, baseRevision, document, { reuseUnchanged = false } = {}) {
       const initial = baseline;
       const operation = tail.then(async () => {
         if (initial && initial !== baseline && recovery.reconcile && baseline.id === canvasId && recovery.local) {
@@ -152,7 +152,13 @@ export function createCanvasSaveSession(update, createId = () => crypto.randomUU
           pending = null;
           if (same) return recovered;
         }
-        pending = { canvasId, content, body: { baseRevision: Math.max(baseRevision, revision ?? baseRevision), document,
+        const latest = Math.max(baseRevision, revision ?? baseRevision);
+        // 下载前在同一保存队列中确认版本，已落盘且内容相同的画布无需再 PATCH。
+        if (reuseUnchanged && baseline?.id === canvasId && baseline.revision === latest
+          && recovery.project && fingerprint(recovery.project(document)) === baseline.key) {
+          return { id: canvasId, revision: latest };
+        }
+        pending = { canvasId, content, body: { baseRevision: latest, document,
           clientSaveId: createId(), clientSavedAt: new Date().toISOString() } };
         const result = await attempt(canvasId, pending.body);
         if (!Number.isInteger(result?.revision)) throw new Error('保存响应缺少画布版本');

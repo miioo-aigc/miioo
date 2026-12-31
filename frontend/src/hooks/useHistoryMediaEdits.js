@@ -19,6 +19,7 @@ export default function useHistoryMediaEdits({ enabled, item, api, ownerId }) {
       const accept = createAssetConversationEditAction({ ownerId, transport, isCurrent, onAccepted: notifyMediaEditAccepted });
       return async (source, options) => {
         const receipt = await accept(source, options);
+        if (receipt.turn.mediaType === 'audio') return receipt;
         return transport.usesTurns ? imagePreview(creationConversationTransport, receipt, isCurrent) : receipt;
       };
     };

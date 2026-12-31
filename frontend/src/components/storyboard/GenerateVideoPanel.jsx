@@ -32,7 +32,6 @@
  *               含视频时切换 video-edit 上限，上传/资产库/生成前统一校验并保护缺失路由
  *   2026-09-02  首尾帧已有图片切换至不支持图片参考的全能参考时拦截切换，复用提醒弹窗
  *   2026-08-28  当前分镜视频仅使用全能参考与首尾帧；已下线多帧模式不再参与素材分流或生成参数
- *   2026-08-17  Seedance 真人保留 live_material 参数，虚拟人像保留 asset_ref_url 服务商引用；
  *               主体参考从主体列表补全认证身份且同步过程不丢失；全能参考显式传 generate_mode='full'
  *   2026-08-12  拆分全能参考与首尾帧提示词：fullPrompt 保留 @主体 标签绑定，
  *               framePrompt 独立保留主体编号独立存储，首尾帧编辑不再覆盖全能参考提示词
@@ -664,7 +663,7 @@ export default function GenerateVideoPanel({
       imageCount: isFrameReference ? 0 : routeImages.length,
       videoCount: routeVideos.length,
       audioCount: routeAudios.length,
-      liveMaterialCount: isFrameReference ? 0 : routeImages.filter((item) => item?.isLiveMaterial).length,
+      liveMaterialCount: isFrameReference ? 0 : [...routeImages, ...routeVideos].filter(item => item?.materialId || item?.isSeedanceMaterial || item?.isLiveMaterial).length,
       hasFirstFrame: Boolean(refFirstFrame),
       hasLastFrame: Boolean(refLastFrame),
     });
@@ -724,13 +723,12 @@ export default function GenerateVideoPanel({
       : refImages.map(r => ({ url: r.url, fileUrl: r.url }));
     onSetGeneratedVideos?.((prev) => [{ url: null, settled: false, id: placeholder, refImages: refImagesSnapshot }, ...prev]);
     try {
-      // 认证虚拟人像走服务商 asset:// 引用；普通参考图保持用户当前选择，
-      // 由上层根据每个素材的身份组装服务商所需字段。
+      // 认证素材通过分镜表单保存本地编号，展示地址不参与生成。
       const maxRefImages = requestCapabilities.max_reference_images ?? null;
       const referenceMedia = !isFrameReference && (maxRefImages === null || maxRefImages > 0)
         ? routeImages.slice(0, maxRefImages ?? 99)
         : [];
-      const referenceImages = referenceMedia.map((item) => item.url).filter(Boolean);
+      const referenceImages = referenceMedia.filter(item => !item.materialId && !item.isSeedanceMaterial).map(item => item.url).filter(Boolean);
       const result = await onGenerate?.({
         model: requestRoute?.modelId || model,
         refImages, refVideos, refAudios, refSubjects, refFirstFrame, refLastFrame,

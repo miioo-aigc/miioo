@@ -15,9 +15,10 @@ import PanelSelect from './PanelSelect';
 import { ModelIcon, ReferenceModeIcon } from '../ui';
 
 export function GenerationModelField({ label = '选择模型', value, modelId, options, disabled = false, onChange }) {
+  const selectedOption = options?.find(opt => opt?.modelId === modelId || opt?.value === modelId && modelId != null);
   const modelOptions = (options || []).map((opt) => {
     const optLabel = typeof opt === 'object' ? opt.label : opt;
-    const optionId = typeof opt === 'object' ? opt.value : undefined;
+    const optionId = typeof opt === 'object' ? opt.modelId || opt.value : undefined;
     return { label: optLabel, icon: <ModelIcon name={optLabel} modelId={optionId} /> };
   });
   return (
@@ -30,7 +31,7 @@ export function GenerationModelField({ label = '选择模型', value, modelId, o
       onChange={onChange}
       startIcon={(
         <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 16, height: 16, flexShrink: 0, opacity: 0.8 }}>
-          <ModelIcon name={value} modelId={modelId} />
+          <ModelIcon name={value} modelId={selectedOption?.modelId || modelId} />
         </span>
       )}
     />

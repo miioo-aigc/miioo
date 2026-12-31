@@ -15,6 +15,7 @@ import { Button } from '../ui/Button';
 import TextField from '../ui/TextField';
 import Tooltip from '../ui/Tooltip';
 import CanvasNodeIcon from './CanvasNodeIcon';
+import { ClipCover } from './ClipCanvasNode';
 import { CANVAS_SEARCH_TYPES, canvasSearchName, canvasSearchParts } from './CanvasSearch.js';
 import { getCanvasNodeNavigator } from './CanvasNodeNavigatorData.js';
 import { getCanvasImagePreview, getCanvasVideoPoster } from './CanvasMediaSources.js';
@@ -69,7 +70,7 @@ function HighlightedName({ name, query }) {
 }
 
 function PreviewFallback({ type }) {
-  return <CanvasNodeIcon nodeType={type} size={20} />;
+  return <span className="canvas-node-navigator__preview-fallback"><CanvasNodeIcon nodeType={type} size={20} /></span>;
 }
 
 function NodeCard({ item, nodes, query, onLocate, viewMode }) {
@@ -92,10 +93,12 @@ function NodeCard({ item, nodes, query, onLocate, viewMode }) {
       <span className="canvas-node-navigator__card-name"><HighlightedName name={name} query={query} /></span>
     </span>
     <span className="canvas-node-navigator__preview">
-      {preview
+      {node.type === 'clip'
+        ? <ClipCover clip={node.data?.clip} nodes={nodes} fallback={<PreviewFallback type="clip" />} />
+        : preview
         ? <AsyncImagePreview plain decorative automaticRecovery src={preview} alt="" draggable={false}
           imageStyle={{ objectFit: 'cover' }} />
-        : <span className="canvas-node-navigator__preview-fallback"><PreviewFallback type={node.type} /></span>}
+        : <PreviewFallback type={node.type} />}
     </span>
   </button>;
 }
@@ -236,9 +239,9 @@ export default function CanvasNodeNavigator({ nodes, open, onOpenChange, onLocat
       <div className="canvas-node-navigator__content" aria-live="polite" data-view={viewMode}>
         {!nodes.length && <div className="canvas-node-navigator__empty" role="status"><img src={nodeNavigatorEmptyIcon} width={48} height={48} alt="" aria-hidden="true" /><span>暂无节点</span></div>}
         {nodes.length > 0 && data.count === 0 && <div className="canvas-node-navigator__empty" role="status">未找到匹配节点</div>}
-        {data.groups.map((group) => <GroupSection key={group.id} group={group} nodes={nodes} query={query}
+        {open && data.groups.map((group) => <GroupSection key={group.id} group={group} nodes={nodes} query={query}
           collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup} onLocate={onLocate} viewMode={viewMode} />)}
-        {data.ungrouped.length > 0 && <div className="canvas-node-navigator__grid">
+        {open && data.ungrouped.length > 0 && <div className="canvas-node-navigator__grid">
           {data.ungrouped.map((item) => <NodeCard key={item.node.id} item={item} nodes={nodes} query={query}
             onLocate={onLocate} viewMode={viewMode} />)}
         </div>}

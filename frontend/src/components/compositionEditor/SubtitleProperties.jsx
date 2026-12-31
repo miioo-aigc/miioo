@@ -56,7 +56,11 @@ export default function SubtitleProperties({ segment }) {
     <span className="text-text-primary text-font-size-14">字幕 · {segment.track}</span>
     <div className="flex items-start gap-[12px]">
       <label htmlFor="subtitle-text-editor" className="w-[64px] shrink-0 pt-[8px] text-font-size-14 text-text-secondary">字幕内容</label>
-      <div className="min-w-0 flex-1"><TextField id="subtitle-text-editor" aria-label="字幕内容" multiline resizable height={120} value={segment.text} onChange={(event) => change({ text: event.target.value })} onBlur={commit} /></div>
+      <div className="min-w-0 flex-1 [&_textarea:focus::placeholder]:opacity-0">
+        <TextField id="subtitle-text-editor" aria-label="字幕内容" multiline resizable height={120}
+          placeholder="请输入字幕" value={segment.text ?? ''}
+          onChange={(event) => change({ text: event.target.value })} onBlur={commit} />
+      </div>
     </div>
     <NumberField label="总时长" unit="秒" value={segment.duration} min={1} max={Math.max(1, 86400 - segment.start)} onChange={(duration) => change({ duration })} onBlur={commit} />
     <div className="flex flex-wrap items-center justify-between gap-[12px]">

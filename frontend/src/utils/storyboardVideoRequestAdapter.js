@@ -1,12 +1,11 @@
 /**
  * 将分镜视频参考素材转换为后端生成请求字段。
- * 分镜视频沿用创作页已经存在的 Seedance 调用边界：真人认证素材走
- * provider_params.live_material；虚拟人像使用素材库返回的 asset_ref_url
- * 作为服务商引用附件，不使用预览图，也不附带普通资产 ID。
+ * 认证引用只使用本地素材编号，不把预览图或线路地址作为附件。
  */
 
 import { toSafeStoryboardReferenceUrls } from './storyboardReferenceAdapter';
 import { toAbsoluteUrl } from './imageUrl';
+import { isSeedanceCertifiedAsset } from '../components/creation/CreationAssetSelection.js';
 
 function readValue(item, keys) {
   for (const key of keys) {
@@ -36,6 +35,7 @@ function getIdentityKeys(item) {
 
 function getSeedanceFields(item) {
   return {
+    materialId: readValue(item, ['materialId', 'material_id', 'liveMaterialAssetId']),
     assetId: readValue(item, ['assetId', 'asset_id']),
     isLiveMaterial: readValue(item, ['isLiveMaterial', 'is_live_material']),
     isAigcMaterial: readValue(item, ['isAigcMaterial', 'is_aigc_material']),
@@ -53,7 +53,7 @@ function getSeedanceFields(item) {
 function hasSeedanceFields(item) {
   const fields = getSeedanceFields(item);
   return Boolean(
-    fields.isLiveMaterial
+    fields.materialId || fields.isLiveMaterial
     || fields.isAigcMaterial
     || fields.isSeedanceMaterial
     || fields.isSeedanceCertifiedMaterial
@@ -66,6 +66,7 @@ function mergeSeedanceFieldsFromSource(reference, source) {
   const sourceFields = getSeedanceFields(source);
   return {
     ...reference,
+    ...(sourceFields.materialId && { materialId: sourceFields.materialId }),
     // 来源是镜头响应中完整的认证实体，优先覆盖展示状态里遗留的普通资产身份。
     ...(sourceFields.assetId !== undefined
       ? { assetId: sourceFields.assetId }
@@ -129,64 +130,29 @@ export function enrichStoryboardVideoReferenceMedia(
 }
 
 function getAssetId(item) {
-  return item?.assetId || item?.asset_id || item?.backendId || item?.id || '';
-}
-
-function getGroupId(item) {
-  return item?.groupId || item?.group_id || '';
-}
-
-function getGroupType(item) {
-  return item?.groupType || item?.group_type || 'LivenessFace';
-}
-
-function isSeedanceCertifiedMaterial(item) {
-  return item?.isSeedanceCertifiedMaterial === true
-    || (
-      (item?.isSeedanceMaterial === true || item?.isLiveMaterial === true || item?.isAigcMaterial === true)
-      && Boolean(getGroupId(item))
-      && Boolean(getAssetId(item))
-  );
-}
-
-function isAigcMaterial(item) {
-  return item?.isAigcMaterial === true
-    || String(getGroupType(item)).toUpperCase() === 'AIGC';
+  return item?.materialId || item?.material_id || item?.liveMaterialAssetId || item?.assetId || item?.asset_id || item?.backendId || item?.id || '';
 }
 
 function getReferenceUrl(item) {
-  return isAigcMaterial(item)
-    ? (item?.assetRefUrl || item?.asset_ref_url || '')
-    : (item?.url || item?.fileUrl || item?.file_url || '');
+  return item?.url || item?.fileUrl || item?.file_url || '';
 }
 
-/**
- * 真人与 AIGC 都属于 Seedance 素材库资源，但调用方式不同：
- * 真人使用 live_material；AIGC 使用 asset:// 引用附件。两者都不能把
- * 浏览器预览图当成模型输入。
- */
 export function buildStoryboardVideoReferencePayload(referenceMedia = [], referenceAudios = []) {
   const items = Array.isArray(referenceMedia) ? referenceMedia.filter(Boolean) : [];
-  const liveGroups = new Map();
+  const references = [];
   const regularItems = [];
   const referenceImageAssetIds = [];
 
   items.forEach((item) => {
     const assetId = getAssetId(item);
-    if (isSeedanceCertifiedMaterial(item) && !isAigcMaterial(item)) {
-      const groupId = getGroupId(item);
-      const group = liveGroups.get(groupId) || {
-        group_id: groupId,
-        group_type: getGroupType(item),
-        asset_ids: [],
-      };
-      if (!group.asset_ids.includes(assetId)) group.asset_ids.push(assetId);
-      liveGroups.set(groupId, group);
+    if (isSeedanceCertifiedAsset(item)) {
+      if (!assetId) throw new Error('认证素材缺少编号，请重新选择');
+      references.push({ materialId: assetId });
       return;
     }
 
     regularItems.push(item);
-    if (assetId && !isAigcMaterial(item)) referenceImageAssetIds.push(assetId);
+    if (assetId) referenceImageAssetIds.push(assetId);
   });
 
   const payload = {};
@@ -201,7 +167,7 @@ export function buildStoryboardVideoReferencePayload(referenceMedia = [], refere
       const url = toSafeStoryboardReferenceUrls([{ ...item, url: getReferenceUrl(item) }])[0];
       if (!url) return null;
       return {
-        asset_id: isAigcMaterial(item) ? undefined : (getAssetId(item) || undefined),
+        asset_id: getAssetId(item) || undefined,
         asset_type: 'image',
         url,
         role: 'reference',
@@ -228,8 +194,7 @@ export function buildStoryboardVideoReferencePayload(referenceMedia = [], refere
   const attachments = [...imageAttachments, ...audioAttachments];
   if (attachments.length) payload.attachments = attachments;
 
-  const liveMaterial = [...liveGroups.values()].find((group) => group.asset_ids.length);
-  if (liveMaterial) payload.provider_params = { live_material: liveMaterial };
+  if (references.length) payload.references = references;
 
   return payload;
 }

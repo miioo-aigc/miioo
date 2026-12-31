@@ -56,6 +56,34 @@ test('目录将偏好映射回 UI，并保留稳定 modelRef 与 raw modelId', (
   assert.equal(model.isEffectiveDefault, true);
 });
 
+test('配音启用回读不受顶层路由未适配影响，平台默认不等于个人默认', () => {
+  const raw = baseItem({
+    category: 'voice', modelId: 'speech-2.8-turbo', runnable: false, unavailableReason: 'ADAPTER_PENDING',
+    voice: { enabled: true, runnable: true, unavailableReason: null },
+    preferences: [{ usage: 'voice', enabled: true, isDefault: false, effectiveDefault: true }],
+  });
+  const defaults = [{ usage: 'voice', modelRef: raw.modelRef, source: 'platform', effective: true }];
+  const model = normalizeProviderModel(raw, { defaults });
+  assert.equal(model.enabled, true);
+  assert.equal(model.can_set_preference, true);
+  assert.equal(model.runnable, true);
+  assert.equal(model.unavailableReason, null);
+  assert.equal(model.isPersonalDefault, false);
+  assert.equal(model.isEffectiveDefault, true);
+  assert.equal(resolveEffectiveDefaultModel([raw], defaults, 'voice').model, raw);
+});
+
+test('配音停用后显示真实原因，保留取消个人默认的能力', () => {
+  const model = normalizeProviderModel(baseItem({
+    category: 'voice', voice: { enabled: false, runnable: false, unavailableReason: 'MODEL_DISABLED' },
+    preferences: [{ usage: 'voice', enabled: false, isDefault: true }],
+  }));
+  assert.equal(model.enabled, false);
+  assert.equal(model.runnable, false);
+  assert.equal(model.unavailableReason, 'MODEL_DISABLED');
+  assert.equal(model.isPersonalDefault, true);
+});
+
 test('上下文窗口只接受正安全整数，不按名称猜测', () => {
   const valid = normalizeProviderModel(baseItem());
   const invalid = normalizeProviderModel(baseItem({

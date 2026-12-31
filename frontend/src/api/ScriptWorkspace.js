@@ -66,7 +66,7 @@ export async function readScriptRevision(projectId, revisionId, { signal } = {})
 }
 
 /** 工作区修订与结构修订独立，未知结果只重放原输入。 */
-export async function writeScriptOperation(projectId, suffix, fields = {}, { method = 'POST', baseRevision, requestId, task = false } = {}) {
+export async function writeScriptOperation(projectId, suffix, fields = {}, { method = 'POST', baseRevision, requestId, task = false, includeHistory = true } = {}) {
   return runProjectWrite('script-operation:' + projectId + ':' + suffix, { fields }, async (record, save) => {
     if (record.baseRevision === undefined) {
       record.clientRequestId = requestId || record.requestId;
@@ -79,9 +79,21 @@ export async function writeScriptOperation(projectId, suffix, fields = {}, { met
     invalidate(K.script(projectId)); invalidate(K.projectOverview(projectId));
     if (task) return projectScriptTask(value);
     const projected = projectScriptWorkspace(projectId, value);
-    if (value.conversationId) projected.messages = await readScriptHistory(value.conversationId);
+    if (includeHistory && value.conversationId) projected.messages = await readScriptHistory(value.conversationId);
     return projected;
   });
+}
+export async function adoptLatestScriptTurn(projectId, workspace, currentTurn) {
+  const { conversationId, latestCompletedTurnRequestId, revision } = workspace;
+  const turnRequestId = currentTurn || latestCompletedTurnRequestId;
+  if (!conversationId || !turnRequestId || (currentTurn && latestCompletedTurnRequestId && currentTurn !== latestCompletedTurnRequestId)) {
+    throw new Error('无法确认最新一轮剧本，请刷新对话后重试');
+  }
+  const result = await writeScriptOperation(projectId, '/adoptions', {
+    conversationId, turnRequestId, mode: 'replace',
+  }, { baseRevision: revision, includeHistory: false });
+  if (result.applied === false || !result.text.trim()) throw new Error('最新回复没有完整剧本，请生成完整剧本后再确认');
+  return result;
 }
 export function projectScriptTask(value) {
   if (!value?.id || !['pending', 'running', 'succeeded', 'failed', 'conflicted', 'unknown'].includes(value.state)) throw new Error('剧本任务响应异常');

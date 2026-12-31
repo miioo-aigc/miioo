@@ -84,6 +84,11 @@ function createPollResponseError(message, status) {
 const CREATION_TASK_ERROR_FIELDS = [
   'error_msg',
   'errorMsg',
+  'err_msg',
+  'err_code',
+  'errorCode',
+  'error_code',
+  'code',
   'error_message',
   'errorMessage',
   'message',
@@ -152,24 +157,16 @@ function getFriendlyCreationTaskError(rawMessage) {
     const amountDetail = remaining && required
       ? `（当前余额 ¥${remaining}，本次至少需要 ¥${required}）`
       : '';
-    return `OneLinkAI 账户余额不足${amountDetail}，请充值或调整可用额度后重试`;
+    if (amountDetail) return `当前模型供应商余额或额度不足${amountDetail}，请充值或调整可用额度后重试`;
   }
 
-  if (/UPSTREAM_AUTH_INVALID|API\s*Key\s*(?:无效|已失效)|invalid\s+api\s*key/i.test(raw)) {
-    return 'OneLinkAI API Key 无效或已失效，请在 API 配置中更新后重试';
-  }
-  if (/copyright/i.test(raw)) {
-    return '生成内容可能涉及版权限制，请修改素材或创作描述后重试';
-  }
-  if (/sensitive|policy/i.test(raw)) {
-    return '生成内容触发了内容安全限制，请修改素材或创作描述后重试';
-  }
-  return raw;
+  return '';
 }
 
-function createCreationTaskError(pollData, fallback = 'Generation failed') {
+function createCreationTaskError(pollData, fallback = '生成失败，请稍后重试') {
   const rawMessage = getCreationTaskErrorMessage(pollData);
-  const error = new Error(formatCreationTaskFailure(rawMessage, getFriendlyCreationTaskError(rawMessage) || fallback));
+  const error = new Error(getFriendlyCreationTaskError(rawMessage) || formatCreationTaskFailure(rawMessage, fallback));
+  error.rawPayload = pollData;
   error.rawMessage = rawMessage;
   error.code = pollData?.error?.code || pollData?.code || undefined;
   error.taskFailed = true;

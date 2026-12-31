@@ -1,4 +1,5 @@
 const PROVIDER_MESSAGES = new Map([
+  ['MATERIAL_GROUP_NOT_READY', '当前素材组尚未就绪或不可用，请刷新素材库后重试'],
   ['PROVIDER_NOT_CONFIGURED', '请先配置 OneLinkAI API Key'],
   ['PROVIDER_DISABLED', 'OneLinkAI 服务已停用'],
   ['PROVIDER_AUTH_REJECTED', 'OneLinkAI API Key 验证失败，请检查或更换'],
@@ -141,7 +142,44 @@ export function getProviderModelMessage(code, fallback) {
   return message ?? fallback;
 }
 
-export function resolvePublicErrorMessage({ code, message, fallback = '操作失败，请稍后重试' } = {}) {
+const modelFailures = [
+  [/credit(?:s)?insufficient|insufficient(?:balance|quota|credits?)|quotaexceeded|余额不足|额度不足|积分不足|预扣费额度失败/, '当前模型供应商余额或额度不足，请充值或切换供应商后重试'],
+  [/invalidapikey|apikey(?:invalid|expired)|modelauthfailed|upstreamauth(?:invalid|rejected)|apikey(?:无效|已失效)/, '当前供应商密钥无效或已过期，请检查密钥配置'],
+  [/model(?:permissiondenied|accessdenied|forbidden)|permissiondenied|donothaveaccessto(?:this|the)model/, '当前密钥无权使用该模型，请检查权限或切换模型'],
+  [/ratelimit|toomanyrequests|throttling/, '当前请求过于频繁，请稍后重试'],
+  [/contentsafety|contentpolicy|contentfilter|sensitivecontent|moderationblocked|contentmoderation/, '内容未通过安全审核，请调整提示词或参考素材'],
+  [/serviceunavailable|upstreamunavailable|serverbusy|modelbusy|overloaded/, '当前模型服务繁忙，请稍后重试'],
+  [/timeout|timedout/, '模型响应超时，请稍后重试'],
+];
+
+// 仅在模型调用上下文转换通用超时、权限等错误，避免误判登录或项目权限。
+export function modelFailureMessage(value, fallback = '生成失败，请稍后重试', code) {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  const reason = raw.match(/^错误原因[：:]\s*(.+)$/m)?.[1]?.trim() || raw.split(/\n(?:上游原始信息|原因码|模型)[：:]/)[0];
+  const technical = /[{}\n]|trace[_-]?id|request[_-]?id|HTTP request failed|\[object Object\]|上游原始信息|API\s*Key\s*(?:无效|已失效)/i;
+  if (/\p{Script=Han}/u.test(reason) && !technical.test(reason) && !/^(?:图片|视频|音频|模型|任务)?(?:生成|调用)?失败(?:，请稍后重试)?[。！]?$/.test(reason)) return reason;
+  let data = value;
+  try { if (raw.startsWith('{')) data = JSON.parse(raw); } catch { /* 截断的上游响应 */ }
+  const fields = [code];
+  function collect(item, depth = 0) {
+    if (typeof item === 'string') fields.push(item);
+    else if (item && typeof item === 'object' && depth < 4) {
+      for (const key of ['error', 'message', 'detail', 'reason', 'code', 'errorCode', 'errorMessage', 'err_code', 'err_msg', 'error_code', 'error_message', 'error_msg']) collect(item[key], depth + 1);
+    }
+  }
+  collect(data);
+  const signal = fields.join('|').toLowerCase().replace(/[\s_-]+/g, '');
+  const matched = modelFailures.find(([pattern]) => pattern.test(signal));
+  if (matched) return matched[1];
+  if (reason === '任务生成失败') return reason;
+  if (/copyright/.test(signal)) return '生成内容可能涉及版权限制，请修改素材或创作描述后重试';
+  return getProviderModelMessage(code, null) || getProviderModelMessage(raw, null) || fallback;
+}
+
+export function resolvePublicErrorMessage({ code, message, fallback = '操作失败，请稍后重试', model = false } = {}) {
   const raw = typeof message === 'string' ? message.trim() : '';
+  if (model || /^(MODEL_|UPSTREAM_)/.test(code) || /CreditInsufficient|insufficient credits|"err_msg"/i.test(raw)) {
+    return modelFailureMessage(message, fallback, code);
+  }
   return raw && raw !== code ? raw : getProviderModelMessage(code, fallback);
 }

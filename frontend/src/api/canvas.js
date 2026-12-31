@@ -75,21 +75,31 @@ async function v1(path, {method = 'GET', body, signal} = {}) {
 }
 const docPath = id => 'canvases/' + encodeURIComponent(id);
 
-export async function startClipDownload(canvasId, nodeId, baseRevision) {
-  const path = docPath(canvasId) + '/clip-downloads';
+function clipDownloadPath(canvasId, format) {
+  if (format === 'mp4') return docPath(canvasId) + '/clip-downloads';
+  if (format === 'jypack') return docPath(canvasId) + '/clip-jianying-exports';
+  throw new Error('不支持的剪辑导出格式');
+}
+
+export async function startClipDownload(canvasId, nodeId, baseRevision, { format = 'mp4', requestId, signal } = {}) {
+  const path = clipDownloadPath(canvasId, format);
+  const body = { requestId: writeId(requestId), nodeId, baseRevision };
+  if (format === 'jypack') body.format = format;
   try {
-    const job = await v1(path, {method:'POST', body:{requestId:writeId(), nodeId, baseRevision}});
-    if (!job?.jobId) throw new Error('未收到下载任务编号');
+    const job = await v1(path, { method: 'POST', body, signal });
+    if (typeof job?.jobId !== 'string' || !job.jobId) throw new Error('未收到下载任务编号');
     return job;
   } catch (error) {
-    if (error.status === 404) throw new Error('当前服务暂不支持本地下载');
+    if (error.status === 404 && error.code === 'NOT_FOUND') {
+      error.message = format === 'jypack' ? '当前服务暂不支持导出剪映格式' : '当前服务暂不支持本地下载';
+    }
     throw error;
   }
 }
 
-export async function readClipDownload(canvasId, jobId, signal) {
-  const result = await v1(`${docPath(canvasId)}/clip-downloads/${encodeURIComponent(jobId)}`, {signal});
-  if (result.jobId !== jobId) throw new Error('下载任务不匹配');
+export async function readClipDownload(canvasId, jobId, signal, format = 'mp4') {
+  const result = await v1(`${clipDownloadPath(canvasId, format)}/${encodeURIComponent(jobId)}`, {signal});
+  if (result?.jobId !== jobId) throw new Error('下载任务不匹配');
   return result;
 }
 function writeId(value) {
@@ -214,20 +224,35 @@ export async function apiPurgeCanvasDocument(canvasId, { signal, requestId } = {
 
 async function waitCanvasOperation(operationId, kind, signal) {
   const session = getAuthSessionGeneration();
-  if (!operationId) throw new Error('未取得画布操作编号');
+  if (typeof operationId !== 'string' || !operationId.trim()) throw new Error('未取得画布操作编号');
   for (let i = 0; i < 60; i++) {
     if (session !== getAuthSessionGeneration()) throw new Error('登录账号已变化');
     const op = await v1('canvas-operations/' + encodeURIComponent(operationId), {signal});
     if (op.operationId !== operationId || op.kind !== kind) throw new Error('画布任务不匹配');
+    if (op.status === 'succeeded' && kind === 'projectCopy') {
+      const projectId = op.result?.projectId;
+      if (typeof projectId !== 'string' || !projectId.trim()) throw new Error('复制结果缺少项目编号，请刷新列表核对');
+      return { projectId };
+    }
     if (op.status === 'succeeded' && op.result?.canvasId) {
       const item = await apiGetCanvasDocument(op.result.canvasId);
       if (item.projectId !== op.result.projectId) throw new Error('画布项目不匹配');
       return item;
     }
-    if (op.status !== 'queued') throw new Error(op.errorCode || '画布操作失败');
+    if (op.status !== 'queued' && op.status !== 'running') throw new Error(op.errorCode || '画布操作失败');
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
   throw Object.assign(new Error('画布操作尚未确认，请刷新列表核对'), {operationId});
+}
+
+export async function apiCopyCanvasProject(projectId, { clientRequestId, signal } = {}) {
+  if (!projectId) throw new Error('缺少画布项目编号');
+  const task = await v1('canvas-projects/' + encodeURIComponent(projectId) + '/copies', {
+    method: 'POST', signal, body: { requestId: writeId(clientRequestId) },
+  });
+  const result = await waitCanvasOperation(task?.operationId, 'projectCopy', signal);
+  if (result.projectId === projectId) throw new Error('副本编号与原项目相同，请刷新列表核对');
+  return result;
 }
 
 export async function apiDuplicateCanvasDocument(canvasId, { clientRequestId, signal } = {}) {

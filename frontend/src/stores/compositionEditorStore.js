@@ -538,11 +538,11 @@ export const useCompositionEditorStore = create((rawSet, get) => {
     if (state.mainTracks.S) {
       const windows = computeSubtitleWindows(state.segments).windows.filter(({ seg }) => (seg.track || 'S1') === state.mainTracks.S);
       const start = Math.max(0, ...windows.map((window) => window.end));
-      state.importSubtitles([{ text: '请输入字幕', start, duration: 3 }]);
+      state.importSubtitles([{ text: '', start, duration: 3 }]);
       return;
     }
     const end = computeTotalDuration(state.segments);
-    state.importSubtitles([{ text: '请输入字幕', start: state.cursor, duration: end > state.cursor ? Math.min(3, end - state.cursor) : 3 }]);
+    state.importSubtitles([{ text: '', start: state.cursor, duration: end > state.cursor ? Math.min(3, end - state.cursor) : 3 }]);
   },
   previewSubtitle: (id, patch, before) => rawSet((state) => {
     const source = state.segments.find((seg) => seg.id === id && seg.type === 'subtitle');

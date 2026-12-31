@@ -30,7 +30,8 @@ export default function SubjectGenerationOptions({
   onRatioChange,
   onResolutionChange,
 }) {
-  const selectedModelLabel = imageModels.find((model) => model.value === selectedModel)?.label || selectedModel;
+  const selectedOption = imageModels.find((model) => model.value === selectedModel);
+  const selectedModelLabel = selectedOption?.label || selectedModel;
 
   return (
     <>
@@ -40,10 +41,10 @@ export default function SubjectGenerationOptions({
         width="100%"
         value={selectedModel}
         displayValue={selectedModelLabel}
-        options={imageModels.map((m) => ({ ...m, icon: <ModelIcon name={m.label} /> }))}
+        options={imageModels.map((m) => ({ ...m, icon: <ModelIcon name={m.label} modelId={m.modelId || m.value} /> }))}
         startIcon={(
           <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 16, height: 16, flexShrink: 0, opacity: 0.8 }}>
-            <ModelIcon name={selectedModelLabel} />
+            <ModelIcon name={selectedModelLabel} modelId={selectedOption?.modelId || selectedModel} />
           </span>
         )}
         

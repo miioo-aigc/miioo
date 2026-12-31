@@ -8,7 +8,8 @@ export function ModelSelector({ value, onChange, options = [], disabled, onBefor
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const isActive = open || hovered;
-  const currentLabel = options.find((o) => o.value === value)?.label || value;
+  const currentOption = options.find((o) => o.value === value);
+  const currentLabel = currentOption?.label || value;
 
   const handleClick = () => {
     if (disabled) return;
@@ -53,7 +54,7 @@ export function ModelSelector({ value, onChange, options = [], disabled, onBefor
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 16, height: 16, flexShrink: 0, opacity: 0.8 }}>
-            <ModelIcon name={currentLabel} modelId={value} />
+            <ModelIcon name={currentLabel} modelId={currentOption?.modelId || value} />
           </span>
           <span style={{ fontFamily: FONT, fontSize: '12px', lineHeight: '16px', color: '#FFFFFFCC', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, textAlign: 'left' }}>
               {currentLabel}
@@ -72,7 +73,7 @@ export function ModelSelector({ value, onChange, options = [], disabled, onBefor
             label={opt.label}
             selected={opt.value === value}
             onClick={() => { onChange(opt.value); setOpen(false); }}
-            icon={<ModelIcon name={opt.label} modelId={opt.value} />}
+            icon={<ModelIcon name={opt.label} modelId={opt.modelId || opt.value} />}
           />
         ))}
       </div>

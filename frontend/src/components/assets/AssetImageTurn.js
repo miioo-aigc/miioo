@@ -8,12 +8,12 @@ export function assetImageTurn(api, item, current, now = () => new Date(), owner
     findAssetEdit: ({ requestId }) => api.findSubmission({ requestId }),
     async submitAssetEdit({ requestId, mediaType, options, source }) {
       const mode = options.edit_mode || options.mode;
-      if (mediaType === 'video' || (mediaType === 'image' && mode !== 'multi_angle')) {
+      if (mediaType === 'audio' || mediaType === 'video' || (mediaType === 'image' && mode !== 'multi_angle')) {
         const assetId = item.asset_id || item.creation_asset_id || item.media?.asset_id || item.assetId || item.media?.assetId;
         if (!assetId || !source?.resource_id || item.available === false) reject('源素材不可用，请重新选择');
         if (!['library_item', 'generation_history'].includes(source.resource_type)) reject('无法确认素材来源');
         if (!current()) reject('入口已变化，请重新打开');
-        const operation = mediaType + '.' + mode;
+        const operation = mediaType + '.' + (mediaType === 'audio' ? mode.replace(/^audio_/, '') : mode);
         let parameters;
         try {
           parameters = await api.prepareEdit({ operation, options });

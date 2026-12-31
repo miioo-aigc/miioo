@@ -210,7 +210,8 @@ export default function PreviewCanvas({ refreshVideoSource }) {
               从左侧添加素材开始剪辑
             </span>
           ) : null}
-          {retainedWindows.map((item) => <CompositionVisualItem key={item.seg.id + quality} window={item} active={cursor >= item.start && cursor < item.end} quality={guest ? 'original' : quality} original={guest ? { status: 'ready', url: item.seg.sourceUrl } : originals.sources[item.seg.assetId]} refreshOriginal={guest ? ignoreRefresh : originals.refresh}
+          {retainedWindows.map((item) => <CompositionVisualItem key={JSON.stringify([item.seg.id, item.seg.assetId, quality])} window={item} active={cursor >= item.start && cursor < item.end} quality={guest ? 'original' : quality} original={guest ? { status: 'ready', url: item.seg.sourceUrl } : originals.sources[item.seg.assetId]} refreshOriginal={guest ? ignoreRefresh : originals.refresh}
+            allowOriginalFallback={Boolean(refreshVideoSource) && !guest}
             clipBounds={editing && topSelected?.seg.id === item.seg.id ? null : { width: canvasWidth * view.scale, height: canvasHeight * view.scale }}
             rect={activeRect(item)} playing={playing} clock={clock} seekEpoch={seekEpoch}
             settings={trackSettings[item.seg.track || 'V1']} outputVolume={outputVolume}

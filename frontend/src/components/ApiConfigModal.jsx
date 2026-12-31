@@ -3,15 +3,19 @@
  * @structure-index
  *
  * ─── 通用配置组件 ────────────────────────────────────────────────
- *   ConfigModelModal()       服务商 API Key、模型 Tab 与保存操作      L707
- *   PrimaryButton()          弹窗主按钮视觉和禁用状态                 L225
+ *   ConfigModelModal()       服务商 API Key、模型 Tab 与保存操作      L792
+ *   PrimaryButton()          弹窗主按钮视觉和禁用状态                 L270
  *
  * ─── 页面级状态与动作 ────────────────────────────────────────────
- *   ApiConfigModal()         每次打开创建独立配置会话                 L949
- *   testConnection()        主服务商配置写入互斥、归属和补读           L1174
- *   toggleOtherProvider()    服务商开关即时显示、排队和失败核对       L1425
- *   beginOtherModelMutation() 模型写入互斥、认证与会话归属            L1551
- *   saveOneLinkConfig()      OneLinkAI 等待写入后保存退出             L1662
+ *   ApiConfigModal()         每次打开创建独立配置会话                 L1051
+ *   ApiConfigSession()       服务商状态及会话归属                    L1056
+ *   loadModelsFromBackend()  读取并合并模型目录                      L1100
+ *   initializeFromBackend()  初始化服务商卡片及模型                  L1138
+ *   testConnection()         主服务商配置写入互斥、归属和补读          L1188
+ *   openOneLinkConfig()      读取本人凭据提示和模型目录               L1354
+ *   toggleOtherProvider()    服务商开关即时显示、排队和失败核对       L1487
+ *   beginOtherModelMutation() 模型写入互斥、认证与会话归属            L1627
+ *   saveOneLinkConfig()      OneLinkAI 等待写入后保存退出             L1738
  *
  * ─── 更新记录 ───────────────────────────────────────────────────
  *   2026-12-10  按用户 01–13 决策恢复控件与反馈；排序待确认。
@@ -26,6 +30,7 @@
  *   保留原因：服务商会话、认证及读写编排集中维护，本批不混入历史弹窗结构迁移。
  *   后续拆分边界：配置子弹窗；验证范围：测试、输入变更、保存及请求竞态；2026-10-23 增加规范实体与跨服务商默认同步。
  *   2026-10-23  主服务商共享在途锁；补读等待、认证归属及新增草稿保护。
+ *   2026-12-31  全局 API 显示首尾各四位，分开处理已保存的提示和新输入的密钥。
  */
 import NameField from './ui/NameField';
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -41,6 +46,7 @@ import {
   apiGetCardVisibility,
   apiGetProvider,
   apiGetProviderModels,
+  apiGetProviderWithKeyHint,
   apiListModels,
   apiListProviders,
   apiSaveProviderCredential,
@@ -57,6 +63,7 @@ import {
   normalizeProviderModels,
 } from '../utils/ModelDirectoryAdapter.js';
 import { getProviderModelMessage } from './apiConfig/ProviderModelMessages';
+import { maskOneLinkKey } from './apiConfig/OneLinkKey';
 // 全局 API 卡片背景图（本地打包，保证离线可用）
 import globalApiBg from '../assets/api-global-bg.png';
 import { showGlobalToast } from '../stores/toastStore';
@@ -193,9 +200,8 @@ function createDefaultState() {
     onelinkProviderId: null,
     onelinkCreatedAt: '---',
     activeModelTab: '对话模型',
-    onelinkApiKey: '',
+    onelinkKeyHint: '',
     onelinkApiKeyActual: '',
-    onelinkKeyIsFromServer: false,
     apiTested: false,
     onelinkRevision: 0,
     onelinkCatalogStale: false,
@@ -786,9 +792,9 @@ const ModelCard = forwardRef(function ModelCard({
 function ConfigModelModal({
   title,
   apiValue,
+  apiDraft,
   apiPlaceholder,
   onApiChange,
-  onApiFocus,
   apiDisabled = false,
   activeTab,
   onChangeTab,
@@ -804,6 +810,9 @@ function ConfigModelModal({
   saveDisabled = false,
   saveDisabledTooltip = '',
 }) {
+  // 编辑时只绑定新输入的原值，避免把展示用的星号带入下一次输入。
+  const [keyFocused, setKeyFocused] = useState(false);
+  const editingKey = apiDraft !== undefined && keyFocused;
   const activeTabIndex = Math.max(MODEL_TABS.indexOf(activeTab), 0);
   const [disablingId, setDisablingId] = useState(null);
   const cardRefs = useRef({});
@@ -903,10 +912,13 @@ function ConfigModelModal({
         </div>
         <div className="flex items-center gap-[18px] self-stretch">
           <input
-            type="text"
-            value={apiValue}
+            type={editingKey ? 'password' : 'text'}
+            autoComplete="off"
+            spellCheck={false}
+            value={editingKey ? apiDraft : apiValue}
             onChange={apiDisabled ? undefined : onApiChange}
-            onFocus={onApiFocus}
+            onFocus={() => setKeyFocused(true)}
+            onBlur={() => setKeyFocused(false)}
             placeholder={apiPlaceholder}
             disabled={apiDisabled}
             className="h-[36px] min-w-0 flex-1 rounded-full border border-solid border-[#71E0FA66] bg-[#00000066] px-[18px] text-xs text-[#FFFFFFE6] shadow-[inset_0px_2px_3px_#00000066] outline-none placeholder:text-[#FFFFFF80] disabled:cursor-not-allowed"
@@ -1150,9 +1162,6 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         onelinkCreatedAt: provider?.catalog?.succeededAt
           ? String(provider.catalog.succeededAt).slice(0, 10)
           : '---',
-        onelinkApiKey: provider?.masked ?? '',
-        onelinkApiKeyActual: '',
-        onelinkKeyIsFromServer: Boolean(provider?.hasKey),
         onelinkRevision: provider?.revision ?? 0,
         onelinkCatalogStale: projected.stale,
         onelinkDefaults: projected.defaults,
@@ -1210,9 +1219,8 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
           onelinkProviderId: provider.id ?? current.onelinkProviderId,
           onelinkRevision: provider.revision,
           onelinkEnabled: provider.enabled,
-          onelinkApiKey: provider.masked ?? '',
+          onelinkKeyHint: provider.masked ?? '',
           onelinkApiKeyActual: '',
-          onelinkKeyIsFromServer: true,
         }));
         dispatchProviderCredentialChanged('onelink');
       }
@@ -1220,7 +1228,9 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
       stage = 'test';
       const discovery = await apiTestConnection();
       if (!isCurrent()) return;
-      const provider = await apiGetProvider();
+      const provider = state.childView === 'onelink-config'
+        ? await apiGetProviderWithKeyHint()
+        : await apiGetProvider();
       if (!isCurrent()) return;
       const passed = discovery?.status === 'connected';
       setState(current => !isCurrent() ? current : ({
@@ -1229,9 +1239,8 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         onelinkEnabled: provider?.enabled ?? false,
         onelinkProviderId: provider?.id ?? current.onelinkProviderId,
         onelinkRevision: provider?.revision ?? revision,
-        onelinkApiKey: provider?.masked ?? current.onelinkApiKey,
+        onelinkKeyHint: provider?.masked ?? '',
         onelinkApiKeyActual: '',
-        onelinkKeyIsFromServer: Boolean(provider?.hasKey),
         onelinkCatalogStale: Boolean(provider?.catalog?.stale),
         apiTested: passed,
       }));
@@ -1259,6 +1268,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
   }, [
     captureModelScope,
     showToast,
+    state.childView,
     state.mainConfigured,
     state.onelinkApiKeyActual,
     state.onelinkProviderId,
@@ -1297,6 +1307,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     setState((current) => ({
       ...current,
       childView: null,
+      onelinkApiKeyActual: '',
       onelinkModelDraft: createEmptyModelDraft(),
     }));
   }
@@ -1331,6 +1342,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
 
   if (!open) return null;
 
+  const oneLinkSaveDisabled = Boolean(state.onelinkApiKeyActual.trim()) || (!state.mainConfigured && !state.apiTested);
   const updateState = (key, value) => setState((current) => ({ ...current, [key]: value }));
 
   const updateDraft = (draftKey, field, value) =>
@@ -1353,10 +1365,23 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     try {
       await Promise.all(pendingOtherModels());
       if (!isCurrent()) return;
-      const loaded = await loadModelsFromBackend(undefined, isCurrent, true);
-      if (loaded && isCurrent()) setState((current) => ({ ...current, childView: 'onelink-config' }));
+      const [loaded, provider] = await Promise.all([
+        loadModelsFromBackend(undefined, isCurrent, true),
+        apiGetProviderWithKeyHint(),
+      ]);
+      if (loaded && isCurrent()) setState((current) => !isCurrent() ? current : ({
+        ...current,
+        childView: 'onelink-config',
+        mainConfigured: provider !== null,
+        onelinkProviderId: provider?.id ?? 'onelink',
+        onelinkEnabled: provider?.enabled ?? false,
+        apiTested: provider?.catalog?.current === true,
+        onelinkKeyHint: provider?.masked ?? '',
+        onelinkApiKeyActual: '',
+        onelinkRevision: provider?.revision ?? 0,
+      }));
     } catch {
-      if (isCurrent()) showToast('error', '读取模型列表失败，请再次点击配置重试');
+      if (isCurrent()) showToast('error', '读取服务商配置失败，请再次点击配置重试');
     } finally {
       if (primaryReadRequest.current === request) primaryReadRequest.current = null;
     }
@@ -1402,7 +1427,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
           ...current,
           activeOtherProviderId: providerId,
           editProviderApiKey: provider.apiKeyMasked,
-          editProviderApiKeyActual: provider.apiKeyMasked,
+          editProviderApiKeyActual: '',
           editProviderKeyIsFromServer: provider.configured,
           editProviderApiTested: false,
           editProviderModelsByTab: Object.fromEntries(
@@ -1423,7 +1448,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         ...current,
         activeOtherProviderId: providerId,
         editProviderApiKey: provider.apiKeyMasked,
-        editProviderApiKeyActual: provider.apiKeyMasked,
+        editProviderApiKeyActual: '',
         editProviderKeyIsFromServer: provider.configured,
         editProviderApiTested: false,
         editProviderModelsByTab: provider.modelsByTab,
@@ -1715,7 +1740,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
       showToast('warning', '主服务商仍在处理请求，请稍候再保存');
       return;
     }
-    if (!state.mainConfigured && !state.apiTested) return;
+    if (oneLinkSaveDisabled) return;
     modelScope.current += 1;
     setState((current) => ({ ...current, mainConfigured: true, childView: null }));
     onConfigured?.();
@@ -1864,7 +1889,7 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
     modelRevision.current += 1;
     try {
       if (!target.can_set_preference) {
-        showToast('warning', '当前用途的模型偏好由平台目录维护');
+        showToast('warning', '当前模型用途暂不支持个人偏好设置');
         return;
       }
       if (action === 'default' && !target.isPersonalDefault && !target.runnable) {
@@ -1935,24 +1960,17 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         return (
           <ConfigModelModal
             title="配置OneLinkAI API Key"
-            apiValue={state.onelinkApiKey}
-            apiPlaceholder="输入你的API"
+            apiValue={maskOneLinkKey(state.onelinkApiKeyActual) || state.onelinkKeyHint}
+            apiDraft={state.onelinkApiKeyActual}
+            apiPlaceholder={state.onelinkKeyHint || '输入你的API'}
             onApiChange={(event) => {
               oneLinkTestRequest.current += 1;
               const inputValue = event.target.value;
-              const maskedValue = inputValue.length > 7
-                ? `${inputValue.slice(0, 3)}${'*'.repeat(Math.max(7, inputValue.length - 7))}${inputValue.slice(-4)}`
-                : inputValue;
               setState((current) => ({
                 ...current,
                 onelinkApiKeyActual: inputValue,
-                onelinkApiKey: maskedValue,
-                onelinkKeyIsFromServer: false,
                 apiTested: false,
               }));
-            }}
-            onApiFocus={(event) => {
-              if (state.onelinkKeyIsFromServer && !state.onelinkApiKeyActual) event.target.select();
             }}
             activeTab={state.activeModelTab}
             onChangeTab={(tab) => updateState('activeModelTab', tab)}
@@ -1961,10 +1979,8 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
             onDeleteModel={(id) => requestDelete('onelinkModel', id)}
             onCancel={closeChild}
             onSave={saveOneLinkConfig}
-            saveDisabled={!state.mainConfigured && !state.apiTested}
-            saveDisabledTooltip={state.mainConfigured
-              ? ''
-              : '请先保存 API Key 并完成连接测试'}
+            saveDisabled={oneLinkSaveDisabled}
+            saveDisabledTooltip="请先点击「测试链接」验证 API Key"
             onToggleModel={toggleOnelinkModel}
             onSetDefaultModel={setDefaultOnelinkModel}
             onTest={testConnection}
@@ -1989,14 +2005,13 @@ function ApiConfigSession({ open, onClose, onConfigured }) {
         return (
           <ConfigModelModal
             title={`配置${activeProvider?.name || 'API服务商'} API`}
-            apiValue={state.editProviderApiKey}
+            apiValue={maskOneLinkKey(state.editProviderApiKeyActual) || state.editProviderApiKey}
+            apiDraft={state.editProviderApiKeyActual}
             apiPlaceholder="输入你的API"
             onApiChange={(event) => {
               providerInputRevision.current += 1;
               const inputValue = event.target.value;
-              const maskedValue = inputValue.length > 7
-                ? `${inputValue.slice(0, 3)}${'*'.repeat(Math.max(7, inputValue.length - 7))}${inputValue.slice(-4)}`
-                : inputValue;
+              const maskedValue = maskOneLinkKey(inputValue);
               setState((current) => ({
                 ...current,
                 editProviderApiKeyActual: inputValue,

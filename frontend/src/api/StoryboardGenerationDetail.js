@@ -21,13 +21,16 @@ export async function readCandidateGenerationDetail(projectId, shotId, candidate
   } while (cursor);
   const history = findCandidateHistory(candidate, items);
   if (!history) return candidate;
-  const ids = [...new Set(historyReferenceAssets(history.sourceSnapshot).map(ref => ref.assetId))];
+  const refs = historyReferenceAssets(history.sourceSnapshot);
+  const ids = [...new Set(refs.filter(ref => !ref.materialId).map(ref => ref.assetId))];
+  const materials = [...new Set(refs.map(ref => ref.materialId).filter(Boolean))];
   const assets = [];
-  for (let offset = 0; offset < ids.length; offset += 100) {
+  for (let offset = 0; offset < Math.max(ids.length, materials.length); offset += 100) {
     try {
-      const result = await apiResolveMediaAssets({ dramaProjectId: projectId, assetIds: ids.slice(offset, offset + 100) }, { signal });
+      const result = await apiResolveMediaAssets({ dramaProjectId: projectId, assetIds: ids.slice(offset, offset + 100),
+        ...(materials.length && { materialIds: materials.slice(offset, offset + 100) }) }, { signal });
       assertAuthSessionGeneration(generation);
-      assets.push(...(result.assets || []));
+      assets.push(...(result.assets || []), ...(result.materials || []));
     } catch (error) {
       assertAuthSessionGeneration(generation);
       if (signal?.aborted) throw error;

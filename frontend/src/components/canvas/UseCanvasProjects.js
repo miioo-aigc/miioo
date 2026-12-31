@@ -3,7 +3,7 @@ import { apiPurgeCanvasProject, apiRenameCanvasProject, apiCreateCanvasProject, 
 import { getAuthSessionGeneration, getToken } from '../../api/request';
 import { normalizeProjectList } from '../../utils/projectAdapter';
 import { showGlobalToast } from '../../stores/toastStore';
-import { apiCopyProject } from '../../api/project';
+import { apiCopyCanvasProject } from '../../api/canvas';
 
 // 只编排正式项目入口；路由和登录弹窗仍由页面管理。
 export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen }) {
@@ -23,7 +23,11 @@ export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen
     setError('');
     try {
       const projects = await apiListCanvasProjects({ isCurrent });
-      if (isCurrent()) setItems(normalizeProjectList(projects));
+      if (isCurrent()) {
+        const list = normalizeProjectList(projects);
+        setItems(list);
+        return list;
+      }
     } catch (cause) {
       if (isCurrent()) setError(cause.message || '获取画布项目失败');
     } finally {
@@ -75,12 +79,12 @@ export function useCanvasProjects({ active, context, isLoggedIn, onLogin, onOpen
     setItems(previous => previous.map(project => project.id === projectId ? { ...project, name: updated.name } : project));
   };
   const copy = (project) => run(async (isCurrent) => {
-    const created = await apiCopyProject(project.id);
+    const { projectId } = await apiCopyCanvasProject(project.id);
     if (!isCurrent()) return null;
-    if (!created?.id) throw new Error('复制结果未确认，请刷新项目列表核对');
-    version.current++;
-    setLoading(false);
-    setItems((previous) => [{ ...created, cover: created.cover ?? created.cover_url }, ...previous]);
+    const list = await reload();
+    if (!isCurrent()) return null;
+    if (list?.some(item => item.id === projectId)) showGlobalToast('success', '项目复制成功');
+    else showGlobalToast('warning', '项目已复制，列表暂未显示副本，请刷新核对');
     return null;
   });
   const remove = async (projectId, { requestId } = {}) => {

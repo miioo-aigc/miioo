@@ -26,7 +26,7 @@ function serial(id, execute) {
   task.finally(() => { if (lanes.get(scope) === task) lanes.delete(scope); }).catch(() => {});
   return task;
 }
-async function resolve(projectId, ids) {
+async function resolve(projectId, ids, materials = []) {
   const generation = getAuthSessionGeneration(); const map = new Map();
   const unique = [...new Set(ids.filter(Boolean))];
   for (let offset = 0; offset < unique.length; offset += 100) {
@@ -34,6 +34,12 @@ async function resolve(projectId, ids) {
     assertAuthSessionGeneration(generation);
     if (!Array.isArray(response?.assets)) throw new Error('分镜媒体授权响应异常');
     for (const asset of response.assets) if (asset.available) map.set(asset.assetId, asset);
+  }
+  const uniqueMaterials = [...new Set(materials.filter(Boolean))];
+  for (let offset = 0; offset < uniqueMaterials.length; offset += 100) {
+    const response = await apiResolveMediaAssets({ dramaProjectId: projectId, assetIds: [], materialIds: uniqueMaterials.slice(offset, offset + 100) });
+    assertAuthSessionGeneration(generation);
+    for (const item of response.materials || []) if (item.available) map.set('material:' + item.materialId, item);
   }
   return map;
 }
@@ -45,7 +51,9 @@ function refId(item) {
 }
 function reference(item) {
   const type = item.mediaType || item.media_type || item.type || 'image';
-  return { assetId: refId(item), mediaType: type.startsWith('video') ? 'video' : type.startsWith('audio') ? 'audio' : 'image', ...(item.role ? { role: item.role } : {}) };
+  const materialId = item.materialId || item.liveMaterialAssetId || item.material_id
+    || ((item.isSeedanceMaterial || item.isLiveMaterial || item.isAigcMaterial || item.isSeedanceCertifiedMaterial) && refId(item));
+  return { ...(materialId ? { materialId } : { assetId: refId(item) }), mediaType: type.startsWith('video') ? 'video' : type.startsWith('audio') ? 'audio' : 'image', ...(item.role ? { role: item.role } : {}) };
 }
 function frameId(form, side) {
   const item = form?.[side === 'firstFrame' ? 'refFirstFrame' : 'refLastFrame'];
@@ -83,7 +91,7 @@ export function storyboardFields(data, previous = {}) {
       videoFramePrompt: data.video_frame_prompt ?? previousForm.videoFramePrompt ?? null,
       firstFrameAssetId: form?.video ? frameId(form.video, 'firstFrame') : previousForm.firstFrameAssetId || null,
       lastFrameAssetId: form?.video ? frameId(form.video, 'lastFrame') : previousForm.lastFrameAssetId || null,
-      references: references.filter((item, index, list) => list.findIndex(other => other.assetId === item.assetId && other.mediaType === item.mediaType) === index),
+      references: references.filter((item, index, list) => list.findIndex(other => other.assetId === item.assetId && other.materialId === item.materialId && other.mediaType === item.mediaType) === index),
       ...(form?.image && own(form.image, 'prompt') ? { imagePromptOverride: form.image.prompt } : {}),
       ...(form?.video && own(form.video, 'prompt') ? { videoPromptOverride: form.video.prompt } : {}),
     };
@@ -95,7 +103,11 @@ async function shotView(projectId, shot, media) {
   remember(shot, projectId);
   const form = shot.creationForm || {};
   if (shot.finalImageCandidateId && shot.finalVideoCandidateId) throw new Error('分镜存在图片视频双定稿，需后端处理冲突');
-  const refView = item => ({ ...item, asset_id: item.assetId, url: media.get(item.assetId)?.originalUrl, type: item.mediaType, name: '参考素材' });
+  const refView = item => {
+    const source = media.get(item.materialId ? 'material:' + item.materialId : item.assetId);
+    return { ...item, asset_id: item.assetId, url: source?.originalUrl, type: item.mediaType, name: '参考素材',
+      ...(item.materialId && { id: item.materialId, assetId: item.materialId, isSeedanceMaterial: true, posterUrl: source?.posterUrl || source?.thumbnailUrl }) };
+  };
   const mainImages = (form.references || []).filter(isMainImage).map(refView);
   const refs = (form.references || []).filter(item => !isMainImage(item)).map(refView);
   const frame = id => id ? { assetId: id, asset_id: id, url: media.get(id)?.originalUrl, type: 'image' } : null;
@@ -106,13 +118,17 @@ async function shotView(projectId, shot, media) {
     dialogues_json: (shot.dialogues || []).map(line => ({ role: line.speaker, lines: line.text, subject_id: line.subjectId, voice_id: line.voiceRef, emotion: line.emotion, speed: line.speed })),
     subject_references: (shot.subjectIds || []).map(id => ({ subject_id: id })),
     gen_params: { creation_form: {
-      image: { prompt: form.imagePromptOverride ?? shot.imagePrompt, refImages: refs.filter(item => item.mediaType === 'image') },
+      image: { prompt: form.imagePromptOverride ?? shot.imagePrompt, refImages: refs.filter(item => !item.materialId && item.mediaType === 'image') },
       video: { prompt: form.videoPromptOverride ?? shot.videoPrompt, frame_prompt: form.videoFramePrompt, refFirstFrame: frame(form.firstFrameAssetId), refLastFrame: frame(form.lastFrameAssetId), refSubjects: mainImages, refImages: refs.filter(item => item.mediaType === 'image'), refVideos: refs.filter(item => item.mediaType === 'video'), refAudios: refs.filter(item => item.mediaType === 'audio'), duration: `${shot.durationSeconds}s` },
     } },
   };
 }
 async function views(projectId, shots) {
-  const media = await resolve(projectId, shots.flatMap(shot => [shot.finalImageAssetId, shot.finalVideoAssetId, shot.creationForm?.firstFrameAssetId, shot.creationForm?.lastFrameAssetId, ...(shot.creationForm?.references || []).map(item => item.assetId)]));
+  const refs = shots.flatMap(shot => shot.creationForm?.references || []);
+  const media = await resolve(projectId, [
+    ...shots.flatMap(shot => [shot.finalImageAssetId, shot.finalVideoAssetId, shot.creationForm?.firstFrameAssetId, shot.creationForm?.lastFrameAssetId]),
+    ...refs.filter(item => !item.materialId).map(item => item.assetId),
+  ], refs.map(item => item.materialId));
   return Promise.all(shots.map(shot => shotView(projectId, shot, media)));
 }
 export async function listStoryboardV1(projectId, { episode_id, limit, offset = 0 } = {}) {

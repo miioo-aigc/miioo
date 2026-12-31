@@ -1,5 +1,6 @@
 /** 主体页首次抽分镜与重新抽分镜的持久任务入口。 */
 import { requestJson } from './request.js';
+import { modelFailureMessage } from '../utils/ProviderModelMessages.js';
 import { runProjectWrite, readProjectWrite } from './projectWriteJournal.js';
 import { apiListModels } from './config.js';
 import { readStoryboardVersion } from './DramaStoryboards.js';
@@ -7,7 +8,8 @@ import { readStoryboardVersion } from './DramaStoryboards.js';
 export function projectStoryboardTask(task, projectId) {
   if (!task?.id || task.projectId !== projectId || !['pending','running','succeeded','failed','conflicted','unknown'].includes(task.state)) throw new Error('分镜任务身份或状态异常');
   if (task.state === 'unknown') throw Object.assign(new Error('分镜任务结果尚未确认，请保留原任务'), { code: 'TASK_UNKNOWN' });
-  return { ...task, task_id: task.id, status: task.state === 'succeeded' ? 'completed' : task.state === 'conflicted' ? 'failed' : task.state, error: task.errorCode || null, error_message: task.errorCode || null };
+  const message = task.errorMessage || task.errorCode ? modelFailureMessage(task.errorMessage, '生成失败，请稍后重试', task.errorCode) : null;
+  return { ...task, task_id: task.id, status: task.state === 'succeeded' ? 'completed' : task.state === 'conflicted' ? 'failed' : task.state, error: message, error_message: message };
 }
 export async function readStoryboardGenerationTask(projectId, taskId) {
   return projectStoryboardTask(await requestJson('/api/v1/drama-projects/' + encodeURIComponent(projectId) + '/tasks/' + encodeURIComponent(taskId)), projectId);

@@ -89,7 +89,8 @@ function ModalActions({ disabled, onClose, onConfirm, onlyUndrafted, onOnlyUndra
 }
 
 function ModelSelect({ modelList, model, loading, onChange }) {
-  const currentLabel = modelList.find((item) => item.value === model)?.label || model;
+  const currentOption = modelList.find((item) => item.value === model);
+  const currentLabel = currentOption?.label || model;
   return (
     <Select
       label="选择模型"
@@ -97,10 +98,10 @@ function ModelSelect({ modelList, model, loading, onChange }) {
       width="100%"
       value={model}
       displayValue={loading ? '加载中...' : (currentLabel || '请选择')}
-      options={modelList.map((item) => ({ ...item, icon: <ModelIcon name={item.label} modelId={item.value} /> }))}
+      options={modelList.map((item) => ({ ...item, icon: <ModelIcon name={item.label} modelId={item.modelId || item.value} /> }))}
       startIcon={(
         <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 16, height: 16, flexShrink: 0, opacity: 0.8 }}>
-          <ModelIcon name={currentLabel} modelId={model} />
+          <ModelIcon name={currentLabel} modelId={currentOption?.modelId || model} />
         </span>
       )}
       loading={loading}

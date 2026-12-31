@@ -83,6 +83,7 @@ function firstDefined(...values) {
  */
 export function getStoryboardSeedanceMaterialFields(item) {
   return {
+    materialId: firstDefined(item?.materialId, item?.material_id, item?.liveMaterialAssetId),
     isLiveMaterial: firstDefined(item?.isLiveMaterial, item?.is_live_material),
     isAigcMaterial: firstDefined(item?.isAigcMaterial, item?.is_aigc_material),
     isSeedanceMaterial: firstDefined(item?.isSeedanceMaterial, item?.is_seedance_material),

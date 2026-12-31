@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { maskOneLinkKey } from '../src/components/apiConfig/OneLinkKey.js';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const configSource = read('src/api/config.js');
 const modalSource = read('src/components/ApiConfigModal.jsx');
+
+test('全局 API 只展示首尾各四位，短 Key 不显示原文', () => {
+  assert.equal(maskOneLinkKey('  abcd-private-wxyz  '), 'abcd********wxyz');
+  assert.equal(maskOneLinkKey('1234X6789'), '1234********6789');
+  assert.equal(maskOneLinkKey('12345678'), '********');
+  assert.equal(maskOneLinkKey('short'), '********');
+  assert.equal(maskOneLinkKey('  '), '');
+});
 
 test('OneLink 配置只使用 v1 本人配置与凭据接口', () => {
   assert.match(configSource, /const PROVIDER_URL = '\/api\/v1\/providers\/onelink'/);

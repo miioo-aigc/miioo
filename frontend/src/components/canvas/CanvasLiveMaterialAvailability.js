@@ -52,9 +52,11 @@ const GENERATION_ERROR_MESSAGES = {
   PROVIDER_CREDENTIAL_INVALID: '当前 API Key 无效，请前往 API 配置检查',
 };
 
+import { modelFailureMessage } from '../../utils/ProviderModelMessages.js';
+
 export function getCanvasGenerationErrorMessage(error, fallback = '请重试') {
   const code = error?.code ?? error?.detail?.code ?? error?.rawPayload?.code ?? error?.rawPayload?.detail?.code;
-  return GENERATION_ERROR_MESSAGES[code] || error?.message || fallback;
+  return GENERATION_ERROR_MESSAGES[code] || modelFailureMessage(error?.message || error, fallback, code);
 }
 
 export function isLiveMaterialOnlySaveFailure(error) {

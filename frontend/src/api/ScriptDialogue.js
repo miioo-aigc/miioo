@@ -1,6 +1,7 @@
 import { requestJson, authFetchStream, getAuthSessionGeneration, assertAuthSessionGeneration } from './request.js';
 import { runProjectWrite, readProjectWrite } from './projectWriteJournal.js';
 import { apiListModels } from './config.js';
+import { modelFailureMessage } from '../utils/ProviderModelMessages.js';
 const root = id => '/api/v1/conversations/' + encodeURIComponent(id);
 const script = id => '/api/v1/drama-projects/' + encodeURIComponent(id) + '/script';
 const terminal = new Set(['completed', 'cancelled', 'failed', 'unknown']);
@@ -108,7 +109,8 @@ export async function streamScriptDialogue(projectId, input, { onChunk, onEvent,
       }
       check();
       if (receipt.status !== 'completed') {
-        const error = new Error(receipt.status === 'unknown' ? '剧本对话结果尚未确认，已保留原请求' : receipt.error || '剧本对话未完成');
+        const error = new Error(receipt.status === 'unknown' ? '剧本对话结果尚未确认，已保留原请求' : modelFailureMessage(receipt.errorMessage || receipt.error, '剧本对话未完成', receipt.errorCode));
+        error.rawPayload = receipt;
         if (receipt.status !== 'unknown') error.status = 422;
         throw error;
       }
@@ -121,7 +123,7 @@ export async function streamScriptDialogue(projectId, input, { onChunk, onEvent,
       // 回执确认后用持久历史补齐断流文本；正文由采纳结果决定。
       const delivered = history.filter(item => item.role === 'assistant' && item.sequence_no > record.historySeq).map(item => item.content).join(String.fromCharCode(10));
       if (delivered) { text = delivered; onChunk?.(text); }
-      onEvent?.({ type: 'adoption', applied: adopted.applied, workspace: adopted, streamInterrupted: Boolean(streamError) });
+      onEvent?.({ type: 'adoption', turnRequestId: record.requestId, applied: adopted.applied, workspace: adopted, streamInterrupted: Boolean(streamError) });
       return text;
     } finally {
       controller.abort(); signal?.removeEventListener('abort', abort); await consume;

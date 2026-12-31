@@ -4,22 +4,27 @@ import { useVideoPreview } from './UseVideoPreview';
 import { useCompositionEditorStore } from '../../stores/compositionEditorStore';
 
 /** 活跃或预加载的图片/视频层；非活跃层隐藏、静音并定位到裁切起点。 */
-export default function CompositionVisualItem({ window, active = true, quality, original, refreshOriginal, rect, clipBounds, playing, clock, seekEpoch, settings, outputVolume, onStatus, onImageStatus }) {
+export default function CompositionVisualItem({ window, active = true, quality, original, refreshOriginal, allowOriginalFallback = false, rect, clipBounds, playing, clock, seekEpoch, settings, outputVolume, onStatus, onImageStatus }) {
   const { seg } = window;
   const { start, end } = window;
   const { offset, duration, speed } = seg;
   const projectId = useCompositionEditorStore(state => state.projectId);
-  const compressed = useVideoPreview(seg.type === 'video' && quality !== 'original' ? seg.assetId : null, projectId);
+  const compressed = useVideoPreview(seg.type === 'video' && quality !== 'original' ? seg.assetId : null, projectId, allowOriginalFallback);
+  const fallback = allowOriginalFallback && quality === 'smooth' && seg.type === 'video' && compressed.status === 'failed';
+  const useOriginal = quality === 'original' || fallback;
+  useEffect(() => {
+    if (fallback && !original) refreshOriginal(seg.assetId);
+  }, [fallback, original, refreshOriginal, seg.assetId]);
   const [originalError, setOriginalError] = useState(null);
   const [originalRetry, setOriginalRetry] = useState(0);
-  const originalMedia = useCompositionMediaSource(quality === 'original' ? original?.url : null, originalRetry);
+  const originalMedia = useCompositionMediaSource(useOriginal ? original?.url : null, originalRetry);
   const [originalRatio, setOriginalRatio] = useState(null);
   const retryOriginal = useCallback(() => { setOriginalError(null); setOriginalRetry(n => n + 1); refreshOriginal(seg.assetId); }, [refreshOriginal, seg.assetId]);
   const failOriginal = useCallback(() => setOriginalError('原视频加载失败，请重试'), []);
   const originalData = useMemo(() => ({ source: { display_aspect_ratio: originalRatio }, preview: { url: originalMedia.source } }), [originalRatio, originalMedia.source]);
   const compressedData = useMemo(() => compressed.data && ({ ...compressed.data, source: { ...compressed.data.source,
     display_aspect_ratio: originalRatio || compressed.data.source?.display_aspect_ratio } }), [compressed.data, originalRatio]);
-  const video = quality === 'original' ? {
+  const video = useOriginal ? {
     status: original?.status === 'failed' || originalMedia.error || originalError ? 'failed' : original?.status === 'ready' && originalMedia.source ? 'ready' : 'loading',
     data: originalData, error: original?.error || originalMedia.error || originalError, retry: retryOriginal, mediaError: failOriginal,
   } : { ...compressed, data: compressedData };

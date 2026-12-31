@@ -48,6 +48,7 @@ import { apiGetLiveMaterialAsset, apiGetLiveMaterialPreview, apiListLiveMaterial
 import SeedanceFolderCard from './assets/SeedanceFolderCard';
 import SeedanceAssetCard from './assets/SeedanceAssetCard';
 import { isSeedanceModel } from '../utils/seedanceModel';
+import { resolvePublicErrorMessage } from '../utils/ProviderModelMessages.js';
 import DotsLoading from './DotsLoading';
 import CreationAudioResultCard from './creation/CreationAudioResultCard';
 import { FavoriteIcon } from './ui';
@@ -352,7 +353,7 @@ function normalizeSeedanceMediaUrl(value) {
     .replace(/\\_/g, '_');
   const urlMatch = trimmed.match(/https?:\/\/[^\s)\]]+/i);
   const url = (urlMatch ? urlMatch[0] : trimmed).replace(/[),]+$/, '');
-  if (url.startsWith('asset://')) return null;
+  if (/^asset:/i.test(trimmed) || /^asset:/i.test(url)) return null;
   return normalizeImageUrl(url);
 }
 
@@ -373,21 +374,6 @@ function toSeedancePickerAsset(rawAsset, group = {}) {
     || asset.sourceUrl
     || null;
   const fileUrl = asset.file_url || asset.fileUrl || null;
-  const explicitPosterUrl = asset.poster_url
-    || asset.posterUrl
-    || asset.thumbnail_url
-    || asset.thumbnailUrl
-    || asset.cover_url
-    || asset.coverUrl
-    || asset.first_frame_url
-    || asset.firstFrameUrl
-    || asset.image_url
-    || asset.imageUrl
-    || asset.media_url
-    || asset.mediaUrl
-    || asset.avatar_url
-    || asset.avatarUrl
-    || null;
   // 虚拟人像有时会返回“有值但不可展示”的 asset:// preview_url，不能先按原始字符串选中它，
   // 必须逐个归一化后再取第一个可访问地址，否则会把后面的 source_url 一起挡掉。
   const normalizeFirstMediaUrl = (...values) => values.map(normalizeSeedanceMediaUrl).find(Boolean) || null;
@@ -399,13 +385,13 @@ function toSeedancePickerAsset(rawAsset, group = {}) {
     : normalizeFirstMediaUrl(...(isAigcMaterial
       ? [sourceUrl, fileUrl, rawPreviewUrl]
       : [rawPreviewUrl, sourceUrl, fileUrl]));
-  const normalizedExplicitPosterUrl = normalizeFirstMediaUrl(explicitPosterUrl);
-  const normalizedPosterUrl = normalizedExplicitPosterUrl
-    || (isVideo && normalizedPreviewUrl !== normalizedMediaUrl ? normalizedPreviewUrl : null);
+  const normalizedPosterUrl = normalizeFirstMediaUrl(asset.poster_url, asset.posterUrl, asset.thumbnail_url,
+    asset.thumbnailUrl, asset.cover_url, asset.coverUrl, asset.first_frame_url, asset.firstFrameUrl);
 
   return {
     id: asset.id,
-    liveMaterialAssetId: asset.id,
+    liveMaterialAssetId: asset.materialId || asset.id,
+    materialId: asset.materialId || asset.id,
     name: asset.name || group.name || '未命名',
     url: normalizedMediaUrl,
     // fileUrl 必须是可展示/下载的真实媒体地址，不能复用 asset:// 服务商引用。
@@ -419,7 +405,7 @@ function toSeedancePickerAsset(rawAsset, group = {}) {
     groupId: asset.group_id || asset.groupId || group.id,
     groupType: group.group_type || asset.group_type || asset.groupType || 'LivenessFace',
     assetRefUrl: asset.asset_ref_url || asset.assetRefUrl || null,
-    previewUrl: normalizedPreviewUrl,
+    previewUrl: isVideo ? normalizedPosterUrl : normalizedPreviewUrl,
     sourceUrl: normalizedSourceUrl,
     status: asset.status || 'active',
     error_message: asset.error_message || null,
@@ -840,7 +826,7 @@ function AccountAssetPickerModal({
     apiListLiveMaterialGroups()
       .then(async (groups) => {
         if (!isCurrent()) return;
-        const normalizedGroups = Array.isArray(groups) ? groups : [];
+        const normalizedGroups = Array.isArray(groups) ? groups.filter(group => group.state !== 'deleting') : [];
         const groupsWithPreviews = await Promise.all(normalizedGroups.map(async (group) => {
           try {
             if (!isCurrent()) return group;
@@ -870,7 +856,7 @@ function AccountAssetPickerModal({
       .catch((error) => {
         if (isCurrent()) {
           console.error('[AssetPickerModal] 拉取Seedance素材组失败:', error);
-          setSeedanceError('素材组读取失败，请重试');
+          setSeedanceError(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '素材组读取失败，请重试' }));
         }
       })
       .finally(() => {
@@ -902,7 +888,7 @@ function AccountAssetPickerModal({
       .catch((error) => {
         if (isCurrent()) {
           console.error('[AssetPickerModal] 拉取Seedance素材失败:', error);
-          setSeedanceError('素材读取失败，请重试');
+          setSeedanceError(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '素材读取失败，请重试' }));
         }
       })
       .finally(() => {

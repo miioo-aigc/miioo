@@ -89,7 +89,7 @@ function MessageBubble({ message, isActive }) {
           <span style={{ color: '#FFFFFFB3', fontFamily: FONT_SEMIBOLD, fontSize: '14px', lineHeight: '18px', fontWeight: 600 }}>Miioo</span>
         </div>
         <div style={{ alignSelf: 'stretch', paddingLeft: '32px', color: isError ? '#F75F5F' : '#FFFFFF', fontFamily: FONT, fontSize: '14px', lineHeight: '20px', overflowWrap: 'anywhere' }}>
-          {showLoading ? <ScriptMessageLoading /> : (message.content ? <AssistantMessageContent content={message.content} /> : (isError ? (message.errorMessage || '本次创作未完成') : ''))}
+          {showLoading ? <ScriptMessageLoading /> : (message.content ? <AssistantMessageContent content={message.content} /> : (isError ? modelFailureMessage(message.errorMessage, '本次创作未完成', message.errorCode) : ''))}
         </div>
       </div>
     );
@@ -111,7 +111,7 @@ function MessageBubble({ message, isActive }) {
           overflowWrap: 'anywhere',
         }}
       >
-        {message.content || (isError ? (message.errorMessage || '本次创作未完成') : '')}
+        {message.content || (isError ? modelFailureMessage(message.errorMessage, '本次创作未完成', message.errorCode) : '')}
       </div>
     </div>
   );
@@ -373,3 +373,5 @@ export default function ScriptMessageArea({ messages = [], activeMessageId = nul
     </>
   );
 }
+import { modelFailureMessage } from '../../utils/ProviderModelMessages.js';
+

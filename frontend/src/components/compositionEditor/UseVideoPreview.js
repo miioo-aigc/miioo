@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiCompositionPreview } from '../../api/CompositionPreview';
 
-/** 片段独立取消，刷新签名后重试，不退回原片；卸载回收全部计时器。 */
-export function useVideoPreview(assetId, projectId) {
+/** 画布可回退原片，刷新一次预览地址后仍失败就交给播放器切源。 */
+export function useVideoPreview(assetId, projectId, allowOriginalFallback = false) {
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState({ assetId, status: 'loading', data: null });
   const operation = useRef(null);
@@ -17,7 +17,7 @@ export function useVideoPreview(assetId, projectId) {
     const schedule = (error) => {
       if (controller.signal.aborted || retryScheduled) return;
       clearTimeout(timer);
-      if (attempt >= 3) { fail(error); return; }
+      if (attempt >= (allowOriginalFallback ? 1 : 3)) { fail(error); return; }
       retryScheduled = true;
       const delay = [1000, 2000, 4000][attempt++];
       update({ status: 'loading', data: lastData });
@@ -48,7 +48,7 @@ export function useVideoPreview(assetId, projectId) {
     update({ status: 'loading', data: null });
     request();
     return () => { controller.abort(); clearTimeout(timer); operation.current = null; };
-  }, [assetId, generation, projectId]);
+  }, [assetId, generation, projectId, allowOriginalFallback]);
   const retry = useCallback(() => setGeneration((n) => n + 1), []);
   const mediaError = useCallback(() => operation.current?.(new Error('预览视频加载失败')), []);
   return { ...state, ...(state.assetId !== assetId ? { status: assetId ? 'loading' : 'idle', data: null } : {}), retry, mediaError };

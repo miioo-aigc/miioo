@@ -1,6 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getCanvasNodeNavigator } from '../src/components/canvas/CanvasNodeNavigatorData.js';
+import { CANVAS_SEARCH_TYPES, filterCanvasSearchNodes } from '../src/components/canvas/CanvasSearch.js';
+import { getClipCover } from '../src/components/canvas/CanvasMediaSources.js';
+
+test('两个入口均可筛选剪辑，保留组内结果和正确数量', () => {
+  assert.deepEqual(CANVAS_SEARCH_TYPES.slice(-3).map(item => item.label), ['音频', '剪辑', '分组']);
+  const clip = { id: 'clip', type: 'clip', parentId: 'group', data: { label: '剪辑预告片' } };
+  const items = [...nodes, clip];
+  const result = getCanvasNodeNavigator(items, '预告', 'clip');
+  assert.equal(result.nodeCount, 1);
+  assert.equal(result.groups[0].childNodes[0].node, clip);
+  assert.deepEqual(filterCanvasSearchNodes(items, '预告', 'clip'), [clip]);
+});
+
+test('剪辑封面跳过音频，从完整节点集合读取图片、视频和无海报视频', () => {
+  const asset = { posterUrl: 'poster', url: 'video' };
+  const sources = [{ id: 'v', data: { asset } }, { id: 'i', data: { asset: { thumbnail_url: 'image' } } }];
+  const segments = [{ type: 'audio' }];
+  assert.ok(!getClipCover({ segments }, sources).cover);
+  segments.push({ type: 'video', sourceId: 'v' });
+  assert.equal(getClipCover({ segments }, sources).cover, 'poster');
+  delete asset.posterUrl;
+  assert.equal(getClipCover({ segments }, sources).media.url, 'video');
+  segments.unshift({ type: 'image', sourceId: 'i' });
+  assert.equal(getClipCover({ segments }, sources).cover, 'image');
+  assert.ok(!getClipCover({ segments }, []).cover);
+});
 
 const nodes = [
   { id: 'group', type: 'canvasGroup', position: { x: 0, y: 0 }, data: { label: '角色' } },

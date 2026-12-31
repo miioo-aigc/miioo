@@ -54,7 +54,8 @@ test('任务轮询失败保留具体中文原因和上游诊断行', async () =>
     'video-task': { status: 'failed', error_msg: '错误原因：首帧命中隐私风控。\n模型：model\n原因码：CONTENT_SAFETY_BLOCKED\n上游原始信息：sensitive policy' },
   } });
   await assert.rejects(api.apiGenerateCreation({ genType: 'video', model: 'model', generation_mode: 'text_to_video', reference_mode: null }), error => {
-    for (const part of ['首帧命中隐私风控。', '模型：model', '原因码：CONTENT_SAFETY_BLOCKED', '上游：sensitive policy']) assert.ok(error.message.includes(part));
+    assert.equal(error.message, '首帧命中隐私风控。');
+    assert.match(error.rawMessage, /CONTENT_SAFETY_BLOCKED/);
     return true;
   });
 });
@@ -278,7 +279,7 @@ test('临时图片结果不能掩盖另一任务的余额不足错误', async ()
     api.apiGenerateCreation({ genType: 'image', count: 2, canvasPartialResults: true }),
     (error) => error.taskFailed === true
       && error.code === 'UPSTREAM_AUTH_INVALID'
-      && error.message === 'OneLinkAI 账户余额不足（当前余额 ¥0.009536，本次至少需要 ¥0.100000），请充值或调整可用额度后重试'
+      && error.message === '当前模型供应商余额或额度不足（当前余额 ¥0.009536，本次至少需要 ¥0.100000），请充值或调整可用额度后重试'
       && error.rawMessage.includes('预扣费额度失败'),
   );
 });
@@ -297,7 +298,8 @@ test('嵌套任务错误也能提取为可执行提示', async () => {
     api.apiGenerateCreation({ genType: 'image', count: 1, canvasPartialResults: true }),
     (error) => error.taskFailed === true
       && error.code === 'UPSTREAM_AUTH_INVALID'
-      && error.message === 'OneLinkAI API Key 无效或已失效，请在 API 配置中更新后重试',
+      && error.message === '当前供应商密钥无效或已过期，请检查密钥配置'
+      && error.rawMessage.includes('UPSTREAM_AUTH_INVALID'),
   );
 });
 

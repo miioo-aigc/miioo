@@ -55,7 +55,8 @@ export async function waitForImageEditTask(taskId, { signal, timeout = 1800000, 
         if (error.name === 'AbortError' || [401, 403, 404].includes(error.status) || ++failures >= 5) throw error;
       }
       if (['failed', 'cancelled', 'canceled'].includes(task?.status)) {
-        throw Object.assign(new Error(task.errorMessage?.trim() || task.error_message || task.params?.error_message || `${mediaLabel}编辑任务失败或已取消`), { terminal: true });
+        const detail = task.errorMessage || task.error_message || task.params?.error_message;
+        throw Object.assign(new Error(modelFailureMessage(detail, `${mediaLabel}编辑任务失败或已取消`, task.errorCode)), { terminal: true, rawPayload: task });
       }
       if (['completed', 'done', 'success', 'partial'].includes(task?.status)) return task;
       await new Promise((resolve) => {
@@ -74,3 +75,5 @@ export async function waitForImageEditTask(taskId, { signal, timeout = 1800000, 
     await stream;
   }
 }
+
+import { modelFailureMessage } from '../utils/ProviderModelMessages.js';

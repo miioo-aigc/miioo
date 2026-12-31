@@ -203,12 +203,13 @@ export default function SeedanceAssetLibraryPanel({
   const mapGroupToFolder = useCallback(async (group) => {
     let assets = [];
     try {
-      assets = await api.listAssets(group.id);
+      if (group.state !== 'deleting') assets = await api.listAssets(group.id);
     } catch (error) {
       console.warn('[SeedanceAssetLibraryPanel] 获取素材组预览失败', error);
     }
     return {
       id: group.id,
+      state: group.state,
       name: group.name || '未命名素材组',
       count: group.asset_count ?? assets.length,
       images: assets.filter(isLiveAssetApproved).slice(0, 2).map((asset) => {
@@ -270,6 +271,7 @@ export default function SeedanceAssetLibraryPanel({
   }, []);
 
   const handleOpenFolder = async (folder) => {
+    if (folder.state === 'deleting') return showToast('素材组正在删除，请稍后刷新');
     const ticket = capturePanel();
     const version = ++folderReadVersion.current;
     stopAssetStatusPolling();
@@ -290,7 +292,7 @@ export default function SeedanceAssetLibraryPanel({
     } catch (error) {
       if (!ticket.isCurrent() || version !== folderReadVersion.current) return;
       console.warn('[SeedanceAssetLibraryPanel] 获取文件夹素材失败', error);
-      setFolderReadError('获取失败');
+      setFolderReadError(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '获取失败' }));
     } finally {
       if (ticket.isCurrent() && version === folderReadVersion.current) setFolderAssetsLoading(false);
       ticket.release();
@@ -608,7 +610,7 @@ export default function SeedanceAssetLibraryPanel({
     } catch (error) {
       if (!ticket.isCurrent()) return;
       console.warn('[SeedanceAssetLibraryPanel] 删除素材失败', error);
-      showToast('删除失败，请重试');
+      showToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '删除失败，请重试' }));
     } finally {
       if (ticket.isCurrent()) setDeletingAsset(false); ticket.release();
     }
@@ -646,7 +648,7 @@ export default function SeedanceAssetLibraryPanel({
         setRenameValue('');
         setNotice({ title: '重命名失败', message: detail });
       } else {
-        showToast('重命名素材组失败，请重试');
+        showToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '重命名素材组失败，请重试' }));
       }
     } finally { ticket.release(); }
   };
@@ -669,7 +671,7 @@ export default function SeedanceAssetLibraryPanel({
         setDeleteTarget(null);
         setNotice({ title: '删除失败', message: detail });
       } else {
-        showToast('删除素材组失败，请重试');
+        showToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '删除素材组失败，请重试' }));
       }
     } finally { ticket.release(); }
   };
@@ -710,7 +712,7 @@ export default function SeedanceAssetLibraryPanel({
       if (detail) {
         setNotice({ title: '新建失败', message: detail });
       } else {
-        showToast('新建素材组失败，请重试');
+        showToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '新建素材组失败，请重试' }));
       }
     } finally {
       if (ticket.isCurrent()) setCreatingVirtualGroup(false); ticket.release();

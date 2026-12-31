@@ -48,7 +48,7 @@ export default function SubtitlePreview({ cues }) {
             y: Math.max(0, Math.min(100, start.style.y + (event.clientY - start.y) / rect.height * 100)),
           } });
         }} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}
-        onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>{seg.text}</div>;
+        onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>{seg.text || '请输入字幕'}</div>;
     })}
   </div>;
 }

@@ -95,7 +95,7 @@ export const deleteAsset = id => deleteResource('items', id);
 export async function createAuthSession() {
   let session;
   try { session = await createMaterialAuthSession(); } catch (error) { if (!error.session) throw error; session = error.session; }
-  if (['failed', 'expired'].includes(session.state)) throw new Error('认证会话已失败或过期，请重新发起');
+  if (['failed', 'expired'].includes(session.state)) throw Object.assign(new Error(session.errorMessage || session.errorCode || '认证会话已失败或过期，请重新发起'), { code: session.errorCode });
   if (!session.launchUrl && session.state !== 'completed') throw new Error(session.state === 'unknown' ? '认证会话结果未知，请勿重复创建' : '认证会话尚未就绪，请稍后重试');
   return { ...session, session_id: session.sessionId, launch_url: session.launchUrl };
 }

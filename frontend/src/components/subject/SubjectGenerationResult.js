@@ -41,8 +41,10 @@ export function extractSubjectImageResult(payload) {
 /**
  * 读取主体生图接口、任务结果或 Error 对象中的可展示错误消息。
  */
+import { modelFailureMessage } from '../../utils/ProviderModelMessages.js';
+
 export function getSubjectGenerationErrorMessage(error, fallback = '图片生成失败') {
-  if (typeof error === 'string' && error.trim()) return error;
+  if (typeof error === 'string' && error.trim()) return modelFailureMessage(error, fallback);
 
   const source = error && typeof error === 'object' ? error : {};
   const candidates = [
@@ -54,5 +56,6 @@ export function getSubjectGenerationErrorMessage(error, fallback = '图片生成
     source.error?.message,
   ];
 
-  return candidates.find((message) => typeof message === 'string' && message.trim()) || fallback;
+  const message = candidates.find((item) => typeof item === 'string' && item.trim());
+  return modelFailureMessage(message || source.errorMessage || source, fallback, source.errorCode || source.code);
 }

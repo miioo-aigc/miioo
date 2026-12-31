@@ -154,7 +154,7 @@ export default function ReferenceMediaEditor({
                 const newItems = selectedAssets.map((asset) => ({
                   id: asset.id,
                   assetId: asset.assetId || asset.asset_id || asset.id,
-                  // Seedance 的 asset_ref_url 是生成专用 asset:// 引用，面板使用可访问预览图展示。
+                  materialId: asset.materialId || asset.liveMaterialAssetId,
                   url: normalizeImageUrl(asset.previewUrl || asset.preview_url || asset.thumbnailUrl || asset.thumbnail_url || asset.url || asset.fileUrl || asset.file_url || asset.originalUrl || asset.original_url),
                   name: asset.name || asset.filename || '',
                   isLiveMaterial: Boolean(asset.isLiveMaterial),
@@ -163,7 +163,6 @@ export default function ReferenceMediaEditor({
                   isSeedanceCertifiedMaterial: Boolean(asset.isSeedanceCertifiedMaterial),
                   groupId: asset.groupId || asset.group_id || null,
                   groupType: asset.groupType || asset.group_type || null,
-                  assetRefUrl: asset.assetRefUrl || asset.asset_ref_url || null,
                 }));
                 onRefImagesChange?.((prev) => {
                   const merged = [...prev, ...newItems];
@@ -188,7 +187,11 @@ export default function ReferenceMediaEditor({
               onRemove={() => onRefVideosChange?.([])}
               onRemoveItem={(index) => onRefVideosChange?.((prev) => prev.filter((_, itemIndex) => itemIndex !== index))}
               onAssetConfirm={(assets) => {
-                const items = (assets || []).map((asset) => ({ id: asset.id, url: asset.fileUrl || asset.url, name: asset.name || '参考视频', type: 'video/mp4' }));
+                const items = (assets || []).map(asset => ({
+                  id: asset.id, assetId: asset.assetId || asset.asset_id || asset.id,
+                  materialId: asset.materialId || asset.liveMaterialAssetId, isSeedanceMaterial: asset.isSeedanceMaterial,
+                  url: asset.fileUrl || asset.url, posterUrl: asset.posterUrl, name: asset.name || '参考视频', type: 'video/mp4',
+                }));
                 onRefVideosChange?.((prev) => [...prev, ...items]);
               }}
               onInsert={(media) => onInsertReference?.(media, 'video')}

@@ -12,10 +12,10 @@ export function useOriginalVideoSources(segments, enabled, projectId, refreshVid
     const token = {};
     requests.current.set(id, token);
     setSources(old => ({ ...old, [id]: { status: 'loading' } }));
-    const request = refreshVideoSource
+    const request = Promise.resolve().then(() => refreshVideoSource
       ? refreshVideoSource({ asset_id: id }, 'video')
-      : projectId ? readCompositionAsset(projectId,id) : apiGetAssetDetail(id);
-    Promise.resolve(request).then(asset => {
+      : projectId ? readCompositionAsset(projectId,id) : apiGetAssetDetail(id));
+    request.then(asset => {
       if (requests.current.get(id) !== token) return;
       if (!asset) throw new Error('原视频地址不可用');
       const url = compositionMediaSource({ ...asset, asset_type: 'video', file_url: asset.original_url || asset.originalUrl || asset.file_url || asset.fileUrl || (refreshVideoSource && asset.url), url: undefined });
@@ -29,7 +29,7 @@ export function useOriginalVideoSources(segments, enabled, projectId, refreshVid
     const active = requests.current;
     if (enabled) JSON.parse(ids).forEach(refresh);
     return () => active.clear();
-  }, [ids, enabled, refresh]);
+  }, [enabled ? ids : null, enabled, refresh]);
   const reset = useCallback(() => { requests.current.clear(); setSources({}); }, []);
   return { sources, refresh, reset };
 }

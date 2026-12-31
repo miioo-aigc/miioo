@@ -1,6 +1,13 @@
 /** 卡片使用轻量图；原地址保留给详情、编辑、下载和生成引用。 */
 const first = (...values) => values.find((value) => typeof value === 'string' && value.trim());
 
+export function getClipCover(clip, nodes) {
+  const first = clip?.segments?.find(segment => segment.type === 'image' || segment.type === 'video');
+  const media = first && nodes?.find(node => node.id === first.sourceId)?.data?.asset;
+  const cover = first?.type === 'image' ? getCanvasImagePreview(media) : getCanvasVideoPoster(media);
+  return { first, media, cover };
+}
+
 export function getCanvasImagePreview(asset) {
   return first(asset?.thumbnailUrl, asset?.thumbnail_url, asset?.previewUrl, asset?.preview_url,
     asset?.url, asset?.originalUrl, asset?.original_url);

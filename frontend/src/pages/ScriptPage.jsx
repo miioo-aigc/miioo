@@ -60,6 +60,7 @@ import { resumeScriptDialogue } from '../api/ScriptDialogue.js';
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { apiReopenScriptDialogue } from '../api/subject';
+import { adoptLatestScriptTurn } from '../api/ScriptWorkspace.js';
 import { getAuthSessionGeneration } from '../api/request';
 import { scriptUploadError } from '../utils/scriptLimits.js';
 import { rememberScriptView, restoreScriptView } from '../utils/ScriptViewPreference';
@@ -310,6 +311,8 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   const abortControllerRef = useRef(null); // 用于取消进行中的流式请求
   const chatInterruptPromiseRef = useRef(null);
   const chatSendLockRef = useRef(false);
+  const completedTurnRef = useRef(null);
+  const confirmingTurnRef = useRef(false);
   const chatSendPromiseRef = useRef(null);
   const replacingChatRef = useRef(false);
   const outlinePollStartedAtRef = useRef(null);
@@ -333,6 +336,29 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
       return;
     }
 
+    if (confirmingTurnRef.current || chatSendLockRef.current) return;
+    let adopted;
+    if (!skipContentCheck) {
+      const scope = reopenScopeRef.current;
+      confirmingTurnRef.current = true;
+      try {
+        const latest = await apiGetScriptWorkspace(projectId, { includeHistory: false });
+        if (scope !== reopenScopeRef.current) return;
+        const turn = completedTurnRef.current;
+        const currentTurn = turn?.projectId === projectId ? turn.id : null;
+        if (currentTurn || (latest.conversationId && !latest.script.source_type)) {
+          adopted = await adoptLatestScriptTurn(projectId, latest, currentTurn);
+          if (scope !== reopenScopeRef.current) return;
+        } else {
+          adopted = latest;
+        }
+      } catch (error) {
+        if (scope === reopenScopeRef.current) showGlobalToast(error?.isNetworkError ? '网络异常，请稍后重试' : '无法采纳最新回复，请确认本轮已输出完整剧本后重试', 'error');
+        return;
+      } finally {
+        confirmingTurnRef.current = false;
+      }
+    }
     setScriptOutlineMode(true);
     setScriptOutlineLoading(true);
     setOutlineIsSnapshot(false);
@@ -348,7 +374,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
     try {
       // confirm 的并发版本来自主剧本草稿，不是结构草稿 revision。
       // 这里必须绕过页面缓存，避免用旧的 draft_revision 触发 SCRIPT_REVISION_CONFLICT。
-      const workspace = await apiGetScriptWorkspace(projectId, { fresh: true });
+      const workspace = adopted ?? await apiGetScriptWorkspace(projectId, { fresh: true });
       const draftRevision = workspace?.script?.draft_revision
         ?? workspace?.draft_revision
         ?? 0;
@@ -457,6 +483,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   useEffect(() => {
     const scope = { pending: false };
     reopenScopeRef.current = scope;
+    completedTurnRef.current = null;
     setReopeningDialogue(false);
     return () => { if (reopenScopeRef.current === scope) reopenScopeRef.current = null; };
   }, [projectId]);
@@ -1070,7 +1097,7 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
   };
 
   const performSend = async (text, model, epCount, duration) => {
-    if (!text || chatSendLockRef.current) return false;
+    if (!text || chatSendLockRef.current || confirmingTurnRef.current) return false;
     chatSendLockRef.current = true;
     const sendScope = reopenScopeRef.current;
     const sendSession = getAuthSessionGeneration();
@@ -1166,6 +1193,9 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
           client_request_id: clientRequestId,
         },
         {
+          onEvent: event => {
+            if (isCurrent() && event.type === 'adoption') completedTurnRef.current = { projectId, id: event.turnRequestId };
+          },
           onChunk: (accumulated) => {
             if (!isCurrent()) return;
             const formatted = formatEpisodeHeaders(accumulated);
@@ -1300,12 +1330,17 @@ export default function ScriptPage({ projectId, projectName = '', projectVisualS
     setModifyConfirmOpen(false);
     const changed = await onScriptSubjectConfirmedChange?.(false);
     if (!changed) return;
+    workspaceReadVersionRef.current++;
+    setOutlineIsSnapshot(false);
+    setEpisodeActionError('');
+    setScriptOutlineTaskId(null);
     setScriptOutlineMode(true);
     setScriptOutlineError('');
     setScriptOutlineLoading(true);
     try {
-      const latestStructure = normalizeScriptStructure(await apiGetScriptStructure(projectId));
-      setScriptOutlineData(latestStructure);
+      const structure = await apiGetScriptStructure(projectId);
+      if (structure?._notFound) throw new Error('当前编排已失效，请返回对话重新编排剧本');
+      setScriptOutlineData(normalizeScriptStructure(structure));
     } catch (error) {
       console.error('[ScriptPage] 刷新可编辑剧本结构失败:', error);
       setScriptOutlineError(error?.message || '读取剧本结构失败，请重试');

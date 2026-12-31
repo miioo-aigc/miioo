@@ -197,6 +197,9 @@ function readWorkspaceRoute() {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   if (pathname === '/') return { key: 'home' };
   if (pathname === '/workspace/home-b') return { key: 'home' };
+  // 兼容直接将旧地址回退到主应用的部署环境。
+  const shortcut = pathname.match(/^\/(project|create|assets)(?:\/(?:index\.html)?)?$/);
+  if (shortcut) return { key: shortcut[1] };
   if (pathname === '/workspace/project') return { key: 'project' };
   if (pathname === '/workspace/canvas') return { key: 'canvas' };
   const canvasMatch = pathname.match(/^\/workspace\/canvas\/([^/]+)$/);
@@ -327,14 +330,13 @@ export default function Home() {
     return { module, seedanceTab: module === 'seedance' && query.get('seedanceTab') === 'real' ? 'real' : 'virtual' };
   });
   const [bottomActiveKey, setBottomActiveKey] = useState(null);
-  const [loginOpen, setLoginOpen] = useState(() => (
-    new URLSearchParams(window.location.search).get('login') === '1' && !getToken()
-  ));
+  const [loginOpen, setLoginOpen] = useState(false);
+  const pendingLogin = useRef(new URLSearchParams(window.location.search).get('login') === '1');
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has('login')) return;
     url.searchParams.delete('login');
-    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    window.history.replaceState(window.history.state, '', url);
   }, []);
   const [apiConfigOpen, setApiConfigOpen] = useState(false);
   const [noModelNoticeOpen, setNoModelNoticeOpen] = useState(false);
@@ -973,6 +975,11 @@ export default function Home() {
         }
       }
       if (version !== authReadVersion.current || (user && user.id !== getAuthSessionUserId())) return;
+      // 仅消费一次来自关于页的登录请求，避免会话刷新时重复弹窗。
+      if (pendingLogin.current) {
+        pendingLogin.current = false;
+        if (!user) setLoginOpen(true);
+      }
       setCanvasAuth({ generation: getAuthSessionGeneration(), state: user ? 'ready' : 'anonymous' });
       if (!user) {
         setIsLoggedIn(false); setCurrentUser({}); setProjects([]); setProjectsLoaded(true); setProjectListSession(null);
@@ -991,6 +998,11 @@ export default function Home() {
       }).catch(() => {});
     } catch (error) {
       if (version !== authReadVersion.current || error.name === 'AbortError') return;
+      if (pendingLogin.current) {
+        pendingLogin.current = false;
+        if (error.status === 401) setLoginOpen(true);
+        else showGlobalToast('暂时无法确认登录状态，请检查网络后重试', 'error');
+      }
       setCanvasAuth({ generation: getAuthSessionGeneration(), state: 'failed' });
       if (error?.isNetworkError || error?.status >= 500) {
         setProjectsError('暂时无法验证登录状态，请重试读取项目'); setProjectsLoaded(true); return;

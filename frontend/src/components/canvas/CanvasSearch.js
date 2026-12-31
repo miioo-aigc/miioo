@@ -7,6 +7,7 @@ export const CANVAS_SEARCH_TYPES = [
   { value: 'image', label: '图片' },
   { value: 'video', label: '视频' },
   { value: 'audio', label: '音频' },
+  { value: 'clip', label: '剪辑' },
   { value: 'canvasGroup', label: '分组' },
 ];
 

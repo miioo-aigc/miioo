@@ -5,7 +5,7 @@
  * ─── 职责 ─────────────────────────────────────────────────────────────
  *   1. 内置各模型品牌的单色 SVG 图标组件（默认 16×16，白色）
  *   2. 维护「关键词 → 图标」匹配库，供各模型选择器按模型名称匹配展示
- *   3. ModelIcon 组件：按 name 匹配并渲染图标；未匹配返回 null（图标位置留空）
+ *   3. ModelIcon 组件：优先匹配模型编号，再匹配名称；未匹配返回 null
  *
  * ─── 使用场景 ─────────────────────────────────────────────────────────
  *   创作页 / 项目主体页 / 项目分镜页等模型下拉选择器复用。
@@ -125,6 +125,7 @@ function MiniMaxIcon({ size = 16 }) {
 // ─── 关键词匹配库 ─────────────────────────────────────────────────────────────
 // 命中顺序即优先级：数组按 id 排列，keywords 为不区分大小写的子串关键词。
 const MODEL_ICON_ELEMENTS = [
+  { id: 'vega', keywords: ['vega'], el: <VegaIcon /> },
   { id: 'seedream', keywords: ['seedream', 'seedance'], el: <SeedreamIcon /> },
   { id: 'kling', keywords: ['kling', '可灵'], el: <KlingIcon /> },
   { id: 'vidu', keywords: ['vidu'], el: <ViduIcon /> },
@@ -136,10 +137,10 @@ const MODEL_ICON_ELEMENTS = [
   { id: 'minimax', keywords: ['minimax', 'speech-2.8-turbo'], el: <MiniMaxIcon /> },
 ];
 
-/** 按模型名称匹配图标元素；未命中返回 null（图标位置留空）。 */
-function getModelIconElement(name) {
-  if (!name) return null;
-  const entry = MODEL_ICON_ELEMENTS.find(({ keywords }) => matchesModelIconKeywords(name, keywords));
+/** 编号和名称共用系列关键词，先完成全部编号匹配再回退到名称。 */
+function getModelIconElement(value) {
+  if (!value) return null;
+  const entry = MODEL_ICON_ELEMENTS.find(({ keywords }) => matchesModelIconKeywords(value, keywords));
   return entry?.el ?? null;
 }
 
@@ -148,7 +149,6 @@ export function ModelIcon({ name, modelId, size = 16 }) {
   if (String(modelId).trim().toLowerCase() === 'speech-2.8-turbo') return <MiniMaxIcon size={size} />;
   if (isVegaModelIcon(modelId)) return <VegaIcon size={size} />;
   if (isWanModelIcon(modelId)) return <WanIcon size={size} />;
-  if (matchesModelIconKeywords(name, ['vega'])) return <VegaIcon size={size} />;
-  const element = getModelIconElement(name);
+  const element = getModelIconElement(modelId) ?? getModelIconElement(name);
   return element ? cloneElement(element, { size }) : null;
 }

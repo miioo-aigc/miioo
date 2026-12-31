@@ -162,6 +162,7 @@ export function createConversationAdapter(api) {
         || (name === 'submit' && clientError &&
           (refusals.has(rejectionCode) || (status === 400 && invalidInput.has(code))));
       const message = resolvePublicErrorMessage({
+        model: true,
         code, message: source.isFallbackMessage ? undefined : source.message,
         fallback: definitiveRejection ? '本次创作未受理，请检查输入素材和模型设置' : '会话请求失败，请稍后重试',
       });

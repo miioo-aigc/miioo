@@ -568,7 +568,7 @@ export default function TimelineBar({ canvasId, showToast, onSave }) {
           <WaveformDisplay segment={seg} waveform={waveforms[seg.assetId]} onRetry={retryWaveform} />
         </div>}
 
-        {seg.type === 'subtitle' && <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-purple-500/20 px-[6px] text-center text-[11px] text-white"><span className="truncate">{seg.text || '字幕'}</span></div>}
+        {seg.type === 'subtitle' && <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-purple-500/20 px-[6px] text-center text-[11px] text-white"><span className="truncate">{seg.text || '请输入字幕'}</span></div>}
         {seg.type === 'subtitle' && seg.id === selectedId && <SubtitleTrimHandles segment={seg} zoom={zoom} />}
 
         <div className="pointer-events-none absolute inset-x-[6px] bottom-[3px] flex items-center justify-between gap-[2px]">

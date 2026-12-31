@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import { assetImageTurn } from '../src/components/assets/AssetImageTurn.js';
 import { editParameters } from '../src/api/CreationMediaEdit.js';
 
+for (const type of ['library_item', 'generation_history']) {
+  for (const [mode, fields, operation, parameters] of [
+    ['audio_trim', { start_time: 0, end_time: 38.4 }, 'audio.trim', { startSeconds: 0, endSeconds: 38.4 }],
+    ['audio_speed', { speed: 1.25, preserve_pitch: true }, 'audio.speed', { speed: 1.25, preservePitch: true }],
+  ]) {
+    test(`${type} ${mode} submits an independent audio edit`, async () => {
+      const transport = assetImageTurn({
+        prepareEdit: ({ operation, options }) => editParameters(operation, options),
+        submit: body => body,
+      }, { media: { asset_id: 'original' } }, () => true);
+      const result = await transport.submitAssetEdit({ requestId: 'request', mediaType: 'audio',
+        source: { resource_type: type, resource_id: 'record' }, options: { mode, duration: 76.8, ...fields } });
+      assert.deepEqual(result, { requestId: 'request', kind: 'media.edit', input: {
+        operation, parameters, source: { type, assetId: 'original',
+          [type === 'library_item' ? 'itemId' : 'historyId']: 'record' },
+      } });
+    });
+  }
+}
+
 const png = new Blob(['test'], { type: 'image/png' });
 const geometry = { left: 12, right: 0, top: 0, bottom: 0 };
 for (const [mode, fields, expected] of [

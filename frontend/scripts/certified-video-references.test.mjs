@@ -23,9 +23,9 @@ test('刷新恢复认证身份，不把认证地址作为预览地址', async ()
   assert.equal(node.data.asset.groupType, 'AIGC');
   assert.equal(node.data.asset.canGenerate, true);
 });
-test('中文原因保留，并展示模型、原因码和上游，长文截断', () => {
+test('保留中文原因，隐藏模型诊断行与上游原文', () => {
   const message = formatCreationTaskFailure('错误原因：首帧命中隐私风控。\n模型：model\n原因码：CONTENT_SAFETY_BLOCKED\n上游原始信息：sensitive policy', '通用失败');
-  for (const part of ['首帧命中隐私风控。', '模型：model', '原因码：CONTENT_SAFETY_BLOCKED', '上游：sensitive policy']) assert.ok(message.includes(part));
-  assert.ok(formatCreationTaskFailure('content policy violation').includes('上游：content policy violation'));
-  assert.ok(formatCreationTaskFailure('错误原因：具体原因\n上游原始信息：' + 'a'.repeat(900)).endsWith('…'));
+  assert.equal(message, '首帧命中隐私风控。');
+  assert.equal(formatCreationTaskFailure('content policy violation'), '内容未通过安全审核，请调整提示词或参考素材');
+  assert.equal(formatCreationTaskFailure('错误原因：具体原因\n上游原始信息：' + 'a'.repeat(900)), '具体原因');
 });

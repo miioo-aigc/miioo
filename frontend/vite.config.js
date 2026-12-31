@@ -6,15 +6,23 @@ import tailwindcss from '@tailwindcss/vite'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const PUBLIC_PAGE_PATHS = {
-  '/project': 'public/project/index.html',
-  '/create': 'public/create/index.html',
-  '/assets': 'public/assets/index.html',
-}
+const workspaceShortcuts = ['project', 'create', 'assets']
 
 function serveAboutPage() {
   return {
     name: 'serve-public-pages',
+    generateBundle() {
+      // 静态服务器会优先返回目录首页，尤其是存放打包资源的 /assets/。
+      for (const key of workspaceShortcuts) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${key}/index.html`,
+          source: `<!doctype html><meta charset="utf-8"><title>正在进入工作台</title>
+<script>location.replace('/workspace/${key}' + location.search + location.hash)</script>
+<a href="/workspace/${key}">进入工作台</a>`,
+        })
+      }
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = req.url?.split('?')[0]
@@ -30,16 +38,16 @@ function serveAboutPage() {
           return
         }
 
-        const pagePath = PUBLIC_PAGE_PATHS[pathname]
-          || PUBLIC_PAGE_PATHS[pathname?.replace(/\/$/, '')]
-        if (!pagePath) {
+        const key = workspaceShortcuts.find(name =>
+          pathname === `/${name}` || pathname === `/${name}/` || pathname === `/${name}/index.html`
+        )
+        if (!key) {
           next()
           return
         }
 
-        res.statusCode = 200
-        res.setHeader('Content-Type', 'text/html; charset=UTF-8')
-        res.end(readFileSync(resolve(process.cwd(), pagePath), 'utf8'))
+        res.writeHead(302, { Location: `/workspace/${key}${req.url.slice(pathname.length)}` })
+        res.end()
       })
     },
   }
@@ -59,6 +67,9 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       // Prebuild lazy script-page dependencies before serving their module URLs.
       include: [
+        // 关于页首次访问时直接使用启动阶段生成的依赖地址。
+        'clsx',
+        'tailwind-merge',
         // 剪辑页面的字幕解析依赖需提前构建，避免首次进入时旧版本地址返回 504。
         '@plussub/srt-vtt-parser',
         'ass-compiler',

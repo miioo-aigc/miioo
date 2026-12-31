@@ -47,13 +47,16 @@ function ResultStatus({ status, card, onRecover }) {
       <LoadingAnimation width={88} />
     </div>;
   }
-  const message = ['failed', 'partial', 'materialization_failed'].includes(status)
-    ? resolvePublicErrorMessage({ code: card?.errorCode, message: card?.errorMessage, fallback: statusText[status] })
+  const isFailure = ['failed', 'partial', 'materialization_failed'].includes(status);
+  const message = isFailure
+    ? resolvePublicErrorMessage({ model: true, code: card?.errorCode, message: card?.errorMessage, fallback: statusText[status] })
     : statusText[status];
   return <div role="status" className="flex h-full w-full items-center justify-center gap-[8px] bg-surface-card text-font-size-14 text-text-hint">
     {needsVideoCertification(card)
       ? <span className="min-w-0 px-[8px] whitespace-normal text-text-primary"><CertificationText /></span>
-      : <span className="min-w-0 truncate px-[8px]" title={message}>{message}</span>}
+      : <span className={isFailure
+        ? 'min-w-0 max-h-full overflow-y-auto px-[16px] text-center whitespace-pre-wrap [overflow-wrap:anywhere]'
+        : 'min-w-0 truncate px-[8px]'} title={message}>{message}</span>}
     {onRecover && <Button variant="link" onClick={onRecover}>恢复</Button>}
   </div>;
 }

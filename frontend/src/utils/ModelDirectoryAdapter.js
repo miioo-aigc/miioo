@@ -1,5 +1,5 @@
 import { adaptVideoDirectoryCapabilities } from './VideoDirectoryCapabilities.js';
-const PREFERENCE_USAGES = new Set(['chat', 'image', 'video']);
+const PREFERENCE_USAGES = new Set(['chat', 'image', 'video', 'voice', 'music']);
 
 export function normalizeDefaultEntries(defaults) {
   if (Array.isArray(defaults)) {
@@ -16,6 +16,8 @@ export function getModelAvailability(model, category) {
   if (category === 'chat') return model;
   if (category === 'image') return model.image ?? null;
   if (category === 'video') return model.video ?? null;
+  if (category === 'voice') return model.voice ?? null;
+  if (category === 'music') return model.music ?? null;
   return null;
 }
 
@@ -71,21 +73,18 @@ export function normalizeProviderModel(model, { category, defaults = [] } = {}) 
     ? model.preferences.find(item => item?.usage === usage)
     : null;
   const defaultEntry = getUsageDefaultEntry(defaults, usage);
-  const isPersonalDefault = Boolean(
-    preference?.isDefault === true
-      || model.isDefault === true
-      || (defaultEntry?.source === 'user' && defaultEntry.modelRef === model.modelRef),
+  const isPersonalDefault = preference?.isDefault ?? (
+    (usage === 'chat' && model.isDefault === true)
+      || (defaultEntry?.source === 'user' && defaultEntry.modelRef === model.modelRef)
   );
   const isEffectiveDefault = Boolean(
     defaultEntry?.effective === true
       && defaultEntry.modelRef === model.modelRef
       && availability?.runnable !== false,
   );
-  const enabled = Boolean(
-    usage === 'chat'
-      ? (model.enabled ?? availability?.enabled)
-      : availability?.enabled,
-  );
+  const enabled = Boolean(availability?.enabled ?? preference?.enabled);
+  const unavailableReason = availability?.runnable === true ? null
+    : availability?.unavailableReason ?? defaultEntry?.unavailableReason ?? null;
 
   return {
     ...model,
@@ -116,9 +115,8 @@ export function normalizeProviderModel(model, { category, defaults = [] } = {}) 
     default_unavailable_reason: defaultEntry?.unavailableReason ?? null,
     platform_default_model_ref: defaultEntry?.platformModelRef ?? null,
     runnable: availability?.runnable === true,
-    unavailable_reason: availability?.unavailableReason
-      ?? defaultEntry?.unavailableReason
-      ?? null,
+    unavailableReason,
+    unavailable_reason: unavailableReason,
     usage,
     can_set_preference: PREFERENCE_USAGES.has(usage),
     capabilities: buildLegacyCapabilities(model, usage, availability),

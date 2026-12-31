@@ -350,7 +350,6 @@ export default function CreationLiveMaterialModal({
   const [qrState, setQrState] = useState(null); // null | { phase:'scanning', launchUrl, sessionId } | { phase:'success', newGroup }
   const [authError, setAuthError] = useState(null);
   const [pendingGroupName, setPendingGroupName] = useState('');
-  const [groupNameOverrides, setGroupNameOverrides] = useState({}); // groupId -> display name（临时覆盖，后端已持久化）
   const pollTimerRef = useRef(null);
   const fileInputRef = useRef(null);
   const assetPollRef = useRef(null);
@@ -430,7 +429,7 @@ export default function CreationLiveMaterialModal({
         if (querying) return;
         querying = true;
         try {
-          const { status, group: statusGroup } = await api.getAuthSessionStatus(session.session_id);
+          const { status, group: statusGroup, errorCode, errorMessage } = await api.getAuthSessionStatus(session.session_id);
           pollingFailures = 0;
           if (!isCurrent()) return;
           if (status === 'completed') {
@@ -453,12 +452,17 @@ export default function CreationLiveMaterialModal({
             setQrState({ phase: 'success', newGroup });
           } else if (status === 'failed') {
             clearInterval(pollTimerRef.current);
+            setAuthError(resolvePublicErrorMessage({ code: errorCode, message: errorMessage, fallback: '认证失败或已过期，请重新发起' }));
             setQrState(null);
           }
         } catch (error) {
           if (isCurrent()) {
             console.warn('[CreationLiveMaterialModal] operation failed', error);
-            if (++pollingFailures >= 3) { clearInterval(pollTimerRef.current); showGlobalToast('认证状态暂不可读取，请重新打开原认证入口恢复', 'error'); }
+            if (++pollingFailures >= 3) {
+              clearInterval(pollTimerRef.current);
+              setAuthError(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '认证状态暂不可读取，请重新打开原认证入口恢复' }));
+              setQrState(null);
+            }
           }
         }
         finally { querying = false; }
@@ -469,7 +473,7 @@ export default function CreationLiveMaterialModal({
       if (error.status === 400 && error.detail) {
         setAuthError(error.detail);
       } else {
-        showGlobalToast('创建认证会话失败，请重试', 'error');
+        showGlobalToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '创建认证会话失败，请重试' }), 'error');
         if (qrOnly) onClose?.();
       }
     }
@@ -502,9 +506,9 @@ export default function CreationLiveMaterialModal({
       } catch (error) {
         if (!isCurrent()) { ticket.release(); return; }
         console.warn('[CreationLiveMaterialModal] 保存素材组名称失败', error);
-        // 接口失败时降级：仅更新本地显示
-        setGroupNameOverrides(prev => ({ ...prev, [qrState.newGroup.id]: finalName }));
-        onCreated?.({ ...qrState.newGroup, name: finalName });
+        showGlobalToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '保存素材组名称失败，请重试' }), 'error');
+        ticket.release();
+        return;
       }
     }
     setQrState(null);
@@ -545,7 +549,7 @@ export default function CreationLiveMaterialModal({
     } catch (error) {
       if (!ticket.isCurrent()) return;
       console.warn('[CreationLiveMaterialModal] 更新素材组名称失败', error);
-      setGroupNameOverrides(prev => ({ ...prev, [group.id]: newName }));
+      showGlobalToast(resolvePublicErrorMessage({ code: error?.code, message: error?.message, fallback: '重命名素材组失败，请重试' }), 'error');
     } finally { ticket.release(); }
   };
 
@@ -558,7 +562,7 @@ export default function CreationLiveMaterialModal({
       setAssetsMap(prev => { const next = { ...prev }; delete next[group.id]; return next; });
       if (activeGroup?.id === group.id) { setActiveGroup(null); setView('groups'); }
     } catch (err) {
-      if (ticket.isCurrent()) console.error('删除素材组失败', err);
+      if (ticket.isCurrent()) showGlobalToast(resolvePublicErrorMessage({ code: err?.code, message: err?.message, fallback: '删除素材组失败，请重试' }), 'error');
     } finally { ticket.release(); }
   };
 
@@ -632,7 +636,7 @@ export default function CreationLiveMaterialModal({
       setAssetsMap(prev => ({ ...prev, [gid]: (prev[gid] || []).filter(a => a.id !== asset.id) }));
       if (selectedMap[asset.id]) setSelectedMap(prev => { const next = { ...prev }; delete next[asset.id]; return next; });
     } catch (err) {
-      if (ticket.isCurrent()) console.error('删除素材失败', err);
+      if (ticket.isCurrent()) showGlobalToast(resolvePublicErrorMessage({ code: err?.code, message: err?.message, fallback: '删除素材失败，请重试' }), 'error');
     } finally { ticket.release(); }
   };
 
@@ -691,7 +695,7 @@ export default function CreationLiveMaterialModal({
                 返回/
               </button>
               <span style={{ fontFamily: FONT, fontSize: '14px', lineHeight: '18px', color: '#FFFFFF' }}>
-                {groupNameOverrides[activeGroup?.id] || activeGroup?.name || '素材库'}
+                {activeGroup?.name || '素材库'}
               </span>
             </div>
           )}
@@ -716,7 +720,7 @@ export default function CreationLiveMaterialModal({
               </button>
               {/* Group cards */}
               {groups.map((group) => {
-                const displayName = groupNameOverrides[group.id] || group.name || '未命名';
+                const displayName = group.name || '未命名';
                 const preview = assetsMap[group.id]?.[0]?.preview_url;
                 return (
                   <GroupCard key={group.id} displayName={displayName} preview={preview} CELL={CELL} CELL_H={CELL_H} FONT={FONT}

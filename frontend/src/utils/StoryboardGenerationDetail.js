@@ -13,7 +13,7 @@ export function historyReferenceAssets(snapshot = {}) {
   const p = snapshot?.parameters || {};
   return [
     ...(Array.isArray(p.imageAssetIds) ? p.imageAssetIds.map(assetId => ({ assetId, mediaType: 'image' })) : []),
-    ...(Array.isArray(p.references) ? p.references.filter(ref => ref.assetId) : []),
+    ...(Array.isArray(p.references) ? p.references.filter(ref => ref.assetId || ref.materialId) : []),
     ...(p.firstFrameAssetId ? [{ assetId: p.firstFrameAssetId, mediaType: 'image', role: 'first_frame' }] : []),
     ...(p.lastFrameAssetId ? [{ assetId: p.lastFrameAssetId, mediaType: 'image', role: 'last_frame' }] : []),
   ];
@@ -31,11 +31,12 @@ export function applyCandidateHistory(candidate, history, assets = []) {
   if (model) params.model = model;
   if (p.durationSeconds != null) params.duration = p.durationSeconds;
   if (p.mode) params.reference_mode = p.mode;
-  const byId = new Map(assets.filter(item => item.available).map(item => [item.assetId, item]));
+  const key = item => item.materialId ? 'material:' + item.materialId : item.assetId;
+  const byId = new Map(assets.filter(item => item.available).map(item => [key(item), item]));
   const bindings = historyReferenceAssets(snapshot).flatMap(ref => {
-    const asset = byId.get(ref.assetId);
+    const asset = byId.get(key(ref));
     return asset?.originalUrl ? [{ ...ref, url: asset.originalUrl,
-      role: ref.role || 'reference_image', media_type: ref.mediaType,
+      role: ref.role || 'reference_image', media_type: ref.mediaType || asset.mediaType,
       thumbnail_url: asset.thumbnailUrl, poster_url: asset.posterUrl }] : [];
   });
   return { ...candidate, historyId: history.historyId,

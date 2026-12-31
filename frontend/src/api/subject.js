@@ -278,7 +278,7 @@ export async function apiGetScriptTask(projectId, taskId, options) { return read
 export async function apiPublishScriptStructure(projectId, { expected_revision, impact_policy = 'reject', client_request_id } = {}) {
   const current = await readScriptWorkspace(projectId);
   if (expected_revision != null && current.structure?.revision !== expected_revision) throw Object.assign(new Error('结构已变化，请刷新后重试'), { status: 409, code: 'REVISION_CONFLICT' });
-  if (current.stage === 'published') return current;
+  if (current.stage === 'published' && impact_policy !== 'archive_removed') return current;
   if (!['reject', 'preserve_downstream', 'archive_removed'].includes(impact_policy)) throw new Error('未确认的下游影响策略');
   return writeScriptOperation(projectId, '/structure/publish', { impactPolicy: impact_policy === 'reject' ? 'preserve_downstream' : impact_policy },
     { baseRevision: current.revision, requestId: client_request_id });

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { apiGetScriptWorkspace, apiPublishScriptStructure, apiReopenScriptDialogue } from '../api/subject';
+import { apiGetScriptWorkspace, apiPublishScriptStructure } from '../api/subject';
 
 export default function useScriptConfirmation(projectId, owner, onScriptPage, notify) {
   const [snapshot, setSnapshot] = useState(null);
@@ -19,7 +19,7 @@ export default function useScriptConfirmation(projectId, owner, onScriptPage, no
       setSnapshot({ key, busy: true });
       try {
         const workspace = await apiGetScriptWorkspace(projectId, { includeHistory: false, signal });
-        if (!signal.aborted) setSnapshot({ key, confirmed: workspace.stage === 'published', revision: workspace.revision });
+        if (!signal.aborted) setSnapshot({ key, confirmed: workspace.stage === 'published' && !scope.editing, revision: workspace.revision });
       } catch {
         if (!signal.aborted) setSnapshot({ key, error: true });
       }
@@ -39,20 +39,26 @@ export default function useScriptConfirmation(projectId, owner, onScriptPage, no
     if (!scope || scope.key !== key || scope.writing || !state || state.busy) return false;
     if (state.error) { scope.refresh(); return false; }
     if (typeof confirmed !== 'boolean' || state.confirmed === confirmed) return false;
+    // 修改编排只解除编辑锁；只有返回对话才调用 reopen。
+    if (!confirmed) {
+      scope.editing = true;
+      setSnapshot({ ...state, confirmed: false });
+      return true;
+    }
     scope.writing = true;
     setSnapshot({ ...state, busy: true });
     try {
-      // 发布校验页面展示的结构版本，重新编辑校验工作区版本。
-      const workspace = confirmed
-        ? await apiPublishScriptStructure(projectId, { expected_revision: structureRevision })
-        : await apiReopenScriptDialogue(projectId, { expected_draft_revision: state.revision });
+      const workspace = await apiPublishScriptStructure(projectId, {
+        expected_revision: structureRevision, impact_policy: 'archive_removed',
+      });
       if (current.current !== scope) return false;
-      if (workspace.stage !== (confirmed ? 'published' : 'dialogue')) throw new Error('剧本状态未更新');
+      if (workspace.stage !== 'published') throw new Error('剧本状态未更新');
+      scope.editing = false;
       setSnapshot({ key, confirmed, revision: workspace.revision });
       return true;
     } catch (error) {
       if (current.current === scope) {
-        notify(error?.message || '剧本状态更新失败，请重试');
+        notify(error?.code === 'STRUCTURE_REQUIRED' ? '当前编排已失效，请返回对话重新编排剧本' : error?.message || '剧本状态更新失败，请重试');
         scope.writing = false;
         scope.refresh();
       }

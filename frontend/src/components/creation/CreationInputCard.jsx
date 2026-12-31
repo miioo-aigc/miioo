@@ -646,15 +646,20 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
 
   const handleAssetConfirm = (selectedAssets) => {
     setAssetPickerOpen(false);
+    const certified = selectedAssets.map(normalizeSeedanceCertifiedAsset);
+    if (certified.some(file => file && !file.materialId)) {
+      setFrameAssetTarget(null);
+      showToast?.('warning', '认证素材缺少有效编号，请刷新素材库后重新选择');
+      return;
+    }
     if (frameAssetTarget && selectedAssets.length > 0) {
       const asset = selectedAssets[0];
       // fileUrl 是真实文件地址（项目资产 normalize 后），url 可能是缩略图
       const realUrl = asset.fileUrl || asset.url;
-      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       // 兜底到 asset.id：normalizePickerAsset 已把项目/全局资产的真实后端 id 落到 id 字段，
       // 否则从资产库选的参考图拿不到 asset_id，导致 reference_image_asset_ids 为空、参考图失效
       const rawFrameId = asset.backendId || asset.asset_id || asset.id;
-      const assetFile = {
+      const assetFile = certified[0] || {
         name: asset.name || asset.id,
         type: 'image/jpeg',
         resource_type: asset.resource_type,
@@ -663,7 +668,7 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
         size: 0,
         url: realUrl,
         previewUrl: asset.url || realUrl,
-        assetId: rawFrameId && UUID_RE.test(rawFrameId) ? rawFrameId : undefined,
+        assetId: validCreationAssetId(rawFrameId),
         isAsset: true,
       };
       if (frameAssetTarget === 'first') setFirstFrameFile(assetFile);
@@ -676,47 +681,15 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
       showToast?.('warning', '当前仅 Seedance 全能参考支持音频素材');
       return;
     }
-    const liveMaterialAssets = selectedAssets.filter((asset) => asset.isLiveMaterial);
-    const liveMats = liveMaterialAssets.map((asset) => {
-        // Seedance 的 assetRefUrl 只用于生成请求，输入框图片槽必须使用可访问的媒体 URL。
-        const assetType = String(asset.asset_type || asset.assetType || asset.type || '').toLowerCase();
-        const isVideo = assetType === 'video' || assetType.startsWith('video/');
-        const mediaUrl = asset.fileUrl || asset.file_url || asset.sourceUrl || asset.source_url || asset.url || null;
-        const posterUrl = asset.posterUrl || asset.poster_url || asset.thumbnailUrl || asset.thumbnail_url
-          || asset.coverUrl || asset.cover_url || asset.firstFrameUrl || asset.first_frame_url || null;
-        const previewUrl = isVideo ? posterUrl : (asset.url || asset.previewUrl || asset.preview_url || null);
-        return {
-          isAsset: true,
-          isLiveMaterial: true,
-          assetId: asset.id,
-          groupId: asset.groupId,
-          groupType: asset.groupType,
-          assetRefUrl: asset.assetRefUrl,
-          url: isVideo ? mediaUrl : previewUrl,
-          videoUrl: isVideo ? mediaUrl : null,
-          previewUrl,
-          posterUrl,
-          sourceUrl: asset.sourceUrl || asset.source_url || null,
-          fileUrl: asset.fileUrl || asset.file_url || null,
-          name: asset.name || '认证素材',
-          type: isVideo ? 'video/mp4' : 'image/jpeg',
-          size: 0,
-        };
-      });
-    const assetFiles = selectedAssets.filter((asset) => !asset.isLiveMaterial).map((asset) => {
+    const assetFiles = selectedAssets.map((asset, index) => {
+      if (certified[index]) return certified[index];
       const assetType = String(asset.asset_type || asset.assetType || asset.type || '').toLowerCase();
       const isVideo = assetType === 'video' || assetType.startsWith('video/');
       const isAudio = assetType === 'audio' || assetType.startsWith('audio/');
-      const isAigcMaterial = Boolean(asset.isAigcMaterial)
-        || String(asset.groupType || asset.group_type || '').toUpperCase() === 'AIGC';
       let fileUrl;
       if (isVideo) fileUrl = asset.videoUrl || asset.video_url || asset.fileUrl || asset.file_url || asset.url;
       else if (isAudio) fileUrl = asset.audioUrl || asset.fileUrl || asset.url;
-      else fileUrl = isAigcMaterial
-        // 虚拟人像的 assetRefUrl 是 Seedance 服务商引用，不能作为输入框图片地址。
-        // 展示地址优先使用已归一化的 preview/url，引用地址单独保留在 assetRefUrl。
-        ? (asset.sourceUrl || asset.source_url || asset.fileUrl || asset.file_url || asset.url || asset.previewUrl || asset.preview_url || null)
-        : (asset.fileUrl || asset.url);
+      else fileUrl = asset.fileUrl || asset.url;
       const posterUrl = isVideo
         ? (asset.posterUrl
           || asset.poster_url
@@ -730,18 +703,8 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
         : null;
       const previewUrl = isVideo
         ? posterUrl
-        : (isAigcMaterial
-          ? (asset.sourceUrl || asset.source_url || asset.fileUrl || asset.file_url || asset.url || asset.previewUrl || asset.preview_url || fileUrl)
-          : (asset.url || asset.previewUrl || asset.preview_url || asset.thumbnailUrl || asset.thumbnail_url || fileUrl));
-      // 只传真实后端 UUID：backendId（创作资产回写的 card.id）或 asset_id（项目资产）
-      // 排除 composite id（如 "gen-xxx-0" / "history-xxx-0"），这些不是有效后端 ID
-      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      // 兜底到 asset.id：项目/全局资产经 normalizePickerAsset 后真实后端 id 就在 id 上，
-      // 创作历史 composite id 会因 UUID 校验被过滤，安全
-      // AIGC 素材的 asset_ref_url 是服务商引用地址；不把 live-materials 资产 ID
-      // 当作普通资产 ID 传入，避免后端改走普通图片解析。
-      const rawId = asset.isAigcMaterial ? undefined : (asset.backendId || asset.asset_id || asset.id);
-      const assetId = rawId && UUID_RE.test(rawId) ? rawId : undefined;
+        : (asset.url || asset.previewUrl || asset.preview_url || asset.thumbnailUrl || asset.thumbnail_url || fileUrl);
+      const assetId = validCreationAssetId(asset.backendId || asset.asset_id || asset.id);
       return {
         name: asset.name || asset.id,
         size: 0,
@@ -755,8 +718,6 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
         fileUrl: asset.fileUrl || asset.file_url || null,
         posterUrl,
         assetId,
-        isAigcMaterial: Boolean(asset.isAigcMaterial),
-        assetRefUrl: asset.assetRefUrl || asset.asset_ref_url || undefined,
         isAsset: true,
         type: isVideo ? 'video/mp4' : isAudio ? 'audio/mpeg' : 'image/jpeg',
       };
@@ -769,13 +730,7 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
       setPendingFrameModeImages(assetFiles.filter(isImageFile));
       return;
     }
-    if (liveMats.length > 0 || assetFiles.length > 0) {
-      safeSetFiles((prev) => [
-        ...prev,
-        ...liveMats,
-        ...assetFiles,
-      ]);
-    }
+    if (assetFiles.length) safeSetFiles(prev => [...prev, ...assetFiles]);
   };
 
   const concurrentLimit = genType === 'dubbing' ? 5 : 10;
@@ -1227,3 +1182,4 @@ function InputCard({ onGuestAssetPick, onBeforeGenerate, requirePrompt = false, 
 
 
 export default InputCard;
+import { normalizeSeedanceCertifiedAsset, validCreationAssetId } from './CreationAssetSelection.js';

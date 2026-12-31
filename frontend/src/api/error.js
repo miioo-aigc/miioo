@@ -1,5 +1,7 @@
 export const GLOBAL_ERROR_DIALOG_EVENT = 'miioo:global-error-dialog';
 
+import { resolvePublicErrorMessage, modelFailureMessage } from '../utils/ProviderModelMessages.js';
+
 function parseJsonLike(value) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
@@ -115,7 +117,10 @@ export async function readResponsePayload(res) {
 
 export async function throwResponseError(res, fallback = '请求失败', options = {}) {
   const payload = await readResponsePayload(res);
-  const message = getDisplayErrorMessage(payload, fallback || `请求失败（${res.status}）`);
+  const original = getDisplayErrorMessage(payload, fallback || `请求失败（${res.status}）`);
+  const message = /生成|配音|模型调用/.test(fallback)
+    ? modelFailureMessage(original === fallback ? payload : original, fallback, getResponseErrorCode(payload))
+    : original;
   throw createDisplayError(message, {
     ...options,
     status: res.status,
@@ -172,7 +177,9 @@ export function presentPromotedError(errorOrMessage, options = {}) {
 export async function readCookieResponseError(response, { authLibraryResponse = false } = {}) {
   const payload = await response.json().catch(() => null);
   const fields = payload?.error ?? (authLibraryResponse ? payload : null);
-  return Object.assign(new Error(fields?.message || `请求失败（${response.status}）`), {
+  const message = resolvePublicErrorMessage({ code: fields?.code, message: fields?.message, fallback: `请求失败（${response.status}）` });
+  return Object.assign(new Error(message), {
+    rawPayload: payload,
     status: response.status, code: fields?.code,
     requestId: fields?.requestId || response.headers.get('X-Request-Id'),
     isNetworkError: response.status >= 500,

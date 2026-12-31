@@ -1,9 +1,3 @@
-import { usePageNodes } from '../components/canvas/UsePageNodes';
-import { createDurationProbes } from '../components/canvas/CanvasDurationProbes';
-import { resolveVideoOnce } from '../components/canvas/CanvasVideoRecovery';
-import { certificationMessage } from '../utils/videoCertification.js';
-import { needsCanvasVideoCertification } from '../components/canvas/CanvasVideoCertification.js';
-import CertificationDialog from '../components/ConfirmDialog';
 /**
  * 2026-12-10 初次数据恢复接入统一启动动画，失败结束等待并保留错误入口。
  * 第 01 批：退出失败保留当前界面并提示，不在 finally 伪造退出。
@@ -21,7 +15,7 @@ import CertificationDialog from '../components/ConfirmDialog';
  * 2026-11-13：文本节点尺寸拖动纳入单次历史事务，沿用组边界更新。
  * @structure-index 2026-12-17：历史图片失效时按节点结果重新解析运行态素材视图，不写入画布文档或撤销历史。
  *   2026-12-17：进入画布时并行预取视频模型目录，沿用节点缓存。
- *   2026-12-17：回焦同步与冲突合并 L900；媒体生成前同步手写文本结果。
+ *   2026-12-17：回焦同步与冲突合并 L1246；媒体生成前同步手写文本结果。
  *   2026-12-16：文本节点尺寸按帧合并，松手同步最终尺寸。
  *   2026-11-11：移除节点拖动形变与回弹，拖动回调仅保留吸附清理、点击取消和历史事务。
  *   2026-11-11：图片节点一次生成多张后，右上角历史入口旁显示运行态气泡；查看或刷新即消失，不写入画布文档与撤销历史。
@@ -34,7 +28,8 @@ import CertificationDialog from '../components/ConfirmDialog';
  *
  *   2026-11-04：双名称分别编辑，画布管理迁入顶部，底部移除列表入口。
  * ─── 页面编排 ─────────────────────────────────────────────────────
- *   CanvasPage L294；展示数据 L540；保存 L1211；自动保存 L1384；画布 L1786。2026-12-28：复用导出任务与展示边。
+ *   CanvasPage L299；展示数据 L553；保存 L1261；自动保存 L1435；剪辑 L1856；画布 L1871。
+ *   2026-12-31 画布会话统一确认保存版本，临时 MP4 和剪映下载交由 ClipDownload 管理。页面保留会话与导出到画布的编排。
  *   2026-11-24：保存接受虚拟认证素材身份；恢复失败保留节点并提示。页面保持既有会话编排，本轮不拆分。
  *   2026-11-06：媒体替换独立单素材分支，上传与素材库均复核目标会话/节点，普通导入和参考流程保持原语义。
  *   2026-11-06：统一结果切换、节点级任务操作保护、文本结果历史、直接上游更新标识及复制/导入历史预览恢复。
@@ -89,6 +84,12 @@ import CertificationDialog from '../components/ConfirmDialog';
  *   2026-10-09：工具栏批量导入整块避让并聚焦，批量操作保留原输入框状态；媒体预读尺寸，按实际卡片边界排列及聚焦。
  *   2026-12-16：媒体按画布串行受理、节点独立生成；刷新按执行编号恢复动画。
  */
+import { usePageNodes } from '../components/canvas/UsePageNodes';
+import { createDurationProbes } from '../components/canvas/CanvasDurationProbes';
+import { resolveVideoOnce } from '../components/canvas/CanvasVideoRecovery';
+import { certificationMessage } from '../utils/videoCertification.js';
+import { needsCanvasVideoCertification } from '../components/canvas/CanvasVideoCertification.js';
+import CertificationDialog from '../components/ConfirmDialog';
 import { apiListModels } from '../api/config';
 import { followCanvasExecutions, syncRecoveredMedia, isRecoveredMedia } from '../components/canvas/CanvasExecutionRecovery.js';
 import { createVideoTasks } from '../components/canvas/CanvasVideoTasks.js';
@@ -147,7 +148,6 @@ import AssetPickerModal from '../components/AssetPickerModal';
 import { ClipContext } from '../components/canvas/ClipCanvasNode';
 import { mediaSeconds } from '../components/canvas/ClipProject';
 import { lazy, Suspense } from 'react';
-import { startClipDownload } from '../api/canvas';
 const ClipWorkspace = lazy(() => import('../components/canvas/ClipWorkspace'));
 const clipLoadingView = <div role="status" className="fixed inset-0 z-[100] grid place-items-center bg-[#121212] text-[14px] text-text-hint">正在加载剪辑…</div>;
 import ProfileModal from '../components/ProfileModal';
@@ -702,7 +702,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
             setViewport(initialView);
             setViewportZoom(initialView.zoom || 1);
           }
-          saveSessionRef.current.session.remember?.(canvasId, documentResult.value.document);
+          saveSessionRef.current.session.remember?.(canvasId, documentResult.value.document, documentResult.value.revision);
           setCanvasRevision(documentResult.value?.revision ?? null);
           const states = documentResult.value.nodeStates || [];
           const recoveryBase = new Map(restoredNodes.map(node => [node.id,node]));
@@ -1258,7 +1258,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
     window.addEventListener('focus',refresh);
     return () => window.removeEventListener('focus',refresh);
   },[canvasId,loadedCanvasId,error]);
-  const persistCanvas = useCallback(async (allowTextTask = false, submitting = null) => {
+  const persistCanvas = useCallback(async (allowTextTask = false, submitting = null, saveOptions) => {
     if (!canvasId || loadedCanvasId !== canvasId || error || !Number.isInteger(canvasRevision)
       || saveSessionRef.current?.canvasId !== canvasId) return false;
     const snapshot = history.getSnapshot();
@@ -1299,7 +1299,7 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
         } while (retry);
       });
       document = serializeCanvasDocument(history.getCurrentNodes(), referenceGraph.edges, viewport);
-      result = await owner.session.save(canvasId, canvasRevision, document);
+      result = await owner.session.save(canvasId, canvasRevision, document, saveOptions);
     } catch (saveError) {
       if (saveSessionRef.current !== owner || session !== getAuthSessionGeneration()) throw saveError;
       const unavailableAssetIds = getCanvasUnavailableAssetIds(saveError);
@@ -1832,6 +1832,9 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
             onGenerate: (...args) => handlers.current.edit(...args), onImageEdit: (...args) => handlers.current.edit(...args), onVideoEdit: (...args) => handlers.current.edit(...args), onAssetChange: (...args) => handlers.current.edit(...args), onSelectAsset: (...args) => handlers.current.edit(...args),
             onContentChange: (id, content) => handlers.current.setNodes(current => current.map(item => item.id === id ? { ...item, data: { ...item.data, content } } : item)),
             onUpload: (...args) => handlers.current.edit(...args), onDelete: (...args) => handlers.current.edit(...args) }) } }));
+  const persistClip = action => persistCanvas(false, null, {
+    reuseUnchanged: ['download', 'jypack', 'exit'].includes(action),
+  });
   return <div data-text-editing={Boolean(textEditor.session)} className="relative h-screen w-screen overflow-hidden bg-surface-base text-text-primary [font-synthesis:none] antialiased">
     {autosave.confirmation && <CertificationDialog manageFocus title="确定离开画布吗？"
       description="未保存的修改、未完成的上传或尚未提交的任务可能会丢失。已提交的生成任务将在后台继续执行。"
@@ -1850,18 +1853,17 @@ function CanvasEditor({ example, edit, canvasId, onBackHome, onBackProjects, onS
       : <CanvasUserMenu currentUser={currentUser} onLogout={() => leaveCanvas(handleLogout)} onOpenProfile={() => setProfileOpen(true)}
         storageUsage={storageUsage} storageError={storageError} onRefreshStorage={onRefreshStorage} onGoToAssets={() => leaveCanvas(onGoToAssets)} />}
     {restoringClip ? clipLoadingView : !loading && !error && !example && clipSession && nodes.some(n => n.id === clipSession.id && n.type === 'clip' && n.data.clip) && <Suspense fallback={clipLoadingView}>
-      <ClipWorkspace key={clipSession.id} session={clipSession} nodes={nodes} setNodes={setNodes} persist={persistCanvas} canvasId={canvasId} projectId={canvas?.project_id} refreshVideoSource={refreshVideoSource} close={() => changeClip(null)}
+      <ClipWorkspace key={`${canvasId}:${clipSession.id}`} session={clipSession} nodes={nodes} setNodes={setNodes} persist={persistClip} canvasId={canvasId} projectId={canvas?.project_id} refreshVideoSource={refreshVideoSource} close={() => changeClip(null)}
         retryDuration={id => probes.retry(id, setNodes)}
         projectName={headerProject} canvasName={headerTitle} saveStatus={autosave.status} notify={showGlobalToast}
         onBackHome={() => leaveCanvas(onBackHome)}
         exportClip={async (id, project, destination) => {
           if (!project.segments.some(s => s.type !== 'subtitle')) throw new Error('请先添加图片、视频或音频片段');
           const owner = saveSessionRef.current;
-          if (!await persistCanvas() || owner !== saveSessionRef.current || !Number.isInteger(owner.savedRevision)) throw new Error('工程尚未保存，请稍后重试');
-          if (destination === 'download') {
-            return startClipDownload(canvasId, id, owner.savedRevision);
-          }
-          if (destination === 'canvas') await owner.exports.start(id,owner.savedRevision);
+          const saved = await persistClip(destination);
+          if (!saved || owner !== saveSessionRef.current || !Number.isInteger(owner.savedRevision)) throw new Error('工程尚未保存，请稍后重试');
+          if (destination === 'canvas') return owner.exports.start(id, owner.savedRevision);
+          return owner.savedRevision;
         }} />
     </Suspense>}
     <div ref={canvasContainerRef} inert={Boolean(clipSession)} className="absolute inset-0 bg-[#121212]">

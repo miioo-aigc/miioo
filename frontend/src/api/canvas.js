@@ -75,21 +75,31 @@ async function v1(path, {method = 'GET', body, signal} = {}) {
 }
 const docPath = id => 'canvases/' + encodeURIComponent(id);
 
-export async function startClipDownload(canvasId, nodeId, baseRevision) {
-  const path = docPath(canvasId) + '/clip-downloads';
+function clipDownloadPath(canvasId, format) {
+  if (format === 'mp4') return docPath(canvasId) + '/clip-downloads';
+  if (format === 'jypack') return docPath(canvasId) + '/clip-jianying-exports';
+  throw new Error('不支持的剪辑导出格式');
+}
+
+export async function startClipDownload(canvasId, nodeId, baseRevision, { format = 'mp4', requestId, signal } = {}) {
+  const path = clipDownloadPath(canvasId, format);
+  const body = { requestId: writeId(requestId), nodeId, baseRevision };
+  if (format === 'jypack') body.format = format;
   try {
-    const job = await v1(path, {method:'POST', body:{requestId:writeId(), nodeId, baseRevision}});
-    if (!job?.jobId) throw new Error('未收到下载任务编号');
+    const job = await v1(path, { method: 'POST', body, signal });
+    if (typeof job?.jobId !== 'string' || !job.jobId) throw new Error('未收到下载任务编号');
     return job;
   } catch (error) {
-    if (error.status === 404) throw new Error('当前服务暂不支持本地下载');
+    if (error.status === 404 && error.code === 'NOT_FOUND') {
+      error.message = format === 'jypack' ? '当前服务暂不支持导出剪映格式' : '当前服务暂不支持本地下载';
+    }
     throw error;
   }
 }
 
-export async function readClipDownload(canvasId, jobId, signal) {
-  const result = await v1(`${docPath(canvasId)}/clip-downloads/${encodeURIComponent(jobId)}`, {signal});
-  if (result.jobId !== jobId) throw new Error('下载任务不匹配');
+export async function readClipDownload(canvasId, jobId, signal, format = 'mp4') {
+  const result = await v1(`${clipDownloadPath(canvasId, format)}/${encodeURIComponent(jobId)}`, {signal});
+  if (result?.jobId !== jobId) throw new Error('下载任务不匹配');
   return result;
 }
 function writeId(value) {

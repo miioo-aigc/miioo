@@ -7,7 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import AssetLibraryPanel from '../compositionEditor/AssetLibraryPanel';
 import { computeTotalDuration, useCompositionEditorStore as store } from '../../stores/compositionEditorStore';
 import { ExportDialog } from '../compositionEditor/ExportModal';
-import { attachClipDownload, clipDownloadKey, runClipDownload } from './ClipDownload';
+import { attachClipDownload, clipDownloadKey, clipDownloadLabel, runClipDownload } from './ClipDownload';
 import PreviewCanvas from '../compositionEditor/PreviewCanvas';
 import TimelineBar from '../compositionEditor/TimelineBar';
 import PropsPanel from '../compositionEditor/PropsPanel';
@@ -54,6 +54,8 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
   const [exportOpen,setExportOpen] = useState(false);
   const [busy,setBusy] = useState(false);
   const [download,setDownload] = useState(null);
+  const [jianying, setJianying] = useState(null);
+  const packing = jianying?.status === 'exporting' || jianying?.downloading;
   const [dialogOpen,setDialogOpen] = useState(false);
   const wasDownloading = useRef(false);
   const downloading = download?.status === 'exporting' || download?.downloading;
@@ -65,11 +67,9 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
     wasDownloading.current = downloading;
   }, [download, downloading, dialogOpen, notify]);
   const downloadKey = clipDownloadKey(canvasId, node.id);
-  useLayoutEffect(() => {
-    setDownload(null);
-    setDialogOpen(false);
-    return attachClipDownload(downloadKey, setDownload);
-  }, [downloadKey]);
+  const packageKey = clipDownloadKey(canvasId, node.id, 'jypack');
+  useLayoutEffect(() => attachClipDownload(downloadKey, setDownload), [downloadKey]);
+  useLayoutEffect(() => attachClipDownload(packageKey, setJianying), [packageKey]);
   function downloadClip(previous) {
     setDialogOpen(true);
     void runClipDownload({ canvasId, nodeId:node.id, name:node.data.label, total:computeTotalDuration(project.segments) },
@@ -78,10 +78,14 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
   function chooseExport(destination) {
     setExportOpen(false);
     if (destination === 'download') return downloadClip();
+    if (destination === 'jypack') {
+      void runClipDownload({ canvasId, nodeId: node.id, format: 'jypack' },
+        () => exportClip(node.id, project, destination), setJianying);
+      return;
+    }
     run(() => exportClip(node.id, project, destination));
   }
-  const [ready,setReady] = useState(false);
-  const file = useRef();
+  const ready = store(state => state.loaded && state.projectId === projectId && state.compositionId === null);
   const last = useRef(null);
   const restoring = useRef(false);
   const initial = useRef({project,sources});
@@ -104,13 +108,11 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
       setNodes(current => current.map(n => n.id !== session.id ? n : { ...n,data:{...n.data,clip:{...n.data.clip,segments,
         aspectRatio:state.aspectRatio,resolution:state.resolution,mainTracks:state.mainTracks,trackSettings:state.trackSettings}} }), {record:false});
     });
-    setReady(true);
     return () => { unsubscribe(); store.setState(prev,true); };
   },[session,setNodes,node.data.label,projectId]);
 
   useLayoutEffect(() => {
     if (project.segments === last.current || project === initial.current.project) return;
-    const state = store.getState();
     restoring.current = true;
     try {
       store.setState({ segments:project.segments.map(s => hydrate(s,sources)), aspectRatio:project.aspectRatio || '16:9', past:[],future:[],selectedId:null,selectedIds:[] });
@@ -156,7 +158,7 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
   }
   async function save(action) {
     if (action === 'exit') notify('正在保存当前工程');
-    if (!await persist()) throw new Error('画布尚未保存，请等待上传或生成完成后重试');
+    if (!await persist(action)) throw new Error('画布尚未保存，请等待上传或生成完成后重试');
     if (action === 'exit') return close();
     notify('已保存');
   }
@@ -187,7 +189,8 @@ export default function ClipWorkspace({ session, nodes, setNodes, retryDuration,
             {exportOpen && <DropdownMenu triggerSelector="[data-clip-export]" onClose={() => setExportOpen(false)}
               style={{top:'100%',right:0,left:'auto',bottom:'auto',marginTop:6}} width="max-content" items={[
                 {key:'canvas',label:'导出到画布',onClick:() => chooseExport('canvas')},
-                {key:'download',label:'下载到本地',onClick:() => chooseExport('download')},
+                {key:'download',label:clipDownloadLabel(download, 'mp4'),onClick:() => chooseExport('download')},
+                {key:'jianying',label:clipDownloadLabel(jianying, 'jypack'),disabled:Boolean(packing),onClick:() => chooseExport('jypack')},
               ]}/>}
           </div>
         </> }} />

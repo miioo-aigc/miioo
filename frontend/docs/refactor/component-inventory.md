@@ -1,3 +1,11 @@
+## 2026-12-31 画布剪辑下载与剪映导出
+
+- `ClipWorkspace.jsx` 复用 `DropdownMenu`、成片的 `ExportDialog` 和剪映的下载轻提示。打包期间禁用剪映菜单项，离开剪辑时解除界面订阅，任务继续。
+- `ClipDownload.js` 按登录会话、画布、节点和格式分别跟踪任务。轮询与重试保留请求号或任务号，签名地址只用于当前下载。`src/api/canvas.js` 处理两类创建和查询请求，文件传输复用 `downloadResolvedAsset`。
+- 画布剪映下载使用 `src/utils/JianyingDownload.js`，校验并保存原生 `.jypack`，成功后提示导入步骤。与画布导入共用 `src/utils/StoredZip.js` 分块校验 ZIP 并切片读取文件。
+- `CanvasPage.jsx` 保留页面级保存、会话校验与导出到画布的编排。`CanvasSaveSession.js` 在串行队列中核对已确认的版本和持久化文档，仅下载与退出剪辑可跳过无变化的写入。手动保存、导出到画布及故事板流程保持原行为。
+- `scripts/canvas-clip-download.test.mjs` 覆盖请求形态、防重、权限会话、过期、重试和版本复用。
+
 ## 2026-12-09 画布图片二次编辑归属误拦截修复（待手动验收）
 
 UseCanvasImageEdits 的画布图片保存目的地由创作列表业务范围改为 `canvas:<canvasId>`。ImageEditSave 对画布目的地只要求图片具备可持久化的资产编号与原图地址，不再用 `session_id/shot_id` 判断结果归属；创作、主体和分镜入口继续沿用原有严格校验。该拆分消除了画布结果因后端改写或省略创作归属而连续重试五次并被误报为保存失败的问题。

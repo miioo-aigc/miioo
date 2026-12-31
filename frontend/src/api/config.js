@@ -54,6 +54,10 @@ export function apiGetProvider({ signal } = {}) {
   return requestJson(PROVIDER_URL, { signal });
 }
 
+export function apiGetProviderWithKeyHint({ signal } = {}) {
+  return requestJson(`${PROVIDER_URL}/credential`, { signal });
+}
+
 export function apiSaveProviderCredential({ apiKey, expectedRevision }, { signal } = {}) {
   return writeProvider('/credential', {
     method: 'PUT',
